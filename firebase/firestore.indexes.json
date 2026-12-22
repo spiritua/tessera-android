@@ -1,0 +1,124 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "items",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "blobs",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "c",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "grants",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "items",
+      "fieldPath": "env",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "items",
+      "fieldPath": "ak",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "items",
+      "fieldPath": "rh",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "items",
+      "fieldPath": "rr",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "items",
+      "fieldPath": "ack",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "c",
+      "fieldPath": "d",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "keys",
+      "fieldPath": "ik",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "keys",
+      "fieldPath": "spk",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "keys",
+      "fieldPath": "spkSig",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "keys",
+      "fieldPath": "pq",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "keys",
+      "fieldPath": "pqSig",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "otpk",
+      "fieldPath": "pk",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "otpq",
+      "fieldPath": "pk",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "otpq",
+      "fieldPath": "sig",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "vaults",
+      "fieldPath": "env",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "reports",
+      "fieldPath": "ev",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "grants",
+      "fieldPath": "fp",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "grants",
+      "fieldPath": "sig",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mail",
+      "fieldPath": "akh",
+      "indexes": []
+    }
+  ]
+}

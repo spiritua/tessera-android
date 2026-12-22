@@ -1,0 +1,30 @@
+*.iml
+.gradle/
+/local.properties
+local.properties
+.idea/
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+
+# Configuration Firebase : écrite par GitHub Actions depuis le secret GOOGLE_SERVICES_JSON, jamais committée
+google-services.json
+**/google-services.json
+
+# Clés de signature : jamais committées
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Divers secrets
+.env
+*.env
+firebase-debug.log
+
+# Dépendances Node des tests de règles (firebase/)
+node_modules/

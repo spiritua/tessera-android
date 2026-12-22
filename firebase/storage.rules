@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// ============================================================================
+//  Tessera — règles Cloud Storage (OPTION : forfait Blaze uniquement)
+//  Depuis le 3 février 2026, un projet Spark n'a plus accès à Cloud Storage.
+//  En Spark, les pièces jointes passent par Firestore (blobs/{bid}/c/{i}).
+//  Ces règles sont prêtes si le projet passe un jour en Blaze.
+// ============================================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+    function verifie() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com'];
+    }
+
+    // Objet = morceau chiffré de taille fixe ; chemin = capacité aléatoire.
+    match /blobs/{bid}/{i} {
+      // Lecture refusée 24 h après la création (horodatage posé par le serveur, infalsifiable),
+      // même si la règle de cycle de vie du bucket n'a pas encore supprimé l'objet.
+      allow get: if verifie()
+        && request.time < resource.timeCreated + duration.value(24, 'h');
+      allow list: if false;
+      // Création unique (jamais d'écrasement), taille fixe, type neutre, métadonnée minimale.
+      allow create: if verifie()
+        && bid.matches('^[A-Za-z0-9_-]{22,40}$')
+        && i.matches('^[0-9]{1,2}$')
+        && request.resource.size == 262144
+        && request.resource.contentType == 'application/octet-stream'
+        && request.resource.metadata.keys().hasOnly(['o'])
+        && request.resource.metadata.o == request.auth.uid;
+      allow update: if false;
+      allow delete: if verifie() && resource.metadata.o == request.auth.uid;
+    }
+    // Tout le reste est fermé.
+  }
+}

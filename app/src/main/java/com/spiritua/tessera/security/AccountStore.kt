@@ -1,0 +1,56 @@
+package com.spiritua.tessera.security
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Profil local du compte (pseudo, uid, préférences de confidentialité), chiffré au repos. */
+data class AccountState(
+    val signedIn: Boolean = false,
+    val uid: String = "",
+    val handle: String = "",
+    val email: String = "",
+    val demo: Boolean = true,
+    val shorthandEnabled: Boolean = true,
+    val readStatusVisible: Boolean = false,
+    val peekReveal: Boolean = true,
+    val biometricEnabled: Boolean = true,
+)
+
+class AccountStore(private val store: EncryptedFileStore) {
+    private val _state = MutableStateFlow(read())
+    val state: StateFlow<AccountState> = _state.asStateFlow()
+
+    private fun read(): AccountState = runCatching {
+        AccountState(
+            signedIn = store.getString("signedIn") == "1",
+            uid = store.getString("uid").orEmpty(),
+            handle = store.getString("handle").orEmpty(),
+            email = store.getString("email").orEmpty(),
+            demo = store.getString("demo") != "0",
+            shorthandEnabled = store.getString("shorthand") != "0",
+            readStatusVisible = store.getString("readStatus") == "1",
+            peekReveal = store.getString("peek") != "0",
+            biometricEnabled = store.getString("biometric") != "0",
+        )
+    }.getOrDefault(AccountState())
+
+    fun update(transform: (AccountState) -> AccountState) {
+        val next = transform(_state.value)
+        store.putString("signedIn", if (next.signedIn) "1" else "0")
+        store.putString("uid", next.uid)
+        store.putString("handle", next.handle)
+        store.putString("email", next.email)
+        store.putString("demo", if (next.demo) "1" else "0")
+        store.putString("shorthand", if (next.shorthandEnabled) "1" else "0")
+        store.putString("readStatus", if (next.readStatusVisible) "1" else "0")
+        store.putString("peek", if (next.peekReveal) "1" else "0")
+        store.putString("biometric", if (next.biometricEnabled) "1" else "0")
+        _state.value = next
+    }
+
+    fun signOutAndWipe() {
+        store.wipe()
+        _state.value = AccountState()
+    }
+}

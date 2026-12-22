@@ -1,0 +1,137 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// Firebase : le plugin google-services n'est appliqué QUE si app/google-services.json existe
+// (écrit par GitHub Actions depuis le secret GOOGLE_SERVICES_JSON). Sans lui, l'appli compile
+// en « mode démo hors ligne » (LocalDemoTransport) : aucun serveur n'est contacté.
+val hasFirebaseConfig = file("google-services.json").exists()
+if (hasFirebaseConfig) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+// Signature release : fournie par l'environnement (GitHub Actions, voir .github/workflows/build.yml).
+// Sans TS_KEYSTORE_FILE (compilation locale), la release est signée avec la clé debug pour rester installable.
+val tsKeystore: String? = System.getenv("TS_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+
+android {
+    namespace = "com.spiritua.tessera"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+
+    defaultConfig {
+        applicationId = "com.spiritua.tessera"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+        buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
+    }
+
+    // Langues embarquées (FR par défaut, EN)
+    androidResources {
+        localeFilters += listOf("fr", "en")
+        generateLocaleConfig = true
+    }
+
+    signingConfigs {
+        if (tsKeystore != null) {
+            create("release") {
+                storeFile = file(tsKeystore)
+                storePassword = System.getenv("TS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TS_KEY_ALIAS")
+                keyPassword = System.getenv("TS_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Téléphones uniquement (ARM) : retire les bibliothèques natives x86/x86_64 (libsignal) des émulateurs.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (tsKeystore != null) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
+        }
+    }
+    // Java 21 (comme Signal-Android) : libsignal est compilé en Java 21 et exige le « desugaring »
+    // des bibliothèques Java (coreLibraryDesugaringEnabled dans son AAR).
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+        isCoreLibraryDesugaringEnabled = true
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    // La vérification lint « vitale » ne doit pas bloquer l'APK release (les avertissements restent visibles
+    // en lançant ./gradlew lint).
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+    packaging {
+        resources {
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                // Bibliothèques natives « bureau » de libsignal-client (inutiles sur Android)
+                "/libsignal_jni*.so",
+                "/libsignal_jni*.dylib",
+                "/signal_jni*.dll",
+            )
+        }
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.work.runtime) // vérification de la boîte toutes les 15 min, appli fermée
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.ui.text.google.fonts)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.animation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
+
+    // Protocole Signal (PQXDH + Double Ratchet). Licence AGPL-3.0.
+    implementation(libs.libsignal.android)
+
+    // Firebase (forfait gratuit Spark) : Auth, Firestore (boîte + blobs chiffrés), FCM, App Check.
+    // Pas de Cloud Storage : indisponible en Spark depuis février 2026 (voir firebase/storage.rules).
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
+
+    implementation(libs.zxing.core)
+
+    testImplementation(libs.junit)
+}

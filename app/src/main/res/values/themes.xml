@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thème fenêtre minimal (plateforme) : tout le design est en Compose (ui/theme). -->
+    <style name="Theme.Tessera" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ts_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

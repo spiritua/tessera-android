@@ -1,0 +1,34 @@
+# Règles R8 de Tessera (release : isMinifyEnabled + isShrinkResources).
+# Firebase, kotlinx.serialization, Compose, AndroidX et Biometric fournissent leurs propres règles.
+
+# Traces de plantage lisibles (le fichier mapping.txt permet de les décoder)
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
+
+# ---- libsignal : le code natif (Rust/JNI) appelle des classes et méthodes Java par leur nom ----
+-keep class org.signal.libsignal.** { *; }
+-keep interface org.signal.libsignal.** { *; }
+-dontwarn org.signal.libsignal.**
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}
+# Implémentations des magasins de clés appelées depuis le natif via les interfaces libsignal
+-keep class com.spiritua.tessera.crypto.signal.** { *; }
+
+# ---- kotlinx.serialization : modèles de l'appli (routes de navigation, contenus scellés) ----
+-keepclassmembers @kotlinx.serialization.Serializable class com.spiritua.tessera.** {
+    *** Companion;
+    *** INSTANCE;
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepclasseswithmembers class com.spiritua.tessera.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.spiritua.tessera.**$$serializer { *; }
+
+# ---- Firebase / Play Services : avertissements de classes optionnelles ----
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
+
+# ---- ZXing (génération de QR) ----
+-dontwarn com.google.zxing.**

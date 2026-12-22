@@ -1,0 +1,54 @@
+package com.spiritua.tessera.di
+
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.spiritua.tessera.BuildConfig
+import com.spiritua.tessera.calls.CallEngine
+import com.spiritua.tessera.calls.UnavailableCallEngine
+import com.spiritua.tessera.crypto.CryptoEngine
+import com.spiritua.tessera.crypto.signal.FileBackend
+import com.spiritua.tessera.crypto.signal.SignalCryptoEngine
+import com.spiritua.tessera.crypto.signal.TesseraProtocolStore
+import com.spiritua.tessera.data.VaultRepository
+import com.spiritua.tessera.lex.ShorthandDictionary
+import com.spiritua.tessera.messaging.MessageService
+import com.spiritua.tessera.notify.NotificationMemory
+import com.spiritua.tessera.security.AccountStore
+import com.spiritua.tessera.security.EncryptedFileStore
+import com.spiritua.tessera.security.PinManager
+import com.spiritua.tessera.security.SessionLock
+import com.spiritua.tessera.transport.LocalDemoTransport
+import com.spiritua.tessera.transport.Transport
+import com.spiritua.tessera.transport.firebase.FirebaseTransport
+import java.io.File
+
+/** Assemblage manuel des dépendances (pas de framework d'injection). */
+class AppContainer(context: Context) {
+    private val app = context.applicationContext
+    private val secureDir = File(app.noBackupFilesDir, "secure")
+
+    private fun store(name: String) = EncryptedFileStore(File(secureDir, "$name.bin"), "tessera/$name")
+
+    val account: AccountStore by lazy { AccountStore(store("account")) }
+    val pin: PinManager by lazy { PinManager(store("pin")) }
+    val notifications: NotificationMemory by lazy { NotificationMemory(store("notif")) }
+    /** Clé d'accès de MA boîte (remise aux contacts, chiffrée de bout en bout ; seule son empreinte est publiée). */
+    val mailboxKeys: EncryptedFileStore by lazy { store("mailbox") }
+    val sessionLock = SessionLock()
+
+    /** Firebase n'est utilisé que si l'appli a été compilée avec google-services.json. */
+    val firebaseEnabled: Boolean by lazy {
+        BuildConfig.FIREBASE_CONFIGURED && runCatching { FirebaseApp.getApps(app).isNotEmpty() }.getOrDefault(false)
+    }
+
+    val transport: Transport by lazy { if (firebaseEnabled) FirebaseTransport() else LocalDemoTransport() }
+
+    val crypto: CryptoEngine by lazy {
+        SignalCryptoEngine(TesseraProtocolStore(FileBackend(store("signal"))), { account.state.value.uid })
+    }
+
+    val messages: MessageService by lazy { MessageService(crypto, transport) { account.state.value.uid } }
+    val shorthand: ShorthandDictionary by lazy { ShorthandDictionary(app) }
+    val calls: CallEngine by lazy { UnavailableCallEngine() }
+    val vault: VaultRepository by lazy { VaultRepository() }
+}

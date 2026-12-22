@@ -1,0 +1,303 @@
+# Tessera — protocole de sécurité
+
+> Version 2 des règles (après 3 tours d'attaques). Fichiers : `firebase/firestore.rules`, `firebase/storage.rules`, `firebase/firestore.indexes.json`, batterie d'attaques `firebase/tests/attaques.test.js`. Le compte rendu des attaques est dans `docs/ATTAQUES.md`.
+
+## 0. En une page
+
+- **Le serveur est aveugle.** Firebase ne reçoit que des enveloppes chiffrées de bout en bout, de tailles fixes, sans champ « expéditeur ». Aucun texte, aucune image, aucun son en clair ne quitte le téléphone.
+- **Chiffrement** : protocole Signal via `libsignal` (PQXDH avec Kyber, puis Double Ratchet). Clés privées uniquement dans le téléphone (Android Keystore, StrongBox si présent).
+- **Tout disparaît en 24 h** : TTL Firestore, effacement local programmé, et règles qui refusent la lecture après 24 h même si la purge n'est pas encore passée.
+- **Le serveur fait respecter les règles métier sans Cloud Functions** : délais (horloge serveur `request.time`), retrait en 5 min, autorisations de partage à usage unique, quotas anti-spam, pseudos uniques. Tout est écrit dans les règles de sécurité et a été attaqué (100 tests, 137 tentatives d'attaque, toutes refusées ; 26 affaiblissements volontaires des règles, tous détectés).
+- **Forfait Spark (gratuit)** : pas de Cloud Functions, pas de Cloud Storage (fermé aux projets Spark depuis le 3 février 2026), pas d'envoi de notifications depuis un serveur. Les pièces jointes passent donc par Firestore, découpées en morceaux chiffrés de 256 Kio.
+- **Limites dites franchement** (§ 11) : Google voit qui se connecte et quand ; les quotas Spark du projet peuvent être épuisés par une armée de faux comptes ; un destinataire malveillant peut toujours photographier son écran avec un autre appareil.
+
+---
+
+## 1. Modèle de menace
+
+| Adversaire | Ce qu'il peut faire | Ce qu'on protège | Parade principale | Limite honnête |
+|---|---|---|---|---|
+| **Serveur curieux** (employé, fuite de base, injonction) | Lire toute la base, les journaux | Contenu, graphe social | Chiffrement de bout en bout, enveloppe scellée sans expéditeur, padding, TTL 24 h, réglages de boîte privés | Il voit les uid qui écrivent, l'heure, les tailles par palier, la boîte de destination (§ 9) |
+| **Serveur compromis** (écrit dans la base, contourne les règles) | Remplacer des clés publiques, rejouer, supprimer, retarder | Authenticité, confidentialité | Numéros de sécurité / QR en face à face, alerte de changement de clé, Double Ratchet (rejeu et réordonnancement détectés par le client), signatures | Déni de service (supprimer ou retenir des messages) impossible à empêcher |
+| **Voleur de téléphone** (déverrouillé ou non) | Accès physique, extraction | Messages, clés | Code 6+ chiffres + biométrie, Keystore/StrongBox, base SQLCipher, verrouillage automatique, effacement après 10 échecs, rien ne dure plus de 24 h | Téléphone rooté avec exploit matériel : protection au mieux |
+| **Réseau espion** (Wi-Fi public, opérateur, État) | Écouter, modifier, bloquer | Contenu, métadonnées | TLS 1.2+ uniquement (pas de trafic en clair), épinglage des autorités Google, tout est déjà chiffré de bout en bout | Il voit qu'on parle à Firebase, et le volume |
+| **Contact malveillant** | Recevoir légitimement, harceler, inonder, garder des preuves | Ses autres contacts, le respect du « 24 h » | FLAG_SECURE, blocage capture audio, partage interne seulement avec autorisation signée, blocage = rotation de la clé d'accès, quotas, signalement | Photo de l'écran avec un 2e appareil ; il peut refuser le retrait d'un message qu'il a ouvert hors ligne |
+| **APK repackagé** (appli modifiée) | Ignorer les règles côté client, appeler l'API directement | Intégrité du service | App Check (Play Integrity) obligatoire côté console ; TOUTE règle importante est vérifiée par le serveur, jamais seulement par l'appli | Un client modifié sur un appareil certifié peut passer Play Integrity ; il reste limité par les règles serveur |
+| **Ancien appareil** (perdu, revendu) | Clés encore présentes | Sessions | Liaison multi-appareils par QR, révocation depuis le Bouclier, nouvelle clé d'identité visible des contacts, 24 h max de contenu | Un appareil non révoqué et non verrouillé reste un risque |
+| **Mineur** | Âge déclaratif | Mineurs de moins de 15 ans ; photos de soi pour les 15-17 ans | Déclaration 15+ exigée par les règles (`age15`), défi « photo de soi » réservé aux 18+ côté client, signalement « mineur », pas d'annuaire ni de recherche | Aucune vérification d'identité (pas de pièce d'identité) : c'est déclaratif |
+| **Harceleur** (inconnu ou ex-contact) | Recréer des comptes, deviner des pseudos | Tranquillité, localisation | Pas de numéro de téléphone, pas de carnet d'adresses, pseudo exact seulement (pas de liste), demandes de contact bornées (quota), blocage = rotation de la clé d'accès, signalement | Créer beaucoup de comptes avec des e-mails jetables reste possible (§ 11) |
+
+---
+
+## 2. Identité et clés
+
+### 2.1 Paquet public (Firestore `keys/{uid}`)
+
+Généré sur le téléphone à la première connexion, avec `libsignal` :
+
+| Champ | Contenu | Taille vérifiée par les règles |
+|---|---|---|
+| `ik` | Clé d'identité publique Curve25519 (préfixe de type inclus) | 33 octets |
+| `ikAt` | Date serveur de la dernière **mise en place** de la clé d'identité | `== request.time` à chaque changement |
+| `spk`, `spkId`, `spkSig` | Prékey signée X25519 et sa signature XEdDSA par `ik` | 33 / entier / 64 octets |
+| `pq`, `pqId`, `pqSig` | Prékey Kyber-1024 « de dernier recours », signée par `ik` | 1568 ou 1569 / entier / 64 |
+| `reg` | Identifiant d'enregistrement libsignal | 1 à 16380 |
+
+Prékeys à usage unique : `keys/{uid}/otpk/{kid}` (X25519, 33 octets) et `keys/{uid}/otpq/{kid}` (Kyber, signées). `kid` va de 0 à 999 : un utilisateur ne peut jamais en stocker plus de 1000 de chaque sorte. Le téléphone en dépose 100 et recomplète sous 20.
+
+**Consommer une prékey = la supprimer**, et cela coûte une unité de quota au demandeur (§ 7.3) : impossible de vider le stock de quelqu'un en masse. Si le stock est vide, PQXDH utilise la prékey signée et la prékey Kyber de dernier recours (sécurité un peu moindre pour le premier message seulement).
+
+### 2.2 Établissement de session
+
+1. Alice cherche `@bob` (lecture unitaire `handles/bob` → uid) ou scanne son QR (uid + empreinte de `ik`).
+2. Elle lit `keys/{uid}`, prend une `otpk` et une `otpq` (liste limitée à 1 document, puis suppression contre une unité).
+3. **PQXDH** (X25519 + Kyber-1024) → secret partagé → **Double Ratchet** (nouvelle clé par message, confidentialité persistante et auto-réparation). Si la version de `libsignal` embarquée fournit le ratchet post-quantique (SPQR, « triple ratchet »), on l'active.
+4. La clé d'accès à la boîte de Bob (§ 3.4) lui est remise par Bob dans le premier message chiffré, après acceptation de la demande.
+
+### 2.3 Vérification et alerte
+
+- **Numéro de sécurité** : 60 chiffres (format Signal, dérivé des deux `ik` et des uid) et **QR à scanner en face à face**. Un contact vérifié porte un sceau or.
+- **Épinglage** (TOFU) : le téléphone mémorise l'`ik` de chaque contact. Si `keys/{uid}.ik` change, les règles imposent que `ikAt` soit l'heure du serveur : le changement est **daté et visible**. L'appli affiche « La clé de sécurité de @bob a changé » (triangle d'alerte), bloque l'envoi jusqu'à confirmation, et retire le sceau « vérifié ».
+- Personne d'autre que le titulaire du compte ne peut écrire `keys/{uid}` (attaques A12, A13, A16).
+
+### 2.4 Stockage sur le téléphone
+
+| Secret | Où | Protection |
+|---|---|---|
+| Clé maître de l'appli (AES-256-GCM) | Android Keystore, **StrongBox** si disponible (`setIsStrongBoxBacked(true)`, repli TEE) | Non exportable ; `setUserAuthenticationRequired(true)` avec biométrie classe 3 ou code de l'appareil ; `setInvalidatedByBiometricEnrollment(true)` |
+| Clés libsignal (identité, prékeys, sessions) | Base locale **SQLCipher** (AES-256) | Clé de base aléatoire de 256 bits, enveloppée deux fois : par la clé Keystore ET par une clé dérivée du code |
+| Code Tessera (6 chiffres minimum, 8 conseillés) | Jamais stocké | **Argon2id** (m = 64 Mio, t = 3, p = 1, sel 16 octets ; repli PBKDF2-HMAC-SHA256 à 600 000 itérations si Argon2 indisponible). Délai croissant après 3 échecs, **effacement cryptographique après 10 échecs** (suppression de l'alias Keystore : tout devient illisible) |
+| Clé d'accès de boîte, clés des pièces jointes, parts Shamir | SQLCipher | Idem |
+| Messages déchiffrés | Mémoire uniquement, pendant la fenêtre de lecture | Tampons remis à zéro à la fermeture (Murmure 30 s, Souffle 60 s, Éclair 1 vue) |
+
+Pourquoi la double enveloppe : 6 chiffres = 1 million de possibilités, cassable hors ligne si l'on n'a que le code. Avec le Keystore, la clé enveloppée ne peut être testée **que sur ce téléphone**, au rythme imposé par l'appli et le matériel. La biométrie s'ajoute au code (double déverrouillage), elle ne le remplace pas.
+
+Pas de sauvegarde : `android:allowBackup="false"`, `android:fullBackupContent="false"`, `dataExtractionRules` excluant tout ; changer de téléphone = nouvelle clé d'identité (et alerte chez les contacts) ou liaison par QR depuis l'ancien appareil.
+
+---
+
+## 3. Format d'un message scellé
+
+### 3.1 Les couches, de l'intérieur vers l'extérieur
+
+```
+Contenu clair (CBOR)            : type, corps (texte | image | vocal | fichier | défi puzzle),
+                                  mode de lecture (Murmure|Souffle|Éclair), identifiant interne,
+                                  horodatage de l'auteur, rh (empreinte du secret de retrait),
+                                  références de pièce jointe (bid + clé AES + empreinte SHA-256)
+  ↓ remplissage ISO 7816-4 (0x80 puis zéros) jusqu'au palier visé
+Chiffrement Double Ratchet      : libsignal SessionCipher (AES-256-CBC + HMAC-SHA256 interne,
+                                  compteur et chaîne de messages → rejeu et ordre contrôlés)
+  ↓
+Enveloppe scellée (« sealed sender » sans certificat serveur) :
+  eph = X25519 éphémère ; k = HKDF-SHA256(ECDH(eph, ik_destinataire), "tessera-sceau-v1")
+  env = version(1) ‖ eph_pub(32) ‖ AES-256-GCM_k( uid_expéditeur ‖ ik_expéditeur ‖ message Signal )
+  ↓ ajustement : le remplissage intérieur est calculé pour que |env| tombe EXACTEMENT sur un palier
+env ∈ {256, 1024, 4096, 16 384, 65 536} octets      ← vérifié par les règles (A24)
+```
+
+Le destinataire ouvre l'enveloppe, lit l'identité de l'expéditeur, puis **prouve** cette identité en déchiffrant le message Signal dans la session liée à cette `ik` (une fausse identité ne déchiffre rien). Le serveur Signal signe d'habitude un « certificat d'expéditeur » ; sans serveur à nous, la confiance vient des numéros de sécurité.
+
+### 3.2 Document Firestore `mail/{destinataire}/items/{mid}`
+
+| Champ | Rôle | Règle |
+|---|---|---|
+| `mid` (identifiant) | Aléatoire, 128 bits en base64url : **capacité** de lecture pour l'expéditeur | 22 à 40 caractères `[A-Za-z0-9_-]` (A39) |
+| `env` | Enveloppe scellée | octets, palier exact (A24, A25) |
+| `ak` | Clé d'accès à la boîte (§ 3.4) | 32 octets, `SHA-256(ak) == akh` de la boîte (A20) |
+| `rh` | `SHA-256(r)`, r = secret de retrait connu du seul expéditeur | 32 octets |
+| `at` | Heure d'envoi | **`== request.time`** (horloge serveur, A22) |
+| `exp` | Date de purge TTL | entre +23 h et +24 h de l'heure serveur (A23) |
+| `st` | État : `s` scellé, `o` ouvert, `r` retrait demandé, `x` retiré, `n` retrait refusé | création en `s` uniquement |
+| `g` (optionnel) | Autorisation de partage consommée (transfert) | § 4.2 |
+| `rr`, `ack` | Secret de retrait révélé ; accusé signé du destinataire | § 4.1 |
+
+**Aucun champ expéditeur.** Ajouter `from` ou tout autre champ est refusé (A21).
+
+### 3.3 Expiration et durée de lecture
+
+- 24 h après `at` : lecture refusée par les règles (A33), purge TTL sur `exp`, effacement local par une tâche WorkManager et à chaque ouverture de l'appli.
+- La durée de lecture (Murmure 30 s, Souffle 60 s, Éclair 1 vue) est **dans** le contenu chiffré : le serveur ne la connaît pas.
+
+### 3.4 Clé d'accès (anti-spam, anti-inconnus, blocage)
+
+Chaque utilisateur tire une clé d'accès `ak` (32 octets) et publie seulement `akh = SHA-256(ak)` dans `mail/{uid}`. Il remet `ak` à ses contacts **dans un message chiffré**. Sans `ak`, impossible de déposer un message (A20). **Bloquer** quelqu'un = tirer une nouvelle `ak` et la remettre aux autres contacts : le bloqué ne peut plus rien déposer. Une seule `ak` pour tous les contacts : le serveur ne peut pas distinguer les expéditeurs entre eux.
+
+Les **inconnus** passent par `req/{uid}/items/{rid}` (demande de contact : enveloppe de 1 ou 4 Kio, quota, lecture par le seul destinataire).
+
+### 3.5 Pièces de puzzle et bruit
+
+- Le message reste **chiffré** jusqu'au déverrouillage (code + biométrie si demandé) : aucune image en clair n'existe avant.
+- Les pièces verrouillées sont remplies de **bruit dérivé du chiffré** : `graine = HKDF(SHA-256(env), "tessera-bruit")` → générateur pseudo-aléatoire → texture. Le bruit ne contient aucune information sur le clair.
+- Au déverrouillage : déchiffrement en mémoire, reconstruction animée (2 à 2,5 s), révélation sous le doigt ; à la fin de la fenêtre, tampons bitmap et texte remis à zéro.
+- Vocaux : bruit brouillé par défaut ; le clair n'est joué qu'après déverrouillage, avec `ALLOW_CAPTURE_BY_NONE`.
+
+### 3.6 Pièces jointes (Spark : Firestore)
+
+`blobs/{bid}` (propriétaire `o`, nombre de morceaux `n` ≤ 64, `at`, `exp`) et `blobs/{bid}/c/{i}` (morceau `d` d'exactement 262 144 octets). Le fichier est chiffré en AES-256-GCM avec une clé aléatoire, remplie au multiple de 256 Kio, découpée ; la clé, `bid` et l'empreinte voyagent dans le message chiffré. Morceaux immuables (A44), propriétaire seul (A42), bornés (A41, A43), illisibles après 24 h (A40), impossibles à ajouter après expiration (A61). Taille maximale : 16 Mio par pièce jointe.
+
+---
+
+## 4. Retrait, partage, coffre
+
+### 4.1 Retrait d'un message (5 min, non ouvert)
+
+```
+   expéditeur                          serveur (règles)                      destinataire
+   envoie st=s, rh=SHA256(r) ───────►  at = heure serveur
+                                                                    (s'il ouvre : st=o, seulement
+                                                                     si son « lu » est visible)
+   « Retirer » (≤ 5 min) : st=r, rr=r, env vidé ──►
+                       vérifie : SHA256(rr)==rh · st==s · now < at+5 min
+                               · « lu » visible chez le destinataire depuis avant l'envoi
+                               · « lu » visible chez l'expéditeur depuis avant l'envoi
+                               · contenu effacé sur le serveur dans la même écriture
+                                                         ◄────────── le téléphone décide et signe :
+                                                                     st=x (détruit partout) ou
+                                                                     st=n (déjà ouvert hors ligne)
+   vérifie la signature (ik du destinataire) → « Message retiré » ou « Retrait refusé »
+```
+
+- **Règle « lu masqué = pas de retrait », appliquée dans les deux sens par le serveur.** Si l'expéditeur masque son « lu », il ne peut pas retirer (réciprocité). Si le destinataire masque son « lu », personne ne peut lui retirer de message : sinon l'échec du retrait trahirait la lecture. Le serveur vérifie `rv == true` et `rvAt <= at` pour les deux boîtes. Rallumer le « lu » juste avant de retirer ne sert à rien (A32), car `rvAt` est daté par le serveur.
+- Les réglages de boîte (`rv`, `rvAt`) ne sont lisibles que par leur titulaire (A62) : un refus de retrait ne dit pas pourquoi.
+- Quand le « lu » est masqué, l'état `o` est interdit (A63), donc l'expéditeur ne peut rien déduire en relisant le document.
+- **Le serveur ne vérifie pas les signatures** (les règles ne savent pas faire de cryptographie à clé publique). La signature `ack` est vérifiée par le téléphone de l'expéditeur.
+
+### 4.2 Partage avec consentement (autorisation signée)
+
+1. Bob veut transmettre un message d'Alice à Carol. Il le demande à Alice (message chiffré).
+2. Alice crée `grants/{gid}` : `a` = Alice (forcément l'auteur connecté, A50), `b` = Bob, `c` = Carol, `fp` = SHA-256 du contenu, `sig` = signature XEdDSA d'Alice sur (gid, b, c, fp, exp), `exp` à 10 min au plus, `u = false`.
+3. Bob transfère : dans **un même lot**, il marque l'autorisation consommée (`u = true`, `mid`) et dépose le message chez Carol avec `g = gid`. Les règles exigent : Bob est bien `b` (A47), autorisation pas encore utilisée (A45), non expirée (A48), destinataire = `c` (A46), aucune autre modification (A46). Un transfert marqué sans consommation est refusé (A49).
+4. Le téléphone de Carol vérifie la signature d'Alice et l'empreinte avant d'afficher « Partagé avec l'accord de @alice ».
+
+Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autorisation garantit qu'un contenu présenté comme « d'Alice » l'est vraiment, avec son accord ; elle ne peut pas empêcher la recopie (§ 11).
+
+### 4.3 Coffre de Cercle (Shamir 3 sur 5)
+
+- Clé de coffre aléatoire de 256 bits, partagée en 5 parts (Shamir sur GF(256), seuil 3). Chaque membre reçoit **sa** part dans un message chiffré ; aucune part n'est stockée sur le serveur.
+- `vaults/{vid}` contient seulement l'enveloppe chiffrée du coffre, la liste des membres `m` (nécessaire au contrôle d'accès), le seuil `k` et une version `v`.
+- Ouvrir le coffre : le demandeur sollicite les autres membres ; chacun **approuve sur son téléphone** et renvoie sa part chiffrée ; le coffre est reconstitué en mémoire puis effacé.
+- Règles : lecture par les membres seulement (A52) ; **composition et seuil immuables**. Un membre ne peut ni exclure, ni coopter, ni baisser le seuil (A53, A64, A77). Le départ volontaire est permis (L21). Les versions sont strictement croissantes (A54).
+- Limite : un membre peut remplacer l'enveloppe par du contenu illisible (vandalisme). Le contenu est signé par son auteur et chaque téléphone garde la dernière version valide.
+
+---
+
+## 5. Suppression en 24 h (quatre couches)
+
+1. **Règles** : toute lecture d'un message, d'une pièce jointe ou d'un morceau est refusée 24 h après `at` (heure serveur), même si la purge n'a pas encore eu lieu (A33, A40). En option Storage : `resource.timeCreated + 24 h` (A57).
+2. **TTL Firestore** sur le champ `exp` des groupes `items`, `blobs`, `c`, `grants` (déclaré dans `firestore.indexes.json`, `ttl: true`). Google indique une purge « généralement sous 24 h » après l'échéance : `exp` vaut au plus +24 h, donc suppression physique sous 48 h au pire.
+3. **Suppression active** : le destinataire supprime chaque message après lecture ou à l'échéance ; l'expéditeur supprime ses en-têtes et morceaux de pièces jointes ; le compteur `rate.m` est effacé après usage.
+4. **Local** : WorkManager (toutes les 15 min) et chaque ouverture de l'appli effacent les messages de plus de 24 h dans SQLCipher (`DELETE` puis `VACUUM` périodique ; les clés de message du Double Ratchet sont déjà détruites après déchiffrement).
+
+Limite : la liste de sa propre boîte par le destinataire peut encore montrer ses documents expirés tant que la purge n'est pas passée (les règles ne peuvent pas filtrer une requête de liste sur l'heure). L'appli les ignore et les supprime.
+
+---
+
+## 6. Protections de l'appareil (côté appli, `app/`)
+
+| Mesure | Détail |
+|---|---|
+| Anti-capture d'écran | `WindowManager.LayoutParams.FLAG_SECURE` sur **toutes** les fenêtres, y compris les dialogues et la vue « Récents » (`setRecentsScreenshotEnabled(false)` sur Android 13+) |
+| Anti-capture audio | `AudioAttributes.Builder().setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)` sur tous les lecteurs ; `android:allowAudioPlaybackCapture="false"` dans le manifeste |
+| Verrouillage | Verrouillage immédiat au passage en arrière-plan (`ProcessLifecycleOwner`), au bout de 60 s d'inactivité, et à l'extinction de l'écran |
+| Intégrité | **App Check + Play Integrity** (jeton attaché à chaque requête Firebase) ; « Appliquer » activé dans la console pour Firestore (et Storage, Auth) |
+| Root / hook | Détection au mieux (su, Magisk, Frida, Xposed, débogueur, émulateur) : **avertissement et retrait des fonctions sensibles** (Éclair, coffre), jamais de blocage sec (trop de faux positifs) |
+| Sauvegarde | `allowBackup="false"`, règles d'extraction vides, pas d'export, pas de partage système (`Intent.ACTION_SEND` absent, presse-papiers désactivé sur les messages) |
+| Journaux | Aucun journal contenant du contenu, des clés, des uid ou des jetons ; `Log.*` retiré en release par R8 (`-assumenosideeffects`) |
+| Réseau | `network_security_config` : `cleartextTrafficPermitted="false"`, autorités de confiance limitées au système ; épinglage des racines Google (GTS Root R1-R4, GlobalSign R4) avec une date d'expiration de l'épinglage et une racine de secours (un épinglage trop strict casserait l'appli lors d'une rotation Google) |
+| Code | R8 / minification et obfuscation en release, `debuggable=false`, signature v2/v3, `android:exported="false"` partout sauf l'activité principale |
+| Claviers | `IME_FLAG_NO_PERSONALIZED_LEARNING` et `TYPE_TEXT_FLAG_NO_SUGGESTIONS` dans les champs de saisie de messages et du code |
+| Notifications | Contenu générique uniquement (« Nouveau message scellé »), visibilité `VISIBILITY_SECRET` sur l'écran verrouillé |
+
+---
+
+## 7. Comptes et Firebase Spark
+
+### 7.1 Authentification
+
+- E-mail + mot de passe (**e-mail vérifié obligatoire**) ou Google. Les règles exigent `email_verified == true` et `sign_in_provider ∈ {password, google.com}` : anonyme, téléphone et jeton personnalisé sont refusés (A02, A03, A74).
+- Console : activer la **protection contre l'énumération des e-mails**, une politique de mot de passe (12 caractères minimum), désactiver tous les autres fournisseurs.
+- Inscription : déclaration « j'ai 15 ans ou plus » (`age15 == true` exigé, A11), pseudo unique `@pseudo` (3 à 20 caractères `a-z 0-9 _`, A10), créé dans le même lot que le profil. Changement de pseudo : l'ancien est libéré dans le même lot (A09, A60, A67, A75).
+
+### 7.2 App Check
+
+App Check **n'est pas vérifiable dans les règles** : on l'active dans la console (Firestore, Storage, Authentication → « Appliquer »). Les émulateurs ne l'appliquent pas, donc l'attaque « sans App Check » ne peut pas être testée automatiquement : elle figure dans la liste de contrôle de mise en production (§ 10).
+
+### 7.3 Quotas anti-spam dans les règles (sans Cloud Functions)
+
+Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/`dn` (fenêtre de 24 h, 600 unités au plus), `m` (étiquette de l'objet payé, 120 caractères au plus). Toute création coûteuse (message, demande, en-tête ou morceau de pièce jointe, autorisation, consommation de prékey, coffre, signalement) doit, **dans le même lot**, incrémenter le compteur de 1 et y inscrire son étiquette exacte (`m:<dest>/<mid>`, `q:…`, `b:…`, `c:…/i`, `g:…`, `k:<uid>/<kid>`, `j:<uid>/<kid>`, `v:…`, `r:…`).
+
+- Une seule étiquette par lot ⇒ **un seul objet par unité** (A36, A15).
+- Pas de suppression du compteur, pas de décrément, pas de fenêtre anticipée ou antidatée (A37) ; personne ne peut dépenser le compteur d'un autre (A21, A76).
+- Le plafond journalier protège le quota Spark du projet (20 000 écritures par jour, tous utilisateurs confondus) contre un compte unique (A65).
+
+### 7.4 Ce que Spark impose
+
+| Besoin | Sans Spark | Choix Tessera |
+|---|---|---|
+| Logique serveur | Cloud Functions | Règles de sécurité + TTL |
+| Pièces jointes | Cloud Storage (Blaze obligatoire depuis 2024, accès coupé aux projets Spark le 03/02/2026) | Morceaux chiffrés dans Firestore ; `storage.rules` prêtes si passage en Blaze |
+| Notifications push | Envoi FCM depuis un serveur (compte de service) | **Pas de push serveur** : écouteur Firestore quand l'appli est ouverte, vérification périodique WorkManager (15 min minimum imposé par Android) quand elle est fermée. Notification locale générique |
+| Appels audio/vidéo | Serveur de signalisation + TURN | Signalisation par messages scellés ; WebRTC en pair-à-pair ; serveurs STUN publics ; **sans TURN, certains réseaux (4G avec NAT symétrique) ne connecteront pas** |
+
+---
+
+## 8. Modèle de données (ce qui est sur le serveur)
+
+| Chemin | Champs | Lecture | Écriture |
+|---|---|---|---|
+| `users/{uid}` | handle, age15, createdAt | titulaire | titulaire |
+| `handles/{h}` | uid | tout compte vérifié, **un par un** (pas de liste) | création unique liée au profil ; libération par le titulaire |
+| `keys/{uid}` | paquet libsignal (§ 2.1) | tout compte vérifié, un par un | titulaire |
+| `keys/{uid}/otpk/{kid}`, `/otpq/{kid}` | prékey (+ signature Kyber) | 1 à la fois | dépôt : titulaire ; consommation : tout compte, contre 1 unité |
+| `mail/{uid}` | akh, rv, rvAt | titulaire | titulaire (rvAt daté par le serveur) |
+| `mail/{uid}/items/{mid}` | env, ak, rh, at, exp, st [g, rr, ack] | titulaire (liste ≤ 200) ; expéditeur par l'identifiant secret ; < 24 h | dépôt avec clé d'accès + 1 unité ; transitions s→o, s→r, r→x/n |
+| `req/{uid}/items/{rid}` | env, at, exp | titulaire | inconnu, 1 unité |
+| `blobs/{bid}`, `blobs/{bid}/c/{i}` | o, n, at, exp / d, at, exp | qui connaît `bid`, < 24 h | propriétaire, 1 unité par objet, immuable |
+| `grants/{gid}` | a, b, c, fp, sig, at, exp, u [mid] | a, b, c | création par a ; consommation unique par b |
+| `vaults/{vid}` | m, k, env, v, at | membres | membres (version +1) ; départ volontaire |
+| `reports/{rid}` | by, t, r, at [ev] | **personne** (modération via la console) | tout compte, 1 unité |
+| `rate/{uid}` | ws, n, ds, dn, m | titulaire | titulaire, selon § 7.3 |
+
+Tout le reste est refusé, y compris les requêtes de groupe de collections (A59) et l'énumération (A04, A05, A17).
+
+---
+
+## 9. Ce que le serveur apprend malgré tout (métadonnées)
+
+| Information | Visible ? | Commentaire |
+|---|---|---|
+| Contenu, pièces jointes, vocaux, durée de lecture, mode | Non | Chiffré de bout en bout |
+| Expéditeur d'un message (dans les données stockées) | Non | Enveloppe scellée ; mais **à l'instant de l'écriture**, Firebase sait quel compte écrit (jeton d'authentification) et `rate.m` garde brièvement la dernière destination (effacée après envoi) |
+| Destinataire | Oui | Chemin `mail/{uid}` |
+| Heure et taille par palier | Oui | 5 paliers seulement |
+| Graphe social | Partiellement | Pas de liste de contacts côté serveur ; corrélation possible par l'heure des écritures et des lectures ; les autorisations de partage nomment a, b, c pendant 10 min (puis purge) ; les coffres listent leurs membres |
+| Statut « lu » | Seulement si l'utilisateur le laisse visible | `o` interdit si masqué |
+| Adresse IP, appareil | Oui, pour Google | Inhérent à tout service en ligne ; un VPN ou Tor (Orbot) réduit cela |
+
+---
+
+## 10. Liste de contrôle de mise en production
+
+1. `firebase deploy --only firestore:rules,firestore:indexes` (règles et TTL) ; vérifier dans la console que les 4 politiques TTL sont « actives ».
+2. App Check : fournisseur Play Integrity, **Appliquer** pour Firestore et Authentication (et Storage si Blaze).
+3. Authentication : seulement E-mail/Mot de passe et Google ; protection contre l'énumération des e-mails ; politique de mot de passe ; domaines autorisés réduits.
+4. CI : `firebase/ci/regles-firebase.yml` copié dans `.github/workflows/` ; la batterie doit passer **contre l'émulateur officiel** avant chaque déploiement de règles.
+5. Alertes de quota Spark (Firestore : lectures, écritures, stockage) surveillées ; procédure : désactiver les comptes abusifs depuis la console.
+6. Appli : FLAG_SECURE, `ALLOW_CAPTURE_BY_NONE`, `allowBackup=false`, `network_security_config`, R8, aucun journal sensible (revue de code).
+7. Aucune clé de compte de service dans l'APK ni dans le dépôt GitHub.
+
+---
+
+## 11. Risques résiduels (honnêtes)
+
+1. **Épuisement des quotas Spark par une armée de faux comptes.** Les quotas sont par compte ; les limites Spark sont par projet (50 000 lectures, 20 000 écritures par jour). Les lectures ne peuvent pas être limitées par des règles. Parades : e-mail vérifié, App Check, surveillance, désactivation des comptes. Fermer complètement ce risque demande un serveur (Blaze).
+2. **Métadonnées visibles par Google** (§ 9) : qui écrit, quand, vers quelle boîte, adresse IP.
+3. **Âge déclaratif** : un enfant de moins de 15 ans peut mentir.
+4. **Capture analogique** : photo de l'écran avec un autre appareil ; FLAG_SECURE ne protège que contre les captures logicielles.
+5. **Destinataire malveillant** : il peut refuser un retrait, recopier un contenu partagé ; l'autorisation prouve l'origine, elle n'empêche pas la recopie.
+6. **Compte Firebase volé** (mot de passe) : l'attaquant peut publier une nouvelle clé d'identité. Elle est datée par le serveur et déclenche l'alerte chez tous les contacts ; un contact vérifié en face à face voit l'alerte rouge.
+7. **Téléphone rooté avec outillage avancé** : la détection est au mieux ; StrongBox limite les dégâts.
+8. **Pas de push serveur, pas de TURN** sur Spark : notifications retardées (jusqu'à 15 min appli fermée), appels parfois impossibles derrière certains NAT.
+9. **Pseudo réutilisable** après libération : un nouveau titulaire de `@alice` n'a pas la clé d'Alice. Les contacts sont épinglés par uid et `ik`, jamais par pseudo.
+10. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les requêtes de liste sont évaluées sans `resource` (nos règles de liste ne dépendent que du chemin, donc c'est équivalent) ; le comptage des accès documents est approximatif.

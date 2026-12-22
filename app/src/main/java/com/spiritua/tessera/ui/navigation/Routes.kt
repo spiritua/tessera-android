@@ -1,0 +1,25 @@
+package com.spiritua.tessera.ui.navigation
+
+import kotlinx.serialization.Serializable
+
+/** Destinations type-safe (Navigation Compose 2.8+), comme WorldGreen. */
+@Serializable data object HomeRoute
+@Serializable data object MosaicRoute
+@Serializable data object RequestsRoute
+@Serializable data object ShieldRoute
+@Serializable data class ConversationRoute(val linkId: String)
+@Serializable data class OpenMessageRoute(val messageId: String)
+@Serializable data class SealRoute(val linkId: String)
+@Serializable data object CircleRoute
+@Serializable data object MultiKeyRoute
+@Serializable data class CallRoute(val linkId: String, val video: Boolean)
+@Serializable data class ContactRoute(val linkId: String)
+@Serializable data object SettingsRoute
+@Serializable data object LexiconRoute
+@Serializable data object EmojiRoute
+
+// Parcours d'accueil (avant connexion)
+@Serializable data object OnboardingRoute
+@Serializable data object LoginRoute
+@Serializable data object SignupRoute
+@Serializable data object VerifyEmailRoute

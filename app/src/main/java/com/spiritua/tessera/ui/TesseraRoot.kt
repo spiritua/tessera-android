@@ -1,0 +1,218 @@
+package com.spiritua.tessera.ui
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.spiritua.tessera.di.AppContainer
+import com.spiritua.tessera.notify.Notifier
+import com.spiritua.tessera.transport.Schema
+import com.spiritua.tessera.ui.components.NavCapsule
+import com.spiritua.tessera.ui.navigation.CallRoute
+import com.spiritua.tessera.ui.navigation.CircleRoute
+import com.spiritua.tessera.ui.navigation.ContactRoute
+import com.spiritua.tessera.ui.navigation.ConversationRoute
+import com.spiritua.tessera.ui.navigation.EmojiRoute
+import com.spiritua.tessera.ui.navigation.HomeRoute
+import com.spiritua.tessera.ui.navigation.LexiconRoute
+import com.spiritua.tessera.ui.navigation.LoginRoute
+import com.spiritua.tessera.ui.navigation.MosaicRoute
+import com.spiritua.tessera.ui.navigation.MultiKeyRoute
+import com.spiritua.tessera.ui.navigation.OnboardingRoute
+import com.spiritua.tessera.ui.navigation.OpenMessageRoute
+import com.spiritua.tessera.ui.navigation.RequestsRoute
+import com.spiritua.tessera.ui.navigation.SealRoute
+import com.spiritua.tessera.ui.navigation.SettingsRoute
+import com.spiritua.tessera.ui.navigation.ShieldRoute
+import com.spiritua.tessera.ui.navigation.SignupRoute
+import com.spiritua.tessera.ui.navigation.VerifyEmailRoute
+import com.spiritua.tessera.ui.screens.CallScreen
+import com.spiritua.tessera.ui.screens.CircleScreen
+import com.spiritua.tessera.ui.screens.ContactScreen
+import com.spiritua.tessera.ui.screens.ConversationScreen
+import com.spiritua.tessera.ui.screens.EmojiScreen
+import com.spiritua.tessera.ui.screens.HomeScreen
+import com.spiritua.tessera.ui.screens.LexiconScreen
+import com.spiritua.tessera.ui.screens.LoginScreen
+import com.spiritua.tessera.ui.screens.MosaicScreen
+import com.spiritua.tessera.ui.screens.MultiKeyScreen
+import com.spiritua.tessera.ui.screens.OnboardingScreen
+import com.spiritua.tessera.ui.screens.OpenMessageScreen
+import com.spiritua.tessera.ui.screens.OpeningScreen
+import com.spiritua.tessera.ui.screens.PinScreen
+import com.spiritua.tessera.ui.screens.RequestsScreen
+import com.spiritua.tessera.ui.screens.SealScreen
+import com.spiritua.tessera.ui.screens.SettingsScreen
+import com.spiritua.tessera.ui.screens.ShieldScreen
+import com.spiritua.tessera.ui.screens.SignupScreen
+import com.spiritua.tessera.ui.screens.VerifyEmailScreen
+
+/**
+ * Racine : animation d'ouverture → (pas de compte) accueil/connexion/inscription → (pas de code)
+ * création du code → (verrouillé) biométrie + code → appli. Le verrouillage remplace toute l'appli :
+ * l'état de navigation et les contenus déchiffrés sont abandonnés.
+ */
+@Composable
+fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
+    var opening by rememberSaveable { mutableStateOf(true) }
+    val account by container.account.state.collectAsStateWithLifecycle()
+    val locked by container.sessionLock.locked.collectAsStateWithLifecycle()
+    var pinSet by remember { mutableStateOf(container.pin.isSet) }
+
+    if (opening) {
+        OpeningScreen(onDone = { opening = false })
+        return
+    }
+    when {
+        !account.signedIn -> AuthFlow(container)
+        !pinSet -> PinScreen(container, activity, setup = true) { pinSet = true }
+        locked -> PinScreen(container, activity, setup = false) {}
+        else -> MainFlow(container, activity)
+    }
+}
+
+@Composable
+private fun AuthFlow(container: AppContainer) {
+    val nav = rememberNavController()
+    var pendingHandle by rememberSaveable { mutableStateOf("") }
+    NavHost(nav, startDestination = OnboardingRoute) {
+        composable<OnboardingRoute> {
+            OnboardingScreen(onLogin = { nav.navigate(LoginRoute) }, onSignup = { nav.navigate(SignupRoute) })
+        }
+        composable<LoginRoute> {
+            LoginScreen(container, onSignup = { nav.navigate(SignupRoute) }, onNeedVerify = { nav.navigate(VerifyEmailRoute) })
+        }
+        composable<SignupRoute> {
+            SignupScreen(container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) })
+        }
+        composable<VerifyEmailRoute> {
+            VerifyEmailScreen(container, pendingHandle, onBack = { nav.popBackStack() })
+        }
+    }
+}
+
+private fun NavHostController.goTab(key: String) {
+    val route: Any = when (key) {
+        "mosaique" -> MosaicRoute
+        "demandes" -> RequestsRoute
+        "bouclier" -> ShieldRoute
+        else -> HomeRoute
+    }
+    navigate(route) {
+        popUpTo(HomeRoute) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
+    val nav = rememberNavController()
+    val backStack by nav.currentBackStackEntryAsState()
+    val dest = backStack?.destination?.route.orEmpty()
+    val tab = when {
+        dest.contains("MosaicRoute") -> "mosaique"
+        dest.contains("RequestsRoute") -> "demandes"
+        dest.contains("ShieldRoute") -> "bouclier"
+        dest.contains("HomeRoute") -> "coffre"
+        else -> null
+    }
+
+    // Permission de notification (Android 13+) : « Nouveau message scellé » seulement.
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        container.vault.purgeExpired()
+    }
+    // Appli ouverte : écoute de la boîte (Firestore). Notification locale générique si nouveaux éléments.
+    LaunchedEffect(container.transport) {
+        if (container.transport.isRemote) {
+            container.transport.inbox().collect { items ->
+                val ids = items.filter { it.state == Schema.State.SEALED }.map { it.id }.toSet()
+                if (container.notifications.hasUnseen(ids)) Notifier.showSealed(activity)
+                container.notifications.markSeen(ids)
+            }
+        }
+    }
+
+    fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: "Contact"
+
+    Box(Modifier.fillMaxSize()) {
+        NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {
+            composable<HomeRoute> {
+                HomeScreen(
+                    container,
+                    onLink = { nav.navigate(ConversationRoute(it)) },
+                    onRequests = { nav.goTab("demandes") },
+                    onSettings = { nav.navigate(SettingsRoute) },
+                    onCircle = { nav.navigate(CircleRoute) },
+                    onMosaic = { nav.goTab("mosaique") },
+                )
+            }
+            composable<MosaicRoute> { MosaicScreen(container) }
+            composable<RequestsRoute> { RequestsScreen(container) }
+            composable<ShieldRoute> {
+                ShieldScreen(container, onSettings = { nav.navigate(SettingsRoute) }, onLexicon = { nav.navigate(LexiconRoute) }, onEmoji = { nav.navigate(EmojiRoute) })
+            }
+            composable<ConversationRoute> { entry ->
+                val r = entry.toRoute<ConversationRoute>()
+                ConversationScreen(
+                    container, r.linkId,
+                    onBack = { nav.popBackStack() },
+                    onOpen = { nav.navigate(OpenMessageRoute(it)) },
+                    onSeal = { nav.navigate(SealRoute(r.linkId)) },
+                    onContact = { nav.navigate(ContactRoute(r.linkId)) },
+                    onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) },
+                )
+            }
+            composable<OpenMessageRoute> { entry ->
+                val r = entry.toRoute<OpenMessageRoute>()
+                OpenMessageScreen(container, activity, r.messageId, onBack = { nav.popBackStack() }, onShare = { nav.goTab("demandes") })
+            }
+            composable<SealRoute> { entry ->
+                val r = entry.toRoute<SealRoute>()
+                SealScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
+            }
+            composable<CircleRoute> { CircleScreen(onBack = { nav.popBackStack() }, onVault = { nav.navigate(MultiKeyRoute) }) }
+            composable<MultiKeyRoute> { MultiKeyScreen(onBack = { nav.popBackStack() }) }
+            composable<CallRoute> { entry ->
+                val r = entry.toRoute<CallRoute>()
+                CallScreen(container, linkName(r.linkId), r.video, onBack = { nav.popBackStack() })
+            }
+            composable<ContactRoute> { entry ->
+                val r = entry.toRoute<ContactRoute>()
+                ContactScreen(container, r.linkId, onBack = { nav.popBackStack() }, onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) })
+            }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }) }
+            composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
+            composable<EmojiRoute> { EmojiScreen(onBack = { nav.popBackStack() }) }
+        }
+        if (tab != null) {
+            NavCapsule(
+                current = tab,
+                onTab = { nav.goTab(it) },
+                onSeal = { nav.navigate(SealRoute(container.vault.links.value.firstOrNull()?.id ?: "lea")) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tessera</string>
+    <string name="notif_channel_name">Messages scellés</string>
+    <string name="notif_channel_desc">Signale l\'arrivée d\'un message scellé, sans jamais en montrer le contenu.</string>
+    <string name="notif_new_message">Nouveau message scellé</string>
+    <string name="biometric_title">Ouvrir Tessera</string>
+    <string name="biometric_subtitle">Confirme avec ton empreinte ou ton visage</string>
+    <string name="biometric_cancel">Utiliser mon code</string>
+</resources>

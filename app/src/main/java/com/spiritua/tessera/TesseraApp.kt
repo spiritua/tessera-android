@@ -1,0 +1,31 @@
+package com.spiritua.tessera
+
+import android.app.Application
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.spiritua.tessera.di.AppContainer
+import com.spiritua.tessera.notify.InboxCheckWorker
+import com.spiritua.tessera.security.AppCheckInstaller
+
+class TesseraApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        if (container.firebaseEnabled) {
+            runCatching { AppCheckInstaller.install() }
+        }
+        // Verrouillage dès que toute l'appli passe en arrière-plan (en plus de MainActivity.onStop).
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) {
+                container.sessionLock.lock()
+            }
+        })
+        // On efface les contenus de plus de 24 h à chaque rebrouillage.
+        container.sessionLock.onLock { container.vault.relockAll() }
+        runCatching { InboxCheckWorker.schedule(this) }
+    }
+}

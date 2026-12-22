@@ -1,0 +1,424 @@
+package com.spiritua.tessera.transport.firebase
+
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
+import com.spiritua.tessera.crypto.CryptoEngine
+import com.spiritua.tessera.domain.ShareGrant
+import com.spiritua.tessera.transport.AuthOutcome
+import com.spiritua.tessera.transport.Ids
+import com.spiritua.tessera.transport.InboxItem
+import com.spiritua.tessera.transport.Schema
+import com.spiritua.tessera.transport.Transport
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+import java.util.Date
+
+/**
+ * Transport réel sur Firebase (forfait Spark) : Auth (e-mail + mot de passe), Firestore (boîte aux
+ * lettres chiffrée, clés publiques, blobs en morceaux de 256 Kio). Aligné sur firebase/firestore.rules.
+ *
+ * Le serveur ne reçoit que : des enveloppes scellées (taille fixe), des empreintes, des horodatages.
+ * Aucun champ « expéditeur » dans les messages (expéditeur scellé).
+ */
+class FirebaseTransport : Transport {
+    override val isRemote = true
+    override val label = "Serveur Tessera (Firebase)"
+
+    private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
+    private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
+
+    private fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException("Non connecté")
+
+    // ------------------------------------------------------------------ Compte
+
+    override suspend fun signUp(email: String, password: String): AuthOutcome = try {
+        val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+        val user = res.user ?: throw IllegalStateException("Compte non créé")
+        runCatching { user.sendEmailVerification().await() }
+        AuthOutcome.Ok(user.uid, user.isEmailVerified)
+    } catch (e: Exception) {
+        AuthOutcome.Failure(FirebaseErrors.french(e))
+    }
+
+    override suspend fun signIn(email: String, password: String): AuthOutcome = try {
+        val res = auth.signInWithEmailAndPassword(email.trim(), password).await()
+        val user = res.user ?: throw IllegalStateException("Connexion refusée")
+        AuthOutcome.Ok(user.uid, user.isEmailVerified)
+    } catch (e: Exception) {
+        AuthOutcome.Failure(FirebaseErrors.french(e))
+    }
+
+    override suspend fun sendVerificationEmail(): Boolean =
+        runCatching { auth.currentUser?.sendEmailVerification()?.await(); true }.getOrDefault(false)
+
+    override suspend fun refreshEmailVerified(): Boolean {
+        val user = auth.currentUser ?: return false
+        return try {
+            user.reload().await()
+            val fresh = auth.currentUser
+            if (fresh != null && fresh.isEmailVerified) {
+                fresh.getIdToken(true).await()
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun currentUid(): String? = auth.currentUser?.uid
+
+    override suspend fun signOut() = auth.signOut()
+
+    // ------------------------------------------------------------------ Profil, pseudo, clés
+
+    override suspend fun claimHandle(handle: String): Result<Unit> = runCatching {
+        require(Schema.HANDLE_REGEX.matches(handle)) { "Pseudo invalide" }
+        val uid = me()
+        val batch = db.batch()
+        batch.set(
+            db.collection(Schema.USERS).document(uid),
+            mapOf("handle" to handle, "age15" to true, "createdAt" to FieldValue.serverTimestamp()),
+        )
+        batch.set(db.collection(Schema.HANDLES).document(handle), mapOf("uid" to uid))
+        batch.commit().await()
+        Unit
+    }
+
+    override suspend fun lookupHandle(handle: String): String? = runCatching {
+        val snap = db.collection(Schema.HANDLES).document(handle).get().await()
+        snap.getString("uid")
+    }.getOrNull()
+
+    override suspend fun publishKeys(bundle: CryptoEngine.PublicBundle): Result<Unit> = runCatching {
+        require(bundle.isAcceptable()) { "Paquet de clés incomplet (prékey Kyber obligatoire)" }
+        val ref = db.collection(Schema.KEYS).document(me())
+        val existing = ref.get().await()
+        val sameIdentity = existing.exists() &&
+            existing.getBlob("ik")?.toBytes()?.contentEquals(bundle.identityKey) == true
+        val data = hashMapOf<String, Any>(
+            "ik" to Blob.fromBytes(bundle.identityKey),
+            "spk" to Blob.fromBytes(bundle.signedPreKey),
+            "spkId" to bundle.signedPreKeyId.toLong(),
+            "spkSig" to Blob.fromBytes(bundle.signedPreKeySignature),
+            "pq" to Blob.fromBytes(bundle.kyberPreKey),
+            "pqId" to bundle.kyberPreKeyId.toLong(),
+            "pqSig" to Blob.fromBytes(bundle.kyberPreKeySignature),
+            "reg" to bundle.registrationId.toLong(),
+        )
+        // Clé d'identité inchangée : on garde ikAt ; sinon ikAt = heure serveur (alerte chez les contacts).
+        data["ikAt"] = if (sameIdentity) existing.getTimestamp("ikAt") ?: FieldValue.serverTimestamp()
+                       else FieldValue.serverTimestamp()
+        ref.set(data).await()
+        Unit
+    }
+
+    override suspend fun fetchKeys(uid: String): CryptoEngine.PublicBundle? = try {
+        val s = db.collection(Schema.KEYS).document(uid).get().await()
+        if (!s.exists()) {
+            null
+        } else {
+            var bundle = CryptoEngine.PublicBundle(
+                registrationId = s.getLong("reg")!!.toInt(),
+                deviceId = 1,
+                identityKey = s.bytes("ik"),
+                signedPreKeyId = s.getLong("spkId")!!.toInt(),
+                signedPreKey = s.bytes("spk"),
+                signedPreKeySignature = s.bytes("spkSig"),
+                kyberPreKeyId = s.getLong("pqId")!!.toInt(),
+                kyberPreKey = s.bytes("pq"),
+                kyberPreKeySignature = s.bytes("pqSig"),
+            )
+            // Prékeys à usage unique : on en prend une de chaque (liste limitée à 1), consommée
+            // (supprimée) contre une unité de quota. Stock vide : prékeys de dernier recours.
+            consumeOneTime(uid, Schema.OTPK)?.let { (kid, d) ->
+                bundle = bundle.copy(preKeyId = kid, preKey = d.bytes("pk"))
+            }
+            consumeOneTime(uid, Schema.OTPQ)?.let { (kid, d) ->
+                bundle = bundle.copy(kyberPreKeyId = kid, kyberPreKey = d.bytes("pk"), kyberPreKeySignature = d.bytes("sig"))
+            }
+            if (bundle.isAcceptable()) bundle else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun consumeOneTime(uid: String, kind: String): Pair<Int, DocumentSnapshot>? = try {
+        val col = db.collection(Schema.KEYS).document(uid).collection(kind)
+        val doc = col.limit(1).get().await().documents.firstOrNull()
+        val kid = doc?.id?.toIntOrNull()
+        if (doc == null || kid == null) {
+            null
+        } else {
+            val label = if (kind == Schema.OTPK) Schema.Quota.otpk(uid, doc.id) else Schema.Quota.otpq(uid, doc.id)
+            withQuota(label) { b -> b.delete(doc.reference) }
+            kid to doc
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    override suspend fun publishOneTimeKeys(keys: CryptoEngine.OneTimeKeys): Result<Unit> = runCatching {
+        val base = db.collection(Schema.KEYS).document(me())
+        // Lots de 200 écritures (limite Firestore : 500 par lot).
+        (keys.ecKeys.map { (id, pk) -> Triple(Schema.OTPK, id, mapOf<String, Any>("pk" to Blob.fromBytes(pk))) } +
+            keys.kyberKeys.map { (id, pk, sig) ->
+                Triple(Schema.OTPQ, id, mapOf<String, Any>("pk" to Blob.fromBytes(pk), "sig" to Blob.fromBytes(sig)))
+            })
+            .chunked(200)
+            .forEach { part ->
+                val batch = db.batch()
+                part.forEach { (kind, id, data) -> batch.set(base.collection(kind).document(id.toString()), data) }
+                batch.commit().await()
+            }
+    }
+
+    private fun DocumentSnapshot.bytes(field: String): ByteArray =
+        getBlob(field)?.toBytes() ?: throw IllegalStateException("champ $field manquant")
+
+    // ------------------------------------------------------------------ Boîte aux lettres
+
+    override suspend fun configureMailbox(accessKeyHash: ByteArray, readVisible: Boolean): Result<Unit> = runCatching {
+        require(accessKeyHash.size == 32)
+        val ref = db.collection(Schema.MAIL).document(me())
+        val existing = ref.get().await()
+        val keepAt = existing.exists() && existing.getBoolean("rv") == readVisible
+        ref.set(
+            mapOf(
+                "akh" to Blob.fromBytes(accessKeyHash),
+                "rv" to readVisible,
+                "rvAt" to (if (keepAt) existing.getTimestamp("rvAt") ?: FieldValue.serverTimestamp()
+                           else FieldValue.serverTimestamp()),
+            ),
+        ).await()
+        Unit
+    }
+
+    /**
+     * Lot « avec une unité de quota » : le compteur rate/{moi} est réécrit EN ENTIER (ws, n, ds, dn, m)
+     * avec l'étiquette exacte de l'objet payé, dans le MÊME WriteBatch que cet objet ([writes]).
+     * Les règles vérifient l'état après le lot (getAfter). En cas de refus (course entre deux envois
+     * ou décalage d'horloge sur la fenêtre), on relit le compteur et on retente une fois.
+     */
+    private suspend fun withQuota(label: String, writes: (WriteBatch) -> Unit) {
+        try {
+            commitWithQuota(label, writes)
+        } catch (e: Exception) {
+            commitWithQuota(label, writes)
+        }
+    }
+
+    private suspend fun commitWithQuota(label: String, writes: (WriteBatch) -> Unit) {
+        val rateRef: DocumentReference = db.collection(Schema.RATE).document(me())
+        val snap = rateRef.get(Source.SERVER).await()
+        val nowMs = System.currentTimeMillis()
+        val batch = db.batch()
+        if (!snap.exists()) {
+            batch.set(
+                rateRef,
+                mapOf(
+                    "ws" to FieldValue.serverTimestamp(), "n" to 1L,
+                    "ds" to FieldValue.serverTimestamp(), "dn" to 1L,
+                    "m" to label,
+                ),
+            )
+        } else {
+            val ws = snap.getTimestamp("ws")
+            val ds = snap.getTimestamp("ds")
+            val n = snap.getLong("n") ?: 0L
+            val dn = snap.getLong("dn") ?: 0L
+            val resetW = ws == null || nowMs >= ws.toDate().time + 10 * 60_000L
+            val resetD = ds == null || nowMs >= ds.toDate().time + 24 * 3_600_000L
+            val data = HashMap<String, Any>()
+            data["ws"] = if (resetW) FieldValue.serverTimestamp() else (ws ?: FieldValue.serverTimestamp())
+            data["n"] = if (resetW) 1L else n + 1
+            data["ds"] = if (resetD) FieldValue.serverTimestamp() else (ds ?: FieldValue.serverTimestamp())
+            data["dn"] = if (resetD) 1L else dn + 1
+            data["m"] = label
+            batch.set(rateRef, data)
+        }
+        writes(batch)
+        batch.commit().await()
+    }
+
+    private fun exp24(): Timestamp = Timestamp(Date(System.currentTimeMillis() + 23L * 3_600_000 + 50 * 60_000))
+
+    override suspend fun send(toUid: String, accessKey: ByteArray, envelope: ByteArray, retractHash: ByteArray): Result<String> = runCatching {
+        require(envelope.size in Schema.ENVELOPE_SIZES) { "Taille d'enveloppe refusée" }
+        require(accessKey.size == 32 && retractHash.size == 32)
+        val mid = Ids.random()
+        val ref = db.collection(Schema.MAIL).document(toUid).collection(Schema.ITEMS).document(mid)
+        withQuota(Schema.Quota.message(toUid, mid)) { b ->
+            b.set(
+                ref,
+                mapOf(
+                    Schema.Item.ENV to Blob.fromBytes(envelope),
+                    Schema.Item.ACCESS_KEY to Blob.fromBytes(accessKey),
+                    Schema.Item.RETRACT_HASH to Blob.fromBytes(retractHash),
+                    Schema.Item.AT to FieldValue.serverTimestamp(),
+                    Schema.Item.EXP to exp24(),
+                    Schema.Item.STATE to Schema.State.SEALED,
+                ),
+            )
+        }
+        mid
+    }
+
+    override fun inbox(): Flow<List<InboxItem>> = callbackFlow {
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val registration = db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS)
+            .limit(Schema.INBOX_LIMIT)
+            .addSnapshotListener { snap, error ->
+                if (error != null || snap == null) return@addSnapshotListener
+                val items = snap.documents.mapNotNull { d ->
+                    val env = d.getBlob(Schema.Item.ENV)?.toBytes() ?: return@mapNotNull null
+                    InboxItem(
+                        id = d.id,
+                        envelope = env,
+                        sentAt = d.getTimestamp(Schema.Item.AT)?.toDate()?.time ?: System.currentTimeMillis(),
+                        state = d.getString(Schema.Item.STATE) ?: Schema.State.SEALED,
+                    )
+                }
+                trySend(items)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    private fun item(uid: String, mid: String) =
+        db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS).document(mid)
+
+    override suspend fun markOpened(messageId: String): Result<Unit> = runCatching {
+        item(me(), messageId).update(Schema.Item.STATE, Schema.State.OPENED).await()
+        Unit
+    }
+
+    override suspend fun requestRetraction(toUid: String, messageId: String, retractSecret: ByteArray): Result<Unit> = runCatching {
+        require(retractSecret.size == 32)
+        item(toUid, messageId).update(
+            mapOf(
+                Schema.Item.STATE to Schema.State.RETRACT_REQUESTED,
+                Schema.Item.RETRACT_SECRET to Blob.fromBytes(retractSecret),
+                Schema.Item.ENV to Blob.fromBytes(ByteArray(0)),
+            ),
+        ).await()
+        Unit
+    }
+
+    override suspend fun answerRetraction(messageId: String, accepted: Boolean, signature: ByteArray): Result<Unit> = runCatching {
+        require(signature.size == 64)
+        item(me(), messageId).update(
+            mapOf(
+                Schema.Item.STATE to (if (accepted) Schema.State.RETRACTED else Schema.State.RETRACT_REFUSED),
+                Schema.Item.ACK to Blob.fromBytes(signature),
+            ),
+        ).await()
+        Unit
+    }
+
+    override suspend fun deleteFromInbox(messageId: String): Result<Unit> = runCatching {
+        item(me(), messageId).delete().await()
+        Unit
+    }
+
+    // ------------------------------------------------------------------ Blobs (morceaux de 256 Kio)
+
+    override suspend fun uploadBlob(ciphertext: ByteArray): Result<String> = runCatching {
+        // En-tête de longueur (4 octets) + données, complété à un multiple de 256 Kio.
+        val framed = ByteArray(4 + ciphertext.size)
+        framed[0] = (ciphertext.size ushr 24).toByte()
+        framed[1] = (ciphertext.size ushr 16).toByte()
+        framed[2] = (ciphertext.size ushr 8).toByte()
+        framed[3] = ciphertext.size.toByte()
+        ciphertext.copyInto(framed, 4)
+        val n = (framed.size + Schema.CHUNK_SIZE - 1) / Schema.CHUNK_SIZE
+        require(n in 1..Schema.MAX_CHUNKS) { "Fichier trop gros (16 Mio max)" }
+        val bid = Ids.random()
+        val head = db.collection(Schema.BLOBS).document(bid)
+        val exp = exp24()
+        withQuota(Schema.Quota.blob(bid)) { b ->
+            b.set(head, mapOf("o" to me(), "n" to n.toLong(), "at" to FieldValue.serverTimestamp(), "exp" to exp))
+        }
+        for (i in 0 until n) {
+            val chunk = ByteArray(Schema.CHUNK_SIZE)
+            val from = i * Schema.CHUNK_SIZE
+            val to = minOf(framed.size, from + Schema.CHUNK_SIZE)
+            framed.copyInto(chunk, 0, from, to)
+            val cref = head.collection(Schema.CHUNKS).document(i.toString())
+            withQuota(Schema.Quota.chunk(bid, i)) { b ->
+                b.set(cref, mapOf("d" to Blob.fromBytes(chunk), "at" to FieldValue.serverTimestamp(), "exp" to exp))
+            }
+        }
+        bid
+    }
+
+    override suspend fun downloadBlob(blobId: String): Result<ByteArray> = runCatching {
+        val head = db.collection(Schema.BLOBS).document(blobId).get().await()
+        val n = head.getLong("n")?.toInt() ?: throw NoSuchElementException("Blob effacé")
+        val all = ByteArray(n * Schema.CHUNK_SIZE)
+        for (i in 0 until n) {
+            val c = db.collection(Schema.BLOBS).document(blobId).collection(Schema.CHUNKS).document(i.toString()).get().await()
+            val d = c.getBlob("d")?.toBytes() ?: throw NoSuchElementException("Morceau manquant")
+            d.copyInto(all, i * Schema.CHUNK_SIZE)
+        }
+        val len = ((all[0].toInt() and 0xFF) shl 24) or ((all[1].toInt() and 0xFF) shl 16) or
+            ((all[2].toInt() and 0xFF) shl 8) or (all[3].toInt() and 0xFF)
+        require(len in 0..(all.size - 4)) { "Blob corrompu" }
+        all.copyOfRange(4, 4 + len)
+    }
+
+    // ------------------------------------------------------------------ Partage, signalement
+
+    override suspend fun publishGrant(grant: ShareGrant): Result<Unit> = runCatching {
+        require(Ids.isValid(grant.grantId))
+        val ref = db.collection(Schema.GRANTS).document(grant.grantId)
+        withQuota(Schema.Quota.grant(grant.grantId)) { b ->
+            b.set(
+                ref,
+                mapOf(
+                    "a" to grant.authorUid,
+                    "b" to grant.requesterUid,
+                    "c" to grant.recipientUid,
+                    "fp" to Blob.fromBytes(grant.contentHash),
+                    "sig" to Blob.fromBytes(grant.signature),
+                    "at" to FieldValue.serverTimestamp(),
+                    "exp" to Timestamp(Date(System.currentTimeMillis() + ShareGrant.VALIDITY_MS - 30_000)),
+                    "u" to false,
+                ),
+            )
+        }
+    }
+
+    override suspend fun consumeGrant(grantId: String, messageId: String): Result<Unit> = runCatching {
+        db.collection(Schema.GRANTS).document(grantId).update(mapOf("u" to true, "mid" to messageId)).await()
+        Unit
+    }
+
+    override suspend fun report(targetUid: String, reason: String, evidence: ByteArray?): Result<Unit> = runCatching {
+        require(reason in Schema.REPORT_REASONS)
+        val rid = Ids.random()
+        val ref = db.collection(Schema.REPORTS).document(rid)
+        val data = hashMapOf<String, Any>(
+            "by" to me(), "t" to targetUid, "r" to reason, "at" to FieldValue.serverTimestamp(),
+        )
+        if (evidence != null) {
+            require(evidence.size in Schema.ENVELOPE_SIZES) { "Preuve : taille d'enveloppe refusée" }
+            data["ev"] = Blob.fromBytes(evidence)
+        }
+        withQuota(Schema.Quota.report(rid)) { b -> b.set(ref, data) }
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tessera</string>
+    <string name="notif_channel_name">Sealed messages</string>
+    <string name="notif_channel_desc">Tells you a sealed message arrived, never showing its content.</string>
+    <string name="notif_new_message">New sealed message</string>
+    <string name="biometric_title">Open Tessera</string>
+    <string name="biometric_subtitle">Confirm with your fingerprint or face</string>
+    <string name="biometric_cancel">Use my code</string>
+</resources>

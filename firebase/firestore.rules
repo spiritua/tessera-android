@@ -1,0 +1,315 @@
+rules_version = '2';
+
+// ============================================================================
+//  Tessera — règles Firestore (serveur aveugle, forfait Spark, sans Cloud Functions)
+//  Le serveur ne stocke que des enveloppes chiffrées de bout en bout.
+//  Toute la logique serveur tient ici : identité, quotas, délais, retrait, partage.
+//  Voir docs/SECURITE.md et docs/ATTAQUES.md.
+// ============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Outils communs ----------
+    function db() { return /databases/$(database)/documents; }
+    function connecte() { return request.auth != null; }
+    function moi() { return request.auth.uid; }
+    // Compte e-mail vérifié (mot de passe) ou Google. Anonyme, téléphone, jeton perso : refusés.
+    function verifie() {
+      return connecte()
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com'];
+    }
+    function estMoi(uid) { return verifie() && moi() == uid; }
+    function nouv() { return request.resource.data; }
+    function anc() { return resource.data; }
+    function seulement(champs) { return nouv().keys().hasOnly(champs) && nouv().keys().hasAll(champs); }
+    function changeSeulement(champs) { return nouv().diff(anc()).affectedKeys().hasOnly(champs); }
+    function idUid(x) { return x is string && x.matches('^[A-Za-z0-9]{6,128}$'); }
+    // Identifiant aléatoire non devinable (≥ 128 bits en base64url) : sert de capacité.
+    function idAlea(x) { return x is string && x.matches('^[A-Za-z0-9_-]{22,40}$'); }
+    function octets(x, n) { return x is bytes && x.size() == n; }
+    // Tailles de remplissage autorisées pour une enveloppe scellée (padding anti-métadonnées).
+    function enveloppe(x) { return x is bytes && x.size() in [256, 1024, 4096, 16384, 65536]; }
+    function vivant(at, d) { return request.time < at + d; }
+    // TTL : la date d'expiration (champ exp) sert à la purge automatique ; elle doit
+    // tomber entre 23 h et 24 h après l'heure serveur (le client ne connaît pas l'heure exacte).
+    function exp24(x) {
+      return x is timestamp
+        && x > request.time + duration.value(23, 'h')
+        && x <= request.time + duration.value(24, 'h');
+    }
+
+    // ---------- Quota anti-spam (unités) ----------
+    // Chaque création coûteuse (message, demande, morceau, autorisation, consommation de
+    // prékey, coffre, signalement) doit, DANS LE MÊME LOT, incrémenter le compteur
+    // rate/{moi} et y inscrire l'étiquette exacte de l'objet créé (champ m).
+    // Un compteur = une seule étiquette = un seul objet par lot (pas d'amplification).
+    function unite(etiquette) {
+      let p = /databases/$(database)/documents/rate/$(request.auth.uid);
+      let a = getAfter(p).data;
+      return a.m == etiquette
+        && ((exists(p) && a.n == get(p).data.n + 1)
+            || (a.ws == request.time && a.n == 1));
+    }
+
+    // Deux fenêtres : 60 unités / 10 min et 600 unités / 24 h (protège le quota Spark du projet).
+    function compteurValide() {
+      return seulement(['ws', 'n', 'ds', 'dn', 'm'])
+        && nouv().m is string && nouv().m.size() <= 120
+        && nouv().n is int && nouv().dn is int;
+    }
+    function avance(deb, cpt, duree, max) {
+      return (nouv()[deb] == anc()[deb] && request.time < anc()[deb] + duree
+              && nouv()[cpt] == anc()[cpt] + 1 && nouv()[cpt] <= max)
+          || (request.time >= anc()[deb] + duree
+              && nouv()[deb] == request.time && nouv()[cpt] == 1);
+    }
+    match /rate/{uid} {
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid) && compteurValide()
+        && nouv().ws == request.time && nouv().n == 1
+        && nouv().ds == request.time && nouv().dn == 1;
+      allow update: if estMoi(uid) && compteurValide() && (
+          (avance('ws', 'n', duration.value(10, 'm'), 60) && avance('ds', 'dn', duration.value(24, 'h'), 600))
+          // effacement de l'étiquette (ne coûte rien, ne rapporte rien)
+          || (changeSeulement(['m']) && nouv().m == '')
+        );
+      // Pas de suppression : supprimer puis recréer remettrait le compteur à zéro.
+    }
+
+    // ---------- Profil privé ----------
+    match /users/{uid} {
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid)
+        && seulement(['handle', 'age15', 'createdAt'])
+        && nouv().age15 == true
+        && nouv().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid;
+      allow update: if estMoi(uid)
+        && seulement(['handle', 'age15', 'createdAt'])
+        && changeSeulement(['handle'])
+        && (nouv().handle == anc().handle || (
+             getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid
+             && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle))));
+      // Supprimer son profil oblige à libérer son pseudo dans le même lot (anti-thésaurisation).
+      allow delete: if estMoi(uid)
+        && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle));
+    }
+
+    // ---------- Pseudos uniques ----------
+    match /handles/{h} {
+      // Lecture unitaire seulement : on cherche @pseudo exact, on n'énumère jamais.
+      allow get: if verifie();
+      allow create: if verifie()
+        && h.matches('^[a-z0-9_]{3,20}$')
+        && seulement(['uid']) && nouv().uid == moi()
+        && getAfter(/databases/$(database)/documents/users/$(moi())).data.handle == h;
+      // Libérer un pseudo seulement s'il n'est plus celui du profil (après le lot).
+      allow delete: if verifie() && anc().uid == moi()
+        && (!existsAfter(/databases/$(database)/documents/users/$(moi()))
+            || getAfter(/databases/$(database)/documents/users/$(moi())).data.handle != h);
+    }
+
+    // ---------- Clés publiques (paquet libsignal) ----------
+    function paquetValide() {
+      return seulement(['ik', 'ikAt', 'spk', 'spkId', 'spkSig', 'pq', 'pqId', 'pqSig', 'reg'])
+        && octets(nouv().ik, 33)
+        && octets(nouv().spk, 33) && nouv().spkId is int && octets(nouv().spkSig, 64)
+        && nouv().pq is bytes && nouv().pq.size() in [1568, 1569]
+        && nouv().pqId is int && octets(nouv().pqSig, 64)
+        && nouv().reg is int && nouv().reg >= 1 && nouv().reg <= 16380;
+    }
+    match /keys/{uid} {
+      allow get: if verifie();
+      allow create: if estMoi(uid) && paquetValide() && nouv().ikAt == request.time
+        && get(/databases/$(database)/documents/users/$(uid)).data.age15 == true;
+      // Changer la clé d'identité impose ikAt = maintenant : les contacts voient l'alerte.
+      allow update: if estMoi(uid) && paquetValide()
+        && ((nouv().ik == anc().ik && nouv().ikAt == anc().ikAt)
+            || (nouv().ik != anc().ik && nouv().ikAt == request.time));
+      allow delete: if estMoi(uid);
+
+      // Prékeys à usage unique (X25519) et Kyber à usage unique.
+      match /otpk/{kid} {
+        allow list: if verifie() && request.query.limit <= 1;
+        allow get: if verifie();
+        allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')
+          && seulement(['pk']) && octets(nouv().pk, 33);
+        // Consommer = supprimer, contre une unité de quota (anti-vidage).
+        allow delete: if estMoi(uid) || (verifie() && unite('k:' + uid + '/' + kid));
+      }
+      match /otpq/{kid} {
+        allow list: if verifie() && request.query.limit <= 1;
+        allow get: if verifie();
+        allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')
+          && seulement(['pk', 'sig']) && nouv().pk is bytes && nouv().pk.size() in [1568, 1569]
+          && octets(nouv().sig, 64);
+        allow delete: if estMoi(uid) || (verifie() && unite('j:' + uid + '/' + kid));
+      }
+    }
+
+    // ---------- Boîte aux lettres ----------
+    // mail/{uid} : réglages publics minimaux de la boîte.
+    //   akh  = SHA-256 de la clé d'accès (remise aux contacts, chiffrée de bout en bout) ;
+    //   rv   = statut « lu » visible ; rvAt = depuis quand (change => maintenant).
+    match /mail/{uid} {
+      // Réglages privés : les règles les lisent via get(), aucun client tiers n'en a besoin.
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid) && seulement(['akh', 'rv', 'rvAt'])
+        && octets(nouv().akh, 32) && nouv().rv is bool && nouv().rvAt == request.time;
+      allow update: if estMoi(uid) && seulement(['akh', 'rv', 'rvAt'])
+        && octets(nouv().akh, 32) && nouv().rv is bool
+        && ((nouv().rv == anc().rv && nouv().rvAt == anc().rvAt)
+            || (nouv().rv != anc().rv && nouv().rvAt == request.time));
+      allow delete: if estMoi(uid);
+
+      function boite() { return get(/databases/$(database)/documents/mail/$(uid)).data; }
+
+      match /items/{mid} {
+        // Destinataire : liste bornée. Expéditeur : lecture unitaire par capacité (mid secret).
+        allow list: if estMoi(uid) && request.query.limit <= 200;
+        allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));
+
+        // Envoi scellé : aucun champ expéditeur. Clé d'accès exigée (bloque inconnus et bloqués).
+        allow create: if verifie() && idAlea(mid)
+          && (seulement(['env', 'ak', 'rh', 'at', 'exp', 'st'])
+              || (seulement(['env', 'ak', 'rh', 'at', 'exp', 'st', 'g']) && transfertAutorise()))
+          && enveloppe(nouv().env)
+          && octets(nouv().ak, 32) && hashing.sha256(nouv().ak) == boite().akh
+          && octets(nouv().rh, 32)
+          && nouv().at == request.time && exp24(nouv().exp)
+          && nouv().st == 's'
+          && unite('m:' + uid + '/' + mid);
+
+        // Transfert : l'autorisation désignée est consommée dans le même lot.
+        function transfertAutorise() {
+          let g = /databases/$(database)/documents/grants/$(nouv().g);
+          return idAlea(nouv().g)
+            && get(g).data.u == false
+            && getAfter(g).data.u == true && getAfter(g).data.mid == mid
+            && get(g).data.c == uid;
+        }
+
+        // Chaque transition fixe elle-même les seuls champs qu'elle peut toucher.
+        allow update: if verifie() && (ouvrir() || retirer() || repondre());
+
+        // 1) Le destinataire ouvre : s -> o.
+        function ouvrir() {
+          return moi() == uid && anc().st == 's' && nouv().st == 'o' && changeSeulement(['st'])
+            && boite().rv == true;
+        }
+        // 2) L'expéditeur retire : prouve le secret r (SHA-256(r) == rh), < 5 min, non ouvert,
+        //    statut « lu » visible chez le destinataire ET chez lui depuis avant l'envoi.
+        //    Le contenu est effacé côté serveur immédiatement.
+        function retirer() {
+          let moiBoite = get(/databases/$(database)/documents/mail/$(request.auth.uid)).data;
+          return anc().st == 's' && nouv().st == 'r'
+            && changeSeulement(['st', 'rr', 'env'])
+            && octets(nouv().rr, 32) && hashing.sha256(nouv().rr) == anc().rh
+            && nouv().env.size() == 0
+            && vivant(anc().at, duration.value(5, 'm'))
+            && boite().rv == true && boite().rvAt <= anc().at
+            && moiBoite.rv == true && moiBoite.rvAt <= anc().at;
+        }
+        // 3) Le téléphone destinataire décide (signature vérifiée par l'expéditeur) :
+        //    r -> x (retiré partout) ou r -> n (refusé : déjà ouvert localement).
+        function repondre() {
+          return moi() == uid && anc().st == 'r' && nouv().st in ['x', 'n']
+            && changeSeulement(['st', 'ack']) && octets(nouv().ack, 64);
+        }
+
+        allow delete: if estMoi(uid);
+      }
+    }
+
+    // ---------- Demandes de contact (inconnus) ----------
+    match /req/{uid}/items/{rid} {
+      allow list: if estMoi(uid) && request.query.limit <= 50;
+      allow get: if estMoi(uid);
+      allow create: if verifie() && idAlea(rid) && uid != moi()
+        && seulement(['env', 'at', 'exp'])
+        && nouv().env is bytes && nouv().env.size() in [1024, 4096]
+        && nouv().at == request.time && exp24(nouv().exp)
+        && unite('q:' + uid + '/' + rid);
+      allow delete: if estMoi(uid);
+    }
+
+    // ---------- Pièces jointes chiffrées (Spark : pas de Cloud Storage) ----------
+    // blobs/{bid} : en-tête (propriétaire, nombre de morceaux) ; c/{i} : morceaux de 256 Kio.
+    match /blobs/{bid} {
+      allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));
+      allow create: if verifie() && idAlea(bid)
+        && seulement(['o', 'n', 'at', 'exp'])
+        && nouv().o == moi() && nouv().n is int && nouv().n >= 1 && nouv().n <= 64
+        && nouv().at == request.time && exp24(nouv().exp)
+        && unite('b:' + bid);
+      allow delete: if verifie() && anc().o == moi();
+
+      match /c/{i} {
+        function entete() { return get(/databases/$(database)/documents/blobs/$(bid)).data; }
+        allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));
+        allow create: if verifie() && i.matches('^[0-9]{1,2}$') && int(i) < entete().n
+          && entete().o == moi() && vivant(entete().at, duration.value(24, 'h'))
+          && seulement(['d', 'at', 'exp'])
+          && nouv().d is bytes && nouv().d.size() == 262144
+          && nouv().at == request.time && nouv().exp == entete().exp
+          && unite('c:' + bid + '/' + i);
+        allow delete: if verifie() && entete().o == moi();
+      }
+    }
+
+    // ---------- Autorisations de partage (consentement de l'auteur) ----------
+    match /grants/{gid} {
+      allow get: if verifie() && moi() in [anc().a, anc().b, anc().c];
+      allow create: if verifie() && idAlea(gid)
+        && seulement(['a', 'b', 'c', 'fp', 'sig', 'at', 'exp', 'u'])
+        && nouv().a == moi() && idUid(nouv().b) && idUid(nouv().c)
+        && octets(nouv().fp, 32) && octets(nouv().sig, 64)
+        && nouv().at == request.time
+        && nouv().exp is timestamp
+        && nouv().exp > request.time + duration.value(9, 'm')
+        && nouv().exp <= request.time + duration.value(10, 'm')
+        && nouv().u == false
+        && unite('g:' + gid);
+      // Consommation unique par le bénéficiaire, avant expiration.
+      allow update: if verifie() && moi() == anc().b
+        && anc().u == false && nouv().u == true
+        && changeSeulement(['u', 'mid']) && idAlea(nouv().mid)
+        && request.time < anc().exp && vivant(anc().at, duration.value(10, 'm'));
+      allow delete: if verifie() && moi() in [anc().a, anc().b];
+    }
+
+    // ---------- Coffres de Cercle (Shamir 3 sur 5 côté client) ----------
+    match /vaults/{vid} {
+      allow get: if verifie() && moi() in anc().m;
+      allow create: if verifie() && idAlea(vid)
+        && seulement(['m', 'k', 'env', 'v', 'at'])
+        && nouv().m is list && nouv().m.size() >= 3 && nouv().m.size() <= 12 && moi() in nouv().m
+        && nouv().k is int && nouv().k >= 2 && nouv().k <= nouv().m.size()
+        && enveloppe(nouv().env) && nouv().v == 1 && nouv().at == request.time
+        && unite('v:' + vid);
+      // Composition et seuil immuables (un membre ne peut ni exclure, ni coopter, ni baisser
+      // le seuil) ; seul le départ volontaire est permis. Nouveau Cercle = nouveau coffre.
+      allow update: if verifie() && moi() in anc().m
+        && seulement(['m', 'k', 'env', 'v', 'at']) && nouv().k == anc().k
+        && ((nouv().m == anc().m && nouv().v == anc().v + 1 && nouv().at == request.time
+             && enveloppe(nouv().env))
+            || (changeSeulement(['m']) && nouv().m == anc().m.removeAll([moi()])
+                && nouv().m.size() >= anc().k));
+      allow delete: if verifie() && moi() in anc().m;
+    }
+
+    // ---------- Signalements (lus seulement par la modération via la console) ----------
+    match /reports/{rid} {
+      allow create: if verifie() && idAlea(rid)
+        && (seulement(['by', 't', 'r', 'at']) || seulement(['by', 't', 'r', 'at', 'ev']))
+        && nouv().by == moi() && idUid(nouv().t) && nouv().t != moi()
+        && nouv().r in ['spam', 'harcelement', 'contenu_illegal', 'usurpation', 'mineur', 'autre']
+        && nouv().at == request.time
+        && (!('ev' in nouv()) || enveloppe(nouv().ev))
+        && unite('r:' + rid);
+    }
+
+    // Tout le reste est fermé (refus par défaut).
+  }
+}
