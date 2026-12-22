@@ -21,6 +21,7 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 | 4 | v2, test de mutation | 24/26 mutations détectées → 2 attaques renforcées (A45, A46) → **26/26** |
 | 5 | v2 inchangée, purge par les propriétaires (Spark refuse le TTL) | L24, L25, A78, A79 ajoutés ; 4 mutations « suppression ouverte à tous » : **104/104 tests, 30/30 mutations** |
 | Appareils | section « appareils » (devs, keys/{uid}/dev, dmail, links, reports + rcap) | 8 usages (L-D01 à L-D08) et 10 groupes d'attaques (AD01 à AD10, ~90 tentatives) dans `attaques-appareils.test.js` ; 29 mutations ajoutées : **129/129 tests, 64/64 mutations** (22/12/2026) |
+| Intégration | main (appels, vidéo) + appareils + cercles, un seul modèle de compteur | `attaques-integration.test.js` (LI01-LI05, AI01-AI04) ; rcap supprimable seulement neutre (+2 mutations) : **189/189 tests, 101/101 mutations** (22/12/2026) |
 
 ## Tableau des attaques sur les règles
 
@@ -209,6 +210,27 @@ Batterie : `firebase/tests/attaques-appareils.test.js` (règles) + tests JVM `De
 | — | Preuves de signalement altérées ou ouvertes avec une autre clé | Refusée (GCM, repère `k`) (`EvidenceSealerTest`, `tools/moderation/test_preuves.py`) |
 
 Risque résiduel nouveau : un voleur du mot de passe peut **supprimer** la liste d'appareils ou les paquets (déni de service, les messages ne vont plus qu'au téléphone principal), jamais ajouter un appareil qui lise.
+
+---
+
+## Tour « cercles » (vague 2)
+
+Section `// ===== cercles =====` des règles (Cercles, messages de groupe, ouverture de coffre) et partage entre contacts réels : 8 usages légitimes (LC01-LC08) et 12 attaques (AC01-AC12, 80 tentatives) dans `firebase/tests/attaques-cercles.test.js`, 23 mutations supplémentaires, toutes détectées. Détail : `docs/CERCLES.md` § 5.
+
+---
+
+## Intégration (branche feat/integration, 22/12/2026)
+
+Fusion de main (appels, vidéo, suppression du compte), feat/appareils et feat/cercles. **Un seul modèle de compteur** : `rate/{uid}` (unités 60 / 10 min et 600 / 24 h, étiquette exacte, volume `cs`/`cn`) pour tout ce qui coûte — messages, copies d'appareils, Cercles, coffres, ouvertures, signalements, pièces jointes —, écrit par un seul code client (`FirebaseTransport.withQuota`, réutilisé par `FirebaseCircleBackend`) ; `rcap/{uid}` s'y ajoute pour les signalements. Les deux ne sont supprimables (suppression du compte) qu'une fois neutres.
+
+| ID | Attaque | Parade |
+|---|---|---|
+| AI01 | Remettre le volume des pièces jointes à zéro en passant par une autre fonctionnalité (création de Cercle, copie d'appareil, signalement qui réécrit le compteur sans `cs`/`cn`) | `volumeAvance()` s'applique à toute mise à jour du compteur |
+| AI02 | Payer un seul objet pour deux fonctionnalités (Cercle + copie d'appareil dans le même lot) | une étiquette par lot (`unite`) |
+| AI03 | Remettre à zéro un plafond de signalements actif sous couvert de suppression du compte | `rcap` supprimable seulement fenêtre échue |
+| AI04 | Supprimer la boîte d'appareil ou la liste d'appareils d'autrui sous couvert de suppression du compte | titulaire seulement |
+
+Bogue évité : avant l'intégration, `FirebaseCircleBackend` réécrivait le compteur sans `cs`/`cn` ; avec le modèle de la vidéo, toute action de Cercle aurait été refusée dès la première pièce jointe envoyée (LI01-LI04).
 
 ---
 

@@ -143,6 +143,7 @@ fun ConversationScreen(
     onCall: (Boolean) -> Unit,
     onCamera: () -> Unit = {},
     onVideoCamera: () -> Unit = {},
+    onChallenge: () -> Unit = {},
 ) {
     val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
@@ -265,6 +266,10 @@ fun ConversationScreen(
                 Spacer(Modifier.width(8.dp))
                 IconBubble(TIcons.Video) { onCall(true) }
                 Spacer(Modifier.width(8.dp))
+                if (remote) {
+                    IconBubble(TIcons.Piece, tint = TColors.Gold, onClick = onChallenge)
+                    Spacer(Modifier.width(8.dp))
+                }
                 IconBubble(TIcons.Gear, onClick = onContact)
             }
             if (remote && contact != null) {

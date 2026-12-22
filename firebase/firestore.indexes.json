@@ -119,6 +119,22 @@
       "collectionGroup": "mail",
       "fieldPath": "akh",
       "indexes": []
+    },
+    {
+      "collectionGroup": "msgs",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "msgs",
+      "fieldPath": "env",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "parts",
+      "fieldPath": "env",
+      "indexes": []
     }
   ]
 }

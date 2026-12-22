@@ -107,6 +107,7 @@ suspend fun wipeThisDevice(container: AppContainer) {
     container.crypto.wipe()
     container.mailboxKeys.wipe()
     container.vault.wipe()
+    runCatching { container.circles.wipe() }
     container.devices.wipe()
     container.account.signOutAndWipe()
 }

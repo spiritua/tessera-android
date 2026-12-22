@@ -75,6 +75,8 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
         try {
             if (remote) {
                 if (serverDone == null) {
+                    status = "Départ de tes Cercles…"
+                    runCatching { container.circles.leaveAllForAccountDeletion() }
                     status = "Suppression de tes données sur le serveur…"
                     serverDone = container.transport.deleteAccountData().getOrThrow()
                 }
@@ -107,6 +109,8 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
                                     "• tes clés publiques et prékeys\n" +
                                     "• ta boîte : messages et demandes reçus, réglages\n" +
                                     "• les pièces jointes que tu as envoyées et les autorisations de partage\n" +
+                                    "• tes Cercles : tu les quittes (ceux dont tu es responsable sont dissous)\n" +
+                                    "• tes appareils liés : liste, clés et boîtes sur le serveur\n" +
                                     "• sur ce téléphone : clés, code, contacts, messages",
                                 style = TType.Body,
                             )

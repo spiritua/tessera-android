@@ -1,0 +1,511 @@
+package com.spiritua.tessera.circles
+
+import com.spiritua.tessera.crypto.MediaCipher
+import com.spiritua.tessera.crypto.Shamir
+import com.spiritua.tessera.data.SealedMedia
+import com.spiritua.tessera.messaging.SealedContent
+import com.spiritua.tessera.messaging.UnverifiableException
+import com.spiritua.tessera.transport.Ids
+import com.spiritua.tessera.transport.InboxItem
+import com.spiritua.tessera.transport.Transport
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import java.security.MessageDigest
+
+/**
+ * Cercles (groupes de 3 à 8) : création, invitations, messages de groupe chiffrés de bout en bout
+ * (protocole Signal, un exemplaire scellé par membre — « fan-out »), départ, exclusion, composition
+ * visible ; coffre de Cercle (Shamir k sur n, parts scellées à chaque membre, ouverture à plusieurs
+ * dans un délai de 10 min). Relais des contenus « circles » reçus dans la boîte aux lettres.
+ */
+class CircleEngine(
+    private val d: Direct,
+    val store: CircleStore,
+    private val transport: Transport,
+    private val backend: CircleBackend?,
+) {
+    val challenges = ChallengeService(d, store)
+    val shares = ShareService(d, store, transport) { backend }
+
+    /** Fonctions réelles seulement avec le serveur (pas en mode démo hors ligne). */
+    val available: Boolean get() = backend != null
+
+    private val processMutex = Mutex()
+    private val sendMutex = Mutex()
+
+    private fun be(): CircleBackend {
+        d.guard()
+        return backend ?: throw IllegalStateException("Disponible avec un compte Tessera (mode serveur).")
+    }
+    private fun me() = d.me()
+
+    // ================================================================== Relais de la boîte aux lettres
+
+    /** Appelé par Messenger pour les types qu'il ne connaît pas (l'élément est supprimé ensuite). */
+    suspend fun onDirect(item: InboxItem, from: String, c: SealedContent) {
+        when (c.kind) {
+            Kinds.CHALLENGE -> challenges.receive(item, from, c)
+            Kinds.CHALLENGE_RESULT -> if (d.isActiveContact(from)) challenges.result(from, c)
+            Kinds.CIRCLE_INVITE -> receiveInvite(from, c)
+            Kinds.SHARE_ASK -> shares.onAsk(from, c)
+            Kinds.SHARE_OK -> if (d.isActiveContact(from)) shares.onGranted(from, c)
+            Kinds.SHARE_NO -> if (d.isActiveContact(from)) shares.onRefused(from, c)
+            Kinds.FORWARD -> shares.onForward(item, from, c)
+        }
+    }
+
+    // ================================================================== Boucle (appli ouverte)
+
+    /** Écoute la composition et les messages de chacun de mes Cercles ; purge 24 h. Suspend. */
+    suspend fun run() {
+        val b = backend ?: return
+        coroutineScope {
+            launch {
+                while (true) {
+                    store.purgeExpired(System.currentTimeMillis())
+                    store.circles.value.filter { it.status == Circle.ACTIVE }.forEach { runCatching { b.purgeMessages(it.id) } }
+                    delay(60L * 60 * 1000)
+                }
+            }
+            store.circles
+                .map { list -> list.filter { it.status != Circle.GONE }.map { it.id to it.status }.toSet() }
+                .distinctUntilChanged()
+                .collectLatest { keys ->
+                    coroutineScope {
+                        for ((cid, status) in keys) {
+                            launch { b.watchCircle(cid).collect { sc -> onCircleDoc(cid, sc) } }
+                            if (status == Circle.ACTIVE) launch { b.messages(cid).collect { list -> process(cid, list) } }
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun onCircleDoc(cid: String, sc: ServerCircle?) {
+        val local = store.circle(cid) ?: return
+        if (sc == null || (local.status == Circle.ACTIVE && me() !in sc.members) || (local.status == Circle.INVITED && me() !in sc.invited && me() !in sc.members)) {
+            if (local.status == Circle.ACTIVE) store.log("Tu ne fais plus partie du Cercle « ${local.name} »", "Exclu, ou Cercle dissous · messages effacés", 0xFFA4ABA7)
+            store.removeCircle(cid)
+            return
+        }
+        store.updateCircle(cid) { it.copy(owner = sc.owner, members = sc.members, invited = sc.invited) }
+    }
+
+    // ================================================================== Création, invitations
+
+    /** Crée un Cercle avec [invited] (2 à 7 liens actifs) ; chaque invité reçoit une invitation scellée. */
+    suspend fun create(name: String, invited: List<String>): Result<String> = runCatching {
+        val clean = name.trim().take(40)
+        require(clean.isNotEmpty()) { "Donne un nom au Cercle" }
+        require(CircleRules.canCreate(invited, me())) { "Un Cercle réunit 3 à 8 personnes (toi compris)." }
+        invited.forEach { require(d.isActiveContact(it)) { "Seuls tes liens actifs peuvent être invités" } }
+        val cid = Ids.random()
+        be().createCircle(cid, invited).getOrThrow()
+        val roster = (listOf(me()) + invited).associateWith { uid ->
+            if (uid == me()) CircleMember(uid, d.myHandle()) else d.vault.contact(uid)!!.let { CircleMember(uid, it.handle, it.ik) }
+        }
+        store.upsertCircle(Circle(cid, clean, me(), listOf(me()), invited, roster, System.currentTimeMillis()))
+        sendInvites(cid, invited)
+        cid
+    }
+
+    private suspend fun sendInvites(cid: String, uids: List<String>) {
+        val c = store.circle(cid) ?: return
+        val roster = c.roster.values.filter { it.handle.isNotBlank() }.map { RosterEntry(it.uid, it.handle) }
+        for (uid in uids) {
+            d.send(uid, Kinds.CIRCLE_INVITE, Ext(cid = cid, name = c.name, roster = roster)).onFailure {
+                store.log("Invitation non remise à ${d.handleOf(uid)}", it.message ?: "réseau ou quota", 0xFFA4ABA7)
+            }
+        }
+    }
+
+    /** Invitation reçue : vérifiée sur le serveur (je suis invité, l'expéditeur est le responsable). */
+    private suspend fun receiveInvite(from: String, c: SealedContent) {
+        if (!d.isActiveContact(from)) return
+        val e = d.ext(c) ?: return
+        val cid = e.cid?.takeIf { Ids.isValid(it) } ?: return
+        if (store.circle(cid) != null) return
+        val sc = be().fetchCircle(cid).getOrNull() ?: return
+        if (sc.owner != from || me() !in sc.invited) return
+        val roster = mutableMapOf<String, CircleMember>()
+        for (r in e.roster.orEmpty().take(CircleRules.MAX)) {
+            if (r.uid !in sc.members && r.uid !in sc.invited) continue
+            // Anti-usurpation : chaque pseudo annoncé doit appartenir à ce compte.
+            if (transport.lookupHandle(r.handle) == r.uid) roster[r.uid] = CircleMember(r.uid, r.handle)
+        }
+        d.vault.contact(from)?.let { roster[from] = CircleMember(from, it.handle, it.ik) }
+        store.upsertCircle(
+            Circle(cid, (e.name ?: "Cercle").take(40), sc.owner, sc.members, sc.invited, roster, System.currentTimeMillis(), Circle.INVITED, from),
+        )
+        store.log("${d.handleOf(from)} t'invite dans le Cercle « ${(e.name ?: "Cercle").take(40)} »", "${sc.members.size + sc.invited.size} personnes · à accepter dans Demandes", 0xFF9C8CE0)
+    }
+
+    suspend fun accept(cid: String): Result<Unit> = runCatching {
+        be().acceptInvite(cid).getOrThrow()
+        val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException("Cercle introuvable")
+        store.updateCircle(cid) { it.copy(status = Circle.ACTIVE, members = sc.members, invited = sc.invited, owner = sc.owner) }
+        // Je me présente aux autres membres (pseudo vérifiable par handles/{h}).
+        runCatching { fanOut(cid) { d.content(Kinds.C_JOIN, Ext(name = d.myHandle())) } }
+    }
+
+    suspend fun decline(cid: String): Result<Unit> = runCatching {
+        be().declineInvite(cid)
+        store.removeCircle(cid)
+    }
+
+    suspend fun invite(cid: String, uids: List<String>): Result<Unit> = runCatching {
+        val c = store.circle(cid) ?: throw IllegalStateException("Cercle introuvable")
+        require(c.owner == me()) { "Seul le responsable du Cercle invite" }
+        val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException("Cercle introuvable")
+        val fresh = uids.filter { it !in sc.members && it !in sc.invited }
+        require(fresh.isNotEmpty()) { "Personne de nouveau à inviter" }
+        require(CircleRules.canInvite(sc.members.size, sc.invited.size, fresh.size)) { "8 personnes au plus dans un Cercle" }
+        fresh.forEach { require(d.isActiveContact(it)) { "Seuls tes liens actifs peuvent être invités" } }
+        be().invite(cid, fresh).getOrThrow()
+        store.updateCircle(cid) { cur ->
+            cur.copy(
+                invited = sc.invited + fresh,
+                roster = cur.roster + fresh.associateWith { uid -> d.vault.contact(uid)!!.let { CircleMember(uid, it.handle, it.ik) } },
+            )
+        }
+        sendInvites(cid, fresh)
+    }
+
+    suspend fun exclude(cid: String, uid: String): Result<Unit> = runCatching {
+        val c = store.circle(cid) ?: throw IllegalStateException("Cercle introuvable")
+        require(c.owner == me() && uid != me()) { "Seul le responsable exclut" }
+        be().exclude(cid, uid).getOrThrow()
+        store.updateCircle(cid) { it.copy(members = it.members - uid) }
+        systemNote(cid, "${c.handleOf(uid)} a été exclu du Cercle. Il ne peut plus ni lire ni écrire ici.")
+    }
+
+    suspend fun leave(cid: String): Result<Unit> = runCatching {
+        be().leave(cid, null).getOrThrow()
+        val name = store.circle(cid)?.name ?: ""
+        store.removeCircle(cid)
+        store.log("Tu as quitté le Cercle « $name »", "Messages du Cercle effacés de ce téléphone", 0xFFA4ABA7)
+    }
+
+    suspend fun dissolve(cid: String): Result<Unit> = runCatching {
+        val c = store.circle(cid) ?: throw IllegalStateException("Cercle introuvable")
+        require(c.owner == me()) { "Seul le responsable dissout le Cercle" }
+        be().dissolve(cid).getOrThrow()
+        store.removeCircle(cid)
+        store.log("Cercle « ${c.name} » dissous", "Messages effacés du serveur", 0xFFA4ABA7)
+    }
+
+    /**
+     * Suppression du compte : je dissous les Cercles dont je suis responsable, je quitte les autres et
+     * décline les invitations, pour ne pas laisser mon uid dans leur composition. Au mieux (hors ligne,
+     * appareil lié : on continue). Renvoie le nombre de Cercles traités.
+     */
+    suspend fun leaveAllForAccountDeletion(): Int {
+        var done = 0
+        for (c in store.circles.value) {
+            val r = when {
+                c.status == Circle.INVITED -> decline(c.id)
+                c.status == Circle.ACTIVE && c.owner == me() -> dissolve(c.id)
+                c.status == Circle.ACTIVE -> leave(c.id)
+                else -> Result.success(Unit)
+            }
+            if (r.isSuccess) done++
+        }
+        return done
+    }
+
+    private fun systemNote(cid: String, text: String) {
+        val id = Ids.random()
+        store.addMessage(CircleMessage(id, cid, me(), System.currentTimeMillis(), SealedMedia.seal(text.toByteArray(), id), system = true))
+    }
+
+    // ================================================================== Envoi (fan-out Signal)
+
+    /** Clé d'identité d'un membre : épinglée (lien, ou première rencontre dans le Cercle), jamais remplacée en silence. */
+    private suspend fun ikFor(cid: String, uid: String): ByteArray {
+        d.vault.contact(uid)?.let { if (!it.keyChanged) return d.b64d.decode(it.ik) else throw IllegalStateException("La clé de @${it.handle} a changé : vérifie-la avant d'écrire.") }
+        val member = store.circle(cid)?.roster?.get(uid)
+        if (member?.keyChanged == true) throw IllegalStateException("La clé de ${store.circle(cid)?.handleOf(uid)} a changé : écriture bloquée.")
+        if (member != null && member.ik.isNotBlank()) return d.b64d.decode(member.ik)
+        val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException("Clés d'un membre introuvables")
+        store.updateCircle(cid) { c ->
+            val cur = c.roster[uid] ?: CircleMember(uid)
+            c.copy(roster = c.roster + (uid to cur.copy(ik = d.b64.encodeToString(published))))
+        }
+        return published
+    }
+
+    /**
+     * Scelle un contenu par membre (même palier pour tous) et dépose UN document : r = composition
+     * actuelle (vérifiée par les règles), mon propre emplacement rempli d'aléa.
+     * @param expected composition attendue (coffre) : refus si elle a changé entre-temps.
+     */
+    private suspend fun fanOut(cid: String, expected: List<String>? = null, contentFor: (String) -> SealedContent): String = sendMutex.withLock {
+        var last: Throwable? = null
+        repeat(2) {
+            try {
+                val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException("Tu ne fais plus partie de ce Cercle")
+                if (me() !in sc.members) throw IllegalStateException("Tu ne fais plus partie de ce Cercle")
+                if (expected != null && expected != sc.members) throw IllegalStateException("La composition du Cercle a changé : recommence.")
+                val others = sc.members - me()
+                require(others.isNotEmpty()) { "Tu es seul dans ce Cercle" }
+                val contents = others.associateWith(contentFor)
+                val iks = others.associateWith { ikFor(cid, it) }
+                val first = others.associateWith { d.messages.seal(it, contents.getValue(it), iks.getValue(it), GroupEnvelope.SLOT_SIZES) }
+                val s = first.values.maxOf { it.size }
+                val slots = first.mapValues { (uid, env) ->
+                    if (env.size == s) env else d.messages.seal(uid, contents.getValue(uid), iks.getValue(uid), intArrayOf(s))
+                }
+                val env = GroupEnvelope.pack(sc.members, slots, me(), s)
+                val mid = Ids.random()
+                be().postMessage(cid, mid, env, sc.members, s).getOrThrow()
+                store.markSeen(mid)
+                return@withLock mid
+            } catch (e: Exception) {
+                last = e
+                if (expected != null) throw e
+            }
+        }
+        throw last ?: IllegalStateException("Envoi impossible")
+    }
+
+    suspend fun sendText(cid: String, text: String): Result<Unit> = runCatching {
+        val t = text.trim()
+        require(t.isNotEmpty() && t.length <= 4000) { "Message vide ou trop long" }
+        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t)) }
+        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid)))
+    }
+
+    // ================================================================== Réception
+
+    private suspend fun process(cid: String, list: List<ServerCircleMsg>) = processMutex.withLock {
+        for (m in list.sortedBy { it.at }) {
+            if (store.isSeen(m.id)) continue
+            val slot = GroupEnvelope.slotFor(m.env, m.order, m.slot, me())
+            if (slot == null) { store.markSeen(m.id); continue }
+            val opened = d.messages.open(InboxItem(m.id, slot, m.at, "s")).getOrElse { e ->
+                if (e !is UnverifiableException) store.markSeen(m.id)
+                null
+            } ?: continue
+            store.markSeen(m.id)
+            val from = opened.senderUid
+            if (from !in m.order || from == me()) continue
+            val circle = store.circle(cid) ?: return@withLock
+            // Épinglage de la clé du membre (première rencontre), alerte si elle change.
+            val ik = opened.senderIdentity?.let { d.b64.encodeToString(it) }
+            val known = circle.roster[from]
+            if (ik != null && (known == null || known.ik.isBlank())) {
+                store.updateCircle(cid) { it.copy(roster = it.roster + (from to (known ?: CircleMember(from)).copy(ik = ik))) }
+            } else if (ik != null && known != null && known.ik != ik && !known.keyChanged) {
+                store.updateCircle(cid) { it.copy(roster = it.roster + (from to known.copy(keyChanged = true))) }
+            }
+            runCatching { handleCircle(cid, m, from, opened.content) }
+        }
+    }
+
+    private suspend fun handleCircle(cid: String, m: ServerCircleMsg, from: String, c: SealedContent) {
+        val e = d.ext(c) ?: return
+        when (c.kind) {
+            Kinds.C_TEXT -> {
+                val t = e.text?.take(4000) ?: return
+                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id)))
+            }
+            Kinds.C_JOIN -> {
+                val handle = e.name ?: return
+                if (transport.lookupHandle(handle) != from) return
+                store.updateCircle(cid) { it.copy(roster = it.roster + (from to (it.roster[from] ?: CircleMember(from)).copy(handle = handle))) }
+                systemNote(cid, "@$handle a rejoint le Cercle.")
+                // Le responsable partage les pseudos connus avec le nouveau venu (et les autres).
+                val circle = store.circle(cid) ?: return
+                if (circle.owner == me()) {
+                    val roster = circle.roster.values.filter { it.handle.isNotBlank() && it.uid in circle.members }.map { RosterEntry(it.uid, it.handle) }
+                    runCatching { fanOut(cid) { d.content(Kinds.C_ROSTER, Ext(roster = roster)) } }
+                }
+            }
+            Kinds.C_ROSTER -> {
+                val circle = store.circle(cid) ?: return
+                if (from != circle.owner) return
+                for (r in e.roster.orEmpty().take(CircleRules.MAX)) {
+                    val cur = circle.roster[r.uid]
+                    if (cur != null && cur.handle.isNotBlank()) continue
+                    if (transport.lookupHandle(r.handle) == r.uid) {
+                        store.updateCircle(cid) { it.copy(roster = it.roster + (r.uid to (cur ?: CircleMember(r.uid)).copy(handle = r.handle))) }
+                    }
+                }
+            }
+            Kinds.V_SHARE -> receiveShare(cid, from, e)
+            Kinds.V_ASK -> receiveAsk(from, e)
+        }
+    }
+
+    // ================================================================== Coffre de Cercle (Shamir)
+
+    /**
+     * Crée un coffre : clé AES-256 aléatoire, contenu chiffré sur le serveur (vaults/{vid}),
+     * clé découpée en n parts (n = membres actuels, seuil [k]) ; chaque membre reçoit SA part scellée
+     * et les engagements de toutes les parts. Aucune part n'est stockée sur le serveur.
+     */
+    suspend fun createVault(cid: String, title: String, secret: String, k: Int): Result<String> = runCatching {
+        val t = title.trim().take(60)
+        require(t.isNotEmpty() && secret.isNotBlank()) { "Titre et contenu requis" }
+        val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException("Cercle introuvable")
+        val members = sc.members
+        require(members.size >= 3) { "Il faut au moins 3 membres dans le Cercle" }
+        require(k in 2..members.size) { "Seuil entre 2 et ${members.size}" }
+        val vid = Ids.random()
+        val key = MediaCipher.newKey()
+        val shares: List<Shamir.Share> = try {
+            val plain = d.json.encodeToString(VaultPlain.serializer(), VaultPlain(t, secret.take(3000))).toByteArray()
+            val env = try { VaultCrypto.seal(key, plain, VaultCrypto.aad(vid, 1)) } finally { plain.fill(0) }
+            be().createVault(vid, members, k, env).getOrThrow()
+            Shamir.split(key, members.size, k)
+        } finally {
+            key.fill(0)
+        }
+        try {
+            val commits = shares.map { d.b64.encodeToString(VaultCrypto.commitment(it)) }
+            fanOut(cid, expected = members) { uid ->
+                val i = members.indexOf(uid)
+                d.content(
+                    Kinds.V_SHARE,
+                    Ext(vid = vid, cid = cid, k = k, x = i + 1, share = d.b64.encodeToString(shares[i].encode()), commits = commits, members = members, title = t),
+                )
+            }
+            val mine = members.indexOf(me())
+            store.upsertVault(VaultEntry(vid, cid, t, members, k, 1, d.b64.encodeToString(shares[mine].encode()), commits, me(), System.currentTimeMillis()))
+        } finally {
+            shares.forEach { it.y.fill(0) }
+        }
+        systemNote(cid, "Coffre « $t » créé : ${k} clés sur ${members.size} pour l'ouvrir.")
+        vid
+    }
+
+    /** Part reçue à la création d'un coffre : vérifiée contre le serveur et les engagements. */
+    private suspend fun receiveShare(cid: String, from: String, e: Ext) {
+        val vid = e.vid ?: return
+        val sv = be().fetchVault(vid) ?: return
+        val members = e.members ?: return
+        val commits = e.commits ?: return
+        val k = e.k ?: return
+        if (sv.members != members || sv.k != k || from !in members || me() !in members || commits.size != members.size) return
+        val x = e.x ?: return
+        if (x != members.indexOf(me()) + 1) return
+        val shareB64 = e.share ?: return
+        val share = runCatching { Shamir.Share.decode(d.b64d.decode(shareB64)) }.getOrNull() ?: return
+        if (share.x != x || !MessageDigest.isEqual(VaultCrypto.commitment(share), d.b64d.decode(commits[x - 1]))) return
+        store.upsertVault(VaultEntry(vid, cid, (e.title ?: "Coffre").take(60), members, k, sv.version, shareB64, commits, from, System.currentTimeMillis()))
+        systemNote(cid, "${store.circle(cid)?.handleOf(from) ?: "Un membre"} a créé le coffre « ${(e.title ?: "Coffre").take(60)} » : ta part est sur ce téléphone.")
+    }
+
+    /** Je demande l'ouverture : délai de 10 min, les autres membres sont prévenus (scellé). */
+    suspend fun requestOpen(vid: String): Result<OpenRequest> = runCatching {
+        val v = store.vault(vid) ?: throw IllegalStateException("Coffre inconnu")
+        val oid = Ids.random()
+        val exp = be().requestOpening(vid, oid).getOrThrow()
+        val o = OpenRequest(vid, oid, me(), exp, given = true)
+        store.upsertOpen(o)
+        runCatching { fanOut(v.circleId) { d.content(Kinds.V_ASK, Ext(vid = vid, oid = oid)) } }
+            .onFailure { store.log("Membres non prévenus", it.message ?: "réseau", 0xFFA4ABA7) }
+        o
+    }
+
+    private suspend fun receiveAsk(from: String, e: Ext) {
+        val vid = e.vid ?: return
+        val oid = e.oid?.takeIf { Ids.isValid(it) } ?: return
+        val v = store.vault(vid) ?: return
+        if (from !in v.members) return
+        val (by, exp) = be().openingBy(vid, oid) ?: return
+        if (by != from || System.currentTimeMillis() >= exp) return
+        store.upsertOpen(OpenRequest(vid, oid, from, exp))
+        store.log("${store.circle(v.circleId)?.handleOf(from) ?: "Un membre"} demande à ouvrir « ${v.title} »", "Donne ta part dans les 10 min, ou ignore", 0xFFD8BE7A)
+    }
+
+    /** J'accorde ma part (après déverrouillage) : scellée pour le seul demandeur, une fois. */
+    suspend fun givePart(openId: String): Result<Unit> = runCatching {
+        val o = store.opens.value.firstOrNull { it.openId == openId } ?: throw IllegalStateException("Demande expirée")
+        require(o.by != me() && !o.given) { "Déjà donnée" }
+        require(System.currentTimeMillis() < o.expiresAt) { "Délai dépassé" }
+        val v = store.vault(o.vaultId) ?: throw IllegalStateException("Coffre inconnu")
+        val x = v.members.indexOf(me()) + 1
+        val ik = ikFor(v.circleId, o.by)
+        val content = d.content(Kinds.V_PART, Ext(vid = v.id, oid = o.openId, x = x, share = v.myShare))
+        val env = d.messages.seal(o.by, content, ik)
+        be().postPart(v.id, o.openId, env).getOrThrow()
+        store.upsertOpen(o.copy(given = true))
+    }
+
+    fun refusePart(openId: String) {
+        store.opens.value.firstOrNull { it.openId == openId }?.let { store.upsertOpen(it.copy(refused = true)) }
+    }
+
+    /**
+     * Attend les parts jusqu'au seuil (ou la fin du délai), les vérifie une à une
+     * ([VaultRules.checkPart] : bonne ouverture, bon membre, pas de doublon, engagement), puis
+     * reconstitue la clé EN MÉMOIRE, déchiffre et efface la clé. [onProgress] (parts valides, seuil).
+     */
+    suspend fun awaitOpening(openId: String, onProgress: (Int, Int, String?) -> Unit): Result<VaultPlain> = runCatching {
+        val o = store.opens.value.firstOrNull { it.openId == openId && it.by == me() } ?: throw IllegalStateException("Demande inconnue")
+        val v = store.vault(o.vaultId) ?: throw IllegalStateException("Coffre inconnu")
+        val commits = v.commitments.map { d.b64d.decode(it) }
+        val mine = Shamir.Share.decode(d.b64d.decode(v.myShare))
+        val received = linkedMapOf(mine.x to mine)
+        val seen = mutableSetOf<String>()
+        onProgress(received.size, v.k, null)
+        try {
+            try {
+                withTimeout((o.expiresAt - System.currentTimeMillis()).coerceAtLeast(1L)) {
+                be().parts(v.id, o.openId).first { list ->
+                    for ((uid, env) in list) {
+                        if (!seen.add(uid)) continue
+                        val opened = d.messages.open(InboxItem("${o.openId}/$uid", env, System.currentTimeMillis(), "s")).getOrNull() ?: continue
+                        val e = d.ext(opened.content)
+                        if (opened.senderUid != uid || opened.content.kind != Kinds.V_PART || e == null) continue
+                        val part = VaultRules.Part(e.vid ?: "", e.oid ?: "", e.x ?: -1, runCatching { d.b64d.decode(e.share ?: "") }.getOrDefault(ByteArray(0)))
+                        val verdict = VaultRules.checkPart(part, uid, v.id, o.openId, v.members, commits, received.keys)
+                        if (verdict == VaultRules.Verdict.OK) {
+                            received[part.x] = Shamir.Share.decode(part.share)
+                            onProgress(received.size, v.k, null)
+                        } else {
+                            onProgress(received.size, v.k, "Part de ${store.circle(v.circleId)?.handleOf(uid) ?: "membre"} rejetée ($verdict)")
+                        }
+                    }
+                    received.size >= v.k
+                }
+                }
+            } catch (e: TimeoutCancellationException) {
+                throw IllegalStateException("Délai de 10 min dépassé : ${received.size} clé(s) sur ${v.k}, le coffre reste fermé.")
+            }
+            val sv = be().fetchVault(v.id) ?: throw IllegalStateException("Coffre supprimé")
+            val key = Shamir.combine(received.values.take(v.k))
+            try {
+                val plain = VaultCrypto.open(key, sv.env, VaultCrypto.aad(v.id, sv.version))
+                try {
+                    d.json.decodeFromString(VaultPlain.serializer(), String(plain, Charsets.UTF_8))
+                } finally {
+                    plain.fill(0)
+                }
+            } finally {
+                key.fill(0)
+            }
+        } finally {
+            received.values.forEach { it.y.fill(0) }
+            be().closeOpening(v.id, o.openId, seen.toList())
+            store.removeOpen(o.openId)
+        }
+    }
+
+    suspend fun deleteVault(vid: String): Result<Unit> = runCatching {
+        be().deleteVault(vid)
+        store.removeVault(vid)
+    }
+
+    fun wipe() = store.wipe()
+}

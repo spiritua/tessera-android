@@ -56,6 +56,8 @@ data class SealedContent(
     val height: Int = 0,
     /** Copie pour mes autres appareils : destinataire réel d'un message que J'AI envoyé (docs/SECURITE.md § 13). */
     val to: String? = null,
+    /** Cercles, défis, partage (module circles) : charge utile JSON propre à ces types. */
+    val ext: String? = null,
 ) {
     companion object {
         const val TEXT = "text"

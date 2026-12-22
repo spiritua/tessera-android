@@ -134,6 +134,8 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
         visible.forEach { LinkRow(it, remote) { onLink(it.id) }; Spacer(Modifier.height(10.dp)) }
         if (remote) {
             JadeButton("Ajouter un lien", Modifier.fillMaxWidth(), onClick = onAddContact)
+            Spacer(Modifier.height(10.dp))
+            CirclesHomeCards(container, onCircle = onCircle, onRequests = onRequests)
         }
         if (!remote) {
         GlassCard(Modifier.fillMaxWidth(), onClick = onCircle) {
@@ -278,16 +280,21 @@ fun RequestsScreen(container: AppContainer) {
         Text("Demandes", style = TType.Display)
         Text("Rien ne circule sans ton accord, et rien ne sort de Tessera.", style = TType.Body)
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Reçues · ${requests.size}", TColors.Jade)
-            Pill("Envoyées · 2", TColors.Text2)
+        val remote = container.transport.isRemote
+        if (!remote) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Reçues · ${requests.size}", TColors.Jade)
+                Pill("Envoyées · 2", TColors.Text2)
+            }
         }
         Spacer(Modifier.height(14.dp))
         if (incoming.isNotEmpty()) {
             SectionTitle("Demandes de contact")
             incoming.forEach { ContactRequestCard(container, it) }
         }
-        requests.forEach { r ->
+        // Mode serveur : vraies demandes (partage, Cercles, coffres) et vrai journal.
+        if (remote) CirclesRequestsSection(container)
+        if (!remote) requests.forEach { r ->
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(r.from, TColors.JadeLight, size = 40.dp)
@@ -325,8 +332,8 @@ fun RequestsScreen(container: AppContainer) {
             }
         }
         done?.let { Spacer(Modifier.height(10.dp)); GlassCard(Modifier.fillMaxWidth()) { Text(it, style = TType.Body.copy(color = TColors.JadeLight)) } }
-        SectionTitle("Journal des autorisations")
-        logs.forEach { l ->
+        if (!remote) SectionTitle("Journal des autorisations")
+        if (!remote) logs.forEach { l ->
             Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
                 Box(Modifier.padding(top = 5.dp).size(8.dp).clip(CircleShape).background(Color(l.color)))
                 Spacer(Modifier.width(12.dp))

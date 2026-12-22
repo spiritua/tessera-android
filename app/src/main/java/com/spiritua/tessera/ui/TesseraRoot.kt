@@ -92,6 +92,21 @@ import com.spiritua.tessera.ui.screens.SettingsScreen
 import com.spiritua.tessera.ui.screens.ShieldScreen
 import com.spiritua.tessera.ui.screens.SignupScreen
 import com.spiritua.tessera.ui.screens.VerifyEmailScreen
+import com.spiritua.tessera.ui.navigation.ChallengePlayRoute
+import com.spiritua.tessera.ui.navigation.ChallengesRoute
+import com.spiritua.tessera.ui.navigation.CircleNewRoute
+import com.spiritua.tessera.ui.navigation.CircleRoomRoute
+import com.spiritua.tessera.ui.navigation.ShareAskRoute
+import com.spiritua.tessera.ui.navigation.VaultNewRoute
+import com.spiritua.tessera.ui.navigation.VaultRoute
+import com.spiritua.tessera.ui.screens.ChallengePlayScreen
+import com.spiritua.tessera.ui.screens.ChallengesScreen
+import com.spiritua.tessera.ui.screens.CircleNewScreen
+import com.spiritua.tessera.ui.screens.CircleRoomScreen
+import com.spiritua.tessera.ui.screens.CirclesListScreen
+import com.spiritua.tessera.ui.screens.ShareAskScreen
+import com.spiritua.tessera.ui.screens.VaultNewScreen
+import com.spiritua.tessera.ui.screens.VaultScreen
 
 /**
  * Racine : animation d'ouverture → (pas de compte) accueil/connexion/inscription → (pas de code)
@@ -216,6 +231,11 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         }
     }
 
+    // Cercles : composition et messages de chacun de mes Cercles, purge 24 h (module circles).
+    LaunchedEffect(container.transport) {
+        if (container.transport.isRemote) runCatching { container.circles.run() }
+    }
+
     fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: "Contact"
 
     Box(Modifier.fillMaxSize()) {
@@ -250,12 +270,14 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) },
                     onCamera = { nav.navigate(CameraRoute(r.linkId)) },
                     onVideoCamera = { nav.navigate(VideoCameraRoute(r.linkId)) },
+                    onChallenge = { nav.navigate(ChallengesRoute(r.linkId)) },
                 )
             }
             composable<OpenMessageRoute> { entry ->
                 val r = entry.toRoute<OpenMessageRoute>()
                 OpenMessageScreen(
-                    container, activity, r.messageId, onBack = { nav.popBackStack() }, onShare = { nav.goTab("demandes") },
+                    container, activity, r.messageId, onBack = { nav.popBackStack() },
+                    onShare = { if (container.transport.isRemote) nav.navigate(ShareAskRoute(r.messageId)) else nav.goTab("demandes") },
                     onReport = { link, mid -> nav.navigate(ReportRoute(link, mid)) },
                 )
             }
@@ -263,7 +285,32 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<SealRoute>()
                 SealScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<CircleRoute> { CircleScreen(onBack = { nav.popBackStack() }, onVault = { nav.navigate(MultiKeyRoute) }) }
+            composable<CircleRoute> {
+                if (container.transport.isRemote) {
+                    CirclesListScreen(container, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(CircleRoomRoute(it)) }, onNew = { nav.navigate(CircleNewRoute) })
+                } else {
+                    CircleScreen(onBack = { nav.popBackStack() }, onVault = { nav.navigate(MultiKeyRoute) })
+                }
+            }
+            composable<CircleNewRoute> {
+                CircleNewScreen(container, onBack = { nav.popBackStack() }, onCreated = { cid -> nav.popBackStack(); nav.navigate(CircleRoomRoute(cid)) })
+            }
+            composable<CircleRoomRoute> { e ->
+                val r = e.toRoute<CircleRoomRoute>()
+                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onVault = { nav.navigate(VaultRoute(it)) }, onNewVault = { nav.navigate(VaultNewRoute(r.circleId)) })
+            }
+            composable<VaultNewRoute> { e ->
+                val r = e.toRoute<VaultNewRoute>()
+                VaultNewScreen(container, r.circleId, onBack = { nav.popBackStack() }, onCreated = { vid -> nav.popBackStack(); nav.navigate(VaultRoute(vid)) })
+            }
+            composable<VaultRoute> { e -> VaultScreen(container, e.toRoute<VaultRoute>().vaultId, onBack = { nav.popBackStack() }) }
+            composable<ChallengesRoute> { e ->
+                ChallengesScreen(container, e.toRoute<ChallengesRoute>().linkId, onBack = { nav.popBackStack() }, onPlay = { nav.navigate(ChallengePlayRoute(it)) })
+            }
+            composable<ChallengePlayRoute> { e -> ChallengePlayScreen(container, e.toRoute<ChallengePlayRoute>().challengeId, onBack = { nav.popBackStack() }) }
+            composable<ShareAskRoute> { e ->
+                ShareAskScreen(container, e.toRoute<ShareAskRoute>().messageId, onBack = { nav.popBackStack() }, onDone = { nav.popBackStack(); nav.goTab("demandes") })
+            }
             composable<MultiKeyRoute> { MultiKeyScreen(onBack = { nav.popBackStack() }) }
             composable<CallRoute> { entry ->
                 val r = entry.toRoute<CallRoute>()

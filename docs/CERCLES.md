@@ -1,0 +1,65 @@
+# Tessera — Cercles, coffres de Cercle, défis puzzle, partage avec consentement
+
+> Agent « jeux et groupes » (branche `feat/cercles`). Code : `app/.../circles/` (logique), `transport/firebase/FirebaseCircleBackend.kt` (serveur), `ui/screens/CircleScreens.kt`, `ChallengeScreens.kt`, `ShareScreens.kt`, `ui/components/ChallengeBoard.kt`. Règles : section `// ===== cercles =====` de `firebase/firestore.rules`. Attaques : `firebase/tests/attaques-cercles.test.js` (serveur) et `app/src/test/.../circles/CirclesAttackTest.kt` (téléphone).
+
+## 1. Cercles (groupes de 3 à 8)
+
+| Document | Champs | Qui |
+|---|---|---|
+| `circles/{cid}` | `o` responsable, `m` membres, `inv` invités, `at` | lu par membres et invités ; créé par `o` (seul membre, 2 à 7 invités) |
+| `circles/{cid}/msgs/{mid}` | `env`, `r`, `s`, `at`, `exp` | écrit et lu par les membres actuels seulement |
+
+- **Invitation** : le responsable invite des liens actifs ; chacun reçoit une invitation scellée dans sa boîte (nom du Cercle, pseudos), vérifiée sur le serveur (je suis bien dans `inv`, l'expéditeur est bien `o`) et pseudo par pseudo (`handles/{h}.uid`). Rejoindre = passer soi-même de `inv` à `m` (personne ne peut être mis dans un Cercle sans son accord).
+- **Messages** : *fan-out* Signal. Le texte est chiffré séparément pour chaque membre (session Double Ratchet existante, ou PQXDH avec les prékeys publiées pour un membre qui n'est pas un lien), chaque exemplaire rempli au même palier `s` (256 o à 64 Kio), et le tout déposé en **un seul document** : `env = exemplaire(r[0]) ‖ … ‖ exemplaire(r[n-1])`, mon propre emplacement rempli d'aléa. Les règles imposent `r == m` (composition actuelle, dans l'ordre du serveur) et `|env| == s × |r|` : impossible d'écarter un membre en silence ou d'écrire à un exclu. Une seule unité de quota par message. Pas de champ expéditeur ; le destinataire authentifie l'expéditeur par la session Signal (clé épinglée à la première rencontre, alerte si elle change).
+- Les *Sender Keys* de libsignal n'ont pas été utilisées : sans compilation locale possible, le fan-out (même code que les messages 1-à-1, déjà éprouvé) est plus sûr ; coût : n − 1 chiffrements par message.
+- **Départ** volontaire (le responsable passe d'abord la main), **exclusion** par le responsable seul, **dissolution** par le responsable (messages effacés du serveur). Un exclu ne peut plus ni lister, ni lire, ni écrire (règles), et ne reçoit plus d'exemplaire.
+- **Composition visible** : écran du Cercle (membres, responsable, invités, alerte de clé changée).
+- **24 h** : lecture refusée après 24 h ; purge des messages expirés par n'importe quel membre (1×/h, appli ouverte) ; effacement local.
+
+## 2. Coffre de Cercle (Shamir k sur n)
+
+- Création : clé AES-256 aléatoire ; contenu chiffré (`nonce ‖ AES-GCM`, AAD = `vid` + version, taille = un palier) dans `vaults/{vid}` (règles existantes : composition et seuil immuables) ; clé découpée en n parts (n = membres, seuil k choisi, 3 par défaut). **Chaque membre reçoit SA part** dans un exemplaire scellé, avec les engagements SHA-256 de **toutes** les parts. Aucune part sur le serveur.
+- Ouverture : `vaults/{vid}/opens/{oid}` (demandeur `by`, délai `exp` de 10 min fixé par l'heure serveur) ; les membres sont prévenus (message de Cercle) et **accordent** leur part après biométrie : `opens/{oid}/parts/{uid}` = part scellée (Signal) pour le seul demandeur. Règles : une part par membre (identifiant = son uid, pas de mise à jour), seulement pendant le délai, lisible par le seul demandeur et seulement pendant le délai.
+- Le demandeur vérifie chaque part (`VaultRules.checkPart`) : bonne ouverture (pas de rejeu d'une ouverture précédente), abscisse x attribuée à CE membre, pas de doublon, engagement correct (part falsifiée détectée). Clé reconstituée en mémoire, contenu affiché 60 s, clé et parts effacées, documents d'ouverture supprimés.
+- Limite : exclure quelqu'un du Cercle ne lui retire pas sa part (Shamir ne se révoque pas) ; l'appli signale « composition changée : recrée ce coffre ».
+
+## 3. Défi puzzle
+
+- Photo choisie dans la galerie, réduite en JPEG sans métadonnées, chiffrée (blob AES-256-GCM, clé dans le message Signal), envoyée comme un message (`kind = chal`, 12, 20 ou 30 pièces, rotation à 30). Mêmes expirations 24 h.
+- Le destinataire ne déchiffre qu'en appuyant sur « Relever le défi » (biométrie) ; pièces à tenons (même géométrie que le brouillage), glissées au doigt, aimantées, pivot d'un toucher en difficile. **L'image n'est dessinée en entier qu'une fois toutes les pièces posées**, 60 s, puis effacée de la mémoire.
+- Temps renvoyé scellé (`chal_res`). L'expéditeur n'accepte la réponse que si : défi envoyé par lui, à CE contact, première réponse, moins de 24 h, temps plausible (≥ 0,4 s par pièce, ≤ temps écoulé) — `ChallengeRules.checkResult`.
+- **18 ans et plus** : déclaration exigée pour envoyer ET pour relever un défi (photo).
+- Limite : le temps est mesuré par le téléphone du joueur ; un client modifié peut annoncer un temps flatteur (plausible).
+
+## 4. Partage avec consentement entre contacts réels
+
+1. Bob, sur un message reçu d'Alice : « Demander à partager » → choisit Carol (un de ses liens) → demande scellée à Alice (`share_ask` : identifiant serveur du message, Carol).
+2. Alice (onglet Demandes) n'accepte que pour un message qu'**elle** a envoyé à Bob. « Autoriser » (biométrie) : `ShareGrant` signé XEdDSA (gid, Alice, Bob, Carol, empreinte, émission, expiration 10 min) publié dans `grants/{gid}` et remis scellé à Bob.
+3. Bob vérifie signature et empreinte, puis transfère aussitôt : **dans le même lot**, dépôt chez Carol avec `g = gid` et consommation `u = true, mid` (règles existantes).
+4. Carol n'affiche le message (« Partagé avec l'accord de @alice · signature vérifiée ») que si : `b` = l'expéditeur, `c` = elle, signature d'Alice valide (clé publiée), empreinte recalculée identique, et `grants/{gid}` consommé **pour ce message précis** (`mid`).
+- Empreinte (`ShareFingerprint`) : identifiant serveur du message d'origine + type + texte, ou référence complète de la pièce jointe (blob, clé, nonce) ; la pièce jointe n'est pas recopiée.
+- Journal des autorisations réel (24 h).
+
+## 5. Attaques ajoutées
+
+| ID | Attaque | Résultat |
+|---|---|---|
+| AC01 | Membre exclu qui continue de lire (liste, lecture, composition) | Refusée |
+| AC02 | Membre exclu qui continue d'écrire (ancienne ou nouvelle composition, se réinscrire) | Refusée |
+| AC03 | Non-membre ou invité non accepté qui écrit ou lit | Refusée |
+| AC04 | Message de Cercle mal formé : membre écarté, inconnu ajouté, ordre, palier, taille, champ expéditeur, horodatage, réécriture, effacement | Refusée |
+| AC05 | Se coopter, inviter/exclure sans être responsable, prise de pouvoir, > 8 personnes, départ qui exclut | Refusée |
+| AC06 | Création invalide (2 ou 9 personnes, doublons, membres imposés, responsable usurpé, sans quota) | Refusée |
+| AC07 | Rejeu de part Shamir : réécrire, déposer au nom d'un autre, part du demandeur, non-membre, part en clair | Refusée |
+| AC08 | Part hors délai, lue par un autre membre, lue après le délai | Refusée |
+| AC09 | Ouverture abusive (non-membre, au nom d'un autre, délai allongé, prolongation, annulation d'autrui) | Refusée |
+| AC10 | Autorisation volée (destinataire final ou tiers qui la consomme) | Refusée |
+| AC11 | Autorisation réutilisée (2 messages dans un lot, consommée pour un autre message, 2e transfert, autre destinataire) | Refusée |
+| AC12 | Autorisation détournée (autre destinataire, autre bénéficiaire, lecture par un tiers) | Refusée |
+| Téléphone | Réponse de défi falsifiée (inconnue, autre contact, rejeu, temps impossible, expirée) ; part rejouée d'une autre ouverture, part en double, part volée, part falsifiée (engagement), 2 parts = clé fausse ; exemplaire de groupe d'un exclu ; contenu partagé modifié | Rejeté (`CirclesAttackTest`) |
+
+Mutations ajoutées : 23 (composition, messages, invitations, exclusion, parts, délais) ; `npm run mutations` lance désormais toutes les batteries `tests/attaques*.test.js`.
+
+## Appareils liés
+
+Cercles, coffres, défis et partages restent sur le **téléphone principal** : un appareil lié les refuse avec un message explicite (`Direct.guard`, appelé par `Direct.ready` et `CircleEngine.be`). Détail et raisons : `docs/SECURITE.md` § 13.5. Le quota des Cercles est le compteur commun `rate/{uid}` écrit par `FirebaseTransport.withQuota` (volume des pièces jointes recopié).

@@ -4,6 +4,9 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.spiritua.tessera.BuildConfig
 import com.spiritua.tessera.calls.CallEngine
+import com.spiritua.tessera.circles.CircleEngine
+import com.spiritua.tessera.circles.CircleStore
+import com.spiritua.tessera.circles.Direct
 import com.spiritua.tessera.calls.UnavailableCallEngine
 import com.spiritua.tessera.calls.WebRtcCallEngine
 import com.spiritua.tessera.crypto.CryptoEngine
@@ -31,6 +34,7 @@ import com.spiritua.tessera.security.SessionLock
 import com.spiritua.tessera.transport.LocalDemoTransport
 import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
+import com.spiritua.tessera.transport.firebase.FirebaseCircleBackend
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
 import java.io.File
 
@@ -95,6 +99,7 @@ class AppContainer(context: Context) {
         runCatching { crypto.wipe() }
         runCatching { mailboxKeys.wipe() }
         runCatching { vault.wipe() }
+        runCatching { circles.wipe() }
         runCatching { pin.clear() }
         runCatching { store("purge").wipe() }
         runCatching { store("notif").wipe() }
@@ -105,7 +110,23 @@ class AppContainer(context: Context) {
 
     val messenger: Messenger by lazy {
         Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
-            .also { m -> m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) } }
+            .also { m ->
+                m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) }
+                m.extension = { item, from, content -> circles.onDirect(item, from, content) }
+            }
+    }
+
+    /** Cercles, coffres de Cercle, défis puzzle, partage avec consentement (mode serveur). */
+    val circles: CircleEngine by lazy {
+        CircleEngine(
+            Direct(crypto, messages, { messenger }, vault, account).also { d ->
+                // Cercles, défis et partages ne sont adressés qu'à l'appareil principal (docs/SECURITE.md § 13.5).
+                d.blocked = { if (devices.isLinked) "Appareil lié : Cercles, défis et partages se font depuis ton téléphone principal." else null }
+            },
+            CircleStore(if (firebaseEnabled) store("circles") else null),
+            transport,
+            (transport as? FirebaseTransport)?.let { FirebaseCircleBackend(it) },
+        )
     }
 
     // ----- Appareils liés, signalements avec preuves, livraison rapide (agent « appareils ») -----

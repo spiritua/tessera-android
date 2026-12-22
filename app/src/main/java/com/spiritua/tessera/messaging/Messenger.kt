@@ -52,6 +52,9 @@ class Messenger(
     @Volatile var onCallSignal: (suspend (String, SealedContent, Long) -> Unit)? = null
     private val requestMutex = Mutex()
 
+    /** Relais vers le module circles (défis, Cercles, partage) ; branché par AppContainer. */
+    @Volatile var extension: (suspend (item: InboxItem, from: String, content: SealedContent) -> Unit)? = null
+
     private fun me(): String = account.state.value.uid
     private fun myHandle(): String = account.state.value.handle
     private fun myAccessKey(): ByteArray =
@@ -251,7 +254,11 @@ class Messenger(
                 }
                 storeReceived(item, c, from)
             }
-            else -> transport.deleteFromInbox(item.id)
+            else -> {
+                // Défis, invitations de Cercle, partage avec consentement (module circles).
+                extension?.let { ext -> runCatching { ext(item, from, c) } }
+                transport.deleteFromInbox(item.id)
+            }
         }
     }
 

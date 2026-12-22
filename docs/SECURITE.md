@@ -197,6 +197,7 @@ Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autori
 - Ouvrir le coffre : le demandeur sollicite les autres membres ; chacun **approuve sur son téléphone** et renvoie sa part chiffrée ; le coffre est reconstitué en mémoire puis effacé.
 - Règles : lecture par les membres seulement (A52) ; **composition et seuil immuables**. Un membre ne peut ni exclure, ni coopter, ni baisser le seuil (A53, A64, A77). Le départ volontaire est permis (L21). Les versions sont strictement croissantes (A54).
 - Limite : un membre peut remplacer l'enveloppe par du contenu illisible (vandalisme). Le contenu est signé par son auteur et chaque téléphone garde la dernière version valide.
+- **Mise en œuvre réelle (Cercles, ouverture en 10 min, parts scellées, défis, partage entre contacts)** : voir `docs/CERCLES.md`.
 
 ---
 
@@ -454,6 +455,19 @@ Les règles de `links` (même uid pour tous les appareils) ne protègent que la 
 | — | Serveur qui remplace la clé du compte dans la réponse | comparée à `keys/{uid}.ik` et à la liste signée | revue de code |
 
 ---
+
+### 13.5 Appareils liés × appels, vidéo, Cercles, partage (intégration)
+
+Ce qui marche sur tous les appareils du compte :
+- **Messages texte, photo, vocal, fichier et vidéo scellée** : copie chiffrée par appareil (même secret de retrait), et copie vers mes autres appareils (champ `to`), vidéo comprise (stockée en vidéo, lecture déchiffrée en flux). Le quota de volume est payé une fois par l'en-tête de la pièce jointe ; chaque copie ne coûte qu'une unité (le blob est partagé).
+- **Signalement** depuis n'importe quel appareil (unité + plafond `rcap` du compte).
+- **Suppression du compte** depuis n'importe quel appareil : boîtes `dmail` d2 à d5, paquets `keys/{uid}/dev`, liste `devs`, liaison `links`, puis compteurs `rate` et `rcap` s'ils sont neutres ; localement, la livraison rapide est arrêtée, les Cercles et le rôle d'appareil effacés. Les autres appareils liés constatent la disparition de la liste et du compte (déconnexion) ; leurs données locales s'effacent à la révocation ou via « Effacer ce téléphone ».
+
+Ce qui reste **mono-appareil** (téléphone principal seulement), par conception de la signalisation :
+- **Appels** : l'offre, la réponse et la fin ne sont pas copiées (signaux éphémères) et la réponse revient toujours à l'appareil principal de l'appelant ; un appareil lié ne sonne pas et refuse de lancer un appel (« Appareil lié : les appels passent par ton téléphone principal »).
+- **Cercles, coffres de Cercle, défis puzzle, partage avec consentement** : invitations, défis, demandes et transferts ne visent que l'appareil principal (types hors `MESSAGE_KINDS`, pas de copie), les exemplaires de Cercle sont scellés pour la clé du compte et l'état (Cercles, parts de coffre, défis, journal des autorisations) n'est pas synchronisé. Un appareil lié refuse ces actions avec un message explicite (`Direct.guard`).
+- **Partage d'un message envoyé depuis un appareil lié** : la demande d'accord arrive à l'appareil principal, qui ne connaît ce message que par sa copie (autre identifiant serveur) : la demande est ignorée (« message inconnu »).
+- **Demandes de contact**, blocage, ajout : déjà réservés au principal (§ 13.1).
 
 ## 14. Signalements avec preuves
 

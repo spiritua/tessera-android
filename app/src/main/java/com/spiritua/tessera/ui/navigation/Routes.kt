@@ -40,3 +40,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object LinkDeviceRoute
 /** Signalement de [linkId] ; [messageId] = message à partir duquel on signale (pré-coché). */
 @Serializable data class ReportRoute(val linkId: String, val messageId: String? = null)
+// Cercles, coffres de Cercle, défis puzzle, partage avec consentement (module circles)
+@Serializable data class CircleRoomRoute(val circleId: String)
+@Serializable data object CircleNewRoute
+@Serializable data class VaultRoute(val vaultId: String)
+@Serializable data class VaultNewRoute(val circleId: String)
+@Serializable data class ChallengesRoute(val linkId: String)
+@Serializable data class ChallengePlayRoute(val challengeId: String)
+@Serializable data class ShareAskRoute(val messageId: String)
