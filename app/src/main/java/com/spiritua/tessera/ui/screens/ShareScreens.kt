@@ -152,7 +152,7 @@ fun CirclesRequestsSection(container: AppContainer) {
             busy = false
         }
     }
-    fun name(uid: String) = container.vault.contact(uid)?.handle?.let { "@$it" } ?: stringResource(R.string.membre)
+    fun name(uid: String) = container.vault.contact(uid)?.handle?.let { "@$it" } ?: Tr.s(R.string.membre)
 
     val pendingIn = incoming.filter { it.state == ShareAsk.PENDING }
     val invites = circles.filter { it.status == Circle.INVITED }
