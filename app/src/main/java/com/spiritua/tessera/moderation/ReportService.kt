@@ -86,8 +86,14 @@ class ReportService(
                 require(chosen.isNotEmpty()) { "Ces messages ne sont plus disponibles." }
                 var budget = MEDIA_BUDGET
                 val items = chosen.sortedBy { it.sentAt }.map { m ->
-                    val plain = messenger.openPayload(m).getOrNull()
+                    // Vidéo scellée : chiffrée par segments (lecture en flux) et jusqu'à 16 Mio, bien au-delà
+                    // du budget des preuves : décrite, jamais téléchargée ici.
+                    val plain = if (m.kind == Kind.VIDEO) null else messenger.openPayload(m).getOrNull()
                     when {
+                        m.kind == Kind.VIDEO -> EvidenceMessage(
+                            m.id, m.sentAt, m.kind.name, m.mode.name, mime = m.mime, size = m.size,
+                            note = "vidéo : non jointe au signalement (trop volumineuse)",
+                        )
                         plain == null -> EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, note = "contenu indisponible (expiré ou déjà détruit)")
                         m.kind == Kind.TEXT -> try {
                             EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, text = plain.toString(Charsets.UTF_8).take(MAX_TEXT))

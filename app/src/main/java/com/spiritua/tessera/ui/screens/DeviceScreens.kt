@@ -530,6 +530,7 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                         Kind.IMAGE -> "Photo"
                         Kind.VOICE -> "Vocal"
                         Kind.FILE -> "Fichier${m.fileName?.let { " « ${it.take(30)} »" } ?: ""}"
+                        Kind.VIDEO -> "Vidéo"
                     }
                     CheckRow(m.id in selected, { on ->
                         if (on && selected.size < ReportService.MAX_MESSAGES && keyReady) selected.add(m.id) else selected.remove(m.id)
