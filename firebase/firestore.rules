@@ -317,6 +317,105 @@ service cloud.firestore {
         && unite('r:' + rid);
     }
 
+    // ===== cercles =====
+    // Cercles (groupes de 3 à 8 personnes), messages de groupe, ouverture d'un coffre de Cercle.
+    // Voir docs/CERCLES.md. Le contenu est chiffré de bout en bout sur les téléphones (Signal, un
+    // exemplaire scellé par membre) ; le serveur ne connaît que la composition (uid) du Cercle.
+    function cercleDe(cid) { return get(/databases/$(database)/documents/circles/$(cid)).data; }
+    function coffreDe(vid) { return get(/databases/$(database)/documents/vaults/$(vid)).data; }
+    function sansDoublon(l) { return l is list && l.toSet().size() == l.size(); }
+
+    // circles/{cid} : o = responsable, m = membres (acceptés), inv = invités (pas encore acceptés).
+    match /circles/{cid} {
+      allow get: if verifie() && (moi() in anc().m || moi() in anc().inv);
+      // Création : le responsable seul membre, 2 à 7 invités (Cercle de 3 à 8 personnes).
+      allow create: if verifie() && idAlea(cid)
+        && seulement(['o', 'm', 'inv', 'at'])
+        && nouv().o == moi() && nouv().m == [moi()]
+        && sansDoublon(nouv().inv) && nouv().inv.size() >= 2 && nouv().inv.size() <= 7
+        && !(moi() in nouv().inv)
+        && nouv().at == request.time
+        && unite('o:' + cid);
+      allow update: if verifie() && seulement(['o', 'm', 'inv', 'at']) && nouv().at == anc().at
+        && (rejoindre() || decliner() || partir() || passerLaMain() || inviter() || exclure());
+      // Un invité accepte : il passe de inv à m, rien d'autre ne bouge.
+      function rejoindre() {
+        return moi() in anc().inv && changeSeulement(['m', 'inv'])
+          && nouv().m == anc().m.concat([moi()]) && nouv().inv == anc().inv.removeAll([moi()]);
+      }
+      function decliner() {
+        return moi() in anc().inv && changeSeulement(['inv']) && nouv().inv == anc().inv.removeAll([moi()]);
+      }
+      // Départ volontaire d'un membre (le responsable passe d'abord la main).
+      function partir() {
+        return moi() in anc().m && moi() != anc().o && changeSeulement(['m'])
+          && nouv().m == anc().m.removeAll([moi()]);
+      }
+      function passerLaMain() {
+        return moi() == anc().o && changeSeulement(['m', 'o'])
+          && nouv().m == anc().m.removeAll([moi()]) && nouv().o in nouv().m;
+      }
+      // Invitations : responsable seul, 8 personnes au plus en tout, jamais un membre déjà présent.
+      function inviter() {
+        return moi() == anc().o && changeSeulement(['inv'])
+          && sansDoublon(nouv().inv) && !nouv().inv.hasAny(anc().m)
+          && anc().m.size() + nouv().inv.size() <= 8;
+      }
+      // Exclusion : responsable seul ; personne n'est ajouté ; il reste membre.
+      function exclure() {
+        return moi() == anc().o && changeSeulement(['m'])
+          && sansDoublon(nouv().m) && anc().m.hasAll(nouv().m)
+          && moi() in nouv().m && nouv().m.size() < anc().m.size();
+      }
+      allow delete: if verifie() && moi() == anc().o;
+    }
+
+    // Message de Cercle : UN document, un exemplaire scellé par membre (r == membres actuels,
+    // dans l'ordre), tous de la même taille s (palier) : env = r.size() × s octets. Aucun champ expéditeur.
+    match /circles/{cid}/msgs/{mid} {
+      allow list: if verifie() && moi() in cercleDe(cid).m && request.query.limit <= 200;
+      allow get: if verifie() && moi() in cercleDe(cid).m && vivant(anc().at, duration.value(24, 'h'));
+      allow create: if verifie() && idAlea(mid) && moi() in cercleDe(cid).m
+        && seulement(['env', 'r', 's', 'at', 'exp'])
+        && nouv().r == cercleDe(cid).m
+        && nouv().s is int && nouv().s in [256, 1024, 4096, 16384, 65536]
+        && nouv().env is bytes && nouv().env.size() == nouv().s * nouv().r.size()
+        && nouv().at == request.time && exp24(nouv().exp)
+        && unite('z:' + cid + '/' + mid);
+      // Purge : tout membre une fois expiré ; le responsable à tout moment (dissolution).
+      allow delete: if verifie() && moi() in cercleDe(cid).m
+        && (!vivant(anc().at, duration.value(24, 'h')) || moi() == cercleDe(cid).o);
+    }
+
+    // Ouverture d'un coffre : demandée par un membre, valable 10 min. Les parts (une par membre,
+    // identifiant = uid de l'auteur) sont scellées pour le demandeur, lisibles par lui seul et
+    // seulement pendant le délai. Les parts ne sont jamais stockées en clair, ni en dehors d'une ouverture.
+    match /vaults/{vid}/opens/{oid} {
+      allow get: if verifie() && moi() in coffreDe(vid).m;
+      allow list: if verifie() && moi() in coffreDe(vid).m && request.query.limit <= 20;
+      allow create: if verifie() && idAlea(oid) && moi() in coffreDe(vid).m
+        && seulement(['by', 'at', 'exp'])
+        && nouv().by == moi() && nouv().at == request.time
+        && nouv().exp is timestamp
+        && nouv().exp > request.time + duration.value(9, 'm')
+        && nouv().exp <= request.time + duration.value(10, 'm')
+        && unite('w:' + vid + '/' + oid);
+      allow delete: if verifie() && (anc().by == moi()
+        || (moi() in coffreDe(vid).m && request.time >= anc().exp));
+
+      function ouverture() { return get(/databases/$(database)/documents/vaults/$(vid)/opens/$(oid)).data; }
+      match /parts/{uid} {
+        allow get: if verifie() && ouverture().by == moi() && request.time < ouverture().exp;
+        allow list: if verifie() && ouverture().by == moi() && request.time < ouverture().exp
+          && request.query.limit <= 12;
+        // Une seule part par membre et par ouverture (pas de mise à jour : pas de rejeu sur place).
+        allow create: if verifie() && moi() == uid && moi() in coffreDe(vid).m
+          && ouverture().by != moi() && request.time < ouverture().exp
+          && seulement(['env', 'at']) && enveloppe(nouv().env) && nouv().at == request.time;
+        allow delete: if verifie() && (moi() == uid || ouverture().by == moi());
+      }
+    }
+
     // Tout le reste est fermé (refus par défaut).
   }
 }

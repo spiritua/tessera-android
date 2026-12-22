@@ -430,6 +430,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                                     container.crypto.wipe()
                                     container.mailboxKeys.wipe()
                                     container.vault.wipe()
+                                    container.circles.wipe()
                                     container.account.signOutAndWipe()
                                 }
                             }

@@ -11,6 +11,8 @@ const { execFileSync } = require('child_process');
 
 const RULES = path.join(__dirname, '..', 'firestore.rules');
 const original = fs.readFileSync(RULES, 'utf8');
+// Toutes les batteries : attaques.test.js et attaques-<agent>.test.js.
+const FICHIERS = fs.readdirSync(__dirname).filter(f => /^attaques.*\.test\.js$/.test(f)).sort().map(f => path.join(__dirname, f));
 
 const MUTATIONS = [
   ['vérification e-mail retirée', "request.auth.token.email_verified == true\n        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com']", 'true'],
@@ -48,6 +50,30 @@ const MUTATIONS = [
   ['demande par un compte sans boîte', "&& exists(/databases/$(database)/documents/mail/$(request.auth.uid))\n", ''],
   ['demande avec champs en clair', "&& seulement(['env', 'at', 'exp'])\n        && nouv().env is bytes && nouv().env.size() in [1024, 4096]", "&& nouv().env is bytes && nouv().env.size() in [1024, 4096]"],
   ['demandes lisibles par tous', "allow list: if estMoi(uid) && request.query.limit <= 50;\n      allow get: if estMoi(uid);", "allow list: if estMoi(uid) && request.query.limit <= 50;\n      allow get: if verifie();"],
+  // ===== cercles =====
+  ['cercle : composition lisible par tous', 'allow get: if verifie() && (moi() in anc().m || moi() in anc().inv);', 'allow get: if verifie();'],
+  ['cercle : messages listables par tous', "allow list: if verifie() && moi() in cercleDe(cid).m && request.query.limit <= 200;", 'allow list: if verifie();'],
+  ['cercle : messages lisibles par un exclu', "allow get: if verifie() && moi() in cercleDe(cid).m && vivant(anc().at, duration.value(24, 'h'));", "allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));"],
+  ['cercle : écriture par un non-membre', "allow create: if verifie() && idAlea(mid) && moi() in cercleDe(cid).m\n", "allow create: if verifie() && idAlea(mid)\n"],
+  ['cercle : exemplaires libres (r)', '&& nouv().r == cercleDe(cid).m\n', '&& nouv().r is list\n'],
+  ['cercle : taille non vérifiée', "&& nouv().env is bytes && nouv().env.size() == nouv().s * nouv().r.size()", '&& nouv().env is bytes'],
+  ['cercle : rejoindre sans invitation', "return moi() in anc().inv && changeSeulement(['m', 'inv'])", "return changeSeulement(['m', 'inv'])"],
+  ['cercle : rejoindre en ajoutant d\'autres', '&& nouv().m == anc().m.concat([moi()]) && nouv().inv == anc().inv.removeAll([moi()]);', '&& nouv().inv == anc().inv.removeAll([moi()]);'],
+  ['cercle : tout membre invite', "return moi() == anc().o && changeSeulement(['inv'])", "return moi() in anc().m && changeSeulement(['inv'])"],
+  ['cercle : tout membre exclut', "return moi() == anc().o && changeSeulement(['m'])\n          && sansDoublon(nouv().m)", "return moi() in anc().m && changeSeulement(['m'])\n          && sansDoublon(nouv().m)"],
+  ['cercle : plus de 8 personnes', '&& anc().m.size() + nouv().inv.size() <= 8;', ';'],
+  ['cercle : création à 2', '&& sansDoublon(nouv().inv) && nouv().inv.size() >= 2 && nouv().inv.size() <= 7', '&& sansDoublon(nouv().inv) && nouv().inv.size() <= 7'],
+  ['cercle : membres imposés à la création', "&& nouv().o == moi() && nouv().m == [moi()]", "&& nouv().o == moi() && moi() in nouv().m"],
+  ['cercle : départ qui exclut', "&& nouv().m == anc().m.removeAll([moi()]);\n      }\n      function passerLaMain", "&& anc().m.hasAll(nouv().m);\n      }\n      function passerLaMain"],
+  ['cercle : messages effaçables par tous', "&& (!vivant(anc().at, duration.value(24, 'h')) || moi() == cercleDe(cid).o);", ';'],
+  ['coffre : part au nom d\'un autre', 'allow create: if verifie() && moi() == uid && moi() in coffreDe(vid).m', 'allow create: if verifie() && moi() in coffreDe(vid).m'],
+  ['coffre : part réécrite (rejeu)', "allow delete: if verifie() && (moi() == uid || ouverture().by == moi());", "allow update: if verifie() && moi() == uid;\n        allow delete: if verifie() && (moi() == uid || ouverture().by == moi());"],
+  ['coffre : part après le délai', "&& ouverture().by != moi() && request.time < ouverture().exp", '&& ouverture().by != moi()'],
+  ['coffre : parts lisibles par tous les membres', "allow get: if verifie() && ouverture().by == moi() && request.time < ouverture().exp;", 'allow get: if verifie() && moi() in coffreDe(vid).m;'],
+  ['coffre : parts lisibles après le délai', "allow list: if verifie() && ouverture().by == moi() && request.time < ouverture().exp\n", "allow list: if verifie() && ouverture().by == moi()\n"],
+  ['coffre : délai d\'ouverture libre', "&& nouv().exp <= request.time + duration.value(10, 'm')\n        && unite('w:'", "&& unite('w:'"],
+  ['coffre : ouverture au nom d\'un autre', "&& nouv().by == moi() && nouv().at == request.time", '&& nouv().at == request.time'],
+  ['coffre : ouverture par un non-membre', "allow create: if verifie() && idAlea(oid) && moi() in coffreDe(vid).m", 'allow create: if verifie() && idAlea(oid)'],
 ];
 
 let survivants = 0;
@@ -55,7 +81,7 @@ for (const [nom, de, vers] of MUTATIONS) {
   if (!original.includes(de)) { console.log(`?  ${nom} : motif introuvable (mutation à mettre à jour)`); survivants++; continue; }
   fs.writeFileSync(RULES, original.replace(de, vers));
   let tue = false;
-  try { execFileSync(process.execPath, ['--test', '--test-concurrency=1', path.join(__dirname, 'attaques.test.js')], { stdio: 'pipe' }); }
+  try { execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...FICHIERS], { stdio: 'pipe' }); }
   catch (_) { tue = true; }
   console.log(`${tue ? 'TUÉE     ' : 'SURVIVANTE'}  ${nom}`);
   if (!tue) survivants++;

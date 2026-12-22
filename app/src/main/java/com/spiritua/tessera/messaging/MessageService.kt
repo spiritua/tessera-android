@@ -39,6 +39,8 @@ data class SealedContent(
     /** Contrôle : pseudo de l'expéditeur et clé d'accès de SA boîte (base64), pour qu'on puisse lui répondre. */
     val handle: String? = null,
     val accessKey: String? = null,
+    /** Cercles, défis, partage (module circles) : charge utile JSON propre à ces types. */
+    val ext: String? = null,
 ) {
     companion object {
         const val TEXT = "text"

@@ -32,3 +32,12 @@ import kotlinx.serialization.Serializable
 @Serializable data class CameraRoute(val linkId: String)
 @Serializable data object ForgotPasswordRoute
 @Serializable data class GoogleProfileRoute(val email: String)
+
+// Cercles, coffres de Cercle, défis puzzle, partage avec consentement (module circles)
+@Serializable data class CircleRoomRoute(val circleId: String)
+@Serializable data object CircleNewRoute
+@Serializable data class VaultRoute(val vaultId: String)
+@Serializable data class VaultNewRoute(val circleId: String)
+@Serializable data class ChallengesRoute(val linkId: String)
+@Serializable data class ChallengePlayRoute(val challengeId: String)
+@Serializable data class ShareAskRoute(val messageId: String)

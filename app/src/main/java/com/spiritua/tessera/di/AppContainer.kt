@@ -4,6 +4,9 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.spiritua.tessera.BuildConfig
 import com.spiritua.tessera.calls.CallEngine
+import com.spiritua.tessera.circles.CircleEngine
+import com.spiritua.tessera.circles.CircleStore
+import com.spiritua.tessera.circles.Direct
 import com.spiritua.tessera.calls.UnavailableCallEngine
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.crypto.signal.FileBackend
@@ -22,6 +25,7 @@ import com.spiritua.tessera.security.SessionLock
 import com.spiritua.tessera.transport.LocalDemoTransport
 import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
+import com.spiritua.tessera.transport.firebase.FirebaseCircleBackend
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
 import java.io.File
 
@@ -64,5 +68,16 @@ class AppContainer(context: Context) {
 
     val messenger: Messenger by lazy {
         Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
+            .also { m -> m.extension = { item, from, content -> circles.onDirect(item, from, content) } }
+    }
+
+    /** Cercles, coffres de Cercle, défis puzzle, partage avec consentement (mode serveur). */
+    val circles: CircleEngine by lazy {
+        CircleEngine(
+            Direct(crypto, messages, { messenger }, vault, account),
+            CircleStore(if (firebaseEnabled) store("circles") else null),
+            transport,
+            if (firebaseEnabled) FirebaseCircleBackend() else null,
+        )
     }
 }
