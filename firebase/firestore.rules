@@ -306,16 +306,133 @@ service cloud.firestore {
       allow delete: if verifie() && moi() in anc().m;
     }
 
-    // ---------- Signalements (lus seulement par la modération via la console) ----------
+    // ---------- Signalements : voir la section « appareils et modération » ci-dessous ----------
+
+    // ===== appareils =====
+    // Agent « appareils et modération » : appareils liés (tablette, 2e téléphone), signalements
+    // avec preuves rescellées pour la modération (plafond par compte). Voir docs/SECURITE.md § 12-13.
+    //
+    // Tous les appareils d'un compte partagent le même uid Firebase : les règles ne peuvent pas
+    // distinguer les appareils. La sécurité vient de la cryptographie côté client : la liste des
+    // appareils est SIGNÉE par la clé d'identité de l'appareil principal (keys/{uid}.ik) et chaque
+    // client vérifie la signature et la version (anti-retour arrière). Ici : formes, tailles, ordre.
+
+    // Liste signée des appareils (l = octets canoniques, sig = XEdDSA de l'appareil principal).
+    function listeAppareils() {
+      return seulement(['l', 'sig', 'v', 'at'])
+        && nouv().l is bytes && nouv().l.size() >= 16 && nouv().l.size() <= 2048
+        && octets(nouv().sig, 64)
+        && nouv().v is int && nouv().at == request.time;
+    }
+    match /devs/{uid} {
+      allow get: if verifie();
+      allow create: if estMoi(uid) && listeAppareils() && nouv().v == 1;
+      // Version strictement +1 : pas de saut, pas de retour à une ancienne liste.
+      allow update: if estMoi(uid) && listeAppareils() && nouv().v == anc().v + 1;
+      allow delete: if estMoi(uid);
+    }
+
+    // Paquet de clés d'un appareil lié (identité propre, prékeys signées par elle). d = 2 à 5.
+    match /keys/{uid}/dev/{d} {
+      allow get: if verifie();
+      allow create, update: if estMoi(uid) && d.matches('^[2-5]$')
+        && seulement(['ik', 'spk', 'spkId', 'spkSig', 'pq', 'pqId', 'pqSig', 'reg'])
+        && octets(nouv().ik, 33)
+        && octets(nouv().spk, 33) && nouv().spkId is int && octets(nouv().spkSig, 64)
+        && nouv().pq is bytes && nouv().pq.size() in [1568, 1569]
+        && nouv().pqId is int && octets(nouv().pqSig, 64)
+        && nouv().reg is int && nouv().reg >= 1 && nouv().reg <= 16380;
+      allow delete: if estMoi(uid);
+    }
+
+    // Boîte d'un appareil lié : dmail/{uid}/d{2..5}/{mid}. Mêmes garanties que mail/{uid}/items
+    // (clé d'accès du compte, tailles fixes, heure serveur, quota, retrait 5 min, lecture < 24 h),
+    // sans transfert (les autorisations de partage ne visent que l'appareil principal).
+    match /dmail/{uid}/{box}/{mid} {
+      function boiteCompte() { return get(/databases/$(database)/documents/mail/$(uid)).data; }
+      function boiteAppareil() { return box.matches('^d[2-5]$'); }
+
+      allow list: if estMoi(uid) && boiteAppareil() && request.query.limit <= 200;
+      allow get: if verifie() && boiteAppareil() && vivant(anc().at, duration.value(24, 'h'));
+      allow create: if verifie() && boiteAppareil() && idAlea(mid)
+        && seulement(['env', 'ak', 'rh', 'at', 'exp', 'st'])
+        && enveloppe(nouv().env)
+        && octets(nouv().ak, 32) && hashing.sha256(nouv().ak) == boiteCompte().akh
+        && octets(nouv().rh, 32)
+        && nouv().at == request.time && exp24(nouv().exp)
+        && nouv().st == 's'
+        && unite('d:' + uid + '/' + box + '/' + mid);
+
+      allow update: if verifie() && boiteAppareil() && (ouvrirCopie() || retirerCopie() || repondreCopie());
+      function ouvrirCopie() {
+        return moi() == uid && anc().st == 's' && nouv().st == 'o' && changeSeulement(['st'])
+          && boiteCompte().rv == true;
+      }
+      function retirerCopie() {
+        let moiBoite = get(/databases/$(database)/documents/mail/$(request.auth.uid)).data;
+        return anc().st == 's' && nouv().st == 'r'
+          && changeSeulement(['st', 'rr', 'env'])
+          && octets(nouv().rr, 32) && hashing.sha256(nouv().rr) == anc().rh
+          && nouv().env.size() == 0
+          && vivant(anc().at, duration.value(5, 'm'))
+          && boiteCompte().rv == true && boiteCompte().rvAt <= anc().at
+          && moiBoite.rv == true && moiBoite.rvAt <= anc().at;
+      }
+      function repondreCopie() {
+        return moi() == uid && anc().st == 'r' && nouv().st in ['x', 'n']
+          && changeSeulement(['st', 'ack']) && octets(nouv().ack, 64);
+      }
+      allow delete: if estMoi(uid) && boiteAppareil();
+    }
+
+    // Liaison par QR (10 min) : l'appareil principal dépose sa clé éphémère (e) ; le nouvel appareil
+    // répond UNE fois (r, scellé pour e) ; l'appareil principal répond UNE fois (a, scellé pour la
+    // clé du nouvel appareil) après confirmation du code secret. Le secret du QR n'est jamais ici.
+    match /links/{uid} {
+      allow get: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm'));
+      allow create: if estMoi(uid) && seulement(['e', 'at'])
+        && octets(nouv().e, 33) && nouv().at == request.time;
+      allow update: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm')) && (
+          (!('r' in anc()) && changeSeulement(['r']) && nouv().r is bytes
+             && nouv().r.size() >= 64 && nouv().r.size() <= 4096)
+          || ('r' in anc() && !('a' in anc()) && changeSeulement(['a']) && nouv().a is bytes
+             && nouv().a.size() >= 64 && nouv().a.size() <= 262144));
+      allow delete: if estMoi(uid);
+    }
+
+    // Signalements : lus seulement par la modération (console / outil hors ligne, compte de service).
+    // Preuves (ev) rescellées pour la clé publique de modération embarquée (k = 8 premiers octets de
+    // son SHA-256), tailles fixes. Plafond : 10 signalements par 24 h et par compte (rcap/{uid}),
+    // en plus de l'unité de quota. Purge après 12 mois par l'outil de modération (docs/MODERATION.md).
     match /reports/{rid} {
       allow create: if verifie() && idAlea(rid)
-        && (seulement(['by', 't', 'r', 'at']) || seulement(['by', 't', 'r', 'at', 'ev']))
+        && (seulement(['by', 't', 'r', 'at']) || seulement(['by', 't', 'r', 'at', 'ev', 'k']))
         && nouv().by == moi() && idUid(nouv().t) && nouv().t != moi()
         && nouv().r in ['spam', 'harcelement', 'contenu_illegal', 'usurpation', 'mineur', 'autre']
         && nouv().at == request.time
-        && (!('ev' in nouv()) || enveloppe(nouv().ev))
-        && unite('r:' + rid);
+        && (!('ev' in nouv()) || (nouv().ev is bytes
+              && nouv().ev.size() in [16384, 65536, 262144, 786432] && octets(nouv().k, 8)))
+        && unite('r:' + rid)
+        && plafondSignalements('r:' + rid);
     }
+    function plafondSignalements(etiquette) {
+      let p = /databases/$(database)/documents/rcap/$(request.auth.uid);
+      let a = getAfter(p).data;
+      return a.m == etiquette
+        && ((exists(p) && a.dn == get(p).data.dn + 1)
+            || (a.ds == request.time && a.dn == 1));
+    }
+    match /rcap/{uid} {
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid) && seulement(['ds', 'dn', 'm'])
+        && nouv().ds == request.time && nouv().dn == 1
+        && nouv().m is string && nouv().m.size() <= 120;
+      allow update: if estMoi(uid) && seulement(['ds', 'dn', 'm'])
+        && nouv().m is string && nouv().m.size() <= 120
+        && avance('ds', 'dn', duration.value(24, 'h'), 10);
+      // Pas de suppression (remise à zéro du plafond).
+    }
+    // ===== fin appareils =====
 
     // Tout le reste est fermé (refus par défaut).
   }

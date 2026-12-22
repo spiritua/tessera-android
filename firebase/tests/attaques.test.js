@@ -161,7 +161,8 @@ describe('Usages légitimes (doivent PASSER)', () => {
   });
   it('L17 signalement', async () => {
     const rid = idAlea();
-    await ok(h.batch(Bo, [{ op: 'set', path: `reports/${rid}`, data: { by: Bo.uid, t: E.uid, r: 'harcelement', at: NOW } }, await rateOp(Bo.uid, `r:${rid}`)]), 'signalement');
+    await ok(h.batch(Bo, [{ op: 'set', path: `reports/${rid}`, data: { by: Bo.uid, t: E.uid, r: 'harcelement', at: NOW } }, await rateOp(Bo.uid, `r:${rid}`),
+      { op: 'set', path: `rcap/${Bo.uid}`, data: { ds: NOW, dn: 1, m: `r:${rid}` } }]), 'signalement (plafond rcap : section appareils)');
   });
   it('L18 compteur : effacement d\'étiquette et nouvelle fenêtre après 10 min', async () => {
     await envoyer(A, Bo.uid);
