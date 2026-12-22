@@ -30,13 +30,22 @@ function paquet(over = {}) {
   return Object.assign({ ik: B(33, 1), ikAt: NOW, spk: B(33, 2), spkId: 7, spkSig: B(64, 3), pq: B(1569, 4), pqId: 9, pqSig: B(64, 5), reg: 1234 }, over);
 }
 /** Opération compteur de quota pour `uid`, étiquette `tag` (lit l'état courant). */
-async function rateOp(uid, tag) {
+async function rateOp(uid, tag, morceaux = 0) {
   const cur = await h.raw(`rate/${uid}`);
-  if (!cur) return { op: 'set', path: `rate/${uid}`, data: { ws: NOW, n: 1, ds: NOW, dn: 1, m: tag } };
+  if (!cur) {
+    const data = { ws: NOW, n: 1, ds: NOW, dn: 1, m: tag };
+    if (morceaux) Object.assign(data, { cs: NOW, cn: morceaux });
+    return { op: 'set', path: `rate/${uid}`, data };
+  }
   const now = Date.now();
   const w = now >= ms(cur.ws) + 10 * MIN ? { ws: NOW, n: 1 } : { ws: T.at(ms(cur.ws)), n: cur.n + 1 };
   const d = now >= ms(cur.ds) + 24 * H ? { ds: NOW, dn: 1 } : { ds: T.at(ms(cur.ds)), dn: cur.dn + 1 };
-  return { op: 'set', path: `rate/${uid}`, data: Object.assign(w, d, { m: tag }) };
+  // Volume des pièces jointes (cs/cn) : conservé, ou réservé par un en-tête (vidéo).
+  let c = {};
+  if (cur.cs !== undefined) {
+    c = now >= ms(cur.cs) + 24 * H && morceaux ? { cs: NOW, cn: morceaux } : { cs: T.at(ms(cur.cs)), cn: cur.cn + morceaux };
+  } else if (morceaux) c = { cs: NOW, cn: morceaux };
+  return { op: 'set', path: `rate/${uid}`, data: Object.assign(w, d, c, { m: tag }) };
 }
 function message(to, over = {}) {
   const r = rnd(32);
@@ -142,7 +151,7 @@ describe('Usages légitimes (doivent PASSER)', () => {
   });
   it('L14 pièce jointe chiffrée découpée (Firestore)', async () => {
     const bid = idAlea();
-    await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}`, data: { o: A.uid, n: 2, at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, `b:${bid}`)]), 'en-tête');
+    await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}`, data: { o: A.uid, n: 2, at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, `b:${bid}`, 2)]), 'en-tête');
     const ent = await h.raw(`blobs/${bid}`);
     await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}/c/0`, data: { d: B(262144), at: NOW, exp: ent.exp } }, await rateOp(A.uid, `c:${bid}/0`)]), 'morceau 0');
     await ok(h.get(Bo, `blobs/${bid}/c/0`), 'lecture morceau');

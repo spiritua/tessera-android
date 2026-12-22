@@ -1,7 +1,7 @@
 # Politique de confidentialité de Tessera
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.1 du 22 décembre 2026. « Tessera » est un nom provisoire.
+> Version 0.2 du 22 décembre 2026 (vidéos scellées, suppression du compte dans l'application). « Tessera » est un nom provisoire.
 
 ## 1. En une minute
 
@@ -39,14 +39,14 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 
 - les messages qui vous sont adressés, sous forme d'**enveloppes chiffrées** de tailles fixes (paliers de 256 octets à 64 Kio), avec l'heure d'arrivée, l'échéance de suppression et un état technique (scellé, ouvert, retrait demandé, retiré). **L'expéditeur n'est pas inscrit dans l'enveloppe stockée** ;
 - les demandes de contact chiffrées ;
-- les pièces jointes, chiffrées et découpées en morceaux de taille fixe ;
+- les pièces jointes (photos, vocaux, fichiers, vidéos), chiffrées et découpées en morceaux de taille fixe ;
 - l'empreinte de votre clé d'accès (qui empêche les inconnus de déposer des messages) et votre réglage d'affichage du statut « lu » avec sa date de modification ;
 - les autorisations de partage (auteur, bénéficiaire, destinataire, empreinte et signature du contenu), valables 10 minutes ;
 - pour les Cercles : la liste des membres, le seuil d'ouverture et l'enveloppe chiffrée du coffre.
 
 ### 3.5 Lutte contre les abus
 
-- un compteur d'utilisation par compte (nombre d'actions sur 10 minutes et sur 24 heures, et une étiquette technique désignant le dernier objet créé, par exemple la boîte de destination du dernier message) ;
+- un compteur d'utilisation par compte (nombre d'actions sur 10 minutes et sur 24 heures, volume de pièces jointes envoyé sur 24 heures, et une étiquette technique désignant le dernier objet créé, par exemple la boîte de destination du dernier message) ;
 - les signalements : identifiant de l'auteur du signalement, identifiant du compte signalé, motif et date. **Le contenu des messages n'est pas transmis.**
 
 ### 3.6 Données techniques traitées par Google
@@ -59,7 +59,7 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 
 Vos clés privées, le contenu déchiffré de vos messages, la liste de vos contacts, votre code (jamais enregistré : seule une dérivation sert à protéger les clés) et les données biométriques (gérées par Android ; l'application n'y a jamais accès). L'application ne fait pas de sauvegarde dans le cloud.
 
-L'appareil photo sert à scanner des QR codes et à prendre des photos que vous choisissez d'envoyer ; le micro sert aux vocaux et aux appels. Ces captures sont chiffrées sur votre téléphone avant tout envoi.
+L'appareil photo sert à scanner des QR codes et à prendre des photos ou à filmer des vidéos que vous choisissez d'envoyer ; le micro sert aux vocaux, au son des vidéos et aux appels. Ces captures sont chiffrées sur votre téléphone avant tout envoi. Une vidéo est d'abord compressée (720p et 60 secondes au plus) dans un fichier temporaire de l'espace privé de l'application, effacé dès qu'elle est chiffrée ; ses métadonnées (position, date de prise de vue) sont retirées. À la lecture, la vidéo est déchiffrée en mémoire, morceau par morceau, sans jamais être enregistrée en clair.
 
 ### 3.8 Ce que nous ne collectons pas
 
@@ -91,7 +91,8 @@ Vos données ne sont ni vendues ni louées.
 
 - **Messages, demandes, pièces jointes** : illisibles 24 heures après leur envoi (la lecture est refusée par le serveur), puis supprimés physiquement par l'application de leur propriétaire. Limite : le forfait gratuit de Firebase ne permet pas la suppression automatique côté serveur ; un contenu expiré, toujours chiffré et illisible, peut donc rester stocké jusqu'à ce que son destinataire ouvre à nouveau l'application.
 - **Autorisations de partage** : 10 minutes de validité, puis suppression par l'application.
-- **Compte, profil, @pseudo, clés publiques, réglages, compteur anti-abus** : tant que votre compte existe ; supprimés lors de la suppression du compte (sous 30 jours après votre demande). Google efface ensuite ses sauvegardes dans un délai de 180 jours au plus.
+- **Compte, profil, @pseudo, clés publiques, réglages** : tant que votre compte existe ; supprimés immédiatement lorsque vous supprimez votre compte depuis l'application (Réglages → « Supprimer mon compte »), ou sous 30 jours après une demande par e-mail. Google efface ensuite ses sauvegardes dans un délai de 180 jours au plus.
+- **Compteur anti-abus** : supprimé avec le compte s'il n'a pas servi depuis 24 heures. Sinon, pour empêcher qu'un compte remette son compteur à zéro en le supprimant, il est conservé (nombres et dates seulement, sans lien avec un profil ni une adresse) et effacé par l'Éditeur sous 30 jours.
 - **Journaux de connexion de Google (adresse IP)** : quelques semaines, selon Google.
 - **Signalements** : 12 mois au plus après leur traitement, pour la sécurité du Service et l'éventuelle défense de droits.
 - **Sur votre téléphone** : les messages sont effacés au plus tard 24 heures après leur envoi ; le reste jusqu'à ce que vous effaciez l'application ou utilisiez « Se déconnecter et tout effacer de ce téléphone ».

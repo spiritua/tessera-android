@@ -21,7 +21,7 @@ import java.util.Base64
 data class SealedContent(
     val id: String,
     /**
-     * Messages : "text" | "image" | "voice" | "file".
+     * Messages : "text" | "image" | "voice" | "file" | "video".
      * Contrôle : "req" (demande de contact), "accept" (demande acceptée), "hello" (j'ai scanné ton QR),
      * "ak" (nouvelle clé d'accès de ma boîte, après un blocage).
      */
@@ -39,17 +39,23 @@ data class SealedContent(
     /** Contrôle : pseudo de l'expéditeur et clé d'accès de SA boîte (base64), pour qu'on puisse lui répondre. */
     val handle: String? = null,
     val accessKey: String? = null,
+    /** Vidéo : chiffrement par segments (taille du segment clair), durée et dimensions affichées. */
+    val seg: Int = 0,
+    val durationMs: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
 ) {
     companion object {
         const val TEXT = "text"
         const val IMAGE = "image"
         const val VOICE = "voice"
         const val FILE = "file"
+        const val VIDEO = "video"
         const val REQUEST = "req"
         const val ACCEPT = "accept"
         const val HELLO = "hello"
         const val ACCESS_KEY = "ak"
-        val MESSAGE_KINDS = setOf(TEXT, IMAGE, VOICE, FILE)
+        val MESSAGE_KINDS = setOf(TEXT, IMAGE, VOICE, FILE, VIDEO)
     }
 }
 
@@ -216,6 +222,52 @@ class MessageService(
     fun encodeContent(content: SealedContent): ByteArray = json.encodeToString(SealedContent.serializer(), content).toByteArray()
 
     fun decodeContent(bytes: ByteArray): SealedContent = json.decodeFromString(SealedContent.serializer(), bytes.toString(Charsets.UTF_8))
+
+    /**
+     * Vidéo : chiffrement AES-256-GCM PAR SEGMENTS (clé neuve, lié à l'identifiant du contenu), lu en
+     * flux depuis [file] (fichier temporaire privé : c'est à l'appelant de l'effacer), puis dépôt en morceaux.
+     */
+    suspend fun attachVideo(content: SealedContent, file: java.io.File, onProgress: (Int, Int) -> Unit): SealedContent =
+        withContext(Dispatchers.IO) {
+            val size = file.length()
+            require(size in 1..com.spiritua.tessera.media.VideoPrep.MAX_BYTES) { "Vidéo trop lourde (16 Mio maximum)." }
+            val key = MediaCipher.newKey()
+            val nonce = com.spiritua.tessera.crypto.SegmentedCipher.newNonce()
+            try {
+                val ct = file.inputStream().buffered(com.spiritua.tessera.crypto.SegmentedCipher.SEGMENT).use { input ->
+                    com.spiritua.tessera.crypto.SegmentedCipher.encrypt(input, size, key, nonce, content.id.toByteArray())
+                }
+                val blobId = transport.uploadBlob(ct, onProgress).getOrThrow()
+                content.copy(
+                    blobId = blobId,
+                    mediaKey = b64.encodeToString(key),
+                    mediaNonce = b64.encodeToString(nonce),
+                    size = size,
+                    seg = com.spiritua.tessera.crypto.SegmentedCipher.SEGMENT,
+                )
+            } finally {
+                key.fill(0)
+            }
+        }
+
+    /** Télécharge le chiffré d'une vidéo et l'ouvre pour une lecture déchiffrée à la volée (aucun clair entier). */
+    suspend fun fetchVideo(content: SealedContent): Result<com.spiritua.tessera.media.SealedVideo> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(content.kind == SealedContent.VIDEO && content.seg == com.spiritua.tessera.crypto.SegmentedCipher.SEGMENT) { "Format vidéo inconnu" }
+            val bid = content.blobId ?: throw IllegalStateException("Pas de pièce jointe")
+            val ct = transport.downloadBlob(bid).getOrThrow()
+            val key = b64d.decode(content.mediaKey ?: throw IllegalStateException("Clé absente"))
+            val nonce = b64d.decode(content.mediaNonce ?: throw IllegalStateException("Nonce absent"))
+            try {
+                com.spiritua.tessera.media.SealedVideo(
+                    ct, content.size, key, nonce, content.id.toByteArray(),
+                    content.durationMs, content.width, content.height,
+                )
+            } finally {
+                key.fill(0)
+            }
+        }
+    }
 
     /** Télécharge et déchiffre le blob d'un contenu (photo, vocal, fichier). */
     suspend fun fetchMedia(content: SealedContent): Result<ByteArray> = withContext(Dispatchers.IO) {

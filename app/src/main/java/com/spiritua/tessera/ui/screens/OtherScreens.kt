@@ -359,7 +359,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 // ============================================================ Réglages
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmWipe by remember { mutableStateOf(false) }
@@ -413,6 +413,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                 SectionTitle("Compte")
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow("Informations légales", "Conditions, confidentialité, suppression du compte", "Ouvrir", TColors.Jade, onClick = onLegal)
+                    SettingRow("Supprimer mon compte", "Serveur et téléphone · double confirmation et code", "Supprimer", TColors.Danger, onClick = onDeleteAccount)
                 }
                 Spacer(Modifier.height(12.dp))
                 if (!confirmWipe) {

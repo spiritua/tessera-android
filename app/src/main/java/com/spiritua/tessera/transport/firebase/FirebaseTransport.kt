@@ -1,6 +1,7 @@
 package com.spiritua.tessera.transport.firebase
 
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -16,6 +17,7 @@ import com.google.firebase.firestore.WriteBatch
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.domain.Expiry
 import com.spiritua.tessera.domain.ShareGrant
+import com.spiritua.tessera.transport.AccountDeletionReport
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
@@ -297,21 +299,26 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
      * Les règles vérifient l'état après le lot (getAfter). En cas de refus (course entre deux envois
      * ou décalage d'horloge sur la fenêtre), on relit le compteur et on retente une fois.
      */
-    private suspend fun withQuota(label: String, writes: (WriteBatch) -> Unit) {
+    private suspend fun withQuota(label: String, chunks: Int = 0, writes: (WriteBatch) -> Unit) {
         try {
-            commitWithQuota(label, writes)
+            commitWithQuota(label, chunks, writes)
         } catch (e: QuotaWait) {
             throw e
         } catch (e: Exception) {
-            commitWithQuota(label, writes)
+            commitWithQuota(label, chunks, writes)
         }
     }
 
     /** Quota de la fenêtre de 10 min (ou du jour) atteint : [waitMs] avant de pouvoir réécrire. */
-    class QuotaWait(val waitMs: Long, val daily: Boolean) :
-        IllegalStateException(if (daily) "Quota du jour atteint (600 envois par 24 h)" else "Quota atteint : reprise dans quelques minutes")
+    class QuotaWait(val waitMs: Long, val daily: Boolean, detail: String? = null) :
+        IllegalStateException(detail ?: if (daily) "Quota du jour atteint (600 envois par 24 h)" else "Quota atteint : reprise dans quelques minutes")
 
-    private suspend fun commitWithQuota(label: String, writes: (WriteBatch) -> Unit) {
+    /**
+     * [chunks] > 0 : en-tête de pièce jointe, qui réserve ses morceaux dans la fenêtre de volume
+     * (cs/cn : 768 morceaux de 256 Kio par 24 h) ; les morceaux eux-mêmes ne coûtent plus d'unité.
+     * Les champs cs/cn, une fois présents, sont toujours recopiés (les règles refusent leur disparition).
+     */
+    private suspend fun commitWithQuota(label: String, chunks: Int, writes: (WriteBatch) -> Unit) {
         val rateRef: DocumentReference = db.collection(Schema.RATE).document(me())
         val snap = rateRef.get(Source.SERVER).await()
         val nowMs = System.currentTimeMillis()
@@ -323,7 +330,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
                     "ws" to FieldValue.serverTimestamp(), "n" to 1L,
                     "ds" to FieldValue.serverTimestamp(), "dn" to 1L,
                     "m" to label,
-                ),
+                ) + (if (chunks > 0) mapOf("cs" to FieldValue.serverTimestamp(), "cn" to chunks.toLong()) else emptyMap<String, Any>()),
             )
         } else {
             val ws = snap.getTimestamp("ws")
@@ -341,6 +348,22 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
             data["ds"] = if (resetD) FieldValue.serverTimestamp() else (ds ?: FieldValue.serverTimestamp())
             data["dn"] = if (resetD) 1L else dn + 1
             data["m"] = label
+            val cs = snap.getTimestamp("cs")
+            val cn = snap.getLong("cn") ?: 0L
+            if (cs != null || chunks > 0) {
+                // Marge de 2 min : on ne rouvre la fenêtre que si le serveur la voit sûrement échue.
+                val resetC = cs == null || nowMs >= cs.toDate().time + VOLUME_WINDOW_MS + 120_000L
+                val stillOpen = cs != null && nowMs < cs.toDate().time + VOLUME_WINDOW_MS
+                when {
+                    chunks == 0 -> { data["cs"] = cs!!; data["cn"] = cn }
+                    resetC -> { data["cs"] = FieldValue.serverTimestamp(); data["cn"] = chunks.toLong() }
+                    stillOpen && cn + chunks <= VOLUME_MAX -> { data["cs"] = cs!!; data["cn"] = cn + chunks }
+                    else -> throw QuotaWait(
+                        cs!!.toDate().time + VOLUME_WINDOW_MS + 120_000L - nowMs, daily = true,
+                        detail = "Volume du jour atteint (192 Mio de pièces jointes par 24 h)",
+                    )
+                }
+            }
             batch.set(rateRef, data)
         }
         writes(batch)
@@ -464,7 +487,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         val head = db.collection(Schema.BLOBS).document(bid)
         val exp = exp24()
         pacedQuota(n, 0, onProgress) {
-            withQuota(Schema.Quota.blob(bid)) { b ->
+            withQuota(Schema.Quota.blob(bid), chunks = n) { b ->
                 b.set(head, mapOf("o" to me(), "n" to n.toLong(), "at" to FieldValue.serverTimestamp(), "exp" to exp))
             }
         }
@@ -476,10 +499,14 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
             val to = minOf(framed.size, from + Schema.CHUNK_SIZE)
             framed.copyInto(chunk, 0, from, to)
             val cref = head.collection(Schema.CHUNKS).document(i.toString())
-            pacedQuota(n, i, onProgress) {
-                withQuota(Schema.Quota.chunk(bid, i)) { b ->
-                    b.set(cref, mapOf("d" to Blob.fromBytes(chunk), "at" to FieldValue.serverTimestamp(), "exp" to exp))
-                }
+            // Morceau gratuit : déjà réservé par l'en-tête (règle blobs/{bid}/c/{i}).
+            val data = mapOf("d" to Blob.fromBytes(chunk), "at" to FieldValue.serverTimestamp(), "exp" to exp)
+            try {
+                cref.set(data).await()
+            } catch (e: Exception) {
+                // Morceaux immuables : si la première écriture est passée (accusé perdu), une 2e serait refusée.
+                val already = runCatching { cref.get(Source.SERVER).await().exists() }.getOrDefault(false)
+                if (!already) cref.set(data).await()
             }
             chunk.fill(0)
             onProgress(i + 1, n)
@@ -488,9 +515,9 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
     }
 
     /**
-     * Gros fichiers : 1 unité de quota par morceau (60 par 10 min). Si la fenêtre est pleine, on attend
-     * qu'elle se renouvelle (au plus 11 min, signalé par onProgress(-1, n)) puis on reprend.
-     * Le plafond journalier, lui, arrête l'envoi.
+     * Une pièce jointe coûte 1 unité (l'en-tête) et réserve ses morceaux dans la fenêtre de volume.
+     * Si la fenêtre de 10 min est pleine, on attend qu'elle se renouvelle (au plus 11 min, signalé par
+     * onProgress(-1, n)) puis on reprend. Les plafonds journaliers (unités ou volume) arrêtent l'envoi.
      */
     private suspend fun pacedQuota(n: Int, done: Int, onProgress: (Int, Int) -> Unit, block: suspend () -> Unit) {
         repeat(3) {
@@ -566,6 +593,131 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
             data["ev"] = Blob.fromBytes(evidence)
         }
         withQuota(Schema.Quota.report(rid)) { b -> b.set(ref, data) }
+    }
+
+    // ------------------------------------------------------------------ Suppression du compte
+
+    override fun signInProvider(): String? {
+        val user = auth.currentUser ?: return null
+        val ids = user.providerData.map { it.providerId }
+        return when {
+            GoogleAuthProvider.PROVIDER_ID in ids -> GoogleAuthProvider.PROVIDER_ID
+            EmailAuthProvider.PROVIDER_ID in ids -> EmailAuthProvider.PROVIDER_ID
+            else -> ids.firstOrNull { it != "firebase" }
+        }
+    }
+
+    override suspend fun reauthenticatePassword(password: String): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: throw IllegalStateException("Non connecté")
+        val email = user.email ?: throw IllegalStateException("Adresse e-mail inconnue")
+        try {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+        } catch (e: Exception) {
+            throw IllegalStateException(FirebaseErrors.french(e))
+        }
+        Unit
+    }
+
+    override suspend fun reauthenticateGoogle(idToken: String): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: throw IllegalStateException("Non connecté")
+        try {
+            user.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).await()
+        } catch (e: Exception) {
+            throw IllegalStateException(FirebaseErrors.french(e))
+        }
+        Unit
+    }
+
+    /**
+     * Ordre choisi pour rester conforme aux règles à chaque étape :
+     *  1) sous-collections listables par le titulaire (boîte, demandes, prékeys) ;
+     *  2) pièces jointes (morceaux + en-tête dans le même lot) et autorisations notées dans le registre ;
+     *  3) profil + pseudo (même lot), clés, réglages de boîte ;
+     *  4) compteur anti-abus, seulement s'il est neutre (sinon les règles refusent : il reste, sans
+     *     contenu ni lien avec un profil, jusqu'au nettoyage par l'Éditeur).
+     * Les messages déposés chez d'autres ne sont pas à nous : leurs destinataires les purgent (24 h).
+     */
+    override suspend fun deleteAccountData(): Result<AccountDeletionReport> = runCatching {
+        val uid = me()
+        val inbox = deleteAllListed(db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS), Schema.INBOX_LIMIT)
+        val requests = deleteAllListed(db.collection(Schema.REQ).document(uid).collection(Schema.ITEMS), Schema.REQUEST_LIST_LIMIT)
+        val keyRef = db.collection(Schema.KEYS).document(uid)
+        // Prékeys : la règle ne permet de lister qu'un document à la fois (anti-énumération).
+        val prekeys = deleteOneByOne(keyRef.collection(Schema.OTPK)) + deleteOneByOne(keyRef.collection(Schema.OTPQ))
+
+        var blobs = 0
+        for (e in ledger.due(PurgeLedger.Kind.BLOB, Long.MAX_VALUE, 0L)) {
+            try {
+                val batch = db.batch()
+                PurgeLedger.blobPaths(e.id, e.chunks).forEach { batch.delete(db.document(it)) }
+                batch.commit().await()
+                blobs++
+            } catch (_: Exception) {
+                // déjà effacé (refus des règles) : rien d'autre à faire
+            }
+            ledger.done(e)
+        }
+        var grants = 0
+        for (e in ledger.due(PurgeLedger.Kind.GRANT, Long.MAX_VALUE, 0L)) {
+            if (runCatching { db.collection(Schema.GRANTS).document(e.id).delete().await() }.isSuccess) grants++
+            ledger.done(e)
+        }
+
+        val profile = db.collection(Schema.USERS).document(uid).get(Source.SERVER).await()
+        val batch = db.batch()
+        if (profile.exists()) {
+            batch.delete(profile.reference)
+            profile.getString("handle")?.let { h -> batch.delete(db.collection(Schema.HANDLES).document(h)) }
+        }
+        batch.delete(keyRef)
+        batch.delete(db.collection(Schema.MAIL).document(uid))
+        batch.commit().await()
+
+        val rateRef = db.collection(Schema.RATE).document(uid)
+        val counterDeleted = try {
+            if (rateRef.get(Source.SERVER).await().exists()) rateRef.delete().await()
+            true
+        } catch (e: Exception) {
+            false
+        }
+        AccountDeletionReport(inbox, requests, prekeys, blobs, grants, counterDeleted)
+    }
+
+    override suspend fun deleteAuthAccount(): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: return@runCatching
+        try {
+            user.delete().await()
+        } catch (e: Exception) {
+            throw IllegalStateException(FirebaseErrors.french(e))
+        }
+        Unit
+    }
+
+    /** Supprime tous les documents d'une collection listable par le titulaire, page après page. */
+    private suspend fun deleteAllListed(col: CollectionReference, pageLimit: Long): Int {
+        var total = 0
+        repeat(MAX_DELETE_PAGES) {
+            val docs = col.limit(pageLimit).get(Source.SERVER).await().documents
+            if (docs.isEmpty()) return total
+            PurgeLedger.batches(docs.map { it.reference }).forEach { part ->
+                val b = db.batch()
+                part.forEach { b.delete(it) }
+                b.commit().await()
+            }
+            total += docs.size
+        }
+        return total
+    }
+
+    /** Prékeys : liste limitée à 1 par les règles, donc un document à la fois (1000 au plus). */
+    private suspend fun deleteOneByOne(col: CollectionReference): Int {
+        var total = 0
+        while (total <= Schema.ONE_TIME_MAX_ID) {
+            val doc = col.limit(1).get(Source.SERVER).await().documents.firstOrNull() ?: break
+            doc.reference.delete().await()
+            total++
+        }
+        return total
     }
 
     // ------------------------------------------------------------------ Purge (sans TTL)
@@ -644,7 +796,11 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
 
     private companion object {
         const val MAX_PURGE_PAGES = 10
+        const val MAX_DELETE_PAGES = 50
         const val WINDOW_MAX = 60L
         const val DAY_MAX = 600L
+        /** Volume des pièces jointes (règles : cs/cn) : 768 morceaux de 256 Kio par 24 h. */
+        const val VOLUME_MAX = 768L
+        const val VOLUME_WINDOW_MS = 24L * 3_600_000L
     }
 }

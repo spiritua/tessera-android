@@ -1,7 +1,7 @@
 # Tessera Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.1, 22 December 2026. "Tessera" is a working name. The French version prevails in case of discrepancy.
+> Version 0.2, 22 December 2026 (sealed videos, in-app account deletion). "Tessera" is a working name. The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
@@ -39,14 +39,14 @@ Your public identity key, public pre-keys and their signatures, your registratio
 
 - messages addressed to you, as **encrypted envelopes** of fixed sizes (steps from 256 bytes to 64 KiB), with arrival time, deletion deadline and a technical state (sealed, opened, withdrawal requested, withdrawn). **The sender is not recorded in the stored envelope**;
 - encrypted contact requests;
-- attachments, encrypted and split into fixed-size chunks;
+- attachments (photos, voice notes, files, videos), encrypted and split into fixed-size chunks;
 - the hash of your access key (which stops strangers from dropping messages) and your "read" receipt setting with the date it was changed;
 - sharing authorisations (author, beneficiary, recipient, content hash and signature), valid for 10 minutes;
 - for Circles: the member list, the opening threshold and the vault's encrypted envelope.
 
 ### 3.5 Abuse prevention
 
-- a per-account usage counter (number of actions over 10 minutes and 24 hours, and a technical label naming the last object created, e.g. the destination mailbox of the last message);
+- a per-account usage counter (number of actions over 10 minutes and 24 hours, volume of attachments sent over 24 hours, and a technical label naming the last object created, e.g. the destination mailbox of the last message);
 - reports: reporter's identifier, reported account's identifier, reason and date. **Message content is not sent.**
 
 ### 3.6 Technical data processed by Google
@@ -59,7 +59,7 @@ Your public identity key, public pre-keys and their signatures, your registratio
 
 Your private keys, the decrypted content of your messages, your contact list, your code (never stored: only a derivation is used to protect the keys) and biometric data (handled by Android; the app never has access to it). The app makes no cloud backup.
 
-The camera is used to scan QR codes and take photos you choose to send; the microphone is used for voice notes and calls. These captures are encrypted on your phone before anything is sent.
+The camera is used to scan QR codes and to take photos or record videos you choose to send; the microphone is used for voice notes, video sound and calls. These captures are encrypted on your phone before anything is sent. A video is first compressed (720p and 60 seconds at most) into a temporary file in the app's private storage, erased as soon as it is encrypted; its metadata (location, recording date) is removed. On playback, the video is decrypted in memory, piece by piece, and never stored in clear.
 
 ### 3.8 What we do not collect
 
@@ -91,7 +91,8 @@ Your data is never sold or rented.
 
 - **Messages, requests, attachments**: unreadable 24 hours after sending (the server refuses to serve them), then physically deleted by their owner's app. Limitation: Firebase's free tier does not allow automatic server-side deletion, so expired content — still encrypted and unreadable — may remain stored until its recipient opens the app again.
 - **Sharing authorisations**: valid 10 minutes, then deleted by the app.
-- **Account, profile, @handle, public keys, settings, abuse counter**: as long as your account exists; deleted when the account is deleted (within 30 days of your request). Google then erases its backups within 180 days at most.
+- **Account, profile, @handle, public keys, settings**: as long as your account exists; deleted immediately when you delete your account in the app (Settings → "Delete my account"), or within 30 days of an e-mail request. Google then erases its backups within 180 days at most.
+- **Abuse counter**: deleted with the account if it has not been used for 24 hours. Otherwise, so that an account cannot reset its counter by deleting it, it is kept (numbers and dates only, not linked to any profile or address) and erased by the Publisher within 30 days.
 - **Google's sign-in logs (IP address)**: a few weeks, according to Google.
 - **Reports**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims.
 - **On your phone**: messages are erased at the latest 24 hours after sending; everything else until you delete the app or use "Sign out and erase everything from this phone".

@@ -62,6 +62,23 @@ class AppContainer(context: Context) {
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
     val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) store("vault") else null) }
 
+    /**
+     * Effacement local total (suppression du compte) : clés Signal, code, boîte, coffre, registre de
+     * purge, notifications, puis tous les fichiers chiffrés et temporaires restants ; le compte passe
+     * à « déconnecté » en dernier (retour à l'accueil).
+     */
+    fun wipeEverything() {
+        runCatching { crypto.wipe() }
+        runCatching { mailboxKeys.wipe() }
+        runCatching { vault.wipe() }
+        runCatching { pin.clear() }
+        runCatching { store("purge").wipe() }
+        runCatching { store("notif").wipe() }
+        runCatching { com.spiritua.tessera.media.VideoPrep.wipeTemp(app) }
+        runCatching { secureDir.listFiles()?.filter { it.name != "account.bin" }?.forEach { it.delete() } }
+        account.signOutAndWipe()
+    }
+
     val messenger: Messenger by lazy {
         Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
     }

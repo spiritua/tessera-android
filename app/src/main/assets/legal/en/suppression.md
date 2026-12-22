@@ -1,13 +1,20 @@
 # Account and data deletion — Tessera
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.1, 22 December 2026. App: **Tessera** (working name) — Developer: **Boris Arnaud TABWE ESSOME**.
+> Version 0.2, 22 December 2026. App: **Tessera** (working name) — Developer: **Boris Arnaud TABWE ESSOME**.
 
 This page explains how to delete your Tessera account and its associated data, what is deleted, what is kept and for how long. You do not need to reinstall the app to make a request.
 
-## 1. Request deletion of your account
+## 1. Delete your account
 
-**By e-mail (available now)**
+**In the app (recommended, immediate)**
+
+1. Open Tessera, then **Settings → Account → "Delete my account"**.
+2. Read what will be deleted, then confirm **twice**: type "SUPPRIMER" (French for "DELETE"), then enter your Tessera **secret code**.
+3. Prove it is you: your account **password**, or signing in with **Google** again, depending on how you sign in.
+4. The app then deletes your data from the server, then your sign-in account, then erases this phone entirely. If the network drops, start again: steps already done are not repeated.
+
+**By e-mail (if you no longer have access to the app)**
 
 1. Write to **borisessome16@gmail.com** **from the e-mail address of your Tessera account**.
 2. Subject: "Tessera account deletion".
@@ -15,13 +22,9 @@ This page explains how to delete your Tessera account and its associated data, w
 
 We may ask you to confirm, so that nobody else can delete your account. Deletion is carried out **within 30 days** and you receive a confirmation by e-mail.
 
-**In the app (coming soon)**
-
-A "Delete my account" button will be offered in Settings → Account. Meanwhile, this page is available from Settings → "Legal information".
-
 ## 2. Erase this phone only
 
-Settings → Account → "Sign out and erase everything from this phone" immediately destroys your keys, code and messages on this phone. **It does not delete your account on the server**: to do that, make the request above.
+Settings → Account → "Sign out and erase everything from this phone" immediately destroys your keys, code and messages on this phone. **It does not delete your account on the server**: to do that, use "Delete my account" above.
 
 ## 3. What is deleted
 
@@ -30,12 +33,15 @@ Settings → Account → "Sign out and erase everything from this phone" immedia
 - your public keys and pre-keys;
 - your mailbox: received messages and contact requests (encrypted), settings, access-key hash;
 - the encrypted attachments you sent and sharing authorisations involving you;
-- your membership of Circles (you are removed);
-- your abuse-prevention counter.
+- the app's temporary videos and files on this phone, and all of its local content (keys, code, contacts, messages);
+- your abuse-prevention counter, if it has not been used for 24 hours (see below).
+
+**Circles**: automatic removal from Circle vaults when deleting from the app is not available yet; leave your Circles before deleting your account, or make the request by e-mail, which takes care of it.
 
 ## 4. What may remain, and for how long
 
 - **Messages you sent to other people**: they sit, encrypted, in their recipients' mailboxes; they become unreadable 24 hours after sending and are deleted by the recipient's app.
+- **Abuse-prevention counter** (numbers of sends and dates, no content): if it was used in the last 24 hours, it cannot be deleted right away — otherwise any account could reset its counter by deleting it in order to send spam. It is then no longer linked to any profile or e-mail address, and the Publisher erases it **within 30 days**.
 - **Reports** (made by you or about you): kept up to 12 months after they are handled, for the security of the Service. They contain no message content.
 - **Google's backups and logs**: Google erases deleted data from its backup systems within 180 days at most; its sign-in logs (IP address) are kept for a few weeks.
 - **Legal obligation**: if a judicial authority asked for certain data to be preserved before your request, it may be kept for as long as the law requires.

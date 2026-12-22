@@ -23,6 +23,9 @@ class PinManager(private val store: EncryptedFileStore, private val clock: () ->
         store.remove(K_LOCKED_UNTIL)
     }
 
+    /** Oublie le code (effacement local total). */
+    fun clear() = store.wipe()
+
     sealed interface Result {
         data object Ok : Result
         data class Wrong(val attemptsBeforeWait: Int) : Result

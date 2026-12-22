@@ -29,17 +29,17 @@ const MUTATIONS = [
   ['lecture après expiration', "allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));\n\n        // Envoi", 'allow get: if verifie();\n\n        // Envoi'],
   ['quota : plafond 10 min retiré', '&& nouv()[cpt] == anc()[cpt] + 1 && nouv()[cpt] <= max)', '&& nouv()[cpt] == anc()[cpt] + 1)'],
   ['quota : amplification par lot', 'return a.m == etiquette\n        && ', 'return '],
-  ['quota : remise à zéro par suppression', '// Pas de suppression : supprimer puis recréer remettrait le compteur à zéro.', 'allow delete: if estMoi(uid);'],
+  ['quota : remise à zéro par suppression', 'allow delete: if estMoi(uid) && compteurNeutre();', 'allow delete: if estMoi(uid);'],
   ['autorisation rejouable', '&& anc().u == false && nouv().u == true', '&& nouv().u == true'],
   ['autorisation élargissable', "&& changeSeulement(['u', 'mid']) && idAlea(nouv().mid)", '&& idAlea(nouv().mid)'],
   ['transfert sans consommer', '&& getAfter(g).data.u == true && getAfter(g).data.mid == mid', ''],
   ['coffre : composition modifiable', '&& seulement([\'m\', \'k\', \'env\', \'v\', \'at\']) && nouv().k == anc().k', "&& seulement(['m', 'k', 'env', 'v', 'at'])"],
-  ['morceau d\'autrui', '&& entete().o == moi() && vivant(entete().at', '&& vivant(entete().at'],
+  ['morceau d\'autrui', '&& enteteApres().o == moi() && vivant(enteteApres().at', '&& vivant(enteteApres().at'],
   ['thésaurisation de pseudo', "allow delete: if estMoi(uid)\n        && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle));", 'allow delete: if estMoi(uid);'],
   ['réglages de boîte publics', "allow get: if estMoi(uid);\n      allow create: if estMoi(uid) && seulement(['akh'", "allow get: if verifie();\n      allow create: if estMoi(uid) && seulement(['akh'"],
   ['signalements lisibles', 'match /reports/{rid} {', 'match /reports/{rid} {\n      allow read: if verifie();'],
   ['en-tête de blob supprimable par tous', 'allow delete: if verifie() && anc().o == moi();', 'allow delete: if verifie();'],
-  ['morceau supprimable par tous', 'allow delete: if verifie() && entete().o == moi();', 'allow delete: if verifie();'],
+  ['morceau supprimable par tous', 'allow delete: if verifie() && entete().o == moi()\n', 'allow delete: if verifie() && true\n'],
   ['autorisation supprimable par tous', 'allow delete: if verifie() && moi() in [anc().a, anc().b];', 'allow delete: if verifie();'],
   ['demandes supprimables par tous', "allow delete: if estMoi(uid);\n    }\n\n    // ---------- Pièces jointes", "allow delete: if verifie();\n    }\n\n    // ---------- Pièces jointes"],
   ['ouvert malgré lu masqué', "&& changeSeulement(['st'])\n            && boite().rv == true;", "&& changeSeulement(['st']);"],
@@ -48,6 +48,20 @@ const MUTATIONS = [
   ['demande par un compte sans boîte', "&& exists(/databases/$(database)/documents/mail/$(request.auth.uid))\n", ''],
   ['demande avec champs en clair', "&& seulement(['env', 'at', 'exp'])\n        && nouv().env is bytes && nouv().env.size() in [1024, 4096]", "&& nouv().env is bytes && nouv().env.size() in [1024, 4096]"],
   ['demandes lisibles par tous', "allow list: if estMoi(uid) && request.query.limit <= 50;\n      allow get: if estMoi(uid);", "allow list: if estMoi(uid) && request.query.limit <= 50;\n      allow get: if verifie();"],
+  // ===== vidéo et compte =====
+  ['vidéo : en-tête sans réservation de volume', '&& unite(\'b:\' + bid) && reserveMorceaux(nouv().n);', '&& unite(\'b:\' + bid);'],
+  ['vidéo : réservation inexacte', '&& a.cn == get(p).data.cn + k)', '&& a.cn >= get(p).data.cn + 1)'],
+  ['vidéo : plafond journalier du volume retiré', '&& nouv().cn >= 0 && nouv().cn <= 768', '&& nouv().cn >= 0'],
+  ['vidéo : volume effaçable', "return (!('cs' in nouv()) && !('cs' in anc()))", "return (!('cs' in nouv()))"],
+  ['vidéo : nouvelle fenêtre de volume anticipée', "&& (!('cs' in anc()) || request.time >= anc().cs + duration.value(24, 'h')))));", ')));'],
+  ['vidéo : réservation de plus de 64 d\'un coup', '&& nouv().cn > anc().cn && nouv().cn <= anc().cn + 64)))', '&& nouv().cn > anc().cn)))'],
+  ['vidéo : volume décrémentable', '&& nouv().cn > anc().cn && nouv().cn <= anc().cn + 64)))', '&& nouv().cn <= anc().cn + 64)))'],
+  ['vidéo : compteur créé gonflé', "&& (!('cs' in nouv()) || (nouv().cs == request.time && nouv().cn <= 64));", ";"],
+  ['vidéo : morceau supprimable seul', '&& entete().o == moi()\n          && !existsAfter(/databases/$(database)/documents/blobs/$(bid));', '&& entete().o == moi();'],
+  ['vidéo : morceau sur en-tête supprimé', 'function enteteApres() { return getAfter(', 'function enteteApres() { return get('],
+  ['compte : compteur actif supprimable (10 min)', "return request.time >= anc().ws + duration.value(10, 'm')\n        && ", 'return '],
+  ['compte : compteur actif supprimable (24 h)', "&& request.time >= anc().ds + duration.value(24, 'h')\n        && (!('cs' in anc())", "&& (!('cs' in anc())"],
+  ['compte : compteur actif supprimable (volume)', "&& (!('cs' in anc()) || request.time >= anc().cs + duration.value(24, 'h'));\n    }", ';\n    }'],
 ];
 
 let survivants = 0;
@@ -55,7 +69,8 @@ for (const [nom, de, vers] of MUTATIONS) {
   if (!original.includes(de)) { console.log(`?  ${nom} : motif introuvable (mutation à mettre à jour)`); survivants++; continue; }
   fs.writeFileSync(RULES, original.replace(de, vers));
   let tue = false;
-  try { execFileSync(process.execPath, ['--test', '--test-concurrency=1', path.join(__dirname, 'attaques.test.js')], { stdio: 'pipe' }); }
+  const fichiers = fs.readdirSync(__dirname).filter(f => /^attaques.*\.test\.js$/.test(f)).map(f => path.join(__dirname, f));
+  try { execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...fichiers], { stdio: 'pipe' }); }
   catch (_) { tue = true; }
   console.log(`${tue ? 'TUÉE     ' : 'SURVIVANTE'}  ${nom}`);
   if (!tue) survivants++;

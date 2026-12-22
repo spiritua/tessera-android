@@ -26,6 +26,17 @@ data class SentState(val state: String, val ack: ByteArray?) {
     override fun hashCode(): Int = state.hashCode()
 }
 
+/** Bilan de la suppression du compte côté serveur (nombre de documents supprimés). */
+data class AccountDeletionReport(
+    val inbox: Int = 0,
+    val requests: Int = 0,
+    val prekeys: Int = 0,
+    val blobs: Int = 0,
+    val grants: Int = 0,
+    /** Faux si le compteur anti-abus était encore actif (les règles refusent alors sa suppression). */
+    val counterDeleted: Boolean = true,
+)
+
 sealed interface AuthOutcome {
     data class Ok(val uid: String, val emailVerified: Boolean) : AuthOutcome
     data class Failure(val message: String) : AuthOutcome
@@ -104,6 +115,21 @@ interface Transport {
     suspend fun publishGrant(grant: ShareGrant): Result<Unit>
     suspend fun consumeGrant(grantId: String, messageId: String): Result<Unit>
     suspend fun report(targetUid: String, reason: String, evidence: ByteArray?): Result<Unit>
+
+    // --- Suppression du compte (exigence Google Play) ---
+    /** Fournisseur de connexion du compte : "password", "google.com", ou null (démo, déconnecté). */
+    fun signInProvider(): String? = null
+    /** Réauthentification avant une opération sensible (Firebase exige une connexion récente). */
+    suspend fun reauthenticatePassword(password: String): Result<Unit> = Result.success(Unit)
+    suspend fun reauthenticateGoogle(idToken: String): Result<Unit> = Result.success(Unit)
+    /**
+     * Supprime du serveur tout ce que les règles permettent au titulaire : boîte et demandes reçues,
+     * prékeys, profil, pseudo, clés, réglages de boîte, pièces jointes et autorisations notées
+     * dans [PurgeLedger], compteur anti-abus s'il est neutre. Idempotent (peut être relancé).
+     */
+    suspend fun deleteAccountData(): Result<AccountDeletionReport> = Result.success(AccountDeletionReport())
+    /** Supprime le compte de connexion (FirebaseUser.delete()), après [deleteAccountData]. */
+    suspend fun deleteAuthAccount(): Result<Unit> = Result.success(Unit)
 
     // --- Purge (sans TTL serveur : ce sont les propriétaires qui suppriment) ---
     /**

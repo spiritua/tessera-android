@@ -143,6 +143,16 @@ Les **inconnus** passent par `req/{uid}/items/{rid}` (demande de contact : envel
 
 `blobs/{bid}` (propriétaire `o`, nombre de morceaux `n` ≤ 64, `at`, `exp`) et `blobs/{bid}/c/{i}` (morceau `d` d'exactement 262 144 octets). Le fichier est chiffré en AES-256-GCM avec une clé aléatoire, remplie au multiple de 256 Kio, découpée ; la clé, `bid` et l'empreinte voyagent dans le message chiffré. Morceaux immuables (A44), propriétaire seul (A42), bornés (A41, A43), illisibles après 24 h (A40), impossibles à ajouter après expiration (A61). Taille maximale : 16 Mio par pièce jointe.
 
+**Coût d'une pièce jointe (depuis la vidéo)** : l'en-tête coûte 1 unité ET réserve, dans le même lot, ses `n` morceaux dans la fenêtre de volume (`rate.cs`/`rate.cn`, § 7.3) ; les morceaux sont ensuite gratuits. Un morceau ne peut être créé que si l'en-tête existe **après** le lot (`getAfter`), et ne peut être supprimé **qu'avec** son en-tête (`!existsAfter`) : impossible d'effacer puis réécrire un morceau à l'infini sans payer (AV05, AV06, AV11).
+
+### 3.7 Vidéos scellées (`media/VideoPrep.kt`, `media/SealedVideo.kt`, `crypto/SegmentedCipher.kt`)
+
+- **Source** : galerie (sélecteur système) ou caméra de l'appli (CameraX `VideoCapture`, 60 s au plus). L'enregistrement brut et la sortie du transcodage sont des fichiers temporaires du **cache privé** (`cacheDir/vscelle`), effacés de façon sûre (réécriture par des zéros, `fsync`, suppression) dès le chiffrement terminé, en cas d'échec, en quittant l'écran, et au démarrage suivant si l'appli a été tuée. Media3 Transformer n'écrit que dans un fichier : c'est la seule fenêtre où du clair touche le stockage (stockage chiffré par Android, privé à l'appli, quelques secondes).
+- **Transcodage** (Media3 Transformer 1.11.2) : H.264 + AAC, petit côté 720 px au plus, coupé à 60 s, débit vidéo 1,8 Mbit/s (repli à 0,9 Mbit/s), 16 Mio au plus. **Aucune métadonnée** recopiée (muxeur `InAppMp4Muxer` avec liste de métadonnées vidée : position GPS, dates, XMP).
+- **Chiffrement par segments** : AES-256-GCM, clé neuve par message, segments de 64 Kio authentifiés séparément ; nonce = nonce de base XOR numéro de segment ; AAD = identifiant du contenu ‖ numéro ‖ drapeau « dernier ». La taille du clair est dans le contenu scellé (Signal) : segment altéré, déplacé, ajouté ou tronqué ⇒ refus (tests `SegmentedCipherTest`). Le chiffré passe ensuite par les morceaux de 256 Kio comme les autres pièces jointes.
+- **Lecture** : le chiffré est téléchargé en mémoire ; ExoPlayer lit une `DataSource` qui déchiffre **un segment à la fois** (jamais de fichier, jamais de cache disque, jamais le clair entier). L'image-clé (première image) est extraite par `MediaMetadataRetriever` sur une `MediaDataSource` déchiffrant à la volée, puis reconstruite en pièces de puzzle ; la lecture commence quand le puzzle est posé. Révélation sous le doigt : le bruit dérivé du chiffré recouvre la vidéo sauf sous le doigt, filigrane au nom du lecteur. Son : `ALLOW_CAPTURE_BY_NONE`. Fenêtres : Murmure 30 s, Souffle 60 s, Éclair = une lecture complète. Fin de fenêtre, mise en arrière-plan ou sortie de l'écran : lecteur libéré, clé, segment et chiffré remis à zéro.
+- **Limite** : les images décodées passent par le décodeur matériel et la surface d'affichage (comme toute vidéo) ; `FLAG_SECURE` empêche leur capture.
+
 ---
 
 ## 4. Retrait, partage, coffre
@@ -255,6 +265,12 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 - Une seule étiquette par lot ⇒ **un seul objet par unité** (A36, A15).
 - Pas de suppression du compteur, pas de décrément, pas de fenêtre anticipée ou antidatée (A37) ; personne ne peut dépenser le compteur d'un autre (A21, A76).
 - Le plafond journalier protège le quota Spark du projet (20 000 écritures par jour, tous utilisateurs confondus) contre un compte unique (A65).
+- **Volume des pièces jointes** (`cs`/`cn`, fenêtre de 24 h, 768 morceaux de 256 Kio = 192 Mio au plus) : avant, chaque morceau coûtait 1 unité, si bien qu'une vidéo de 16 Mio (64 morceaux) dépassait la fenêtre de 10 min. Désormais l'en-tête paie 1 unité et réserve exactement ses `n` morceaux (+1 à +64 par lot) ; les morceaux sont gratuits mais ne peuvent ni être réécrits, ni renaître d'un en-tête supprimé. `cs`/`cn` ne peuvent ni disparaître, ni reculer, ni être rouverts avant l'échéance, ni être créés gonflés ou antidatés (AV01 à AV11 dans `firebase/tests/attaques-video.test.js`, 13 mutations dédiées).
+- **Suppression du compteur** : permise au seul titulaire et **seulement si le compteur est neutre** (fenêtres de 10 min, de 24 h et de volume toutes échues) : le supprimer ne rapporte alors rien (AV09, AV10). Un compteur encore actif reste après la suppression du compte (nombres et dates, sans lien avec un profil) et doit être purgé par l'Éditeur via la console (engagement : sous 30 jours).
+
+### 7.3 bis Suppression du compte (`ui/screens/AccountDeletionScreen.kt`, `FirebaseTransport.deleteAccountData`)
+
+Réglages → « Supprimer mon compte » : explication, « SUPPRIMER » à écrire, code secret, puis **réauthentification** (mot de passe ou Google) AVANT de toucher au serveur (Firebase exige une connexion récente pour `FirebaseUser.delete()`). Ordre : boîte et demandes reçues (listes), prékeys (une à la fois, la règle limitant la liste à 1), pièces jointes et autorisations notées dans le `PurgeLedger`, profil + pseudo (même lot), clés, réglages de boîte, compteur s'il est neutre ; puis `FirebaseUser.delete()` ; puis effacement local total (`AppContainer.wipeEverything`). Relançable sans dommage. Non couvert : retrait automatique des coffres de Cercle (pas encore d'API de coffre côté transport).
 
 ### 7.4 Ce que Spark impose
 
@@ -278,11 +294,11 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 | `mail/{uid}` | akh, rv, rvAt | titulaire | titulaire (rvAt daté par le serveur) |
 | `mail/{uid}/items/{mid}` | env, ak, rh, at, exp, st [g, rr, ack] | titulaire (liste ≤ 200) ; expéditeur par l'identifiant secret ; < 24 h | dépôt avec clé d'accès + 1 unité ; transitions s→o, s→r, r→x/n |
 | `req/{uid}/items/{rid}` | env, at, exp | titulaire | inconnu, 1 unité |
-| `blobs/{bid}`, `blobs/{bid}/c/{i}` | o, n, at, exp / d, at, exp | qui connaît `bid`, < 24 h | propriétaire, 1 unité par objet, immuable |
+| `blobs/{bid}`, `blobs/{bid}/c/{i}` | o, n, at, exp / d, at, exp | qui connaît `bid`, < 24 h | propriétaire ; en-tête = 1 unité + réservation de `n` morceaux ; morceaux gratuits, immuables, supprimés avec l'en-tête |
 | `grants/{gid}` | a, b, c, fp, sig, at, exp, u [mid] | a, b, c | création par a ; consommation unique par b |
 | `vaults/{vid}` | m, k, env, v, at | membres | membres (version +1) ; départ volontaire |
 | `reports/{rid}` | by, t, r, at [ev] | **personne** (modération via la console) | tout compte, 1 unité |
-| `rate/{uid}` | ws, n, ds, dn, m | titulaire | titulaire, selon § 7.3 |
+| `rate/{uid}` | ws, n, ds, dn, m [cs, cn] | titulaire | titulaire, selon § 7.3 ; suppression seulement si neutre |
 
 Tout le reste est refusé, y compris les requêtes de groupe de collections (A59) et l'énumération (A04, A05, A17).
 

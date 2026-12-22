@@ -4,8 +4,8 @@
   "license": "AGPL-3.0-only",
   "description": "Règles Firebase de Tessera et batterie d'attaques",
   "scripts": {
-    "test": "node --test --test-concurrency=1 tests/attaques.test.js",
-    "test:emulateur": "firebase emulators:exec --project tessera-test --only firestore,storage \"HARNAIS=emulateur node --test --test-concurrency=1 tests/attaques.test.js\"",
+    "test": "node --test --test-concurrency=1 tests/attaques*.test.js",
+    "test:emulateur": "firebase emulators:exec --project tessera-test --only firestore,storage \"HARNAIS=emulateur node --test --test-concurrency=1 tests/attaques*.test.js\"",
     "mutations": "node tests/mutations.js"
   },
   "devDependencies": {

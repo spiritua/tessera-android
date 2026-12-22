@@ -32,3 +32,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class CameraRoute(val linkId: String)
 @Serializable data object ForgotPasswordRoute
 @Serializable data class GoogleProfileRoute(val email: String)
+
+// Vidéo scellée et suppression du compte
+@Serializable data class VideoCameraRoute(val linkId: String)
+@Serializable data object DeleteAccountRoute

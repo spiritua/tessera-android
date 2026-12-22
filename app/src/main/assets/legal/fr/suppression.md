@@ -1,13 +1,20 @@
 # Suppression du compte et des données — Tessera
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.1 du 22 décembre 2026. Application : **Tessera** (nom provisoire) — Développeur : **Boris Arnaud TABWE ESSOME**.
+> Version 0.2 du 22 décembre 2026. Application : **Tessera** (nom provisoire) — Développeur : **Boris Arnaud TABWE ESSOME**.
 
 Cette page explique comment supprimer votre compte Tessera et les données qui y sont associées, ce qui est supprimé, ce qui est conservé et pendant combien de temps. Vous n'avez pas besoin de réinstaller l'application pour faire votre demande.
 
-## 1. Demander la suppression de votre compte
+## 1. Supprimer votre compte
 
-**Par e-mail (disponible dès maintenant)**
+**Dans l'application (recommandé, immédiat)**
+
+1. Ouvrez Tessera, puis **Réglages → Compte → « Supprimer mon compte »**.
+2. Lisez ce qui sera supprimé, puis confirmez **deux fois** : écrivez « SUPPRIMER », puis saisissez votre **code secret** Tessera.
+3. Prouvez que c'est bien vous : **mot de passe** du compte, ou nouvelle connexion **Google** selon votre mode de connexion.
+4. L'application supprime alors vos données du serveur, puis votre compte de connexion, puis efface tout ce téléphone. En cas de coupure réseau, recommencez : les étapes déjà faites ne sont pas refaites.
+
+**Par e-mail (si vous n'avez plus accès à l'application)**
 
 1. Écrivez à **borisessome16@gmail.com** **depuis l'adresse e-mail de votre compte Tessera**.
 2. Objet : « Suppression de compte Tessera ».
@@ -15,13 +22,9 @@ Cette page explique comment supprimer votre compte Tessera et les données qui y
 
 Nous pouvons vous demander une confirmation pour éviter qu'un tiers supprime votre compte à votre place. La suppression est effectuée **dans un délai de 30 jours** et vous recevez une confirmation par e-mail.
 
-**Dans l'application (à venir)**
-
-Un bouton « Supprimer mon compte » sera proposé dans Réglages → Compte. En attendant, cette page est accessible depuis Réglages → « Informations légales ».
-
 ## 2. Effacer seulement ce téléphone
 
-Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone » détruit immédiatement, sur ce téléphone, vos clés, votre code et vos messages. **Cela ne supprime pas votre compte sur le serveur** : pour cela, faites la demande ci-dessus.
+Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone » détruit immédiatement, sur ce téléphone, vos clés, votre code et vos messages. **Cela ne supprime pas votre compte sur le serveur** : pour cela, utilisez « Supprimer mon compte » ci-dessus.
 
 ## 3. Ce qui est supprimé
 
@@ -30,12 +33,15 @@ Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone »
 - vos clés publiques et vos prékeys ;
 - votre boîte aux lettres : messages et demandes de contact reçus (chiffrés), réglages, empreinte de clé d'accès ;
 - les pièces jointes chiffrées que vous avez envoyées et les autorisations de partage vous concernant ;
-- votre place dans les Cercles (vous en êtes retiré) ;
-- votre compteur anti-abus.
+- les vidéos et fichiers temporaires de l'application sur ce téléphone, ainsi que tout son contenu local (clés, code, contacts, messages) ;
+- votre compteur anti-abus, s'il n'a pas servi depuis 24 heures (voir ci-dessous).
+
+**Cercles** : le retrait automatique des coffres de Cercle lors de la suppression depuis l'application n'est pas encore disponible ; quittez vos Cercles avant de supprimer votre compte, ou faites la demande par e-mail, qui s'en charge.
 
 ## 4. Ce qui peut subsister, et combien de temps
 
 - **Messages que vous avez envoyés à d'autres personnes** : ils sont dans la boîte de leurs destinataires, chiffrés ; ils deviennent illisibles 24 heures après l'envoi et sont supprimés par l'application du destinataire.
+- **Compteur anti-abus** (nombres d'envois et dates, sans contenu) : s'il a servi dans les 24 dernières heures, il ne peut pas être supprimé tout de suite — sinon n'importe quel compte pourrait remettre son compteur à zéro en le supprimant pour envoyer du spam. Il n'est alors plus lié à aucun profil ni adresse e-mail et l'Éditeur l'efface **sous 30 jours**.
 - **Signalements** (que vous avez faits ou qui vous visent) : conservés 12 mois au plus après leur traitement, pour la sécurité du Service. Ils ne contiennent aucun contenu de message.
 - **Sauvegardes et journaux de Google** : Google efface les données supprimées de ses systèmes de sauvegarde dans un délai de 180 jours au plus ; ses journaux de connexion (adresse IP) sont conservés quelques semaines.
 - **Obligation légale** : si une autorité judiciaire a demandé la conservation de certaines données avant votre demande, elles peuvent être conservées le temps exigé par la loi.
