@@ -11,6 +11,8 @@ const { execFileSync } = require('child_process');
 
 const RULES = path.join(__dirname, '..', 'firestore.rules');
 const original = fs.readFileSync(RULES, 'utf8');
+// Toutes les batteries (attaques.test.js et attaques-<agent>.test.js).
+const FICHIERS = fs.readdirSync(__dirname).filter(f => /^attaques.*\.test\.js$/.test(f)).map(f => path.join(__dirname, f));
 
 const MUTATIONS = [
   ['vérification e-mail retirée', "request.auth.token.email_verified == true\n        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com']", 'true'],
@@ -62,6 +64,37 @@ const MUTATIONS = [
   ['compte : compteur actif supprimable (10 min)', "return request.time >= anc().ws + duration.value(10, 'm')\n        && ", 'return '],
   ['compte : compteur actif supprimable (24 h)', "&& request.time >= anc().ds + duration.value(24, 'h')\n        && (!('cs' in anc())", "&& (!('cs' in anc())"],
   ['compte : compteur actif supprimable (volume)', "&& (!('cs' in anc()) || request.time >= anc().cs + duration.value(24, 'h'));\n    }", ';\n    }'],
+  // ===== appareils (agent « appareils et modération ») =====
+  ['appareils : liste d\'autrui modifiable', 'allow update: if estMoi(uid) && listeAppareils() && nouv().v == anc().v + 1;', 'allow update: if verifie() && listeAppareils() && nouv().v == anc().v + 1;'],
+  ['appareils : version de liste libre', 'listeAppareils() && nouv().v == anc().v + 1;', 'listeAppareils();'],
+  ['appareils : création à une version arbitraire', 'listeAppareils() && nouv().v == 1;', 'listeAppareils();'],
+  ['appareils : liste sans horodatage serveur', "&& nouv().v is int && nouv().at == request.time;", '&& nouv().v is int;'],
+  ['appareils : liste de forme libre', "return seulement(['l', 'sig', 'v', 'at'])\n        && nouv().l is bytes", 'return nouv().l is bytes'],
+  ['appareils : paquet d\'appareil chez autrui', "allow create, update: if estMoi(uid) && d.matches('^[2-5]$')", "allow create, update: if verifie() && d.matches('^[2-5]$')"],
+  ['appareils : identifiant d\'appareil libre', "d.matches('^[2-5]$')", 'd.size() > 0'],
+  ['appareils : copie sans clé d\'accès', '&& octets(nouv().ak, 32) && hashing.sha256(nouv().ak) == boiteCompte().akh', '&& octets(nouv().ak, 32)'],
+  ['appareils : copie sans unité', "&& unite('d:' + uid + '/' + box + '/' + mid);", ';'],
+  ['appareils : boîte d\'appareil arbitraire', "function boiteAppareil() { return box.matches('^d[2-5]$'); }", 'function boiteAppareil() { return true; }'],
+  ['appareils : boîte d\'appareil lisible par tous', 'allow list: if estMoi(uid) && boiteAppareil()', 'allow list: if verifie() && boiteAppareil()'],
+  ['appareils : copie lisible après 24 h', "allow get: if verifie() && boiteAppareil() && vivant(anc().at, duration.value(24, 'h'));", 'allow get: if verifie() && boiteAppareil();'],
+  ['appareils : retrait de copie sans délai', "&& vivant(anc().at, duration.value(5, 'm'))\n          && boiteCompte()", '\n          && boiteCompte()'],
+  ['appareils : retrait de copie sans secret', "&& octets(nouv().rr, 32) && hashing.sha256(nouv().rr) == anc().rh\n          && nouv().env.size() == 0\n          && vivant(anc().at, duration.value(5, 'm'))\n          && boiteCompte()", "&& octets(nouv().rr, 32)\n          && nouv().env.size() == 0\n          && vivant(anc().at, duration.value(5, 'm'))\n          && boiteCompte()"],
+  ['appareils : retrait de copie malgré « lu » masqué', '&& boiteCompte().rv == true && boiteCompte().rvAt <= anc().at', ''],
+  ['appareils : retrait de copie malgré « lu » masqué (expéditeur)', "&& moiBoite.rv == true && moiBoite.rvAt <= anc().at;\n      }\n      function repondreCopie", ";\n      }\n      function repondreCopie"],
+  ['appareils : copie ouverte malgré « lu » masqué', "&& changeSeulement(['st'])\n          && boiteCompte().rv == true;", "&& changeSeulement(['st']);"],
+  ['appareils : accusé de copie par un tiers', "return moi() == uid && anc().st == 'r' && nouv().st in ['x', 'n']\n          && changeSeulement(['st', 'ack'])", "return anc().st == 'r' && nouv().st in ['x', 'n']\n          && changeSeulement(['st', 'ack'])"],
+  ['appareils : liaison d\'autrui', "allow update: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm')) && (", 'allow update: if verifie() && ('],
+  ['appareils : réponse de liaison réécrite', "(!('r' in anc()) && changeSeulement(['r'])", "(changeSeulement(['r'])"],
+  ['appareils : réponse principale réécrite', "('r' in anc() && !('a' in anc()) && changeSeulement(['a'])", "(changeSeulement(['a'])"],
+  ['appareils : liaison lisible après 10 min', "allow get: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm'));", 'allow get: if estMoi(uid);'],
+  ['appareils : liaison lisible par tous', "allow get: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm'));", "allow get: if verifie() && vivant(anc().at, duration.value(10, 'm'));"],
+  ['modération : signalement sans plafond', "&& unite('r:' + rid)\n        && plafondSignalements('r:' + rid);", "&& unite('r:' + rid);"],
+  ['modération : plafond porté à l\'infini', "avance('ds', 'dn', duration.value(24, 'h'), 10)", "avance('ds', 'dn', duration.value(24, 'h'), 1000000)"],
+  ['modération : plafond actif supprimable', "allow delete: if estMoi(uid) && request.time >= anc().ds + duration.value(24, 'h');", 'allow delete: if estMoi(uid);'],
+  ['modération : plafond d\'autrui supprimable', "allow delete: if estMoi(uid) && request.time >= anc().ds + duration.value(24, 'h');", "allow delete: if verifie() && request.time >= anc().ds + duration.value(24, 'h');"],
+  ['modération : preuve de taille libre', '&& nouv().ev.size() in [16384, 65536, 262144, 786432] && octets(nouv().k, 8)', '&& octets(nouv().k, 8)'],
+  ['modération : champ en clair dans un signalement', "&& (seulement(['by', 't', 'r', 'at']) || seulement(['by', 't', 'r', 'at', 'ev', 'k']))", ''],
+  ['modération : signalement au nom d\'autrui', "&& nouv().by == moi() && idUid(nouv().t) && nouv().t != moi()\n        && nouv().r in", "&& idUid(nouv().t) && nouv().t != moi()\n        && nouv().r in"],
 ];
 
 let survivants = 0;
@@ -69,8 +102,7 @@ for (const [nom, de, vers] of MUTATIONS) {
   if (!original.includes(de)) { console.log(`?  ${nom} : motif introuvable (mutation à mettre à jour)`); survivants++; continue; }
   fs.writeFileSync(RULES, original.replace(de, vers));
   let tue = false;
-  const fichiers = fs.readdirSync(__dirname).filter(f => /^attaques.*\.test\.js$/.test(f)).map(f => path.join(__dirname, f));
-  try { execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...fichiers], { stdio: 'pipe' }); }
+  try { execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...FICHIERS], { stdio: 'pipe' }); }
   catch (_) { tue = true; }
   console.log(`${tue ? 'TUÉE     ' : 'SURVIVANTE'}  ${nom}`);
   if (!tue) survivants++;

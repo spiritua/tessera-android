@@ -18,6 +18,7 @@ import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.domain.Expiry
 import com.spiritua.tessera.domain.ShareGrant
 import com.spiritua.tessera.transport.AccountDeletionReport
+import com.spiritua.tessera.moderation.EvidenceSealer
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
@@ -43,7 +44,11 @@ import java.util.Date
  * Sans TTL (forfait Spark), la suppression physique des documents expirés est faite par leurs
  * propriétaires via [purgeServer] ; [ledger] garde la trace des blobs et autorisations créés ici.
  */
-class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()) : Transport {
+class FirebaseTransport(
+    private val ledger: PurgeLedger = PurgeLedger.inMemory(),
+    /** Identifiant de CE téléphone (1 = principal) : un appareil lié lit sa propre boîte dmail/{uid}/d{n}. */
+    private val deviceBox: () -> Int = { 1 },
+) : Transport {
     override val isRemote = true
     override val label = "Serveur Tessera (Firebase)"
 
@@ -299,7 +304,14 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
      * Les règles vérifient l'état après le lot (getAfter). En cas de refus (course entre deux envois
      * ou décalage d'horloge sur la fenêtre), on relit le compteur et on retente une fois.
      */
-    private suspend fun withQuota(label: String, chunks: Int = 0, writes: (WriteBatch) -> Unit) {
+    /** Boîte de CE téléphone : mail/{uid}/items (principal) ou dmail/{uid}/d{n} (appareil lié, docs/SECURITE.md § 13). */
+    private fun myBox(uid: String): CollectionReference {
+        val d = deviceBox()
+        return if (d == 1) db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS)
+        else db.collection("dmail").document(uid).collection("d$d")
+    }
+
+    internal suspend fun withQuota(label: String, chunks: Int = 0, writes: (WriteBatch) -> Unit) {
         try {
             commitWithQuota(label, chunks, writes)
         } catch (e: QuotaWait) {
@@ -400,7 +412,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
             close()
             return@callbackFlow
         }
-        val registration = db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS)
+        val registration = myBox(uid)
             .limit(Schema.INBOX_LIMIT)
             .addSnapshotListener { snap, error ->
                 if (error != null || snap == null) return@addSnapshotListener
@@ -423,7 +435,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS).document(mid)
 
     override suspend fun markOpened(messageId: String): Result<Unit> = runCatching {
-        item(me(), messageId).update(Schema.Item.STATE, Schema.State.OPENED).await()
+        myBox(me()).document(messageId).update(Schema.Item.STATE, Schema.State.OPENED).await()
         Unit
     }
 
@@ -441,7 +453,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
 
     override suspend fun answerRetraction(messageId: String, accepted: Boolean, signature: ByteArray): Result<Unit> = runCatching {
         require(signature.size == 64)
-        item(me(), messageId).update(
+        myBox(me()).document(messageId).update(
             mapOf(
                 Schema.Item.STATE to (if (accepted) Schema.State.RETRACTED else Schema.State.RETRACT_REFUSED),
                 Schema.Item.ACK to Blob.fromBytes(signature),
@@ -451,7 +463,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
     }
 
     override suspend fun deleteFromInbox(messageId: String): Result<Unit> = runCatching {
-        item(me(), messageId).delete().await()
+        myBox(me()).document(messageId).delete().await()
         Unit
     }
 
@@ -581,6 +593,11 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         Unit
     }
 
+    /**
+     * Signalement (section « appareils et modération » des règles) : 1 unité de quota ET le plafond
+     * rcap/{moi} (10 par 24 h) dans le même lot. [evidence] : preuves rescellées pour la clé de
+     * modération (moderation/EvidenceSealer : « TSV1 » ‖ k ‖ …), k = octets 4 à 12.
+     */
     override suspend fun report(targetUid: String, reason: String, evidence: ByteArray?): Result<Unit> = runCatching {
         require(reason in Schema.REPORT_REASONS)
         val rid = Ids.random()
@@ -589,10 +606,25 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
             "by" to me(), "t" to targetUid, "r" to reason, "at" to FieldValue.serverTimestamp(),
         )
         if (evidence != null) {
-            require(evidence.size in Schema.ENVELOPE_SIZES) { "Preuve : taille d'enveloppe refusée" }
+            require(evidence.size in EvidenceSealer.SIZES) { "Preuves : taille refusée" }
             data["ev"] = Blob.fromBytes(evidence)
+            data["k"] = Blob.fromBytes(evidence.copyOfRange(4, 12))
         }
-        withQuota(Schema.Quota.report(rid)) { b -> b.set(ref, data) }
+        val capRef = db.collection("rcap").document(me())
+        val cap = capRef.get(Source.SERVER).await()
+        val label = Schema.Quota.report(rid)
+        val capData = HashMap<String, Any>()
+        val ds = cap.getTimestamp("ds")
+        val dn = cap.getLong("dn") ?: 0L
+        val reset = !cap.exists() || ds == null || System.currentTimeMillis() >= ds.toDate().time + 24 * 3_600_000L
+        if (!reset && dn >= REPORTS_PER_DAY) throw IllegalStateException("Plafond atteint : 10 signalements par 24 h.")
+        capData["ds"] = if (reset) FieldValue.serverTimestamp() else ds!!
+        capData["dn"] = if (reset) 1L else dn + 1
+        capData["m"] = label
+        withQuota(label) { b ->
+            b.set(ref, data)
+            b.set(capRef, capData)
+        }
     }
 
     // ------------------------------------------------------------------ Suppression du compte
@@ -644,6 +676,14 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         val keyRef = db.collection(Schema.KEYS).document(uid)
         // Prékeys : la règle ne permet de lister qu'un document à la fois (anti-énumération).
         val prekeys = deleteOneByOne(keyRef.collection(Schema.OTPK)) + deleteOneByOne(keyRef.collection(Schema.OTPQ))
+        // Appareils liés (docs/SECURITE.md § 13) : boîtes d2 à d5, paquets de clés, liste signée, liaison en cours.
+        var deviceItems = 0
+        for (d in 2..5) {
+            deviceItems += deleteAllListed(db.collection("dmail").document(uid).collection("d$d"), Schema.INBOX_LIMIT)
+            runCatching { keyRef.collection("dev").document(d.toString()).delete().await() }
+        }
+        runCatching { db.collection("devs").document(uid).delete().await() }
+        runCatching { db.collection("links").document(uid).delete().await() }
 
         var blobs = 0
         for (e in ledger.due(PurgeLedger.Kind.BLOB, Long.MAX_VALUE, 0L)) {
@@ -673,14 +713,17 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         batch.delete(db.collection(Schema.MAIL).document(uid))
         batch.commit().await()
 
-        val rateRef = db.collection(Schema.RATE).document(uid)
-        val counterDeleted = try {
-            if (rateRef.get(Source.SERVER).await().exists()) rateRef.delete().await()
-            true
-        } catch (e: Exception) {
-            false
-        }
-        AccountDeletionReport(inbox, requests, prekeys, blobs, grants, counterDeleted)
+        // Compteurs anti-abus (quota rate et plafond des signalements rcap) : supprimés seulement s'ils
+        // sont neutres (fenêtres échues), sinon les règles refusent et ils restent (sans profil associé).
+        val counterDeleted = listOf(db.collection(Schema.RATE).document(uid), db.collection("rcap").document(uid)).map { ref ->
+            try {
+                if (ref.get(Source.SERVER).await().exists()) ref.delete().await()
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }.all { it }
+        AccountDeletionReport(inbox + deviceItems, requests, prekeys, blobs, grants, counterDeleted)
     }
 
     override suspend fun deleteAuthAccount(): Result<Unit> = runCatching {
@@ -737,7 +780,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         if (!ledger.tryStart(now, minIntervalMs)) return PurgeReport()
         val cutoff = Timestamp(Date(PurgeLedger.inboxCutoffMs(now)))
         val inbox = runCatching {
-            purgeOlderThan(db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS), cutoff, Schema.INBOX_LIMIT)
+            purgeOlderThan(myBox(uid), cutoff, Schema.INBOX_LIMIT)
         }.getOrDefault(0)
         val requests = runCatching {
             purgeOlderThan(db.collection(Schema.REQ).document(uid).collection(Schema.ITEMS), cutoff, Schema.REQUEST_LIST_LIMIT)
@@ -802,5 +845,7 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
         /** Volume des pièces jointes (règles : cs/cn) : 768 morceaux de 256 Kio par 24 h. */
         const val VOLUME_MAX = 768L
         const val VOLUME_WINDOW_MS = 24L * 3_600_000L
+        /** Plafond des signalements (règle rcap/{uid}). */
+        const val REPORTS_PER_DAY = 10L
     }
 }

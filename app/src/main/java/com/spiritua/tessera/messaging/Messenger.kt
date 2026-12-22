@@ -217,6 +217,12 @@ class Messenger(
         }
         vault.markProcessed(item.id)
         val from = opened.senderUid
+        if (from == me()) {
+            // Un autre appareil de mon compte (devices/DeviceManager) : synchronisation ou copie d'un envoi.
+            val delete = runCatching { messages.devices?.onOwnDeviceMessage(item, opened) }.getOrNull() ?: true
+            if (delete) transport.deleteFromInbox(item.id)
+            return
+        }
         val c = opened.content
         val contact = vault.contact(from)
         // Clé changée (acceptée par libsignal car identique à celle publiée) : alerte, sceau retiré.
@@ -479,6 +485,7 @@ class Messenger(
         transport.requestRetraction(m.linkId, sid, secret).getOrElse {
             throw IllegalStateException("Retrait refusé par le serveur : déjà ouvert, délai dépassé, ou statut « lu » masqué chez ton contact.")
         }
+        runCatching { messages.devices?.retractCopies(sid, secret) } // copies des appareils liés
         vault.updateMessage(messageId) { it.copy(retractState = Retract.PENDING) }
     }
 

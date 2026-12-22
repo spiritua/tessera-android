@@ -71,6 +71,8 @@ class WebRtcCallEngine(
     private val messenger: Messenger,
     private val transport: Transport,
     private val myUid: () -> String,
+    /** Appareil lié (docs/SECURITE.md § 13) : les appels restent sur le téléphone principal (raison affichée), null = autorisé. */
+    private val callsBlocked: () -> String? = { null },
 ) : CallEngine {
     private val app = context.applicationContext
     private val dispatcher = Executors.newSingleThreadExecutor { r -> Thread(r, "tessera-appel") }.asCoroutineDispatcher()
@@ -126,6 +128,10 @@ class WebRtcCallEngine(
         endedJob?.cancel()
         if (!isAvailable) {
             _state.value = CallState(Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video, message = "Appels indisponibles en mode démo hors ligne.")
+            return@withContext
+        }
+        callsBlocked()?.let { why ->
+            _state.value = CallState(Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video, message = why)
             return@withContext
         }
         if (!granted(Manifest.permission.RECORD_AUDIO)) {

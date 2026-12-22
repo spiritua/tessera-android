@@ -28,3 +28,5 @@ firebase-debug.log
 
 # Dépendances Node des tests de règles (firebase/)
 node_modules/
+__pycache__/
+firebase/node_modules

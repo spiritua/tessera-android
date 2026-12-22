@@ -54,6 +54,8 @@ data class SealedContent(
     val durationMs: Long = 0L,
     val width: Int = 0,
     val height: Int = 0,
+    /** Copie pour mes autres appareils : destinataire réel d'un message que J'AI envoyé (docs/SECURITE.md § 13). */
+    val to: String? = null,
 ) {
     companion object {
         const val TEXT = "text"
@@ -66,6 +68,8 @@ data class SealedContent(
         const val HELLO = "hello"
         const val ACCESS_KEY = "ak"
         const val CALL = "call"
+        /** Appareil principal → appareils liés : contacts, pseudo, clé d'accès (texte = SyncPayload JSON). */
+        const val SYNC = "sync"
         val MESSAGE_KINDS = setOf(TEXT, IMAGE, VOICE, FILE, VIDEO)
     }
 }
@@ -80,6 +84,27 @@ class UnverifiableException(message: String) : IllegalStateException(message)
 class RejectedException(message: String) : IllegalStateException(message)
 
 /**
+ * Appareils liés (implémenté par devices/DeviceManager) : clés d'identité des appareils 2 à 5 d'un
+ * compte d'après sa liste SIGNÉE, et copies des messages pour ces appareils.
+ */
+interface DeviceHooks {
+    /**
+     * Clé d'identité de l'appareil [deviceId] (2 à 5) de [uid], d'après sa liste signée vérifiée ;
+     * null si cet appareil n'y figure pas (révoqué, fantôme) ; [UnverifiableException] si hors ligne.
+     */
+    suspend fun deviceIdentity(uid: String, deviceId: Int): ByteArray?
+
+    /** Après un envoi réussi à l'appareil principal de [toUid] : copies pour ses appareils liés et les miens. */
+    suspend fun afterSend(toUid: String, accessKey: ByteArray, content: SealedContent, retractHash: ByteArray, primaryMid: String)
+
+    /** Message d'un autre appareil de MON compte (synchronisation, copie d'un envoi) ; true = document à supprimer. */
+    suspend fun onOwnDeviceMessage(item: InboxItem, opened: MessageService.Opened): Boolean
+
+    /** Retire aussi les copies (appareils liés) d'un message retiré. */
+    suspend fun retractCopies(primaryMid: String, retractSecret: ByteArray)
+}
+
+/**
  * Chaîne complète d'envoi et de réception :
  * contenu → (blob AES-256-GCM) → Signal (Double Ratchet) → enveloppe interne (expéditeur) →
  * remplissage à taille fixe → expéditeur scellé (HPKE vers la clé d'identité du destinataire) → serveur.
@@ -88,7 +113,12 @@ class MessageService(
     private val crypto: CryptoEngine,
     private val transport: Transport,
     private val myUid: () -> String,
+    /** Identifiant de CE téléphone (1 = principal, 2 à 5 = appareil lié). */
+    private val myDevice: () -> Int = { 1 },
 ) {
+    /** Appareils liés (branché par AppContainer) ; null = un seul appareil par compte. */
+    @Volatile var devices: DeviceHooks? = null
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val b64 = Base64.getEncoder()
     private val b64d = Base64.getDecoder()
@@ -127,7 +157,7 @@ class MessageService(
         } finally {
             plain.fill(0)
         }
-        val inner = EnvelopeCodec.encode(EnvelopeCodec.Inner(myUid(), 1, signal.type, signal.body))
+        val inner = EnvelopeCodec.encode(EnvelopeCodec.Inner(myUid(), myDevice(), signal.type, signal.body))
         val target = EnvelopeCodec.innerTarget(inner.size, overhead(peerIk), sizes)
         require(target > 0) { "Message trop long" }
         val envelope = crypto.sealTo(peerIk, EnvelopeCodec.padExact(inner, target))
@@ -140,7 +170,11 @@ class MessageService(
         runCatching {
             val envelope = seal(toUid, content, peerIk)
             val retractSecret = Ids.secret32()
-            val messageId = transport.send(toUid, accessKey, envelope, sha256(retractSecret)).getOrThrow()
+            val retractHash = sha256(retractSecret)
+            val messageId = transport.send(toUid, accessKey, envelope, retractHash).getOrThrow()
+            // Copies pour ses appareils liés et les miens (même secret de retrait) ; un échec ici
+            // n'annule pas l'envoi à l'appareil principal.
+            runCatching { devices?.afterSend(toUid, accessKey, content, retractHash, messageId) }
             Sent(messageId, retractSecret)
         }
 
@@ -180,7 +214,7 @@ class MessageService(
         sendContent(toUid, accessKey, content, peerIk).getOrThrow()
     }
 
-    class Opened(val senderUid: String, val content: SealedContent, val senderIdentity: ByteArray?)
+    class Opened(val senderUid: String, val content: SealedContent, val senderIdentity: ByteArray?, val senderDevice: Int = 1)
 
     /**
      * Ouvre une enveloppe reçue (déchiffrement local uniquement) et AUTHENTIFIE l'expéditeur annoncé :
@@ -201,8 +235,16 @@ class MessageService(
             } catch (e: Exception) {
                 throw RejectedException("Enveloppe mal formée")
             }
-            if (!Regex("^[A-Za-z0-9]{6,128}$").matches(inner.senderUid) || inner.senderUid == myUid()) {
+            if (!Regex("^[A-Za-z0-9]{6,128}$").matches(inner.senderUid) || inner.senderDevice !in 1..5 ||
+                (inner.senderUid == myUid() && (inner.senderDevice == myDevice() || devices == null))
+            ) {
                 throw RejectedException("Expéditeur invalide")
+            }
+            // Appareil lié (2 à 5) : il doit figurer dans la liste SIGNÉE du compte, avec la clé de la session.
+            val listed: ByteArray? = if (inner.senderDevice == 1) null else {
+                val hooks = devices ?: throw RejectedException("Appareils liés non pris en charge")
+                hooks.deviceIdentity(inner.senderUid, inner.senderDevice)
+                    ?: throw RejectedException("Appareil absent de la liste signée (révoqué ou fantôme)")
             }
             if (inner.signalType == PREKEY_TYPE) {
                 val claimed = try {
@@ -210,9 +252,14 @@ class MessageService(
                 } catch (e: Exception) {
                     throw RejectedException("Message d'ouverture mal formé")
                 }
-                val published = transport.fetchIdentityKey(inner.senderUid)
+                val published = listed ?: transport.fetchIdentityKey(inner.senderUid)
                     ?: throw UnverifiableException("Clé de l'expéditeur indisponible")
                 if (!MessageDigest.isEqual(claimed, published)) throw RejectedException("Usurpation : clé différente de celle publiée")
+            } else if (listed != null) {
+                val session = crypto.deviceIdentity(inner.senderUid, inner.senderDevice)
+                if (session == null || !MessageDigest.isEqual(session, listed)) {
+                    throw RejectedException("Session d'un appareil révoqué ou remplacé")
+                }
             }
             val plain = try {
                 crypto.decrypt(inner.senderUid, CryptoEngine.Envelope(inner.signalType, inner.body), inner.senderDevice)
@@ -226,7 +273,7 @@ class MessageService(
             } finally {
                 plain.fill(0)
             }
-            Opened(inner.senderUid, content, crypto.peerIdentity(inner.senderUid))
+            Opened(inner.senderUid, content, crypto.peerIdentity(inner.senderUid), inner.senderDevice)
         }
     }
 

@@ -103,4 +103,12 @@ interface CryptoEngine {
 
     /** Efface toutes les clés locales. */
     fun wipe()
+
+    // --- Appareils liés (docs/SECURITE.md § 13) ---
+
+    /** Clé d'identité enregistrée pour l'appareil [deviceId] d'un compte (session existante) ; null si inconnue. */
+    fun deviceIdentity(peerId: String, deviceId: Int): ByteArray? = if (deviceId == 1) peerIdentity(peerId) else null
+
+    /** Oublie la session et la clé d'un appareil lié (révoqué, ou identifiant réattribué à un autre appareil). */
+    fun resetDevice(peerId: String, deviceId: Int) {}
 }

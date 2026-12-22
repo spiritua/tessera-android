@@ -517,7 +517,14 @@ private fun textBitmap(text: String, w: Int, h: Int): Bitmap {
 }
 
 @Composable
-fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messageId: String, onBack: () -> Unit, onShare: () -> Unit) {
+fun OpenMessageScreen(
+    container: AppContainer,
+    activity: FragmentActivity,
+    messageId: String,
+    onBack: () -> Unit,
+    onShare: () -> Unit,
+    onReport: ((linkId: String, messageId: String) -> Unit)? = null,
+) {
     val found = remember(messageId) { container.vault.message(messageId) }
     val account by container.account.state.collectAsStateWithLifecycle()
     val media = found?.media
@@ -666,6 +673,10 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
                             Modifier.fillMaxWidth(),
                             enabled = phase != 1 && !(message.mode.singleView && (phase == 3 || message.opened)),
                         ) { startOpen() }
+                    }
+                    if (remote && !message.fromMe && onReport != null) {
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton("Signaler ce message", Modifier.fillMaxWidth(), color = TColors.Danger) { onReport(message.linkId, message.id) }
                     }
                     Spacer(Modifier.height(24.dp))
                 }

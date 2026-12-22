@@ -36,3 +36,7 @@ import kotlinx.serialization.Serializable
 // Vidéo scellée et suppression du compte
 @Serializable data class VideoCameraRoute(val linkId: String)
 @Serializable data object DeleteAccountRoute
+// Appareils liés et signalement avec preuves (agent « appareils »)
+@Serializable data object LinkDeviceRoute
+/** Signalement de [linkId] ; [messageId] = message à partir duquel on signale (pré-coché). */
+@Serializable data class ReportRoute(val linkId: String, val messageId: String? = null)

@@ -189,7 +189,7 @@ fun MultiKeyScreen(onBack: () -> Unit) {
 // ============================================================ Options du contact (bloquer, signaler)
 
 @Composable
-fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onCall: (Boolean) -> Unit, onScanVerify: () -> Unit = {}) {
+fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onCall: (Boolean) -> Unit, onScanVerify: () -> Unit = {}, onReport: (() -> Unit)? = null) {
     val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
     val contacts by container.vault.contacts.collectAsStateWithLifecycle()
@@ -244,6 +244,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                         if (number != null) SafetyNumber(number) else Text("Indisponible.", style = TType.Small)
                         Spacer(Modifier.height(10.dp))
                         Text("Comparez ces 60 chiffres de vive voix (identiques sur vos deux téléphones), ou scannez son QR Tessera.", style = TType.Small)
+                        ContactDevicesLine(container, linkId)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GhostButton("Scanner son QR", Modifier.weight(1f), onClick = onScanVerify)
@@ -264,7 +265,9 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                 }
                 SectionTitle("Sécurité")
                 DangerButton("Bloquer $name", Modifier.fillMaxWidth()) {
-                    if (remote) {
+                    if (remote && container.devices.isLinked) {
+                        info = "Cet appareil est lié : bloque $name depuis ton téléphone principal (le blocage arrivera ici automatiquement)."
+                    } else if (remote) {
                         // Bloquer = nouvelle clé d'accès de boîte, remise aux AUTRES contacts : il ne peut plus rien déposer.
                         scope.launch {
                             info = container.messenger.block(linkId).fold(
@@ -279,7 +282,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                DangerButton("Signaler $name", Modifier.fillMaxWidth()) { reportOpen = !reportOpen }
+                DangerButton("Signaler $name", Modifier.fillMaxWidth()) { if (remote && onReport != null) onReport() else reportOpen = !reportOpen }
                 if (reportOpen) {
                     Spacer(Modifier.height(12.dp))
                     GlassCard(Modifier.fillMaxWidth()) {
@@ -324,7 +327,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow("Aperçu des messages", "« Nouveau message scellé », rien de plus", "Jamais", TColors.Gold)
                     SettingRow("Sourdine", "Par lien ou par Cercle", "${container.vault.links.value.count { it.muted }} en sourdine")
-                    SettingRow("Vérification de la boîte", "Appli fermée : toutes les 15 min (pas de push sur le forfait gratuit)", "Active")
+                    FastDeliverySetting(container)
                 }
                 SectionTitle("Confidentialité")
                 GlassCard(Modifier.fillMaxWidth()) {
@@ -360,7 +363,11 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                 }
                 SectionTitle("Appareils et fichiers")
                 GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow("Appareils liés", "Ajout par QR code : à venir", "1")
+                    SettingRow(
+                        "Appareils liés",
+                        "Tablette ou 2e téléphone, par QR : Bouclier → Appareils",
+                        "${1 + (container.deviceStore.mine.collectAsStateWithLifecycle().value?.devices?.size ?: 0)}",
+                    )
                     SettingRow("Fichiers (PDF, documents)", "Mêmes règles : lecture limitée, 24 h", "Activés", TColors.JadeLight)
                 }
                 SectionTitle("Compte")
@@ -379,13 +386,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GhostButton("Annuler", Modifier.weight(1f)) { confirmWipe = false }
                             DangerButton("Effacer", Modifier.weight(1f)) {
-                                scope.launch {
-                                    container.transport.signOut()
-                                    container.crypto.wipe()
-                                    container.mailboxKeys.wipe()
-                                    container.vault.wipe()
-                                    container.account.signOutAndWipe()
-                                }
+                                scope.launch { wipeThisDevice(container) }
                             }
                         }
                     }
