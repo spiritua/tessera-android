@@ -23,7 +23,8 @@
 | **Réseau espion** (Wi-Fi public, opérateur, État) | Écouter, modifier, bloquer | Contenu, métadonnées | TLS 1.2+ uniquement (pas de trafic en clair), épinglage des autorités Google, tout est déjà chiffré de bout en bout | Il voit qu'on parle à Firebase, et le volume |
 | **Contact malveillant** | Recevoir légitimement, harceler, inonder, garder des preuves | Ses autres contacts, le respect du « 24 h » | FLAG_SECURE, blocage capture audio, partage interne seulement avec autorisation signée, blocage = rotation de la clé d'accès, quotas, signalement | Photo de l'écran avec un 2e appareil ; il peut refuser le retrait d'un message qu'il a ouvert hors ligne |
 | **APK repackagé** (appli modifiée) | Ignorer les règles côté client, appeler l'API directement | Intégrité du service | App Check (Play Integrity) obligatoire côté console ; TOUTE règle importante est vérifiée par le serveur, jamais seulement par l'appli | Un client modifié sur un appareil certifié peut passer Play Integrity ; il reste limité par les règles serveur |
-| **Ancien appareil** (perdu, revendu) | Clés encore présentes | Sessions | Liaison multi-appareils par QR, révocation depuis le Bouclier, nouvelle clé d'identité visible des contacts, 24 h max de contenu | Un appareil non révoqué et non verrouillé reste un risque |
+| **Ancien appareil** (perdu, revendu) | Clés encore présentes | Sessions | Liaison multi-appareils par QR (§ 12), révocation depuis le Bouclier (liste signée sans lui : plus aucune copie chiffrée pour lui, il s'efface), nouvelle clé d'identité visible des contacts, 24 h max de contenu | Un appareil non révoqué et non verrouillé reste un risque ; sa session Firebase reste valide jusqu'au changement de mot de passe |
+| **Appareil fantôme** (serveur, voleur du mot de passe) | Ajouter un « appareil » au compte pour recevoir une copie des messages | Confidentialité | Liste d'appareils **signée par l'appareil principal**, vérifiée par chaque expéditeur avec la clé épinglée ; version anti-retour ; alerte sur tous les appareils (§ 12) | Le voleur peut **effacer** ou casser la liste (déni de service : les messages ne vont plus qu'au téléphone principal) |
 | **Mineur** | Âge déclaratif | Mineurs de moins de 15 ans ; photos de soi pour les 15-17 ans | Déclaration 15+ exigée par les règles (`age15`), défi « photo de soi » réservé aux 18+ côté client, signalement « mineur », pas d'annuaire ni de recherche | Aucune vérification d'identité (pas de pièce d'identité) : c'est déclaratif |
 | **Harceleur** (inconnu ou ex-contact) | Recréer des comptes, deviner des pseudos | Tranquillité, localisation | Pas de numéro de téléphone, pas de carnet d'adresses, pseudo exact seulement (pas de liste), demandes de contact bornées (quota), blocage = rotation de la clé d'accès, signalement | Créer beaucoup de comptes avec des e-mails jetables reste possible (§ 11) |
 
@@ -262,7 +263,7 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 |---|---|---|
 | Logique serveur | Cloud Functions | Règles de sécurité + purge par les clients (TTL refusé sur Spark) |
 | Pièces jointes | Cloud Storage (Blaze obligatoire depuis 2024, accès coupé aux projets Spark le 03/02/2026) | Morceaux chiffrés dans Firestore ; `storage.rules` prêtes si passage en Blaze |
-| Notifications push | Envoi FCM depuis un serveur (compte de service) | **Pas de push serveur** : écouteur Firestore quand l'appli est ouverte, vérification périodique WorkManager (15 min minimum imposé par Android) quand elle est fermée. Notification locale générique |
+| Notifications push | Envoi FCM depuis un serveur (compte de service) | **Pas de push serveur** : écouteur Firestore quand l'appli est ouverte, vérification périodique WorkManager (15 min minimum imposé par Android) quand elle est fermée, et option **« Livraison rapide »** (service au premier plan `specialUse`, désactivée par défaut). Notification locale générique. Options payantes ou auto-hébergées comparées dans `docs/NOTIFICATIONS.md` |
 | Appels audio/vidéo | Serveur de signalisation + TURN | Signalisation par messages scellés ; WebRTC en pair-à-pair ; serveurs STUN publics ; **sans TURN, certains réseaux (4G avec NAT symétrique) ne connecteront pas** |
 
 ---
@@ -281,7 +282,12 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 | `blobs/{bid}`, `blobs/{bid}/c/{i}` | o, n, at, exp / d, at, exp | qui connaît `bid`, < 24 h | propriétaire, 1 unité par objet, immuable |
 | `grants/{gid}` | a, b, c, fp, sig, at, exp, u [mid] | a, b, c | création par a ; consommation unique par b |
 | `vaults/{vid}` | m, k, env, v, at | membres | membres (version +1) ; départ volontaire |
-| `reports/{rid}` | by, t, r, at [ev] | **personne** (modération via la console) | tout compte, 1 unité |
+| `reports/{rid}` | by, t, r, at [ev, k] | **personne** (modération : compte de service hors ligne, § 13) | tout compte, 1 unité + plafond `rcap` (10 / 24 h) |
+| `rcap/{uid}` | ds, dn, m | titulaire | titulaire, +1 par signalement, jamais supprimé par un client |
+| `devs/{uid}` | l, sig, v, at | tout compte vérifié | titulaire, version +1 (signature vérifiée par les clients, § 12) |
+| `keys/{uid}/dev/{d}` | paquet libsignal d'un appareil lié (d = 2 à 5) | tout compte vérifié | titulaire |
+| `dmail/{uid}/d{n}/{mid}` | comme `mail/{uid}/items` (sans `g`) | titulaire (liste ≤ 200) ; expéditeur par l'identifiant secret ; < 24 h | dépôt avec clé d'accès + 1 unité ; transitions s→o, s→r, r→x/n |
+| `links/{uid}` | e, at [r, a] | titulaire, < 10 min | titulaire : e puis r une fois, puis a une fois |
 | `rate/{uid}` | ws, n, ds, dn, m | titulaire | titulaire, selon § 7.3 |
 
 Tout le reste est refusé, y compris les requêtes de groupe de collections (A59) et l'énumération (A04, A05, A17).
@@ -311,6 +317,8 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 5. Alertes de quota Spark (Firestore : lectures, écritures, stockage) surveillées ; procédure : désactiver les comptes abusifs depuis la console.
 6. Appli : FLAG_SECURE, `ALLOW_CAPTURE_BY_NONE`, `allowBackup=false`, `network_security_config`, R8, aucun journal sensible (revue de code).
 7. Aucune clé de compte de service dans l'APK ni dans le dépôt GitHub.
+8. Clé publique de modération installée (`ModerationKey.kt`), clé privée générée et gardée hors ligne (`docs/MODERATION.md`) ; purge mensuelle des signalements de plus de 12 mois planifiée.
+9. Si « Livraison rapide » est publiée : déclaration du service au premier plan `specialUse` dans la Play Console (`docs/NOTIFICATIONS.md`).
 
 ---
 
@@ -327,3 +335,65 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 9. **Pseudo réutilisable** après libération : un nouveau titulaire de `@alice` n'a pas la clé d'Alice. Les contacts sont épinglés par uid et `ik`, jamais par pseudo.
 10. **Purge physique sans TTL** : sur Spark, un document expiré (chiffré, illisible) reste stocké tant qu'aucun propriétaire n'ouvre l'appli (§ 5) ; un compte abandonné laisse ses documents. TTL à réactiver en cas de passage en Blaze.
 11. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les requêtes de liste sont évaluées sans `resource` (nos règles de liste ne dépendent que du chemin, donc c'est équivalent) ; le comptage des accès documents est approximatif.
+12. **Appareils liés** : un voleur du mot de passe ne peut pas ajouter d'appareil qui lise les messages (signature), mais il peut supprimer la liste ou les paquets d'appareils (déni de service) ; la révocation ne déconnecte pas la session Firebase de l'appareil révoqué : changer le mot de passe. Pas d'historique sur un nouvel appareil (choix).
+13. **Preuves de signalement déclaratives** : sans serveur, impossible de prouver qu'un message cité a vraiment été envoyé par la personne signalée (§ 13).
+
+---
+
+## 12. Appareils liés (tablette, 2e téléphone)
+
+Code : `app/…/devices/` (DeviceList, LinkProtocol, DeviceManager, DeviceStore), `transport/firebase/FirebaseDeviceTransport.kt`, écrans `ui/screens/DeviceScreens.kt` ; règles : section « ===== appareils ===== » ; attaques : `firebase/tests/attaques-appareils.test.js` (AD01 à AD07) et tests JVM `DeviceListTest`, `LinkProtocolTest`.
+
+### 12.1 Modèle
+
+- **Une identité libsignal par appareil.** Le téléphone principal garde l'identifiant 1 et sa clé est celle du compte (`keys/{uid}`, numéros de sécurité inchangés). Chaque appareil lié (identifiant 2 à 5, 4 au plus) génère **sa propre** clé d'identité, ses prékeys signées et Kyber (`keys/{uid}/dev/{d}`). Aucune clé privée ne quitte jamais un appareil (pas de copie de la clé du compte, contrairement à Signal).
+- **Liste signée** `devs/{uid}` : `l` = JSON canonique {uid, version, date, [(identifiant, clé d'identité, date d'ajout)]} (aucun nom d'appareil), `sig` = XEdDSA de la clé d'identité du **téléphone principal** sur « tessera/appareils/v1\n ‖ l », `v` = version.
+- **Vérification par chaque client** avant de chiffrer pour un appareil lié : signature valide pour la clé **épinglée** du compte (celle du contact, ou celle de mon compte) ; uid et version signés égaux à ceux du document ; version ≥ la plus haute déjà acceptée (pas de retour d'un appareil révoqué) ; 4 appareils au plus, identifiants 2 à 5 distincts. Liste refusée → alerte, et on garde la dernière liste valide connue.
+- **Chiffrement par appareil** : un message est chiffré séparément (session Signal distincte, PQXDH puis Double Ratchet) pour l'appareil principal du destinataire (`mail/{uid}/items`, inchangé) et pour chacun de ses appareils liés (`dmail/{uid}/d{n}`, mêmes règles : clé d'accès, tailles fixes, heure serveur, quota, retrait 5 min, lecture < 24 h), **avec le même secret de retrait** : retirer un message retire aussi ses copies. Une copie part aussi vers **mes** autres appareils (champ chiffré `to`), pour que la conversation y soit complète.
+- **Réception** : l'enveloppe porte l'identifiant d'appareil de l'expéditeur (dans la partie scellée). Pour un appareil 2 à 5, la clé du message d'ouverture doit être celle de la liste signée, et une session existante doit toujours correspondre à la clé listée : un appareil révoqué (ou un identifiant réattribué) ne peut plus rien faire déchiffrer.
+- **Contacts** : gérés par le téléphone principal, synchronisés (chiffrés, message « sync » accepté seulement de l'appareil 1 du compte) vers les appareils liés : pseudo, clé d'accès de la boîte, contacts (uid, pseudo, clé épinglée, clé d'accès, vérifié, bloqué, sourdine), noms d'appareils. Un appareil lié lit et envoie des messages, mais n'ajoute, n'accepte ni ne bloque personne ; il ne traite pas les demandes de contact.
+
+### 12.2 Liaison par QR (face à face)
+
+1. Principal : paire X25519 éphémère E + secret s (32 octets) ; `links/{uid}` = {E, heure serveur} ; QR « TESSERA-LIEN1|uid|E|s » (affiché sous FLAG_SECURE). **s ne passe jamais par le serveur.**
+2. Nouvel appareil (connecté au **même compte**, e-mail vérifié, code créé) : refuse un QR d'un autre compte ; vérifie que E du serveur = E du QR ; génère son identité ; répond une seule fois `r` = HPKE(E, {s, sa clé, son nom}), lié à l'uid.
+3. Il affiche un **code de 6 chiffres** = HMAC-SHA256(s, sa clé d'identité). L'utilisateur le tape sur le principal (3 essais), qui ouvre `r`, vérifie s et recalcule le code : la clé reçue est bien celle de l'appareil qu'il a en main, pas celle d'un tiers qui aurait photographié le QR et répondu plus vite (il ne peut pas afficher le bon code sur l'appareil de l'utilisateur).
+4. Principal : nouvelle liste signée (version + 1), puis réponse unique `a` = HPKE(clé du nouvel appareil, {s, identifiant attribué, uid, clé du compte, synchronisation}).
+5. Nouvel appareil : vérifie s, que la clé du compte = `keys/{uid}.ik` publiée, que la liste signée le contient avec SA clé ; publie son paquet ; efface `links/{uid}`.
+6. **Aucun historique n'est transféré** : choix de sécurité. Un appareil lié ne voit que ce qui arrive après sa liaison ; une liaison abusive (téléphone déverrouillé emprunté quelques minutes) n'expose pas les conversations passées, et rien de plus de 24 h n'existe de toute façon.
+
+Les règles de `links` (même uid pour tous les appareils) ne protègent que la forme : réponses uniques, dans l'ordre, 10 minutes, tailles. La sécurité vient de s, du code et des scellements.
+
+### 12.3 Alertes et révocation
+
+- Tout appareil du compte suit `devs/{uid}` : **nouvel appareil** → alerte dans le Bouclier et notification « Alerte de sécurité » (texte masqué sur l'écran verrouillé) ; **liste non signée, falsifiée ou rejouée** → alerte rouge, liste ignorée, et le principal republie sa liste (version + 1).
+- Les contacts voient aussi « @x a lié un nouvel appareil » (Bouclier) et, sur la fiche du contact, le nombre d'appareils vérifiés.
+- **Révocation** (Bouclier, principal) : liste signée sans l'appareil, suppression de son paquet de clés et de sa boîte. Plus personne ne chiffre pour lui ; ses anciennes sessions sont refusées. L'appareil révoqué, à sa prochaine ouverture, constate qu'il n'est plus dans la liste signée et **s'efface entièrement**. Comme tous les appareils partagent la session Firebase du compte, **changer le mot de passe** si l'appareil a été perdu ou volé (l'écran le rappelle).
+- **Changer de téléphone principal** : sur le nouveau téléphone, « Faire de ce téléphone le principal » → nouvelle clé de compte (alerte chez les contacts, comme avant), l'ancienne liste (signée par l'ancienne clé) est remplacée par une liste vide.
+
+### 12.4 Attaques
+
+| ID | Attaque | Parade | Test |
+|---|---|---|---|
+| AD01 | Écrire, écraser, supprimer la liste d'autrui | règles : titulaire seul | `attaques-appareils.test.js` |
+| AD02 | Saut ou retour de version, horodatage client, nom en clair, signature tronquée, liste géante | règles | idem |
+| — | **Appareil fantôme** : liste non signée / signée par une autre clé / altérée | signature vérifiée par chaque client | `DeviceListTest` |
+| — | Ancienne liste rejouée (appareil révoqué) | version ≥ plus haute vue | `DeviceListTest` |
+| — | Liste d'un autre compte, version maquillée | uid et version signés | `DeviceListTest` |
+| AD03 | Paquet d'appareil chez autrui, identifiant 1 ou 6+, champs ou tailles invalides | règles | `attaques-appareils.test.js` |
+| AD04-AD06 | Copie sans clé d'accès, boîte arbitraire, champ expéditeur, taille, heure, sans quota ; lecture par un tiers, après 24 h ; retrait tardif, sans secret, « lu » masqué | règles (mêmes garanties que `mail`) | idem |
+| AD07 | Liaison : lecture/écriture par un tiers, réponses multiples ou dans le désordre, après 10 min, secret envoyé au serveur | règles | idem |
+| — | QR photographié à distance, réponse plus rapide | code de 6 chiffres lié à la clé, tapé sur le principal | `LinkProtocolTest` |
+| — | Serveur qui remplace E | E du serveur comparé à E du QR | revue de code |
+| — | Serveur qui remplace la clé du compte dans la réponse | comparée à `keys/{uid}.ik` et à la liste signée | revue de code |
+
+---
+
+## 13. Signalements avec preuves
+
+Détails et procédures : `docs/MODERATION.md`.
+
+- 1 à 10 messages **reçus**, choisis par la personne qui signale, déchiffrés sur son téléphone puis **rescellés** pour la clé publique de modération embarquée (X25519 + HKDF-SHA256 + AES-256-GCM, tailles fixes 16 / 64 / 256 / 768 Kio). La clé privée est générée et gardée **hors ligne** par Boris ; tant qu'elle n'est pas installée, aucun contenu n'est envoyé.
+- `reports/{rid}` : illisible et immuable pour tous les clients ; **plafond 10 / 24 h** par compte (`rcap/{uid}`) en plus du quota ; option « bloquer aussi ».
+- **Conservation 12 mois**, purge par le client de modération (`tools/moderation/purger_signalements.py`, compte de service hors de l'appli).
+- Limite : preuves déclaratives (pas de signature serveur des messages) ; la clé d'identité épinglée de la personne signalée est jointe pour relier les preuves à son compte.

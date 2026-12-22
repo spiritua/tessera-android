@@ -342,7 +342,7 @@ fun RequestsScreen(container: AppContainer) {
 // ============================================================ 7 · Bouclier (sécurité)
 
 @Composable
-fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () -> Unit, onEmoji: () -> Unit) {
+fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () -> Unit, onEmoji: () -> Unit, onLinkDevice: () -> Unit = {}) {
     var report by remember { mutableStateOf<ProtocolSelfTest.Report?>(null) }
     var running by remember { mutableStateOf(false) }
     var fingerprint by remember { mutableStateOf<String?>(null) }
@@ -371,7 +371,7 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
             "Clé neuve à chaque message" to "Double Ratchet (protocole Signal, PQXDH + Kyber)",
             "Anti-capture" to "Captures et enregistrement bloqués",
             "Clé matérielle" to if (KeystoreVault.isStrongBoxBacked) "Puce StrongBox" else "Android Keystore (TEE)",
-            "1 appareil autorisé" to "Ce téléphone",
+            "Appareils signés" to if (container.devices.isLinked) "Appareil lié n° ${container.deviceStore.deviceId()}" else "Ce téléphone (principal)",
         ).forEach { (t, d) ->
             Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(TColors.Jade.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { TIcon(TIcons.Check, tint = TColors.Jade, size = 16.dp) }
@@ -379,6 +379,7 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
                 Column { Text(t, style = TType.Label); Text(d, style = TType.Small) }
             }
         }
+        DevicesCard(container, onLink = onLinkDevice)
         SectionTitle("Vérifications")
         GlassCard(Modifier.fillMaxWidth()) {
             Text("Mon empreinte de sécurité", style = TType.Label)

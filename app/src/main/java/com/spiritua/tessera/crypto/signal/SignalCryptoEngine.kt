@@ -26,19 +26,20 @@ import java.security.SecureRandom
  * Chiffrement de bout en bout avec libsignal : PQXDH (X25519 + Kyber-1024) pour ouvrir la session,
  * puis Double Ratchet (clé neuve à chaque message). Les contenus sont remplis ([Padding]) avant chiffrement.
  *
- * [localName] est l'identifiant de ce compte (uid) ; un seul appareil par compte pour l'instant (deviceId 1).
+ * [localName] est l'identifiant de ce compte (uid) ; [localDeviceId] celui de CE téléphone (1 = appareil
+ * principal, 2 à 5 = appareil lié avec sa propre identité : docs/SECURITE.md § 12).
  * Non thread-safe (comme libsignal) : appels sérialisés par [lock].
  */
 class SignalCryptoEngine(
     private val store: TesseraProtocolStore,
     private val localName: () -> String,
-    private val localDeviceId: Int = 1,
+    private val localDeviceId: () -> Int = { 1 },
 ) : CryptoEngine {
 
     private val lock = Any()
     private val random = SecureRandom()
 
-    private fun localAddress() = SignalProtocolAddress(localName().ifBlank { "local" }, localDeviceId)
+    private fun localAddress() = SignalProtocolAddress(localName().ifBlank { "local" }, localDeviceId())
 
     override fun hasIdentity(): Boolean = synchronized(lock) { store.hasLocalIdentity() }
 
@@ -74,7 +75,7 @@ class SignalCryptoEngine(
             ?: throw IllegalStateException("pré-clé Kyber absente")
         CryptoEngine.PublicBundle(
             registrationId = store.getLocalRegistrationId(),
-            deviceId = localDeviceId,
+            deviceId = localDeviceId(),
             identityKey = identity.publicKey.serialize(),
             signedPreKeyId = signed.id,
             signedPreKey = signed.keyPair.publicKey.serialize(),
@@ -213,6 +214,19 @@ class SignalCryptoEngine(
 
     override fun wipe() {
         synchronized(lock) { store.wipe() }
+    }
+
+    override fun deviceIdentity(peerId: String, deviceId: Int): ByteArray? = synchronized(lock) {
+        store.getIdentity(SignalProtocolAddress(peerId, deviceId))?.serialize()
+    }
+
+    override fun resetDevice(peerId: String, deviceId: Int) {
+        if (deviceId == 1) return
+        synchronized(lock) {
+            val address = SignalProtocolAddress(peerId, deviceId)
+            store.deleteSession(address)
+            store.forgetIdentity(address)
+        }
     }
 
     private companion object {

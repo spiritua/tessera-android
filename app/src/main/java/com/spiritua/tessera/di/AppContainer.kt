@@ -10,6 +10,14 @@ import com.spiritua.tessera.crypto.signal.FileBackend
 import com.spiritua.tessera.crypto.signal.SignalCryptoEngine
 import com.spiritua.tessera.crypto.signal.TesseraProtocolStore
 import com.spiritua.tessera.data.VaultRepository
+import com.spiritua.tessera.devices.DeviceManager
+import com.spiritua.tessera.devices.DeviceStore
+import com.spiritua.tessera.devices.DeviceTransport
+import com.spiritua.tessera.devices.NoDeviceTransport
+import com.spiritua.tessera.moderation.ReportService
+import com.spiritua.tessera.notify.FastDelivery
+import com.spiritua.tessera.notify.SecurityNotifier
+import com.spiritua.tessera.transport.firebase.FirebaseDeviceTransport
 import com.spiritua.tessera.lex.ShorthandDictionary
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.messaging.Messenger
@@ -28,6 +36,7 @@ import java.io.File
 /** Assemblage manuel des dépendances (pas de framework d'injection). */
 class AppContainer(context: Context) {
     private val app = context.applicationContext
+    val appContext: Context get() = app
     private val secureDir = File(app.noBackupFilesDir, "secure")
 
     private fun store(name: String) = EncryptedFileStore(File(secureDir, "$name.bin"), "tessera/$name")
@@ -50,13 +59,18 @@ class AppContainer(context: Context) {
         PurgeLedger(load = { s.getString("ledger") }, save = { s.putString("ledger", it) })
     }
 
-    val transport: Transport by lazy { if (firebaseEnabled) FirebaseTransport(purgeLedger) else LocalDemoTransport() }
+    /** Appareils liés : rôle et identifiant de CE téléphone (docs/SECURITE.md § 12). */
+    val deviceStore: DeviceStore by lazy { DeviceStore(store("devices")) }
+
+    val transport: Transport by lazy { if (firebaseEnabled) FirebaseTransport(purgeLedger) { deviceStore.deviceId() } else LocalDemoTransport() }
 
     val crypto: CryptoEngine by lazy {
-        SignalCryptoEngine(TesseraProtocolStore(FileBackend(store("signal"))), { account.state.value.uid })
+        SignalCryptoEngine(TesseraProtocolStore(FileBackend(store("signal"))), { account.state.value.uid }, { deviceStore.deviceId() })
     }
 
-    val messages: MessageService by lazy { MessageService(crypto, transport) { account.state.value.uid } }
+    val messages: MessageService by lazy {
+        MessageService(crypto, transport, { account.state.value.uid }, { deviceStore.deviceId() }).also { it.devices = devices }
+    }
     val shorthand: ShorthandDictionary by lazy { ShorthandDictionary(app) }
     val calls: CallEngine by lazy { UnavailableCallEngine() }
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
@@ -65,4 +79,14 @@ class AppContainer(context: Context) {
     val messenger: Messenger by lazy {
         Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
     }
+
+    // ----- Appareils liés, signalements avec preuves, livraison rapide (agent « appareils ») -----
+    private val deviceTransport: DeviceTransport by lazy {
+        (transport as? FirebaseTransport)?.let { FirebaseDeviceTransport(it) } ?: NoDeviceTransport()
+    }
+    val devices: DeviceManager by lazy {
+        DeviceManager(crypto, transport, deviceTransport, deviceStore, vault, account, mailboxKeys) { SecurityNotifier.show(app, it) }
+    }
+    val reports: ReportService by lazy { ReportService(transport, vault, messenger, account) }
+    val fastDelivery: FastDelivery by lazy { FastDelivery(store("fast")) }
 }

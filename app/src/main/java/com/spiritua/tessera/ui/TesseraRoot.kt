@@ -23,7 +23,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.spiritua.tessera.devices.DeviceRole
 import com.spiritua.tessera.di.AppContainer
+import com.spiritua.tessera.ui.navigation.LinkDeviceRoute
+import com.spiritua.tessera.ui.navigation.ReportRoute
+import com.spiritua.tessera.ui.screens.DeviceEffects
+import com.spiritua.tessera.ui.screens.LinkDeviceScreen
+import com.spiritua.tessera.ui.screens.LinkedOnlyScreen
+import com.spiritua.tessera.ui.screens.PendingDeviceScreen
+import com.spiritua.tessera.ui.screens.ReportScreen
 import com.spiritua.tessera.notify.Notifier
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.components.NavCapsule
@@ -91,6 +99,7 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val locked by container.sessionLock.locked.collectAsStateWithLifecycle()
     var pinSet by remember { mutableStateOf(container.pin.isSet) }
+    val deviceRole by container.deviceStore.role.collectAsStateWithLifecycle()
 
     if (opening) {
         OpeningScreen(onDone = { opening = false })
@@ -100,6 +109,7 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
         !account.signedIn -> AuthFlow(container)
         !pinSet -> PinScreen(container, activity, setup = true) { pinSet = true }
         locked -> PinScreen(container, activity, setup = false) {}
+        deviceRole == DeviceRole.PENDING -> PendingDeviceScreen(container)
         else -> MainFlow(container, activity)
     }
 }
@@ -189,9 +199,12 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
         }
     }
+    // Appareils liés (surveillance de ma liste signée, synchronisation), livraison rapide.
+    DeviceEffects(container)
     // Demandes de contact reçues (req/{moi}/items), traitées puis effacées du serveur.
+    // Un appareil lié ne les traite pas : c'est le téléphone principal qui gère les contacts.
     LaunchedEffect(container.transport) {
-        if (container.transport.isRemote) {
+        if (container.transport.isRemote && !container.devices.isLinked) {
             container.transport.contactRequests().collect { items ->
                 runCatching { container.messenger.processRequests(items) }
             }
@@ -216,7 +229,10 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             composable<MosaicRoute> { MosaicScreen(container) }
             composable<RequestsRoute> { RequestsScreen(container) }
             composable<ShieldRoute> {
-                ShieldScreen(container, onSettings = { nav.navigate(SettingsRoute) }, onLexicon = { nav.navigate(LexiconRoute) }, onEmoji = { nav.navigate(EmojiRoute) })
+                ShieldScreen(
+                    container, onSettings = { nav.navigate(SettingsRoute) }, onLexicon = { nav.navigate(LexiconRoute) }, onEmoji = { nav.navigate(EmojiRoute) },
+                    onLinkDevice = { nav.navigate(LinkDeviceRoute) },
+                )
             }
             composable<ConversationRoute> { entry ->
                 val r = entry.toRoute<ConversationRoute>()
@@ -232,7 +248,10 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<OpenMessageRoute> { entry ->
                 val r = entry.toRoute<OpenMessageRoute>()
-                OpenMessageScreen(container, activity, r.messageId, onBack = { nav.popBackStack() }, onShare = { nav.goTab("demandes") })
+                OpenMessageScreen(
+                    container, activity, r.messageId, onBack = { nav.popBackStack() }, onShare = { nav.goTab("demandes") },
+                    onReport = { link, mid -> nav.navigate(ReportRoute(link, mid)) },
+                )
             }
             composable<SealRoute> { entry ->
                 val r = entry.toRoute<SealRoute>()
@@ -251,10 +270,17 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onBack = { nav.popBackStack() },
                     onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) },
                     onScanVerify = { nav.navigate(ScanRoute(r.linkId)) },
+                    onReport = { nav.navigate(ReportRoute(r.linkId)) },
                 )
             }
             composable<AddContactRoute> {
-                AddContactScreen(container, onBack = { nav.popBackStack() }, onScan = { nav.navigate(ScanRoute(null)) })
+                if (container.devices.isLinked) LinkedOnlyScreen(onBack = { nav.popBackStack() })
+                else AddContactScreen(container, onBack = { nav.popBackStack() }, onScan = { nav.navigate(ScanRoute(null)) })
+            }
+            composable<LinkDeviceRoute> { LinkDeviceScreen(container, onBack = { nav.popBackStack() }) }
+            composable<ReportRoute> { entry ->
+                val r = entry.toRoute<ReportRoute>()
+                ReportScreen(container, r.linkId, r.messageId, onBack = { nav.popBackStack() })
             }
             composable<ScanRoute> { entry ->
                 val r = entry.toRoute<ScanRoute>()

@@ -1,0 +1,151 @@
+package com.spiritua.tessera.moderation
+
+import com.spiritua.tessera.data.ChatMessage
+import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.data.VaultRepository
+import com.spiritua.tessera.messaging.Messenger
+import com.spiritua.tessera.security.AccountStore
+import com.spiritua.tessera.transport.Schema
+import com.spiritua.tessera.transport.Transport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.util.Base64
+
+/** Un message joint comme preuve (déchiffré sur le téléphone du signaleur, puis rescellé). */
+@Serializable
+data class EvidenceMessage(
+    val id: String,
+    val sentAt: Long,
+    val kind: String,
+    val mode: String,
+    val text: String? = null,
+    val name: String? = null,
+    val mime: String? = null,
+    val size: Long = 0,
+    /** Pièce jointe en base64, si elle tient dans la taille maximale ; sinon [note] explique pourquoi. */
+    val media: String? = null,
+    val note: String? = null,
+)
+
+/** Contenu rescellé pour la modération (lisible uniquement avec la clé privée hors ligne). */
+@Serializable
+data class Evidence(
+    val v: Int = 1,
+    val reporter: String,
+    val reporterHandle: String,
+    val target: String,
+    val targetHandle: String,
+    /** Clé d'identité épinglée de la personne signalée (base64) : relie les preuves à son compte. */
+    val targetIdentity: String,
+    val reason: String,
+    val comment: String,
+    val createdAt: Long,
+    val messages: List<EvidenceMessage>,
+)
+
+/**
+ * Signalement avec preuves (docs/MODERATION.md) :
+ *  - l'utilisateur choisit 1 à 10 messages REÇUS de la personne signalée ;
+ *  - ils sont déchiffrés sur son téléphone puis rescellés pour la clé publique de modération
+ *    ([ModerationKey]) : le serveur ne voit que des octets de taille fixe ;
+ *  - plafond anti-abus : 10 signalements par 24 h et par compte (règles rcap/{uid}) + quota général ;
+ *  - option : bloquer en même temps (nouvelle clé d'accès de boîte, sur l'appareil principal).
+ */
+class ReportService(
+    private val transport: Transport,
+    private val vault: VaultRepository,
+    private val messenger: Messenger,
+    private val account: AccountStore,
+    private val sealer: EvidenceSealer = EvidenceSealer(SignalAgreement),
+) {
+    private val json = Json { encodeDefaults = false }
+
+    /** Messages pouvant servir de preuve : reçus de [uid], non retirés, contenu encore présent. */
+    fun candidates(uid: String): List<ChatMessage> =
+        vault.conversation(uid).filter { !it.fromMe && !it.retracted && it.media != null }.sortedByDescending { it.sentAt }
+
+    class Outcome(val withEvidence: Boolean, val blocked: Boolean, val skippedMedia: Int)
+
+    suspend fun submit(
+        targetUid: String,
+        reason: String,
+        comment: String,
+        messageIds: List<String>,
+        block: Boolean,
+        canBlockHere: Boolean,
+    ): Result<Outcome> = withContext(Dispatchers.Default) {
+        runCatching {
+            require(reason in Schema.REPORT_REASONS) { "Motif inconnu." }
+            require(messageIds.size <= MAX_MESSAGES) { "10 messages au plus." }
+            val pub = ModerationKey.publicKey()
+            var skipped = 0
+            val evidence: ByteArray? = if (pub != null && messageIds.isNotEmpty()) {
+                val chosen = candidates(targetUid).filter { it.id in messageIds }
+                require(chosen.isNotEmpty()) { "Ces messages ne sont plus disponibles." }
+                var budget = MEDIA_BUDGET
+                val items = chosen.sortedBy { it.sentAt }.map { m ->
+                    val plain = messenger.openPayload(m).getOrNull()
+                    when {
+                        plain == null -> EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, note = "contenu indisponible (expiré ou déjà détruit)")
+                        m.kind == Kind.TEXT -> try {
+                            EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, text = plain.toString(Charsets.UTF_8).take(MAX_TEXT))
+                        } finally {
+                            plain.fill(0)
+                        }
+                        plain.size * 4 / 3 + 4 <= budget -> try {
+                            budget -= plain.size * 4 / 3 + 4
+                            EvidenceMessage(
+                                m.id, m.sentAt, m.kind.name, m.mode.name, name = m.fileName, mime = m.mime, size = plain.size.toLong(),
+                                media = Base64.getEncoder().encodeToString(plain),
+                            )
+                        } finally {
+                            plain.fill(0)
+                        }
+                        else -> {
+                            skipped++
+                            plain.fill(0)
+                            EvidenceMessage(
+                                m.id, m.sentAt, m.kind.name, m.mode.name, name = m.fileName, mime = m.mime, size = m.size,
+                                note = "pièce jointe trop volumineuse pour le signalement : non jointe",
+                            )
+                        }
+                    }
+                }
+                val contact = vault.contact(targetUid)
+                val st = account.state.value
+                val doc = Evidence(
+                    reporter = st.uid, reporterHandle = st.handle, target = targetUid, targetHandle = contact?.handle.orEmpty(),
+                    targetIdentity = contact?.ik.orEmpty(), reason = reason, comment = comment.take(MAX_COMMENT),
+                    createdAt = System.currentTimeMillis(), messages = items,
+                )
+                val plain = json.encodeToString(Evidence.serializer(), doc).toByteArray()
+                try {
+                    sealer.seal(pub, plain)
+                } finally {
+                    plain.fill(0)
+                }
+            } else {
+                null
+            }
+            transport.report(targetUid, reason, evidence).getOrThrow()
+            var blocked = false
+            if (block && canBlockHere) {
+                blocked = if (transport.isRemote) messenger.block(targetUid).isSuccess else {
+                    vault.block(targetUid)
+                    true
+                }
+            }
+            Outcome(evidence != null, blocked, skipped)
+        }
+    }
+
+    companion object {
+        const val MAX_MESSAGES = 10
+        const val MAX_TEXT = 8_000
+        const val MAX_COMMENT = 1_000
+        /** Place laissée aux pièces jointes (base64) : 768 Kio au plus en tout, textes compris. */
+        const val MEDIA_BUDGET = 500_000
+    }
+}

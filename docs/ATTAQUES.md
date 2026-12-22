@@ -20,6 +20,7 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 | 3 | v2 | 91/91, puis 9 nouvelles attaques (A69 à A77) : 100/100 |
 | 4 | v2, test de mutation | 24/26 mutations détectées → 2 attaques renforcées (A45, A46) → **26/26** |
 | 5 | v2 inchangée, purge par les propriétaires (Spark refuse le TTL) | L24, L25, A78, A79 ajoutés ; 4 mutations « suppression ouverte à tous » : **104/104 tests, 30/30 mutations** |
+| Appareils | section « appareils » (devs, keys/{uid}/dev, dmail, links, reports + rcap) | 8 usages (L-D01 à L-D08) et 10 groupes d'attaques (AD01 à AD10, ~90 tentatives) dans `attaques-appareils.test.js` ; 29 mutations ajoutées : **129/129 tests, 64/64 mutations** (22/12/2026) |
 
 ## Tableau des attaques sur les règles
 
@@ -167,6 +168,30 @@ Ces attaques ne se jouent pas dans les règles Firebase ; la parade est cryptogr
 | **APK repackagé qui ignore les délais** | Tout délai et toute règle sont vérifiés par le serveur ; App Check en mode « appliquer » | Couvert côté serveur ; App Check à activer dans la console |
 | **Bruit du puzzle qui fuit le clair** | Bruit dérivé du chiffré uniquement (HKDF du hachage de `env`) ; aucun pixel clair avant déverrouillage | Couvert par conception (à vérifier en revue de `app/`) |
 | **Notification qui fuit** | Texte générique, `VISIBILITY_SECRET` | À vérifier dans `app/` |
+
+---
+
+## Tour « appareils et modération » (22/12/2026)
+
+Batterie : `firebase/tests/attaques-appareils.test.js` (règles) + tests JVM `DeviceListTest`, `LinkProtocolTest`, `EvidenceSealerTest` (protocole). Détails : `docs/SECURITE.md` § 12-13, `docs/MODERATION.md`.
+
+| ID | Attaque | Résultat |
+|---|---|---|
+| AD01 | Appareil fantôme par écriture de la liste d'autrui (création, écrasement, suppression) | Refusée |
+| AD02 | Liste : saut de version, retour arrière, rejeu, horodatage client, nom d'appareil en clair, signature tronquée, liste géante ou en texte, création à une version arbitraire | Refusée |
+| AD03 | Paquet de clés d'appareil chez autrui (dépôt, remplacement, révocation), appareil 1 / 6 / 0 / x / 22, champ en trop, tailles | Refusée |
+| AD04 | Copie pour un appareil : sans clé d'accès, clé tronquée, boîte d1 / d6 / items / D2, champ expéditeur, taille non remplie, antidatée, état forcé, expiration lointaine, sans quota, identifiant devinable | Refusée |
+| AD05 | Lire la boîte d'appareil d'autrui, liste non bornée, lecture après 24 h, groupe de collections, suppression par un tiers | Refusée |
+| AD06 | Copie : ouverture par un tiers, retrait sans secret / sans effacer / après 5 min / « lu » masqué (des deux côtés), ouverture publiée malgré « lu » masqué, accusé par un tiers, restauration | Refusée |
+| AD07 | Liaison : lecture ou réponse par un tiers, réponse principale avant celle du nouvel appareil, 2e réponse (substitution), clé éphémère remplacée, après 10 min, secret du QR envoyé au serveur, réponse géante | Refusée |
+| AD08 | 11e signalement en 24 h, sans compteur de plafond, compteur supprimé / anticipé / décrémenté / antidaté / d'autrui / avec champ en trop | Refusée |
+| AD09 | Preuves de taille libre ou géante, sans repère de clé, repère de 32 octets, repère sans preuve, contenu en clair, preuve en texte | Refusée |
+| AD10 | Signaler au nom d'autrui, se signaler soi-même, motif inventé, horodatage client, identifiant devinable ; lire, effacer ou modifier un signalement | Refusée |
+| — | **Appareil fantôme côté protocole** : liste non signée, signée par une autre clé, altérée, signée sans séparation de domaine, d'un autre compte, version maquillée, ancienne version rejouée | Refusée par les clients (`DeviceListTest`) |
+| — | QR de liaison photographié à distance (réponse plus rapide qu'un vrai appareil) | Code de 6 chiffres lié à la clé du nouvel appareil, tapé sur le principal (`LinkProtocolTest`) |
+| — | Preuves de signalement altérées ou ouvertes avec une autre clé | Refusée (GCM, repère `k`) (`EvidenceSealerTest`, `tools/moderation/test_preuves.py`) |
+
+Risque résiduel nouveau : un voleur du mot de passe peut **supprimer** la liste d'appareils ou les paquets (déni de service, les messages ne vont plus qu'au téléphone principal), jamais ajouter un appareil qui lise.
 
 ---
 
