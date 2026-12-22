@@ -16,8 +16,11 @@ echo "3/5 Redéploiement avec le compte dédié…"
 D=$(mktemp -d); curl -sfL $RAW/main.py -o $D/main.py; curl -sfL $RAW/requirements.txt -o $D/requirements.txt
 gcloud functions deploy $F --gen2 --runtime=python312 --region=$R --source=$D --entry-point=stop_billing \
   --trigger-topic=$T --trigger-service-account=$SA --service-account=$SA --set-env-vars=SIMULATION=1 \
-  --max-instances=1 --memory=256Mi --ingress-settings=internal-only --quiet >/dev/null
+  --max-instances=1 --memory=256Mi --quiet >/dev/null
 gcloud run services add-iam-policy-binding $F --region=$R --member=serviceAccount:$SA --role=roles/run.invoker >/dev/null
+for ROLE in roles/billing.projectManager roles/browser; do
+  gcloud projects add-iam-policy-binding $P --member=serviceAccount:$SA --role=$ROLE --condition=None >/dev/null
+done
 echo "4/5 Droits : seul le compte dédié peut couper ; le compte par défaut perd ce droit…"
 gcloud billing accounts add-iam-policy-binding $BA --member=serviceAccount:$SA --role=roles/billing.admin >/dev/null
 gcloud billing accounts remove-iam-policy-binding $BA --member=serviceAccount:$NUM-compute@developer.gserviceaccount.com --role=roles/billing.admin >/dev/null 2>&1 || true
