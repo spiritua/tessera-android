@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,10 +86,10 @@ import kotlin.math.sin
 
 @Composable
 fun CircleScreen(onBack: () -> Unit, onVault: () -> Unit) {
-    val members = listOf("Toi" to TColors.Jade, "Léa" to TColors.Gold, "Marc" to TColors.JadeLight, "Sami" to TColors.Steel, "Inès" to TColors.Lilac)
+    val members = listOf(stringResource(R.string.toi) to TColors.Jade, "Léa" to TColors.Gold, "Marc" to TColors.JadeLight, "Sami" to TColors.Steel, "Inès" to TColors.Lilac)
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar("Les 5", "Cercle · 5 membres acceptés par tous", onBack = onBack)
+            TopBar(stringResource(R.string.demo_circle_name), stringResource(R.string.cercle_5_membres_acceptes_par), onBack = onBack)
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
                 members.forEach { (n, c) -> Avatar(n, c, size = 44.dp) }
             }
@@ -94,32 +97,32 @@ fun CircleScreen(onBack: () -> Unit, onVault: () -> Unit) {
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text("Léa", style = TType.Label)
                     Text("Qa7 mK2r zP9 tVx4 L0w Hn3", style = TType.Body.copy(fontFamily = FontFamily.Monospace, color = TColors.JadeLight))
-                    Text("Texte scellé · lu par 3 sur 5", style = TType.Small)
+                    Text(stringResource(R.string.texte_scelle_lu_par_3), style = TType.Small)
                 }
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text("Marc", style = TType.Label)
-                    Text("Défi puzzle collectif · chacun a 6 pièces", style = TType.Body)
-                    Text("2 membres ont commencé", style = TType.Small)
+                    Text(stringResource(R.string.defi_puzzle_collectif_chacun_6), style = TType.Body)
+                    Text(stringResource(R.string.n2_membres_ont_commence), style = TType.Small)
                 }
                 GlassCard(Modifier.fillMaxWidth(), onClick = onVault) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TIcon(TIcons.Key, tint = TColors.Gold)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Coffre de Sami", style = TType.Heading)
-                            Text("Il faut 3 clés sur 5 pour l'ouvrir", style = TType.Small)
-                            Text("2 clés données · donne la tienne", style = TType.Small.copy(color = TColors.Gold))
+                            Text(stringResource(R.string.coffre_sami), style = TType.Heading)
+                            Text(stringResource(R.string.il_faut_3_cles_sur), style = TType.Small)
+                            Text(stringResource(R.string.n2_cles_donnees_donne_tienne), style = TType.Small.copy(color = TColors.Gold))
                         }
                         TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
                     }
                 }
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Text("Fresque du Cercle · 64 pièces", style = TType.Label)
+                    Text(stringResource(R.string.fresque_cercle_64_pieces), style = TType.Label)
                     Spacer(Modifier.height(8.dp))
                     MosaicMini(Modifier.fillMaxWidth().height(70.dp), placed = 29)
                 }
                 Spacer(Modifier.height(6.dp))
-                JadeButton("Message au Cercle", Modifier.fillMaxWidth()) {}
+                JadeButton(stringResource(R.string.message_au_cercle), Modifier.fillMaxWidth()) {}
             }
         }
     }
@@ -129,7 +132,7 @@ fun CircleScreen(onBack: () -> Unit, onVault: () -> Unit) {
 
 @Composable
 fun MultiKeyScreen(onBack: () -> Unit) {
-    val names = listOf("Toi", "Léa", "Marc", "Sami", "Inès")
+    val names = listOf(stringResource(R.string.toi), "Léa", "Marc", "Sami", "Inès")
     val colors = listOf(TColors.Jade, TColors.Gold, TColors.JadeLight, TColors.Steel, TColors.Lilac)
     // Vrai partage de Shamir : la clé du coffre (AES-256) est découpée en 5 parts, seuil 3.
     val secret = remember { MediaCipher.newKey() }
@@ -139,7 +142,7 @@ fun MultiKeyScreen(onBack: () -> Unit) {
     val count = present.count { it }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar("Coffre de Sami", "Coffre à plusieurs clés", onBack = onBack)
+            TopBar(stringResource(R.string.coffre_sami), stringResource(R.string.coffre_plusieurs_cles), onBack = onBack)
             Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                 Rosette(Modifier.size(260.dp), alpha = 0.16f, rings = 4)
                 Canvas(Modifier.size(224.dp)) {
@@ -147,7 +150,7 @@ fun MultiKeyScreen(onBack: () -> Unit) {
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$count / 3", style = TType.Display.copy(color = if (count >= 3) TColors.Jade else TColors.Gold))
-                    Text("clés", style = TType.Small)
+                    Text(stringResource(R.string.cles_2), style = TType.Small)
                 }
                 for (i in 0 until 5) {
                     val a = -Math.PI / 2 + i * 2 * Math.PI / 5
@@ -165,22 +168,22 @@ fun MultiKeyScreen(onBack: () -> Unit) {
                 }
             }
             Column(Modifier.padding(20.dp)) {
-                Text(if (count >= 3) "${names.filterIndexed { i, _ -> present[i] }.joinToString(", ")} : le coffre peut s'ouvrir." else "Touche les membres présents. Il manque ${3 - count} clé(s).", style = TType.Body.copy(color = TColors.Text))
+                Text(if (count >= 3) stringResource(R.string.coffre_peut_ouvrir, names.filterIndexed { i, _ -> present[i] }.joinToString(", ")) else stringResource(R.string.touche_membres_presents_il_manque, 3 - count), style = TType.Body.copy(color = TColors.Text))
                 Spacer(Modifier.height(12.dp))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Text("Comment ça marche", style = TType.Label)
-                    Text("La clé du coffre a été découpée en 5 morceaux, un par membre. Avec 3 morceaux, elle se reconstitue. Avec 2, elle reste fausse. Le serveur n'en a aucun.", style = TType.Body)
+                    Text(stringResource(R.string.comment_ca_marche), style = TType.Label)
+                    Text(stringResource(R.string.cle_coffre_ete_decoupee_5), style = TType.Body)
                 }
-                result?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = if (it.startsWith("Ouvert")) TColors.JadeLight else TColors.Gold)) }
+                result?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = if (it.startsWith(stringResource(R.string.ouvert_2))) TColors.JadeLight else TColors.Gold)) }
                 Spacer(Modifier.height(16.dp))
-                JadeButton("Ouvrir ensemble", Modifier.fillMaxWidth(), enabled = count >= 2) {
+                JadeButton(stringResource(R.string.ouvrir_ensemble), Modifier.fillMaxWidth(), enabled = count >= 2) {
                     val chosen = shares.filterIndexed { i, _ -> present[i] }
                     val rebuilt = Shamir.combine(chosen)
-                    result = if (rebuilt.contentEquals(secret)) "Ouvert : clé reconstituée avec $count parts."
-                             else "Clé fausse avec $count parts : le coffre reste fermé."
+                    result = if (rebuilt.contentEquals(secret)) Tr.s(R.string.ouvert_cle_reconstituee_avec_parts, count)
+                             else Tr.s(R.string.cle_fausse_avec_parts_coffre, count)
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Les 3 doivent rester connectés pendant l'ouverture.", style = TType.Small)
+                Text(stringResource(R.string.n3_doivent_rester_connectes_pendant), style = TType.Small)
             }
         }
     }
@@ -195,35 +198,35 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
     val contacts by container.vault.contacts.collectAsStateWithLifecycle()
     val contact = contacts.firstOrNull { it.uid == linkId }
     val link = links.firstOrNull { it.id == linkId }
-    val name = link?.name?.let { if (remote) "@$it" else it } ?: contact?.handle?.let { "@$it" } ?: "Contact"
+    val name = link?.name?.let { if (remote) "@$it" else it } ?: contact?.handle?.let { "@$it" } ?: stringResource(R.string.contact)
     var reportOpen by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf(Schema.REPORT_REASONS.first()) }
     var info by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val reasonLabels = mapOf(
-        "spam" to "Spam", "harcelement" to "Harcèlement", "contenu_illegal" to "Contenu illégal",
-        "usurpation" to "Usurpation d'identité", "mineur" to "Mise en danger d'un mineur", "autre" to "Autre",
+        "spam" to stringResource(R.string.spam), "harcelement" to stringResource(R.string.harcelement), "contenu_illegal" to stringResource(R.string.contenu_illegal),
+        "usurpation" to stringResource(R.string.usurpation_identite), "mineur" to stringResource(R.string.mise_danger_mineur), "autre" to stringResource(R.string.autre_2),
     )
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar("Options du contact", null, onBack = onBack)
+            TopBar(stringResource(R.string.options_contact), null, onBack = onBack)
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(name, Color(link?.color ?: 0xFF2ED3A0), size = 80.dp, ring = true)
                 Spacer(Modifier.height(10.dp))
                 Text(name, style = TType.Title)
                 Text(
                     when {
-                        contact?.keyChanged == true -> "Clé de sécurité changée"
-                        link?.verified == true -> "Empreinte vérifiée"
-                        else -> "Empreinte à vérifier"
+                        contact?.keyChanged == true -> stringResource(R.string.cle_securite_changee_2)
+                        link?.verified == true -> stringResource(R.string.empreinte_verifiee)
+                        else -> stringResource(R.string.empreinte_verifier)
                     },
                     style = TType.Small.copy(color = if (contact?.keyChanged == true) TColors.Gold else TColors.Jade),
                 )
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GhostButton("Appel", Modifier.weight(1f)) { onCall(false) }
-                    GhostButton("Vidéo", Modifier.weight(1f)) { onCall(true) }
-                    GhostButton(if (link?.muted == true) "En sourdine" else "Sourdine", Modifier.weight(1f)) { container.vault.setMuted(linkId, link?.muted != true) }
+                    GhostButton(stringResource(R.string.appel), Modifier.weight(1f)) { onCall(false) }
+                    GhostButton(stringResource(R.string.video), Modifier.weight(1f)) { onCall(true) }
+                    GhostButton(if (link?.muted == true) stringResource(R.string.sourdine) else stringResource(R.string.sourdine_2), Modifier.weight(1f)) { container.vault.setMuted(linkId, link?.muted != true) }
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp)) {
@@ -232,77 +235,77 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                         KeyChangedBanner(container, linkId, onVerify = onScanVerify)
                         Spacer(Modifier.height(8.dp))
                     }
-                    SectionTitle("Numéro de sécurité")
+                    SectionTitle(stringResource(R.string.numero_securite))
                     GlassCard(Modifier.fillMaxWidth(), selected = contact.verified) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TIcon(if (contact.verified) TIcons.Check else TIcons.Shield, tint = if (contact.verified) TColors.Gold else TColors.Text2, size = 18.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (contact.verified) "Vérifié en face à face" else "Non vérifié", style = TType.Label.copy(color = if (contact.verified) TColors.Gold else TColors.Text))
+                            Text(if (contact.verified) stringResource(R.string.verifie_face_face) else stringResource(R.string.non_verifie), style = TType.Label.copy(color = if (contact.verified) TColors.Gold else TColors.Text))
                         }
                         Spacer(Modifier.height(10.dp))
                         val number = remember(contact.ik) { container.messenger.safetyNumber(linkId) }
-                        if (number != null) SafetyNumber(number) else Text("Indisponible.", style = TType.Small)
+                        if (number != null) SafetyNumber(number) else Text(stringResource(R.string.indisponible_2), style = TType.Small)
                         Spacer(Modifier.height(10.dp))
-                        Text("Comparez ces 60 chiffres de vive voix (identiques sur vos deux téléphones), ou scannez son QR Tessera.", style = TType.Small)
+                        Text(stringResource(R.string.comparez_ces_60_chiffres_vive), style = TType.Small)
                         ContactDevicesLine(container, linkId)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton("Scanner son QR", Modifier.weight(1f), onClick = onScanVerify)
+                            GhostButton(stringResource(R.string.scanner_son_qr), Modifier.weight(1f), onClick = onScanVerify)
                             if (!contact.verified && !contact.keyChanged) {
-                                GhostButton("Les chiffres correspondent", Modifier.weight(1f), color = TColors.Gold) {
+                                GhostButton(stringResource(R.string.chiffres_correspondent), Modifier.weight(1f), color = TColors.Gold) {
                                     container.messenger.markVerified(linkId)
                                 }
                             }
                         }
                     }
                 } else if (!remote) {
-                    SectionTitle("Dans cette conversation")
+                    SectionTitle(stringResource(R.string.dans_cette_conversation))
                     GlassCard(Modifier.fillMaxWidth()) {
-                        SettingRow("Statut « lu »", "Le sien, tel qu'il le partage", "Masqué")
-                        SettingRow("Fichiers échangés", "Mêmes règles : lecture limitée", "2 · effacés dans 23 h")
-                        SettingRow("Note de verrouillage de $name", "Entendue sur ses vocaux scellés", "10 s")
+                        SettingRow(stringResource(R.string.statut_lu), stringResource(R.string.sien_tel_il_partage), stringResource(R.string.masque))
+                        SettingRow(stringResource(R.string.fichiers_echanges), stringResource(R.string.memes_regles_lecture_limitee), stringResource(R.string.n2_effaces_dans_23_h))
+                        SettingRow(stringResource(R.string.note_verrouillage, name), stringResource(R.string.entendue_sur_ses_vocaux_scelles), "10 s")
                     }
                 }
-                SectionTitle("Sécurité")
-                DangerButton("Bloquer $name", Modifier.fillMaxWidth()) {
+                SectionTitle(stringResource(R.string.securite))
+                DangerButton(stringResource(R.string.bloquer, name), Modifier.fillMaxWidth()) {
                     if (remote && container.devices.isLinked) {
-                        info = "Cet appareil est lié : bloque $name depuis ton téléphone principal (le blocage arrivera ici automatiquement)."
+                        info = Tr.s(R.string.cet_appareil_est_lie_bloque, name)
                     } else if (remote) {
                         // Bloquer = nouvelle clé d'accès de boîte, remise aux AUTRES contacts : il ne peut plus rien déposer.
                         scope.launch {
                             info = container.messenger.block(linkId).fold(
-                                { n -> "$name est bloqué. Ta boîte a une nouvelle clé d'accès, remise à $n autre${if (n > 1) "s" else ""} contact${if (n > 1) "s" else ""}." },
-                                { "$name est bloqué, mais le changement de clé a échoué : réessaie avec du réseau." },
+                                { n -> Tr.p(R.plurals.blocked_new_key_sent, n, name, n) },
+                                { Tr.s(R.string.est_bloque_mais_changement_cle, name) },
                             )
                         }
                     } else {
                         container.vault.block(linkId)
                         scope.launch { AccountSetup.rotateAccessKey(container) }
-                        info = "$name est bloqué. Ta boîte a une nouvelle clé d'accès."
+                        info = Tr.s(R.string.est_bloque_boite_nouvelle_cle, name)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                DangerButton("Signaler $name", Modifier.fillMaxWidth()) { if (remote && onReport != null) onReport() else reportOpen = !reportOpen }
+                DangerButton(stringResource(R.string.signaler, name), Modifier.fillMaxWidth()) { if (remote && onReport != null) onReport() else reportOpen = !reportOpen }
                 if (reportOpen) {
                     Spacer(Modifier.height(12.dp))
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Signaler, en gardant ton contrôle", style = TType.Heading)
-                        Text("Personne chez Tessera ne peut lire vos messages. C'est toi qui choisis les messages à transmettre comme preuve : ils sont envoyés déchiffrés à l'équipe de modération, avec ta permission, et le contact est bloqué.", style = TType.Body)
+                        Text(stringResource(R.string.signaler_gardant_controle), style = TType.Heading)
+                        Text(stringResource(R.string.personne_chez_tessera_ne_peut_2), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
                         Schema.REPORT_REASONS.forEach { r ->
                             CheckRow(reason == r, { reason = r }, reasonLabels[r] ?: r)
                         }
                         Spacer(Modifier.height(10.dp))
-                        DangerButton("Envoyer le signalement", Modifier.fillMaxWidth()) {
+                        DangerButton(stringResource(R.string.envoyer_signalement), Modifier.fillMaxWidth()) {
                             scope.launch {
                                 val res = container.transport.report(linkId, reason, null)
                                 if (remote) container.messenger.block(linkId) else container.vault.block(linkId)
-                                info = if (res.isSuccess) "Signalement envoyé. $name est bloqué." else "Signalement impossible pour le moment."
+                                info = if (res.isSuccess) Tr.s(R.string.signalement_envoye_est_bloque, name) else Tr.s(R.string.signalement_impossible_pour_moment)
                                 reportOpen = false
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("Choix des messages à joindre comme preuve : à venir.", style = TType.Small)
+                        Text(stringResource(R.string.choix_messages_joindre_comme_preuve), style = TType.Small)
                     }
                 }
                 info?.let { Spacer(Modifier.height(12.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
@@ -321,19 +324,19 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
     var confirmWipe by remember { mutableStateOf(false) }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar("Réglages", if (account.handle.isNotBlank()) "@${account.handle} · ${container.transport.label}" else container.transport.label, onBack = onBack)
+            TopBar(stringResource(R.string.reglages), if (account.handle.isNotBlank()) "@${account.handle} · ${container.transport.label}" else container.transport.label, onBack = onBack)
             Column(Modifier.padding(horizontal = 20.dp)) {
-                SectionTitle("Notifications")
+                SectionTitle(stringResource(R.string.notifications))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow("Aperçu des messages", "« Nouveau message scellé », rien de plus", "Jamais", TColors.Gold)
-                    SettingRow("Sourdine", "Par lien ou par Cercle", "${container.vault.links.value.count { it.muted }} en sourdine")
+                    SettingRow(stringResource(R.string.apercu_messages), stringResource(R.string.nouveau_message_scelle_rien_plus), stringResource(R.string.jamais), TColors.Gold)
+                    SettingRow(stringResource(R.string.sourdine_2), stringResource(R.string.par_lien_ou_par_cercle), stringResource(R.string.sourdine_3, container.vault.links.value.count { it.muted }))
                     FastDeliverySetting(container)
                 }
-                SectionTitle("Confidentialité")
+                SectionTitle(stringResource(R.string.confidentialite))
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow(
-                        "Statut « lu »",
-                        "Montrer quand j'ai lu. Masqué : personne ne peut te retirer un message, et tu ne peux pas retirer les tiens.",
+                        stringResource(R.string.statut_lu),
+                        stringResource(R.string.montrer_quand_j_ai_lu),
                         trailing = {
                             TSwitch(account.readStatusVisible, { v ->
                                 container.account.update { it.copy(readStatusVisible = v) }
@@ -344,48 +347,49 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                             })
                         },
                     )
-                    SettingRow("Ma note de verrouillage", "Entendue sur mes vocaux scellés, 10 s", "Bruit brouillé")
-                    SettingRow("Révélation sous le doigt", "Images, textes : l'image n'apparaît que sous ton doigt", trailing = {
+                    SettingRow(stringResource(R.string.ma_note_verrouillage), stringResource(R.string.entendue_sur_mes_vocaux_scelles), stringResource(R.string.bruit_brouille))
+                    SettingRow(stringResource(R.string.revelation_sous_doigt), stringResource(R.string.images_textes_image_apparait_sous), trailing = {
                         TSwitch(account.peekReveal, { v -> container.account.update { it.copy(peekReveal = v) } })
                     })
-                    SettingRow("Mode d'écriture abrégé", "bnjr + espace = bonjour", trailing = {
+                    SettingRow(stringResource(R.string.mode_ecriture_abrege), stringResource(R.string.bnjr_espace_bonjour), trailing = {
                         TSwitch(account.shorthandEnabled, { v -> container.account.update { it.copy(shorthandEnabled = v) } })
                     })
-                    SettingRow("Dictionnaire des raccourcis", "Consultable seulement · 20 094 raccourcis", "Ouvrir", TColors.Jade, onClick = onLexicon)
-                    SettingRow("Biométrie", "Empreinte ou visage, en plus du code", trailing = {
+                    SettingRow(stringResource(R.string.dictionnaire_raccourcis), stringResource(R.string.consultable_seulement_20_094_raccourcis), stringResource(R.string.ouvrir), TColors.Jade, onClick = onLexicon)
+                    SettingRow(stringResource(R.string.biometrie), stringResource(R.string.empreinte_ou_visage_plus_code), trailing = {
                         TSwitch(account.biometricEnabled, { v -> container.account.update { it.copy(biometricEnabled = v) } })
                     })
                 }
-                SectionTitle("Anti-capture · toujours actif")
+                SectionTitle(stringResource(R.string.anti_capture_toujours_actif))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow("Captures et enregistrement d'écran", "Bloqués dans toute l'appli", "Bloqué", TColors.Gold)
-                    SettingRow("Capture du son", "Vocaux et appels protégés des autres applis", "Bloqué", TColors.Gold)
+                    SettingRow(stringResource(R.string.captures_enregistrement_ecran), stringResource(R.string.bloques_dans_toute_appli), stringResource(R.string.bloque), TColors.Gold)
+                    SettingRow(stringResource(R.string.capture_son), stringResource(R.string.vocaux_appels_proteges_autres_applis), stringResource(R.string.bloque), TColors.Gold)
                 }
-                SectionTitle("Appareils et fichiers")
+                SectionTitle(stringResource(R.string.appareils_fichiers))
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow(
-                        "Appareils liés",
-                        "Tablette ou 2e téléphone, par QR : Bouclier → Appareils",
+                        stringResource(R.string.appareils_lies),
+                        stringResource(R.string.tablette_ou_2e_telephone_par),
                         "${1 + (container.deviceStore.mine.collectAsStateWithLifecycle().value?.devices?.size ?: 0)}",
                     )
-                    SettingRow("Fichiers (PDF, documents)", "Mêmes règles : lecture limitée, 24 h", "Activés", TColors.JadeLight)
+                    SettingRow(stringResource(R.string.fichiers_pdf_documents), stringResource(R.string.memes_regles_lecture_limitee_24), stringResource(R.string.actives), TColors.JadeLight)
                 }
-                SectionTitle("Compte")
+                SectionTitle(stringResource(R.string.compte))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow("Informations légales", "Conditions, confidentialité, suppression du compte", "Ouvrir", TColors.Jade, onClick = onLegal)
-                    SettingRow("Supprimer mon compte", "Serveur et téléphone · double confirmation et code", "Supprimer", TColors.Danger, onClick = onDeleteAccount)
+                    LanguageSetting()
+                    SettingRow(stringResource(R.string.informations_legales), stringResource(R.string.conditions_confidentialite_suppression_c), stringResource(R.string.ouvrir), TColors.Jade, onClick = onLegal)
+                    SettingRow(stringResource(R.string.supprimer_mon_compte), stringResource(R.string.serveur_telephone_double_confirmation_co), stringResource(R.string.supprimer), TColors.Danger, onClick = onDeleteAccount)
                 }
                 Spacer(Modifier.height(12.dp))
                 if (!confirmWipe) {
-                    DangerButton("Se déconnecter et tout effacer de ce téléphone", Modifier.fillMaxWidth()) { confirmWipe = true }
+                    DangerButton(stringResource(R.string.se_deconnecter_tout_effacer_ce), Modifier.fillMaxWidth()) { confirmWipe = true }
                 } else {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Tout effacer ?", style = TType.Heading)
-                        Text("Clés, code, messages : tout sera détruit sur ce téléphone. Action définitive.", style = TType.Body)
+                        Text(stringResource(R.string.tout_effacer), style = TType.Heading)
+                        Text(stringResource(R.string.cles_code_messages_tout_sera), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton("Annuler", Modifier.weight(1f)) { confirmWipe = false }
-                            DangerButton("Effacer", Modifier.weight(1f)) {
+                            GhostButton(stringResource(R.string.annuler), Modifier.weight(1f)) { confirmWipe = false }
+                            DangerButton(stringResource(R.string.effacer), Modifier.weight(1f)) {
                                 scope.launch { wipeThisDevice(container) }
                             }
                         }
@@ -406,8 +410,8 @@ fun LexiconScreen(container: AppContainer, onBack: () -> Unit) {
     val results = remember(engine, query) { engine?.search(query, 60) ?: emptyList() }
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar("Écriture abrégée", engine?.let { "${it.size} raccourcis · consultation seulement" } ?: "Chargement…", onBack = onBack)
-            Box(Modifier.padding(horizontal = 20.dp)) { TField(query, { query = it }, "Chercher un raccourci ou un mot", leading = TIcons.Search) }
+            TopBar(stringResource(R.string.ecriture_abregee), engine?.let { stringResource(R.string.raccourcis_consultation_seulement, it.size) } ?: stringResource(R.string.chargement), onBack = onBack)
+            Box(Modifier.padding(horizontal = 20.dp)) { TField(query, { query = it }, stringResource(R.string.chercher_raccourci_ou_mot), leading = TIcons.Search) }
             Spacer(Modifier.height(10.dp))
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                 items(results, key = { it.shortcut }) { e ->
@@ -429,7 +433,7 @@ fun EmojiScreen(onBack: () -> Unit) {
     val all = remember { EmojiCatalog.all }
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar("Emojis Tessera", "${all.size} emojis animés · jamais brouillés", onBack = onBack)
+            TopBar(stringResource(R.string.emojis_tessera), stringResource(R.string.emojis_animes_jamais_brouilles, all.size), onBack = onBack)
             LazyVerticalGrid(GridCells.Adaptive(56.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                 items(all, key = { it.id }) { e ->
                     Box(Modifier.padding(4.dp).size(52.dp), contentAlignment = Alignment.Center) { EmojiGlyph(e, 46.dp) }

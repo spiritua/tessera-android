@@ -2,6 +2,8 @@
 
 package com.spiritua.tessera.media
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -49,7 +51,7 @@ object VideoPrep {
     private const val VIDEO_BITRATE_LOW = 900_000
     private const val TEMP_DIR = "vscelle"
 
-    class TooLargeException : IllegalArgumentException("Vidéo trop lourde, même compressée (16 Mio maximum).")
+    class TooLargeException : IllegalArgumentException(Tr.s(R.string.video_trop_lourde_meme_compressee))
 
     data class Meta(val durationMs: Long, val width: Int, val height: Int, val rotation: Int) {
         /** Largeur et hauteur telles qu'affichées (rotation appliquée). */
@@ -126,7 +128,7 @@ object VideoPrep {
      */
     suspend fun prepare(context: Context, input: Uri, onProgress: (Int) -> Unit = {}): Prepared {
         val app = context.applicationContext
-        val source = withContext(Dispatchers.IO) { meta(app, input) } ?: throw IllegalArgumentException("Vidéo illisible.")
+        val source = withContext(Dispatchers.IO) { meta(app, input) } ?: throw IllegalArgumentException(Tr.s(R.string.video_illisible))
         val clipped = source.durationMs > MAX_DURATION_MS + 500
         for (bitrate in intArrayOf(VIDEO_BITRATE, VIDEO_BITRATE_LOW)) {
             val out = withContext(Dispatchers.IO) { newTempFile(app) }
@@ -188,7 +190,7 @@ object VideoPrep {
 
                         override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
                             handler.removeCallbacks(poll)
-                            if (cont.isActive) cont.resumeWithException(IllegalStateException("Compression de la vidéo impossible.", exportException))
+                            if (cont.isActive) cont.resumeWithException(IllegalStateException(Tr.s(R.string.compression_video_impossible), exportException))
                         }
                     })
                     .build()

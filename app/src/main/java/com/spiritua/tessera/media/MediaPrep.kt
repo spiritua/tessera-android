@@ -1,5 +1,7 @@
 package com.spiritua.tessera.media
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -43,7 +45,7 @@ object MediaPrep {
 
     class Picked(val bytes: ByteArray, val name: String, val mime: String)
 
-    class TooLargeException : IllegalArgumentException("Fichier trop gros (16 Mio maximum).")
+    class TooLargeException : IllegalArgumentException(Tr.s(R.string.fichier_trop_gros_16_mio))
 
     /** Réduit et réencode en JPEG (aucune métadonnée conservée). */
     fun jpeg(bmp: Bitmap, maxDim: Int = MAX_IMAGE_DIM, quality: Int = JPEG_QUALITY): ByteArray {
@@ -106,7 +108,7 @@ object MediaPrep {
                 if (out.size() + n > maxBytes) throw TooLargeException()
                 out.write(buf, 0, n)
             }
-        } ?: throw IllegalStateException("Fichier illisible")
+        } ?: throw IllegalStateException(Tr.s(R.string.fichier_illisible_2))
         return Picked(out.toByteArray(), name.take(120), mime.take(80))
     }
 
@@ -163,7 +165,7 @@ object MediaPrep {
         val top = h * 0.16f
         c.drawRoundRect(left, top, left + iw, top + iw * 1.3f, w / 40f, w / 40f, p)
         val text = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { color = 0xFFF3F5F4.toInt(); textSize = w / 16f }
-        val body = "$name\n\n${humanSize(size)} · $mime\n\nLecture seulement dans Tessera."
+        val body = "$name\n\n${humanSize(size)} · $mime\n\n" + Tr.s(R.string.file_preview_read_only)
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, text, (w * 0.84f).toInt())
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .build()
@@ -175,9 +177,9 @@ object MediaPrep {
     }
 
     fun humanSize(size: Long): String = when {
-        size >= 1 shl 20 -> "%.1f Mio".format(size / 1048576.0)
-        size >= 1024 -> "${size / 1024} Kio"
-        else -> "$size o"
+        size >= 1 shl 20 -> Tr.s(R.string.size_mib, "%.1f".format(size / 1048576.0))
+        size >= 1024 -> Tr.s(R.string.size_kib, size / 1024)
+        else -> Tr.s(R.string.size_bytes, size)
     }
 }
 
@@ -200,7 +202,7 @@ object VoiceRecorder {
         val total = ShortArray(rate * MAX_SECONDS)
         var pos = 0
         try {
-            if (rec.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Micro indisponible")
+            if (rec.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException(Tr.s(R.string.micro_indisponible_2))
             rec.startRecording()
             val buf = ShortArray(1600)
             while (isActive && !stop.get() && pos < total.size) {

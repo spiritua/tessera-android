@@ -1,5 +1,7 @@
 package com.spiritua.tessera.circles
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.signal.IdentitySigner
 import com.spiritua.tessera.crypto.signal.IdentityVerifier
 import com.spiritua.tessera.data.ChatMessage
@@ -33,7 +35,7 @@ class ShareService(
 
     /** Empreinte d'un message de ma base locale (texte, ou référence complète de la pièce jointe). */
     private fun fingerprint(m: ChatMessage, serverMid: String): ByteArray {
-        val plain = m.media?.open() ?: throw IllegalStateException("Message effacé ou retiré")
+        val plain = m.media?.open() ?: throw IllegalStateException(Tr.s(R.string.message_efface_ou_retire))
         try {
             return if (m.remote) {
                 val c = d.messages.decodeContent(plain)
@@ -50,18 +52,18 @@ class ShareService(
 
     /** Demande à l'auteur du message reçu [localId] l'autorisation de le transférer à [recipient]. */
     suspend fun ask(localId: String, recipient: String): Result<Unit> = runCatching {
-        val m = d.vault.message(localId) ?: throw IllegalStateException("Message introuvable")
-        require(!m.fromMe) { "C'est ton propre message : tu n'as besoin de l'accord de personne." }
-        require(!m.retracted && m.media != null) { "Message retiré ou effacé" }
-        val mid = m.serverId ?: throw IllegalStateException("Message non partageable")
+        val m = d.vault.message(localId) ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        require(!m.fromMe) { Tr.s(R.string.c_est_propre_message_tu) }
+        require(!m.retracted && m.media != null) { Tr.s(R.string.message_retire_ou_efface) }
+        val mid = m.serverId ?: throw IllegalStateException(Tr.s(R.string.message_non_partageable))
         val author = m.linkId
-        require(recipient != author && recipient != d.me()) { "Choisis un autre destinataire" }
+        require(recipient != author && recipient != d.me()) { Tr.s(R.string.choisis_autre_destinataire) }
         val to = d.vault.contact(recipient)?.takeIf { it.status == Contact.ACTIVE && !it.blocked }
-            ?: throw IllegalStateException("Le destinataire doit être un de tes liens actifs")
+            ?: throw IllegalStateException(Tr.s(R.string.destinataire_doit_etre_liens_actifs))
         val ask = ShareAsk(Ids.random(), author, mid, recipient, System.currentTimeMillis())
         d.send(author, Kinds.SHARE_ASK, Ext(ask = ask.id, mid = mid, to = recipient, toHandle = to.handle)).getOrThrow()
         store.upsertAsk(ask)
-        store.log("Tu as demandé à ${d.handleOf(author)} de partager son message", "Vers @${to.handle} · en attente de son accord", 0xFFA4ABA7)
+        store.log(Tr.s(R.string.tu_as_demande_partager_son, d.handleOf(author)), Tr.s(R.string.vers_attente_son_accord, to.handle), 0xFFA4ABA7)
     }
 
     /** Autorisation reçue de l'auteur : vérifiée (signature, empreinte, destinataire) puis transfert immédiat. */
@@ -78,11 +80,11 @@ class ShareService(
         val sigOk = verifier.verify(d.b64d.decode(author.ik), grant.signedBytes(), grant.signature)
         if (!fpOk || !sigOk || System.currentTimeMillis() >= grant.expiresAt) {
             store.upsertAsk(ask.copy(state = ShareAsk.FAILED))
-            store.log("Autorisation de ${d.handleOf(from)} rejetée", if (!sigOk) "Signature invalide" else if (!fpOk) "Le contenu ne correspond pas" else "Expirée", 0xFFA4ABA7)
+            store.log(Tr.s(R.string.autorisation_rejetee, d.handleOf(from)), if (!sigOk) Tr.s(R.string.signature_invalide) else if (!fpOk) Tr.s(R.string.contenu_ne_correspond_pas) else Tr.s(R.string.expiree), 0xFFA4ABA7)
             return
         }
         store.upsertAsk(ask.copy(state = ShareAsk.GRANTED, grantId = g.id, issuedAt = g.issuedAt, expiresAt = g.expiresAt, sig = g.sig))
-        store.log("${d.handleOf(from)} t'autorise à transférer, une fois", "Vers ${d.handleOf(ask.recipient)} · valable 10 min · signature vérifiée", 0xFF5FE3B8)
+        store.log(Tr.s(R.string.autorise_transferer_fois, d.handleOf(from)), Tr.s(R.string.vers_valable_10_min_signature, d.handleOf(ask.recipient)), 0xFF5FE3B8)
         forward(ask.id)
     }
 
@@ -90,20 +92,20 @@ class ShareService(
         val ask = store.ask(d.ext(c)?.ask ?: return) ?: return
         if (ask.author != from || ask.state != ShareAsk.PENDING) return
         store.upsertAsk(ask.copy(state = ShareAsk.REFUSED))
-        store.log("${d.handleOf(from)} a refusé le partage", "Le message reste entre vous", 0xFF2ED3A0)
+        store.log(Tr.s(R.string.refuse_partage, d.handleOf(from)), Tr.s(R.string.message_reste_entre_vous), 0xFF2ED3A0)
     }
 
     /** Transfère (une seule fois) le message autorisé : dépôt + consommation dans le même lot. */
     suspend fun forward(askId: String): Result<Unit> = runCatching {
-        val ask = store.ask(askId) ?: throw IllegalStateException("Demande introuvable")
-        require(ask.state == ShareAsk.GRANTED) { "Pas d'autorisation valable" }
+        val ask = store.ask(askId) ?: throw IllegalStateException(Tr.s(R.string.demande_introuvable))
+        require(ask.state == ShareAsk.GRANTED) { Tr.s(R.string.pas_autorisation_valable) }
         if (System.currentTimeMillis() >= ask.expiresAt) {
             store.upsertAsk(ask.copy(state = ShareAsk.FAILED))
-            throw IllegalStateException("Autorisation expirée (10 min)")
+            throw IllegalStateException(Tr.s(R.string.autorisation_expiree_10_min))
         }
-        val be = backend() ?: throw IllegalStateException("Serveur indisponible")
-        val m = d.vault.message(ask.mid) ?: throw IllegalStateException("Message effacé")
-        val plain = m.media?.open() ?: throw IllegalStateException("Message effacé")
+        val be = backend() ?: throw IllegalStateException(Tr.s(R.string.serveur_indisponible))
+        val m = d.vault.message(ask.mid) ?: throw IllegalStateException(Tr.s(R.string.message_efface))
+        val plain = m.media?.open() ?: throw IllegalStateException(Tr.s(R.string.message_efface))
         val inner: SealedContent = try {
             if (m.remote) d.messages.decodeContent(plain)
             else SealedContent(Ids.random(), "text", text = String(plain, Charsets.UTF_8), mode = m.mode.name, sentAt = m.sentAt)
@@ -125,10 +127,10 @@ class ShareService(
         val env = d.messages.seal(ask.recipient, fwd, d.b64d.decode(to.ik))
         be.sendForwarded(ask.recipient, ak, env, sha256(Ids.secret32()), wire.id).getOrElse {
             store.upsertAsk(ask.copy(state = ShareAsk.FAILED))
-            throw IllegalStateException("Transfert refusé par le serveur (autorisation déjà utilisée ou expirée).")
+            throw IllegalStateException(Tr.s(R.string.transfert_refuse_par_serveur_autorisatio))
         }
         store.upsertAsk(ask.copy(state = ShareAsk.USED))
-        store.log("Message de ${d.handleOf(ask.author)} transféré à @${to.handle}", "Autorisation consommée · usage unique", 0xFF5FE3B8)
+        store.log(Tr.s(R.string.message_transfere, d.handleOf(ask.author), to.handle), Tr.s(R.string.autorisation_consommee_usage_unique), 0xFF5FE3B8)
     }
 
     // ------------------------------------------------------------------ Auteur (Alice)
@@ -142,7 +144,7 @@ class ShareService(
         val to = e.to ?: return
         val mine = d.vault.messageByServerId(mid)
         if (mine == null || !mine.fromMe || mine.linkId != from || mine.retracted || to == from || to == d.me()) {
-            store.log("Demande de partage ignorée", "De ${d.handleOf(from)} : message inconnu ou déjà effacé", 0xFFA4ABA7)
+            store.log(Tr.s(R.string.demande_partage_ignoree), Tr.s(R.string.message_inconnu_ou_deja_efface, d.handleOf(from)), 0xFFA4ABA7)
             return
         }
         // Le pseudo annoncé du destinataire doit appartenir à ce compte.
@@ -153,23 +155,23 @@ class ShareService(
 
     /** J'autorise : autorisation signée, publiée (grants/{gid}) puis remise scellée au demandeur. */
     suspend fun allow(incomingId: String): Result<Unit> = runCatching {
-        val inc = store.incoming(incomingId) ?: throw IllegalStateException("Demande introuvable")
-        require(inc.state == ShareAsk.PENDING) { "Déjà traitée" }
-        val m = d.vault.messageByServerId(inc.mid)?.takeIf { it.fromMe } ?: throw IllegalStateException("Ton message a expiré")
+        val inc = store.incoming(incomingId) ?: throw IllegalStateException(Tr.s(R.string.demande_introuvable))
+        require(inc.state == ShareAsk.PENDING) { Tr.s(R.string.deja_traitee) }
+        val m = d.vault.messageByServerId(inc.mid)?.takeIf { it.fromMe } ?: throw IllegalStateException(Tr.s(R.string.message_expire))
         val now = System.currentTimeMillis()
         val grant = ShareGrant(Ids.random(), d.me(), inc.requester, inc.recipient, fingerprint(m, inc.mid), now, now + ShareGrant.VALIDITY_MS)
             .signedWith(IdentitySigner(d.crypto))
         transport.publishGrant(grant).getOrThrow()
         d.send(inc.requester, Kinds.SHARE_OK, Ext(ask = inc.id, grant = grant.toWire())).getOrThrow()
         store.upsertIncoming(inc.copy(state = ShareAsk.GRANTED))
-        store.log("${d.handleOf(inc.requester)} peut transférer à @${inc.recipientHandle}, une fois", "Autorisé par toi · signé · valable 10 min", 0xFF5FE3B8)
+        store.log(Tr.s(R.string.peut_transferer_fois, d.handleOf(inc.requester), inc.recipientHandle), Tr.s(R.string.autorise_par_toi_signe_valable), 0xFF5FE3B8)
     }
 
     suspend fun refuse(incomingId: String): Result<Unit> = runCatching {
-        val inc = store.incoming(incomingId) ?: throw IllegalStateException("Demande introuvable")
+        val inc = store.incoming(incomingId) ?: throw IllegalStateException(Tr.s(R.string.demande_introuvable))
         store.upsertIncoming(inc.copy(state = ShareAsk.REFUSED))
         d.send(inc.requester, Kinds.SHARE_NO, Ext(ask = inc.id))
-        store.log("${d.handleOf(inc.requester)} voulait partager ton message", "Refusé par toi", 0xFF2ED3A0)
+        store.log(Tr.s(R.string.voulait_partager_message, d.handleOf(inc.requester)), Tr.s(R.string.refuse_par_toi), 0xFF2ED3A0)
     }
 
     // ------------------------------------------------------------------ Destinataire final (Carol)
@@ -186,23 +188,23 @@ class ShareService(
         val inner = e.inner?.let { runCatching { d.json.decodeFromString(SealedContent.serializer(), it) }.getOrNull() } ?: return
         val kind = runCatching { Kind.valueOf(e.kindName ?: "") }.getOrNull() ?: return
         val mid = e.mid ?: return
-        val reject: (String) -> Unit = { why -> store.log("Transfert de ${d.handleOf(from)} rejeté", why, 0xFFA4ABA7) }
-        if (g.b != from || g.c != d.me() || g.a == from || g.a == d.me() || e.author != g.a) return reject("autorisation qui ne te concerne pas")
-        val server = backend()?.fetchGrant(g.id) ?: return reject("autorisation introuvable sur le serveur")
+        val reject: (String) -> Unit = { why -> store.log(Tr.s(R.string.transfert_rejete, d.handleOf(from)), why, 0xFFA4ABA7) }
+        if (g.b != from || g.c != d.me() || g.a == from || g.a == d.me() || e.author != g.a) return reject(Tr.s(R.string.autorisation_qui_ne_te_concerne))
+        val server = backend()?.fetchGrant(g.id) ?: return reject(Tr.s(R.string.autorisation_introuvable_sur_serveur))
         if (!server.used || server.mid != item.id || server.a != g.a || server.b != from || server.c != d.me()) {
-            return reject("autorisation non consommée pour ce message (volée ou réutilisée)")
+            return reject(Tr.s(R.string.autorisation_non_consommee_pour_ce))
         }
         val grant = g.toGrant()
-        if (!MessageDigest.isEqual(server.fp, grant.contentHash)) return reject("empreinte différente de celle autorisée")
-        val authorIk = d.vault.contact(g.a)?.ik?.let { d.b64d.decode(it) } ?: transport.fetchIdentityKey(g.a) ?: return reject("clé de l'auteur indisponible")
-        if (!verifier.verify(authorIk, grant.signedBytes(), grant.signature)) return reject("signature de l'auteur invalide")
+        if (!MessageDigest.isEqual(server.fp, grant.contentHash)) return reject(Tr.s(R.string.empreinte_differente_celle_autorisee))
+        val authorIk = d.vault.contact(g.a)?.ik?.let { d.b64d.decode(it) } ?: transport.fetchIdentityKey(g.a) ?: return reject(Tr.s(R.string.cle_auteur_indisponible))
+        if (!verifier.verify(authorIk, grant.signedBytes(), grant.signature)) return reject(Tr.s(R.string.signature_auteur_invalide))
         val fp = if (kind == Kind.TEXT) ShareFingerprint.of(mid, Kind.TEXT.name, inner.text)
         else ShareFingerprint.of(mid, kind.name, inner.blobId, inner.mediaKey, inner.mediaNonce)
-        if (!MessageDigest.isEqual(fp, grant.contentHash)) return reject("contenu modifié après l'accord")
-        if (item.sentAt < grant.issuedAt - 120_000L || item.sentAt > grant.expiresAt + 120_000L) return reject("transfert hors de la fenêtre de 10 min")
-        val authorName = e.authorHandle?.takeIf { transport.lookupHandle(it) == g.a }?.let { "@$it" } ?: "son auteur"
+        if (!MessageDigest.isEqual(fp, grant.contentHash)) return reject(Tr.s(R.string.contenu_modifie_apres_accord))
+        if (item.sentAt < grant.issuedAt - 120_000L || item.sentAt > grant.expiresAt + 120_000L) return reject(Tr.s(R.string.transfert_hors_fenetre_10_min))
+        val authorName = e.authorHandle?.takeIf { transport.lookupHandle(it) == g.a }?.let { "@$it" } ?: Tr.s(R.string.son_auteur)
         val payload = if (kind == Kind.TEXT) {
-            "↪ Partagé avec l'accord de $authorName · signature vérifiée\n\n${inner.text ?: ""}".toByteArray()
+            (Tr.s(R.string.shared_with_consent_header, authorName) + "\n\n" + (inner.text ?: "")).toByteArray()
         } else {
             d.messages.encodeContent(inner)
         }
@@ -215,11 +217,11 @@ class ShareService(
             ChatMessage(
                 id = item.id, linkId = from, fromMe = false, kind = kind, mode = ReadMode.fromKey(c.mode),
                 sentAt = item.sentAt, expiry = d.vault.newExpiry(item.sentAt), media = media,
-                remote = kind != Kind.TEXT, fileName = (inner.name ?: "Partagé avec l'accord de $authorName").take(120),
+                remote = kind != Kind.TEXT, fileName = (inner.name ?: Tr.s(R.string.partage_avec_accord, authorName)).take(120),
                 mime = inner.mime?.take(80), size = inner.size,
             ),
         )
-        store.log("${d.handleOf(from)} t'a transféré un message de $authorName", "Accord de l'auteur vérifié (signature, empreinte, usage unique)", 0xFF5FE3B8)
+        store.log(Tr.s(R.string.transfere_message, d.handleOf(from), authorName), Tr.s(R.string.accord_auteur_verifie_signature_empreint), 0xFF5FE3B8)
     }
 
     private fun GrantWire.toGrant() = ShareGrant(id, a, b, c, d.b64d.decode(fp), issuedAt, expiresAt, d.b64d.decode(sig))

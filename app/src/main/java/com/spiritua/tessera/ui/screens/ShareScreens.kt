@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,11 +88,11 @@ fun CirclesHomeCards(container: AppContainer, onCircle: () -> Unit, onRequests: 
             TIcon(TIcons.Users, tint = TColors.Lilac)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (active.isEmpty()) "Cercles" else "Cercles · ${active.size}", style = TType.Label)
+                Text(if (active.isEmpty()) stringResource(R.string.cercles) else stringResource(R.string.cercles_2, active.size), style = TType.Label)
                 Text(
                     when {
-                        invited > 0 -> "$invited invitation${if (invited > 1) "s" else ""} en attente"
-                        active.isEmpty() -> "Groupes de 3 à 8, coffre à plusieurs clés"
+                        invited > 0 -> pluralStringResource(R.plurals.invites_pending, invited, invited)
+                        active.isEmpty() -> stringResource(R.string.groupes_3_8_coffre_plusieurs)
                         else -> active.take(3).joinToString(" · ") { it.name }
                     },
                     style = TType.Small,
@@ -109,12 +113,12 @@ fun CirclesHomeCards(container: AppContainer, onCircle: () -> Unit, onRequests: 
                 Spacer(Modifier.width(12.dp))
                 Text(
                     listOfNotNull(
-                        if (toPlay > 0) "$toPlay défi${if (toPlay > 1) "s" else ""} à relever (dans la conversation)" else null,
-                        if (pending > 0) "$pending demande${if (pending > 1) "s" else ""} à traiter" else null,
+                        if (toPlay > 0) pluralStringResource(R.plurals.challenges_to_play, toPlay, toPlay) else null,
+                        if (pending > 0) pluralStringResource(R.plurals.requests_to_handle, pending, pending) else null,
                     ).joinToString(" · "),
                     style = TType.Label, modifier = Modifier.weight(1f),
                 )
-                Text("Voir", style = TType.Label.copy(color = TColors.Jade))
+                Text(stringResource(R.string.voir), style = TType.Label.copy(color = TColors.Jade))
             }
         }
     }
@@ -144,39 +148,39 @@ fun CirclesRequestsSection(container: AppContainer) {
         busy = true
         scope.launch {
             val r = block()
-            status = if (r.isSuccess) ok else (r.exceptionOrNull()?.message ?: "Action impossible.")
+            status = if (r.isSuccess) ok else (r.exceptionOrNull()?.message ?: Tr.s(R.string.action_impossible))
             busy = false
         }
     }
-    fun name(uid: String) = container.vault.contact(uid)?.handle?.let { "@$it" } ?: "un membre"
+    fun name(uid: String) = container.vault.contact(uid)?.handle?.let { "@$it" } ?: stringResource(R.string.membre)
 
     val pendingIn = incoming.filter { it.state == ShareAsk.PENDING }
     val invites = circles.filter { it.status == Circle.INVITED }
     val asksOpen = opens.filter { it.by != me && !it.given && !it.refused && now < it.expiresAt }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Reçues · ${pendingIn.size + invites.size + asksOpen.size}", TColors.Jade)
-        Pill("Envoyées · ${asks.size}", TColors.Text2)
+        Pill(stringResource(R.string.recues, pendingIn.size + invites.size + asksOpen.size), TColors.Jade)
+        Pill(stringResource(R.string.envoyees, asks.size), TColors.Text2)
     }
     Spacer(Modifier.height(12.dp))
 
     if (invites.isNotEmpty()) {
-        SectionTitle("Invitations aux Cercles")
+        SectionTitle(stringResource(R.string.invitations_aux_cercles))
         invites.forEach { c ->
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TIcon(TIcons.Users, tint = TColors.Lilac)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("« ${c.name} »", style = TType.Heading)
-                        Text("Invité par ${name(c.invitedBy)} · ${c.members.size + c.invited.size} personnes", style = TType.Small)
+                        Text(stringResource(R.string.quoted_name, c.name), style = TType.Heading)
+                        Text(stringResource(R.string.invite_par_personnes, name(c.invitedBy), c.members.size + c.invited.size), style = TType.Small)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Composition : " + (c.members + c.invited).joinToString(", ") { if (it == me) "toi" else c.handleOf(it) }, style = TType.Small)
+                Text(stringResource(R.string.circle_composition, (c.members + c.invited).joinToString(", ") { if (it == me) Tr.s(R.string.toi_lower) else c.handleOf(it) }), style = TType.Small)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JadeButton("Rejoindre", Modifier.weight(1f), enabled = !busy) { act({ engine.accept(c.id) }, "Tu as rejoint « ${c.name} ».") }
-                    GhostButton("Décliner", Modifier.weight(1f)) { act({ engine.decline(c.id) }, "Invitation déclinée.") }
+                    JadeButton(stringResource(R.string.rejoindre), Modifier.weight(1f), enabled = !busy) { act({ engine.accept(c.id) }, Tr.s(R.string.tu_as_rejoint, c.name)) }
+                    GhostButton(stringResource(R.string.decliner), Modifier.weight(1f)) { act({ engine.decline(c.id) }, Tr.s(R.string.invitation_declinee)) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -184,7 +188,7 @@ fun CirclesRequestsSection(container: AppContainer) {
     }
 
     if (asksOpen.isNotEmpty()) {
-        SectionTitle("Ouvertures de coffre")
+        SectionTitle(stringResource(R.string.ouvertures_coffre))
         asksOpen.forEach { o ->
             val v = vaults.firstOrNull { it.id == o.vaultId } ?: return@forEach
             val c = circles.firstOrNull { it.id == v.circleId }
@@ -193,16 +197,16 @@ fun CirclesRequestsSection(container: AppContainer) {
                     TIcon(TIcons.Key, tint = TColors.Gold)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${c?.handleOf(o.by) ?: name(o.by)} veut ouvrir « ${v.title} »", style = TType.Heading)
-                        Text("Il faut ${v.k} clés sur ${v.members.size} · reste ${minutesLeft(o.expiresAt, now)}", style = TType.Small)
+                        Text(stringResource(R.string.veut_ouvrir, c?.handleOf(o.by) ?: name(o.by), v.title), style = TType.Heading)
+                        Text(stringResource(R.string.il_faut_cles_sur_reste, v.k, v.members.size, minutesLeft(o.expiresAt, now)), style = TType.Small)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JadeButton("Donner ma clé", Modifier.weight(1f), enabled = !busy) {
-                        withUnlock(container, activity, onOk = { act({ engine.givePart(o.openId) }, "Ta part a été scellée pour ${c?.handleOf(o.by) ?: "le demandeur"}, et pour lui seul.") })
+                    JadeButton(stringResource(R.string.donner_ma_cle), Modifier.weight(1f), enabled = !busy) {
+                        withUnlock(container, activity, onOk = { act({ engine.givePart(o.openId) }, Tr.s(R.string.vault_share_given_for, c?.handleOf(o.by) ?: Tr.s(R.string.le_demandeur))) })
                     }
-                    GhostButton("Ignorer", Modifier.weight(1f)) { engine.refusePart(o.openId) }
+                    GhostButton(stringResource(R.string.ignorer), Modifier.weight(1f)) { engine.refusePart(o.openId) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -210,7 +214,7 @@ fun CirclesRequestsSection(container: AppContainer) {
     }
 
     if (pendingIn.isNotEmpty()) {
-        SectionTitle("Demandes de partage")
+        SectionTitle(stringResource(R.string.demandes_partage_2))
         pendingIn.forEach { r ->
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,29 +222,29 @@ fun CirclesRequestsSection(container: AppContainer) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(name(r.requester), style = TType.Heading)
-                        Text("veut transférer un de tes messages", style = TType.Small)
+                        Text(stringResource(R.string.veut_transferer_messages), style = TType.Small)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Vers", style = TType.Small); Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.vers), style = TType.Small); Spacer(Modifier.width(8.dp))
                     Avatar(r.recipientHandle, TColors.Steel, size = 26.dp); Spacer(Modifier.width(6.dp))
                     Text("@${r.recipientHandle}", style = TType.Label)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("@${r.recipientHandle} uniquement", TColors.Text2); Pill("1 seule fois", TColors.Text2)
+                    Pill(stringResource(R.string.only_recipient, "@${r.recipientHandle}"), TColors.Text2); Pill(stringResource(R.string.n1_seule_fois), TColors.Text2)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("valable 10 min", TColors.Gold); Pill("dans Tessera uniquement", TColors.Jade)
+                    Pill(stringResource(R.string.valable_10_min), TColors.Gold); Pill(stringResource(R.string.dans_tessera_uniquement), TColors.Jade)
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JadeButton("Autoriser", Modifier.weight(1f), enabled = !busy) {
-                        withUnlock(container, activity, onOk = { act({ engine.shares.allow(r.id) }, "Autorisation signée envoyée : ${name(r.requester)} peut transférer à @${r.recipientHandle}, une fois.") })
+                    JadeButton(stringResource(R.string.autoriser), Modifier.weight(1f), enabled = !busy) {
+                        withUnlock(container, activity, onOk = { act({ engine.shares.allow(r.id) }, Tr.s(R.string.autorisation_signee_envoyee_peut_transfe_2, name(r.requester), r.recipientHandle)) })
                     }
-                    GhostButton("Refuser", Modifier.weight(1f)) { act({ engine.shares.refuse(r.id) }, "Refus envoyé. Le message reste entre vous.") }
+                    GhostButton(stringResource(R.string.refuser), Modifier.weight(1f)) { act({ engine.shares.refuse(r.id) }, Tr.s(R.string.refus_envoye_message_reste_entre)) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -248,22 +252,22 @@ fun CirclesRequestsSection(container: AppContainer) {
     }
 
     if (asks.isNotEmpty()) {
-        SectionTitle("Mes demandes de partage")
+        SectionTitle(stringResource(R.string.mes_demandes_partage))
         asks.sortedByDescending { it.createdAt }.forEach { a ->
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("Message de ${name(a.author)} → ${name(a.recipient)}", style = TType.Label)
+                Text(stringResource(R.string.message_2, name(a.author), name(a.recipient)), style = TType.Label)
                 val (label, color) = when (a.state) {
-                    ShareAsk.PENDING -> "En attente de l'accord de ${name(a.author)}" to TColors.Text2
-                    ShareAsk.GRANTED -> if (now < a.expiresAt) "Autorisé · reste ${minutesLeft(a.expiresAt, now)}" to TColors.JadeLight else "Autorisation expirée" to TColors.Muted
-                    ShareAsk.REFUSED -> "Refusé par l'auteur" to TColors.Muted
-                    ShareAsk.USED -> "Transféré · autorisation consommée" to TColors.Jade
-                    else -> "Échec (autorisation invalide, expirée ou déjà utilisée)" to TColors.Gold
+                    ShareAsk.PENDING -> stringResource(R.string.attente_accord, name(a.author)) to TColors.Text2
+                    ShareAsk.GRANTED -> if (now < a.expiresAt) stringResource(R.string.autorise_reste, minutesLeft(a.expiresAt, now)) to TColors.JadeLight else stringResource(R.string.autorisation_expiree) to TColors.Muted
+                    ShareAsk.REFUSED -> stringResource(R.string.refuse_par_auteur) to TColors.Muted
+                    ShareAsk.USED -> stringResource(R.string.transfere_autorisation_consommee) to TColors.Jade
+                    else -> stringResource(R.string.echec_autorisation_invalide_expiree_ou) to TColors.Gold
                 }
                 Text(label, style = TType.Small.copy(color = color))
                 if (a.state == ShareAsk.GRANTED && now < a.expiresAt) {
                     Spacer(Modifier.height(10.dp))
-                    JadeButton("Transférer maintenant", Modifier.fillMaxWidth(), enabled = !busy) {
-                        act({ engine.shares.forward(a.id) }, "Transféré. L'autorisation ne pourra plus servir.")
+                    JadeButton(stringResource(R.string.transferer_maintenant), Modifier.fillMaxWidth(), enabled = !busy) {
+                        act({ engine.shares.forward(a.id) }, Tr.s(R.string.transfere_autorisation_ne_pourra_plus))
                     }
                 }
             }
@@ -276,8 +280,8 @@ fun CirclesRequestsSection(container: AppContainer) {
         GlassCard(Modifier.fillMaxWidth()) { Text(it, style = TType.Body.copy(color = TColors.JadeLight)) }
     }
 
-    SectionTitle("Journal des autorisations")
-    if (logs.isEmpty()) Text("Rien pour l'instant. Le journal s'efface après 24 h.", style = TType.Small)
+    SectionTitle(stringResource(R.string.journal_autorisations))
+    if (logs.isEmpty()) Text(stringResource(R.string.rien_pour_instant_journal_efface), style = TType.Small)
     logs.take(40).forEach { l ->
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.padding(top = 5.dp).size(8.dp).clip(CircleShape).background(Color(l.color)))
@@ -302,17 +306,17 @@ fun ShareAskScreen(container: AppContainer, messageId: String, onBack: () -> Uni
     var busy by remember { mutableStateOf(false) }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            val author = m?.let { container.vault.contact(it.linkId)?.handle }?.let { "@$it" } ?: "l'auteur"
-            TopBar("Partager", "Avec l'accord signé de $author", onBack = onBack)
+            val author = m?.let { container.vault.contact(it.linkId)?.handle }?.let { "@$it" } ?: stringResource(R.string.the_author)
+            TopBar(stringResource(R.string.partager), stringResource(R.string.avec_accord_signe, author), onBack = onBack)
             Column(Modifier.padding(20.dp)) {
                 if (m == null || m.fromMe || m.serverId == null || m.media == null) {
-                    Text("Ce message ne peut pas être partagé (le tien, effacé ou retiré).", style = TType.Body)
+                    Text(stringResource(R.string.ce_message_ne_peut_pas), style = TType.Body)
                     return@Column
                 }
-                Text("Choisis UN destinataire. $author recevra ta demande et décidera. S'il accepte : une seule fois, vers cette personne seulement, dans les 10 minutes, et rien ne sort de Tessera.", style = TType.Body)
+                Text(stringResource(R.string.choisis_destinataire_recevra_demande_dec, author), style = TType.Body)
                 Spacer(Modifier.height(14.dp))
                 val options = contacts.filter { it.status == Contact.ACTIVE && !it.blocked && it.uid != m.linkId }
-                if (options.isEmpty()) Text("Aucun autre lien actif.", style = TType.Small)
+                if (options.isEmpty()) Text(stringResource(R.string.aucun_autre_lien_actif), style = TType.Small)
                 options.forEach { c ->
                     GlassCard(Modifier.fillMaxWidth(), selected = chosen == c.uid, onClick = { chosen = c.uid }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -325,13 +329,13 @@ fun ShareAskScreen(container: AppContainer, messageId: String, onBack: () -> Uni
                     Spacer(Modifier.height(8.dp))
                 }
                 Spacer(Modifier.height(10.dp))
-                JadeButton("Demander l'accord de $author", Modifier.fillMaxWidth(), enabled = chosen != null && !busy) {
+                JadeButton(stringResource(R.string.demander_accord, author), Modifier.fillMaxWidth(), enabled = chosen != null && !busy) {
                     val to = chosen ?: return@JadeButton
                     busy = true
                     scope.launch {
                         val r = container.circles.shares.ask(m.id, to)
                         busy = false
-                        if (r.isSuccess) onDone() else status = r.exceptionOrNull()?.message ?: "Demande impossible."
+                        if (r.isSuccess) onDone() else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.demande_impossible)
                     }
                 }
                 status?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }

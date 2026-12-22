@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -133,28 +137,28 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
     val linked = role == DeviceRole.LINKED
     val myId = container.deviceStore.deviceId()
 
-    SectionTitle("Appareils")
+    SectionTitle(stringResource(R.string.appareils))
     GlassCard(Modifier.fillMaxWidth()) {
         DeviceRow(
-            if (linked) "Cet appareil · lié n° $myId" else "Ce téléphone · principal",
-            if (linked) "Contacts gérés par ton téléphone principal" else "Sa clé est celle de ton compte (numéros de sécurité)",
+            if (linked) stringResource(R.string.cet_appareil_lie, myId) else stringResource(R.string.ce_telephone_principal),
+            if (linked) stringResource(R.string.contacts_geres_par_telephone_principal) else stringResource(R.string.sa_cle_est_celle_compte),
             current = true,
         )
-        if (linked) DeviceRow(names[1] ?: "Téléphone principal", "Appareil principal", current = false)
+        if (linked) DeviceRow(names[1] ?: stringResource(R.string.telephone_principal), stringResource(R.string.appareil_principal), current = false)
         val devices = mine?.devices.orEmpty().keys.sorted()
         devices.filter { it != myId || !linked }.forEach { id ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DeviceRow(names[id] ?: "Appareil n° $id", "Appareil lié n° $id · liste signée", current = false) }
+                Box(Modifier.weight(1f)) { DeviceRow(names[id] ?: stringResource(R.string.device_no, id), stringResource(R.string.appareil_lie_liste_signee, id), current = false) }
                 if (!linked) {
-                    GhostButton(if (confirm == id) "Confirmer" else "Révoquer", Modifier.width(118.dp), color = TColors.Danger) {
+                    GhostButton(if (confirm == id) stringResource(R.string.confirmer) else stringResource(R.string.revoquer), Modifier.width(118.dp), color = TColors.Danger) {
                         if (confirm != id) {
                             confirm = id
                         } else {
                             confirm = null
                             scope.launch {
                                 info = container.devices.revoke(id).fold(
-                                    { "Appareil n° $id révoqué. S'il a été perdu ou volé, change aussi ton mot de passe." },
-                                    { it.message ?: "Révocation impossible pour le moment." },
+                                    { Tr.s(R.string.appareil_revoque_il_ete_perdu, id) },
+                                    { it.message ?: Tr.s(R.string.revocation_impossible_pour_moment) },
                                 )
                             }
                         }
@@ -164,20 +168,20 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Chaque appareil a sa propre clé ; la liste est signée par ton téléphone principal, et tes contacts refusent toute liste non signée. " +
-                "Aucun message passé n'est transféré à un nouvel appareil.",
+            stringResource(R.string.chaque_appareil_sa_propre_cle) +
+                stringResource(R.string.aucun_message_passe_est_transfere),
             style = TType.Small,
         )
         if (!linked && remote) {
             Spacer(Modifier.height(10.dp))
-            JadeButton("Lier une tablette ou un téléphone", Modifier.fillMaxWidth(), enabled = devices.size < 4, onClick = onLink)
+            JadeButton(stringResource(R.string.lier_tablette_ou_telephone), Modifier.fillMaxWidth(), enabled = devices.size < 4, onClick = onLink)
         }
         info?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
     }
     if (alerts.isNotEmpty()) {
         Spacer(Modifier.height(10.dp))
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("Alertes de sécurité", style = TType.Label)
+            Text(stringResource(R.string.alertes_securite), style = TType.Label)
             alerts.take(6).forEach { a ->
                 Row(Modifier.padding(top = 8.dp)) {
                     TIcon(if (a.danger) TIcons.Alert else TIcons.Shield, tint = if (a.danger) TColors.Danger else TColors.Gold, size = 16.dp)
@@ -189,7 +193,7 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            GhostButton("Effacer les alertes", Modifier.fillMaxWidth()) { container.deviceStore.clearAlerts() }
+            GhostButton(stringResource(R.string.effacer_alertes), Modifier.fillMaxWidth()) { container.deviceStore.clearAlerts() }
         }
     }
 }
@@ -214,7 +218,7 @@ fun ContactDevicesLine(container: AppContainer, uid: String) {
     val n = count ?: return
     Spacer(Modifier.height(8.dp))
     Text(
-        if (n == 0) "Un seul appareil (son téléphone principal)." else "$n appareil${if (n > 1) "s" else ""} lié${if (n > 1) "s" else ""} en plus de son téléphone : liste signée vérifiée, tes messages leur sont chiffrés séparément.",
+        if (n == 0) stringResource(R.string.seul_appareil_son_telephone_principal) else pluralStringResource(R.plurals.peer_linked_devices, n, n),
         style = TType.Small,
     )
 }
@@ -245,10 +249,10 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                 phase = LinkPhase.Qr(offer)
                 phase = container.devices.awaitResponse(offer).fold(
                     { LinkPhase.Code(offer, it) },
-                    { LinkPhase.Failed(it.message ?: "Liaison impossible.") },
+                    { LinkPhase.Failed(it.message ?: Tr.s(R.string.liaison_impossible)) },
                 )
             },
-            { phase = LinkPhase.Failed(it.message ?: "Liaison impossible.") },
+            { phase = LinkPhase.Failed(it.message ?: Tr.s(R.string.liaison_impossible)) },
         )
     }
     fun leave() {
@@ -257,29 +261,29 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
     }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()) {
-            TopBar("Lier un appareil", "Tablette ou 2e téléphone, en face à face", onBack = ::leave)
+            TopBar(stringResource(R.string.lier_appareil), stringResource(R.string.tablette_ou_2e_telephone_face), onBack = ::leave)
             Column(Modifier.padding(horizontal = 20.dp)) {
                 when (val p = phase) {
-                    LinkPhase.Starting -> Text("Préparation…", style = TType.Body)
+                    LinkPhase.Starting -> Text(stringResource(R.string.preparation), style = TType.Body)
                     is LinkPhase.Qr -> {
-                        Text("1. Sur le nouvel appareil, connecte-toi à TON compte, puis choisis « Lier à mon téléphone principal ».", style = TType.Body)
-                        Text("2. Scanne ce QR avec lui. Il expire dans 10 minutes.", style = TType.Body)
+                        Text(stringResource(R.string.n1_sur_nouvel_appareil_connecte), style = TType.Body)
+                        Text(stringResource(R.string.n2_scanne_ce_qr_avec), style = TType.Body)
                         Spacer(Modifier.height(14.dp))
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Box(Modifier.clip(RoundedCornerShape(22.dp)).background(Color.White).padding(14.dp)) { QrImage(p.offer.qr, Modifier.size(250.dp)) }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("Ne le montre à personne d'autre : il contient un secret à usage unique. Captures d'écran bloquées.", style = TType.Small)
+                        Text(stringResource(R.string.ne_montre_personne_autre_il), style = TType.Small)
                     }
                     is LinkPhase.Code -> {
                         GlassCard(Modifier.fillMaxWidth()) {
-                            Text("« ${p.pending.name} » demande à rejoindre ton compte", style = TType.Heading)
-                            Text("Tape le code à 6 chiffres affiché sur CE nouvel appareil. Si tu ne l'as pas dans les mains, refuse.", style = TType.Body)
+                            Text(stringResource(R.string.demande_rejoindre_compte, p.pending.name), style = TType.Heading)
+                            Text(stringResource(R.string.tape_code_6_chiffres_affiche), style = TType.Body)
                             Spacer(Modifier.height(12.dp))
-                            TField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, "Code à 6 chiffres", keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done)
+                            TField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, stringResource(R.string.code_6_chiffres), keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done)
                             error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
                             Spacer(Modifier.height(12.dp))
-                            JadeButton(if (busy) "Liaison…" else "Confirmer et lier", Modifier.fillMaxWidth(), enabled = !busy && code.length == 6) {
+                            JadeButton(if (busy) stringResource(R.string.liaison) else stringResource(R.string.confirmer_lier), Modifier.fillMaxWidth(), enabled = !busy && code.length == 6) {
                                 busy = true; error = null
                                 scope.launch {
                                     container.devices.confirmLink(p.offer, p.pending, code).fold(
@@ -289,9 +293,9 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                                             code = ""
                                             if (tries >= 3) {
                                                 container.devices.cancelLink()
-                                                phase = LinkPhase.Failed("3 codes faux : liaison annulée. Recommence en face à face.")
+                                                phase = LinkPhase.Failed(Tr.s(R.string.n3_codes_faux_liaison_annulee))
                                             } else {
-                                                error = e.message ?: "Code incorrect."
+                                                error = e.message ?: Tr.s(R.string.code_incorrect)
                                             }
                                         },
                                     )
@@ -299,19 +303,19 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            GhostButton("Refuser", Modifier.fillMaxWidth(), color = TColors.Danger) {
+                            GhostButton(stringResource(R.string.refuser), Modifier.fillMaxWidth(), color = TColors.Danger) {
                                 scope.launch { container.devices.cancelLink() }
-                                phase = LinkPhase.Failed("Liaison refusée.")
+                                phase = LinkPhase.Failed(Tr.s(R.string.liaison_refusee))
                             }
                         }
                     }
                     is LinkPhase.Done -> {
                         GlassCard(Modifier.fillMaxWidth(), selected = true) {
-                            Text("Appareil lié (n° ${p.id})", style = TType.Heading)
-                            Text("Il reçoit désormais tes nouveaux messages. Aucun message passé ne lui a été transmis. Tu peux le révoquer à tout moment depuis le Bouclier.", style = TType.Body)
+                            Text(stringResource(R.string.appareil_lie, p.id), style = TType.Heading)
+                            Text(stringResource(R.string.il_recoit_desormais_nouveaux_messages), style = TType.Body)
                         }
                         Spacer(Modifier.height(12.dp))
-                        JadeButton("Terminé", Modifier.fillMaxWidth(), onClick = onBack)
+                        JadeButton(stringResource(R.string.termine), Modifier.fillMaxWidth(), onClick = onBack)
                     }
                     is LinkPhase.Failed -> {
                         GlassCard(Modifier.fillMaxWidth()) {
@@ -322,7 +326,7 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        GhostButton("Recommencer", Modifier.fillMaxWidth()) { tries = 0; code = ""; error = null; attempt++ }
+                        GhostButton(stringResource(R.string.recommencer), Modifier.fillMaxWidth()) { tries = 0; code = ""; error = null; attempt++ }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -359,16 +363,16 @@ fun PendingDeviceScreen(container: AppContainer) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             TesseraLogo(56.dp)
             Spacer(Modifier.height(18.dp))
-            Text("Ce compte est déjà en service", style = TType.Title)
-            Text("Ton compte a déjà un téléphone principal. Pour ta sécurité, sa clé n'est pas remplacée sans ton accord.", style = TType.Body)
+            Text(stringResource(R.string.ce_compte_est_deja_service), style = TType.Title)
+            Text(stringResource(R.string.compte_deja_telephone_principal_pour), style = TType.Body)
             Spacer(Modifier.height(18.dp))
             when (val p = phase) {
                 JoinPhase.Choice -> {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Lier à mon téléphone principal", style = TType.Heading)
-                        Text("Sur ton téléphone : Bouclier → Appareils → « Lier une tablette ou un téléphone », puis scanne son QR ici. Cet appareil aura sa propre clé ; il recevra les nouveaux messages, pas l'historique.", style = TType.Body)
+                        Text(stringResource(R.string.lier_mon_telephone_principal), style = TType.Heading)
+                        Text(stringResource(R.string.sur_telephone_bouclier_appareils_lier), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
-                        JadeButton("Scanner le QR de mon téléphone", Modifier.fillMaxWidth()) {
+                        JadeButton(stringResource(R.string.scanner_qr_mon_telephone), Modifier.fillMaxWidth()) {
                             if (!granted) {
                                 container.sessionLock.beginExternal()
                                 launcher.launch(Manifest.permission.CAMERA)
@@ -378,10 +382,10 @@ fun PendingDeviceScreen(container: AppContainer) {
                     }
                     Spacer(Modifier.height(12.dp))
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Ce téléphone devient le principal", style = TType.Heading)
-                        Text("Si l'ancien est perdu ou remplacé. Nouvelle clé : tes contacts verront une alerte de changement de clé ; l'ancien téléphone et ses appareils liés ne recevront plus rien.", style = TType.Body)
+                        Text(stringResource(R.string.ce_telephone_devient_principal), style = TType.Heading)
+                        Text(stringResource(R.string.si_ancien_est_perdu_ou), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
-                        GhostButton("Faire de ce téléphone le principal", Modifier.fillMaxWidth(), color = TColors.Gold) { phase = JoinPhase.ConfirmPrimary }
+                        GhostButton(stringResource(R.string.faire_ce_telephone_principal), Modifier.fillMaxWidth(), color = TColors.Gold) { phase = JoinPhase.ConfirmPrimary }
                     }
                 }
                 JoinPhase.Scan -> {
@@ -391,15 +395,15 @@ fun PendingDeviceScreen(container: AppContainer) {
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            !granted -> Text("Autorise la caméra pour scanner.", style = TType.Body)
-                            busy -> Text("Vérification…", style = TType.Body)
+                            !granted -> Text(stringResource(R.string.autorise_camera_pour_scanner), style = TType.Body)
+                            busy -> Text(stringResource(R.string.verification), style = TType.Body)
                             else -> QrScanner(Modifier.fillMaxSize()) { text ->
                                 if (!busy) {
                                     busy = true
                                     scope.launch {
                                         phase = container.devices.join(text).fold(
                                             { JoinPhase.ShowCode(it) },
-                                            { JoinPhase.Failed(it.message ?: "QR refusé.") },
+                                            { JoinPhase.Failed(it.message ?: Tr.s(R.string.qr_refuse)) },
                                         )
                                         busy = false
                                     }
@@ -408,15 +412,15 @@ fun PendingDeviceScreen(container: AppContainer) {
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    GhostButton("Retour", Modifier.fillMaxWidth()) { phase = JoinPhase.Choice }
+                    GhostButton(stringResource(R.string.retour), Modifier.fillMaxWidth()) { phase = JoinPhase.Choice }
                 }
                 is JoinPhase.ShowCode -> {
                     LaunchedEffect(p.state) {
-                        container.devices.awaitAnswer(p.state).onFailure { phase = JoinPhase.Failed(it.message ?: "Liaison impossible.") }
+                        container.devices.awaitAnswer(p.state).onFailure { phase = JoinPhase.Failed(it.message ?: Tr.s(R.string.liaison_impossible)) }
                         // Succès : le rôle passe à « lié » et l'appli s'ouvre d'elle-même.
                     }
                     GlassCard(Modifier.fillMaxWidth(), selected = true) {
-                        Text("Code à taper sur ton téléphone principal", style = TType.Label)
+                        Text(stringResource(R.string.code_taper_sur_telephone_principal), style = TType.Label)
                         Spacer(Modifier.height(10.dp))
                         Text(
                             p.state.code.chunked(3).joinToString(" "),
@@ -425,23 +429,23 @@ fun PendingDeviceScreen(container: AppContainer) {
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text("Il prouve que c'est bien CET appareil qui demande à rejoindre ton compte. En attente de confirmation…", style = TType.Small)
+                        Text(stringResource(R.string.il_prouve_c_est_bien), style = TType.Small)
                     }
                 }
                 JoinPhase.ConfirmPrimary -> {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Remplacer la clé du compte ?", style = TType.Heading)
-                        Text("Ton ancien téléphone principal et ses appareils liés cesseront de recevoir tes messages. Tes contacts devront revérifier ton numéro de sécurité.", style = TType.Body)
+                        Text(stringResource(R.string.remplacer_cle_compte), style = TType.Heading)
+                        Text(stringResource(R.string.ancien_telephone_principal_ses_appareils), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton("Annuler", Modifier.weight(1f)) { phase = JoinPhase.Choice }
-                            DangerButton(if (busy) "…" else "Remplacer", Modifier.weight(1f)) {
+                            GhostButton(stringResource(R.string.annuler), Modifier.weight(1f)) { phase = JoinPhase.Choice }
+                            DangerButton(if (busy) "…" else stringResource(R.string.remplacer), Modifier.weight(1f)) {
                                 if (busy) return@DangerButton
                                 busy = true
                                 scope.launch {
                                     val st = container.account.state.value
                                     AccountSetup.finish(container, st.uid, st.handle, st.email, claimHandle = false, asPrimary = true)
-                                        .onFailure { phase = JoinPhase.Failed(it.message ?: "Mise en service impossible : réessaie.") }
+                                        .onFailure { phase = JoinPhase.Failed(it.message ?: Tr.s(R.string.mise_service_impossible_reessaie)) }
                                     busy = false
                                 }
                             }
@@ -457,11 +461,11 @@ fun PendingDeviceScreen(container: AppContainer) {
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    GhostButton("Recommencer", Modifier.fillMaxWidth()) { phase = JoinPhase.Choice }
+                    GhostButton(stringResource(R.string.recommencer), Modifier.fillMaxWidth()) { phase = JoinPhase.Choice }
                 }
             }
             Spacer(Modifier.height(18.dp))
-            GhostButton("Se déconnecter", Modifier.fillMaxWidth()) { scope.launch { wipeThisDevice(container) } }
+            GhostButton(stringResource(R.string.se_deconnecter), Modifier.fillMaxWidth()) { scope.launch { wipeThisDevice(container) } }
         }
     }
 }
@@ -471,11 +475,11 @@ fun PendingDeviceScreen(container: AppContainer) {
 fun LinkedOnlyScreen(onBack: () -> Unit) {
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar("Ajouter un contact", null, onBack = onBack)
+            TopBar(stringResource(R.string.ajouter_contact), null, onBack = onBack)
             Column(Modifier.padding(20.dp)) {
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Text("Depuis ton téléphone principal", style = TType.Heading)
-                    Text("Cet appareil est lié : les contacts (ajout, acceptation, blocage) se gèrent sur ton téléphone principal et arrivent ici automatiquement, chiffrés.", style = TType.Body)
+                    Text(stringResource(R.string.depuis_telephone_principal), style = TType.Heading)
+                    Text(stringResource(R.string.cet_appareil_est_lie_contacts), style = TType.Body)
                 }
             }
         }
@@ -488,7 +492,7 @@ fun LinkedOnlyScreen(onBack: () -> Unit) {
 fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, onBack: () -> Unit) {
     val contacts by container.vault.contacts.collectAsStateWithLifecycle()
     val contact = contacts.firstOrNull { it.uid == linkId }
-    val name = contact?.handle?.let { "@$it" } ?: "Contact"
+    val name = contact?.handle?.let { "@$it" } ?: stringResource(R.string.contact)
     val candidates = remember(linkId) { container.reports.candidates(linkId) }
     val selected = remember { mutableStateListOf<String>().apply { if (preselect != null) add(preselect) } }
     var reason by remember { mutableStateOf(Schema.REPORT_REASONS.first()) }
@@ -500,51 +504,51 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
     val scope = rememberCoroutineScope()
     val keyReady = ModerationKey.isConfigured
     val reasonLabels = mapOf(
-        "spam" to "Spam", "harcelement" to "Harcèlement", "contenu_illegal" to "Contenu illégal",
-        "usurpation" to "Usurpation d'identité", "mineur" to "Mise en danger d'un mineur", "autre" to "Autre",
+        "spam" to stringResource(R.string.spam), "harcelement" to stringResource(R.string.harcelement), "contenu_illegal" to stringResource(R.string.contenu_illegal),
+        "usurpation" to stringResource(R.string.usurpation_identite), "mineur" to stringResource(R.string.mise_danger_mineur), "autre" to stringResource(R.string.autre_2),
     )
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()) {
-            TopBar("Signaler $name", "Tu choisis ce que la modération verra", onBack = onBack)
+            TopBar(stringResource(R.string.signaler, name), stringResource(R.string.tu_choisis_ce_moderation_verra), onBack = onBack)
             Column(Modifier.padding(horizontal = 20.dp)) {
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Text("Comment ça marche", style = TType.Heading)
+                    Text(stringResource(R.string.comment_ca_marche), style = TType.Heading)
                     Text(
-                        "Personne chez Tessera ne peut lire vos messages. Les messages que tu coches (1 à 10) sont déchiffrés sur ton téléphone, " +
-                            "puis rescellés pour la seule clé de l'équipe de modération, gardée hors ligne. Les signalements sont effacés au bout de 12 mois. " +
-                            "10 signalements par 24 h au plus.",
+                        stringResource(R.string.personne_chez_tessera_ne_peut) +
+                            stringResource(R.string.puis_rescelles_pour_seule_cle) +
+                            stringResource(R.string.n10_signalements_par_24_h),
                         style = TType.Body,
                     )
                     if (!keyReady) {
                         Spacer(Modifier.height(8.dp))
-                        Pill("Preuves indisponibles : clé de modération pas encore installée", TColors.Gold)
+                        Pill(stringResource(R.string.preuves_indisponibles_cle_moderation_pas), TColors.Gold)
                     }
                 }
-                SectionTitle("Messages joints (${selected.size}/10)")
+                SectionTitle(stringResource(R.string.messages_joints_10, selected.size))
                 if (candidates.isEmpty()) {
-                    Text("Aucun message reçu de $name n'est encore disponible (expirés après 24 h, ou détruits après une vue).", style = TType.Small)
+                    Text(stringResource(R.string.aucun_message_recu_est_encore, name), style = TType.Small)
                 }
                 candidates.forEachIndexed { i, m ->
                     val label = when (m.kind) {
-                        Kind.TEXT -> "Texte"
-                        Kind.IMAGE -> "Photo"
-                        Kind.VOICE -> "Vocal"
-                        Kind.FILE -> "Fichier${m.fileName?.let { " « ${it.take(30)} »" } ?: ""}"
-                        Kind.VIDEO -> "Vidéo"
+                        Kind.TEXT -> stringResource(R.string.texte)
+                        Kind.IMAGE -> stringResource(R.string.photo)
+                        Kind.VOICE -> stringResource(R.string.vocal)
+                        Kind.FILE -> m.fileName?.let { stringResource(R.string.file_named, it.take(30)) } ?: stringResource(R.string.file_label)
+                        Kind.VIDEO -> stringResource(R.string.video)
                     }
                     CheckRow(m.id in selected, { on ->
                         if (on && selected.size < ReportService.MAX_MESSAGES && keyReady) selected.add(m.id) else selected.remove(m.id)
                     }, "${i + 1}. $label · ${date(m.sentAt)}${if (m.id == preselect) " · ce message" else ""}")
                 }
-                SectionTitle("Motif")
+                SectionTitle(stringResource(R.string.motif))
                 Schema.REPORT_REASONS.forEach { r -> CheckRow(reason == r, { reason = r }, reasonLabels[r] ?: r) }
                 Spacer(Modifier.height(8.dp))
-                TField(comment, { comment = it.take(ReportService.MAX_COMMENT) }, "Précisions (facultatif)", singleLine = false)
+                TField(comment, { comment = it.take(ReportService.MAX_COMMENT) }, stringResource(R.string.precisions_facultatif), singleLine = false)
                 Spacer(Modifier.height(8.dp))
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow(
-                        "Bloquer aussi $name",
-                        if (linked) "Depuis ton téléphone principal (cet appareil est lié)" else "Nouvelle clé de boîte : il ne pourra plus rien t'envoyer",
+                        stringResource(R.string.bloquer_aussi, name),
+                        if (linked) stringResource(R.string.depuis_telephone_principal_cet_appareil) else stringResource(R.string.nouvelle_cle_boite_il_ne),
                         trailing = { TSwitch(alsoBlock && !linked, { alsoBlock = it }, enabled = !linked) },
                     )
                 }
@@ -554,21 +558,21 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                     Spacer(Modifier.height(10.dp))
                 }
                 if (result?.second == true) {
-                    JadeButton("Terminé", Modifier.fillMaxWidth(), onClick = onBack)
+                    JadeButton(stringResource(R.string.termine), Modifier.fillMaxWidth(), onClick = onBack)
                 } else {
-                    DangerButton(if (busy) "Envoi…" else "Envoyer le signalement", Modifier.fillMaxWidth()) {
+                    DangerButton(if (busy) stringResource(R.string.envoi) else stringResource(R.string.envoyer_signalement), Modifier.fillMaxWidth()) {
                         if (busy) return@DangerButton
                         busy = true
                         scope.launch {
                             result = container.reports.submit(linkId, reason, comment, selected.toList(), alsoBlock, canBlockHere = !linked).fold(
                                 { o ->
                                     buildString {
-                                        append(if (o.withEvidence) "Signalement envoyé avec ${selected.size} message${if (selected.size > 1) "s" else ""} rescellé${if (selected.size > 1) "s" else ""}." else "Signalement envoyé (sans preuves).")
-                                        if (o.skippedMedia > 0) append(" ${o.skippedMedia} pièce(s) jointe(s) trop volumineuse(s) non jointe(s).")
-                                        if (o.blocked) append(" $name est bloqué.")
+                                        append(if (o.withEvidence) Tr.p(R.plurals.report_sent_with, selected.size, selected.size) else Tr.s(R.string.signalement_envoye_sans_preuves))
+                                        if (o.skippedMedia > 0) append(Tr.s(R.string.piece_jointe_trop_volumineuse_non, o.skippedMedia))
+                                        if (o.blocked) append(Tr.s(R.string.est_bloque, name))
                                     } to true
                                 },
-                                { (it.message ?: "Signalement impossible pour le moment.") to false },
+                                { (it.message ?: Tr.s(R.string.signalement_impossible_pour_moment)) to false },
                             )
                             busy = false
                         }
@@ -587,9 +591,9 @@ fun FastDeliverySetting(container: AppContainer) {
     val context = LocalContext.current
     val on by container.fastDelivery.enabled.collectAsStateWithLifecycle()
     SettingRow(
-        "Livraison rapide",
-        if (on) "Connexion maintenue : prévenu tout de suite. Consomme de la batterie (quelques % par jour) ; une notification discrète reste affichée."
-        else "Désactivée : vérification toutes les 15 min, appli fermée (aucun serveur de notifications sur le forfait gratuit).",
+        stringResource(R.string.livraison_rapide),
+        if (on) stringResource(R.string.connexion_maintenue_prevenu_tout_suite)
+        else stringResource(R.string.desactivee_verification_toutes_15_min),
         trailing = { TSwitch(on, { container.fastDelivery.set(context.applicationContext, it) }, enabled = container.transport.isRemote) },
     )
 }

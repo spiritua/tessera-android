@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,36 +50,36 @@ fun ForgotPasswordScreen(container: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     Backdrop {
         Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-            TopBar("Mot de passe oublié", "Un lien de réinitialisation par e-mail", onBack = onBack)
+            TopBar(stringResource(R.string.mot_passe_oublie_2), stringResource(R.string.lien_reinitialisation_par_e_mail), onBack = onBack)
             Column(Modifier.padding(horizontal = 24.dp)) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Saisis l'adresse de ton compte. Le nouveau mot de passe ne donne accès qu'au compte : " +
-                        "tes messages restent chiffrés sur ton téléphone, protégés par ton code.",
+                    stringResource(R.string.saisis_adresse_compte_nouveau_mot) +
+                        stringResource(R.string.messages_restent_chiffres_sur_telephone),
                     style = TType.Body,
                 )
                 Spacer(Modifier.height(18.dp))
-                TField(email, { email = it.trim(); error = null }, "Adresse e-mail", keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, leading = TIcons.Lock)
+                TField(email, { email = it.trim(); error = null }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, leading = TIcons.Lock)
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                 Spacer(Modifier.height(18.dp))
-                JadeButton(if (busy) "Envoi…" else "Envoyer le lien", Modifier.fillMaxWidth(), enabled = !busy && !sent && email.contains('@') && email.contains('.')) {
+                JadeButton(if (busy) stringResource(R.string.envoi) else stringResource(R.string.envoyer_lien), Modifier.fillMaxWidth(), enabled = !busy && !sent && email.contains('@') && email.contains('.')) {
                     busy = true
                     error = null
                     scope.launch {
                         val ok = container.transport.sendPasswordReset(email)
                         delay(600) // même durée perçue dans tous les cas
-                        if (ok) sent = true else error = "Envoi impossible pour le moment. Vérifie l'adresse et ta connexion, puis réessaie."
+                        if (ok) sent = true else error = Tr.s(R.string.envoi_impossible_pour_moment_verifie)
                         busy = false
                     }
                 }
                 if (sent) {
                     Spacer(Modifier.height(16.dp))
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Demande prise en compte", style = TType.Heading)
+                        Text(stringResource(R.string.demande_prise_compte), style = TType.Heading)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Si un compte Tessera utilise cette adresse, un e-mail de réinitialisation vient d'y être envoyé. " +
-                                "Pense à regarder dans les indésirables.",
+                            stringResource(R.string.si_compte_tessera_utilise_cette) +
+                                stringResource(R.string.pense_regarder_dans_indesirables),
                             style = TType.Body,
                         )
                     }

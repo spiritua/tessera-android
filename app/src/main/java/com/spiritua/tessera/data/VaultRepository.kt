@@ -1,5 +1,7 @@
 package com.spiritua.tessera.data
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.os.SystemClock
 import com.spiritua.tessera.crypto.MediaCipher
 import com.spiritua.tessera.domain.Expiry
@@ -164,9 +166,9 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
     private val _links = MutableStateFlow(
         if (store == null) {
             listOf(
-                Link("lea", "Léa", 0xFF2ED3A0, "Image scellée · maintenir pour ouvrir", "21:42", 2),
-                Link("marc", "Marc", 0xFF5FE3B8, "Lu · rebrouillé il y a 3 min", "19:08", 0),
-                Link("sami", "Sami", 0xFF4C8BD6, "Vidéo scellée · 12 s", "Hier", 1, verified = false),
+                Link("lea", "Léa", 0xFF2ED3A0, Tr.s(R.string.image_scellee_maintenir_pour_ouvrir), "21:42", 2),
+                Link("marc", "Marc", 0xFF5FE3B8, Tr.s(R.string.lu_rebrouille_il_y_3), "19:08", 0),
+                Link("sami", "Sami", 0xFF4C8BD6, Tr.s(R.string.video_scellee_12), Tr.s(R.string.hier), 1, verified = false),
             )
         } else {
             emptyList()
@@ -181,16 +183,16 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
 
     private val _requests = MutableStateFlow(
-        if (store == null) listOf(ShareRequest("r1", "Marc", "ta photo du 19 déc.", "Sami")) else emptyList(),
+        if (store == null) listOf(ShareRequest("r1", "Marc", Tr.s(R.string.photo_19_dec), "Sami")) else emptyList(),
     )
     val requests: StateFlow<List<ShareRequest>> = _requests.asStateFlow()
 
     private val _logs = MutableStateFlow(
         if (store == null) {
             listOf(
-                GrantLog("Léa a transféré ta vidéo à Inès", "Autorisé par toi · hier 18:20 · signature vérifiée", 0xFF5FE3B8),
-                GrantLog("Sami voulait partager ton texte", "Refusé par toi · 17 déc.", 0xFF2ED3A0),
-                GrantLog("Tu as demandé à Léa de partager sa photo", "En attente de Léa", 0xFFA4ABA7),
+                GrantLog(Tr.s(R.string.lea_transfere_video_ines), Tr.s(R.string.autorise_par_toi_hier_18), 0xFF5FE3B8),
+                GrantLog(Tr.s(R.string.sami_voulait_partager_texte), Tr.s(R.string.refuse_par_toi_17_dec), 0xFF2ED3A0),
+                GrantLog(Tr.s(R.string.tu_as_demande_lea_partager), Tr.s(R.string.attente_lea), 0xFFA4ABA7),
             )
         } else {
             emptyList()
@@ -309,12 +311,12 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             val last = mine.maxByOrNull { it.sentAt }
             val unread = mine.count { !it.fromMe && !it.opened && !it.retracted }
             val state = when {
-                c.keyChanged -> "Clé de sécurité changée : à confirmer"
-                c.status == Contact.SENT -> "Demande envoyée · en attente"
-                unread > 0 -> "$unread message${if (unread > 1) "s" else ""} scellé${if (unread > 1) "s" else ""} · maintenir pour ouvrir"
-                last == null -> if (c.verified) "Lien vérifié · aucun message" else "Aucun message"
-                last.fromMe -> if (last.openedByPeer) "Lu" else "Envoyé · scellé"
-                else -> "Lu · rebrouillé"
+                c.keyChanged -> Tr.s(R.string.cle_securite_changee_confirmer)
+                c.status == Contact.SENT -> Tr.s(R.string.demande_envoyee_attente)
+                unread > 0 -> Tr.p(R.plurals.unread_sealed_hold, unread, unread)
+                last == null -> if (c.verified) Tr.s(R.string.lien_verifie_aucun_message) else Tr.s(R.string.aucun_message)
+                last.fromMe -> if (last.openedByPeer) Tr.s(R.string.read_status_read) else Tr.s(R.string.envoye_scelle)
+                else -> Tr.s(R.string.lu_rebrouille)
             }
             Link(
                 id = c.uid, name = c.handle, color = colorFor(c.uid), state = state,
@@ -349,11 +351,11 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
                 media = plain?.let { SealedMedia.seal(it, id) },
             )
         }
-        add(false, Kind.TEXT, ReadMode.MURMURE, 75 * 60_000L, "On se retrouve à 21 h au port ?".toByteArray(), opened = true)
+        add(false, Kind.TEXT, ReadMode.MURMURE, 75 * 60_000L, Tr.s(R.string.on_se_retrouve_21_h).toByteArray(), opened = true)
         add(false, Kind.IMAGE, ReadMode.SOUFFLE, 62 * 60_000L, img)
-        add(false, Kind.TEXT, ReadMode.MURMURE, 61 * 60_000L, "Regarde la marée, elle monte vite ce soir.".toByteArray())
+        add(false, Kind.TEXT, ReadMode.MURMURE, 61 * 60_000L, Tr.s(R.string.regarde_maree_elle_monte_vite).toByteArray())
         add(false, Kind.VOICE, ReadMode.MURMURE, 40 * 60_000L, voice)
-        add(true, Kind.TEXT, ReadMode.MURMURE, 78_000L, "J'arrive, garde-moi une place.".toByteArray())
+        add(true, Kind.TEXT, ReadMode.MURMURE, 78_000L, Tr.s(R.string.j_arrive_garde_moi_place).toByteArray())
         _messages.value = list
     }
 
@@ -412,8 +414,8 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         _requests.value = _requests.value.filterNot { it.id == id }
         _logs.value = listOf(
             GrantLog(
-                if (accepted) "${req.from} peut transférer à ${req.to}, une fois" else "${req.from} voulait partager ${req.what}",
-                if (accepted) "Autorisé par toi · à l'instant · valable 10 min" else "Refusé par toi · à l'instant",
+                if (accepted) Tr.s(R.string.peut_transferer_fois_2, req.from, req.to) else Tr.s(R.string.voulait_partager, req.from, req.what),
+                if (accepted) Tr.s(R.string.autorise_par_toi_instant_valable) else Tr.s(R.string.refuse_par_toi_instant),
                 if (accepted) 0xFF5FE3B8 else 0xFF2ED3A0,
             ),
         ) + _logs.value

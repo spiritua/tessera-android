@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -236,7 +238,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         if (container.transport.isRemote) runCatching { container.circles.run() }
     }
 
-    fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: "Contact"
+    fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: stringResource(R.string.contact)
 
     Box(Modifier.fillMaxSize()) {
         NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {

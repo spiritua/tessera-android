@@ -1,10 +1,12 @@
 package com.spiritua.tessera
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.spiritua.tessera.di.AppContainer
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.notify.InboxCheckWorker
 import com.spiritua.tessera.security.AppCheckInstaller
 
@@ -14,6 +16,7 @@ class TesseraApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Tr.init(this)
         container = AppContainer(this)
         if (container.firebaseEnabled) {
             runCatching { AppCheckInstaller.install() }
@@ -29,5 +32,10 @@ class TesseraApp : Application() {
         runCatching { InboxCheckWorker.schedule(this) }
         // Restes de vidéo en cours de préparation (appli tuée pendant un transcodage) : effacés.
         Thread { runCatching { com.spiritua.tessera.media.VideoPrep.wipeTemp(this) } }.start()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Tr.invalidate() // langue changée (réglages Android 13+ ou langue du système)
     }
 }

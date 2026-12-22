@@ -1,5 +1,7 @@
 package com.spiritua.tessera.transport.firebase
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
@@ -29,7 +31,7 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
 
-    override fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException("Non connecté")
+    override fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException(Tr.s(R.string.non_connecte))
 
     private fun circleRef(cid: String) = db.collection(CIRCLES).document(cid)
     private fun msgs(cid: String) = circleRef(cid).collection(MSGS)
@@ -83,11 +85,11 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     }
 
     private suspend fun current(cid: String): ServerCircle =
-        circleRef(cid).get(Source.SERVER).await().toCircle() ?: throw IllegalStateException("Cercle introuvable")
+        circleRef(cid).get(Source.SERVER).await().toCircle() ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
 
     override suspend fun acceptInvite(cid: String): Result<Unit> = runCatching {
         val c = current(cid)
-        require(me() in c.invited) { "Invitation introuvable ou retirée" }
+        require(me() in c.invited) { Tr.s(R.string.invitation_introuvable_ou_retiree) }
         circleRef(cid).update(mapOf("m" to c.members + me(), "inv" to c.invited - me())).await()
     }
 
@@ -100,7 +102,7 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         val c = current(cid)
         val rest = c.members - me()
         if (c.owner == me()) {
-            val next = newOwner?.takeIf { it in rest } ?: rest.firstOrNull() ?: throw IllegalStateException("Dernier membre : dissous le Cercle")
+            val next = newOwner?.takeIf { it in rest } ?: rest.firstOrNull() ?: throw IllegalStateException(Tr.s(R.string.dernier_membre_dissous_cercle))
             circleRef(cid).update(mapOf("m" to rest, "o" to next)).await()
         } else {
             circleRef(cid).update("m", rest).await()

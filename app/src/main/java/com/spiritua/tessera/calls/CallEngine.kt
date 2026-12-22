@@ -1,5 +1,7 @@
 package com.spiritua.tessera.calls
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.messaging.SealedContent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +92,7 @@ class UnavailableCallEngine : CallEngine {
     override suspend fun startCall(peerUid: String, peerName: String, video: Boolean) {
         _state.value = CallEngine.CallState(
             CallEngine.Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video,
-            message = "Appels indisponibles en mode démo hors ligne.",
+            message = Tr.s(R.string.appels_indisponibles_mode_demo_hors),
         )
     }
 

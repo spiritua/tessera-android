@@ -1,5 +1,7 @@
 package com.spiritua.tessera.transport.firebase
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
@@ -31,7 +33,7 @@ class FirebaseDeviceTransport(private val base: FirebaseTransport) : DeviceTrans
 
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
-    private fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException("Non connecté")
+    private fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException(Tr.s(R.string.non_connecte))
 
     private fun DocumentSnapshot.bytes(field: String): ByteArray =
         getBlob(field)?.toBytes() ?: throw IllegalStateException("champ $field manquant")

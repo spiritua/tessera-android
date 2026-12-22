@@ -1,5 +1,7 @@
 package com.spiritua.tessera.devices
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -43,7 +45,7 @@ interface DeviceTransport {
 /** Mode démo hors ligne : pas d'appareils liés. */
 class NoDeviceTransport : DeviceTransport {
     override val available = false
-    private fun <T> no(): Result<T> = Result.failure(IllegalStateException("Indisponible en mode démo hors ligne."))
+    private fun <T> no(): Result<T> = Result.failure(IllegalStateException(Tr.s(R.string.indisponible_mode_demo_hors_ligne)))
     override suspend fun fetchList(uid: String): Result<RemoteList?> = Result.success(null)
     override fun watchList(uid: String): Flow<RemoteList?> = flowOf(null)
     override suspend fun putList(list: ByteArray, signature: ByteArray, version: Long, create: Boolean) = no<Unit>()

@@ -2,6 +2,9 @@
 
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -128,9 +131,9 @@ suspend fun sendVideo(
 ): Result<Unit> {
     var prepared: VideoPrep.Prepared? = null
     return try {
-        onStatus("Compression de la vidéo…")
-        prepared = VideoPrep.prepare(context, input) { pct -> onStatus("Compression de la vidéo… $pct %") }
-        if (prepared.clipped) onStatus("Vidéo coupée à 60 s. Chiffrement…") else onStatus("Chiffrement…")
+        onStatus(Tr.s(R.string.compression_video))
+        prepared = VideoPrep.prepare(context, input) { pct -> onStatus(Tr.s(R.string.compression_video_2, pct)) }
+        if (prepared.clipped) onStatus(Tr.s(R.string.video_coupee_60_chiffrement)) else onStatus(Tr.s(R.string.chiffrement))
         container.messenger.sendVideo(linkId, prepared, mode) { done, total -> onStatus(progressLabel(done, total)) }
     } catch (e: Exception) {
         Result.failure(e)
@@ -207,7 +210,7 @@ fun VideoCameraScreen(container: AppContainer, linkId: String, onBack: () -> Uni
                 rawFile.value = null
             }
             busy = false
-            if (r.isSuccess) onSent() else status = r.exceptionOrNull()?.message ?: "Envoi impossible."
+            if (r.isSuccess) onSent() else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
         }
     }
 
@@ -242,7 +245,7 @@ fun VideoCameraScreen(container: AppContainer, linkId: String, onBack: () -> Uni
                         } else {
                             VideoPrep.secureDelete(file)
                             rawFile.value = null
-                            status = "Enregistrement impossible."
+                            status = Tr.s(R.string.enregistrement_impossible)
                         }
                     }
                     else -> Unit
@@ -252,12 +255,12 @@ fun VideoCameraScreen(container: AppContainer, linkId: String, onBack: () -> Uni
 
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar("Vidéo à sceller", "Pour ${container.messenger.displayName(linkId)} · 60 s max · chiffrée avant envoi", onBack = if (busy) null else onBack)
+            TopBar(stringResource(R.string.video_sceller), stringResource(R.string.pour_60_max_chiffree_avant, container.messenger.displayName(linkId)), onBack = if (busy) null else onBack)
             Box(
                 Modifier.padding(horizontal = 20.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(26.dp)).background(TColors.Deep),
                 contentAlignment = Alignment.Center,
             ) {
-                if (camOk) AndroidView({ previewView }, Modifier.fillMaxSize()) else Text("Autorise la caméra pour filmer.", style = TType.Body)
+                if (camOk) AndroidView({ previewView }, Modifier.fillMaxSize()) else Text(stringResource(R.string.autorise_camera_pour_filmer), style = TType.Body)
                 if (recording != null) {
                     Text(
                         "● ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} / 1:00",
@@ -268,7 +271,7 @@ fun VideoCameraScreen(container: AppContainer, linkId: String, onBack: () -> Uni
             }
             Spacer(Modifier.height(12.dp))
             ModeChips(mode) { mode = it }
-            if (!micOk && camOk) Text("Micro non autorisé : vidéo sans son.", style = TType.Small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (!micOk && camOk) Text(stringResource(R.string.micro_non_autorise_video_sans), style = TType.Small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             status?.let { Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 val rec = recording != null
@@ -279,7 +282,7 @@ fun VideoCameraScreen(container: AppContainer, linkId: String, onBack: () -> Uni
                 )
             }
             Text(
-                "Le fichier brut reste dans l'espace privé de Tessera le temps du chiffrement, puis il est effacé.",
+                stringResource(R.string.fichier_brut_reste_dans_espace),
                 style = TType.Small, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp),
             )
         }
@@ -336,7 +339,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
         val cover = remember(message.id) {
             PuzzleEngine(engineW, engineH, 400, seed = media.ciphertext.contentHashCode().toLong()).also { it.prepare(media.ciphertext); it.assembleNoise() }
         }
-        val watermark = remember { "@${account.handle.ifBlank { "moi" }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}" }
+        val watermark = remember { "@${account.handle.ifBlank { Tr.s(R.string.watermark_me) }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}" }
 
         fun releasePlayback() {
             player.value?.let { p -> p.stop(); p.clearVideoSurface(); p.release() }
@@ -399,7 +402,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
             p.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
                 override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
-                    error = "Lecture impossible (vidéo altérée ?)."
+                    error = Tr.s(R.string.lecture_impossible_video_alteree)
                     relock()
                 }
                 override fun onPlaybackStateChanged(state: Int) {
@@ -414,7 +417,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
 
         fun startOpen() {
             if (phase == 1 || phase == 2) return
-            if (message.mode.singleView && message.opened) { error = "Éclair : cette vidéo ne s'ouvre qu'une fois."; return }
+            if (message.mode.singleView && message.opened) { error = Tr.s(R.string.eclair_cette_video_ne_ouvre); return }
             val go: () -> Unit = {
                 phase = 1
                 error = null
@@ -422,20 +425,20 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                 scope.launch { container.messenger.markOpened(message) }
                 scope.launch {
                     val v = container.messenger.openVideo(message).getOrNull()
-                    if (v == null) { error = "Déchiffrement impossible (vidéo expirée ou réseau indisponible)."; if (phase == 1) phase = 0; return@launch }
+                    if (v == null) { error = Tr.s(R.string.dechiffrement_impossible_video_expiree_o); if (phase == 1) phase = 0; return@launch }
                     if (phase != 1) { v.close(); return@launch } // rebrouillé entre-temps (arrière-plan)
                     video.value = v
                     windowMs = videoWindowMs(message.mode, v.durationMs)
                     val frame = withContext(Dispatchers.Default) { v.keyFrame(0L, engineW * 2) }
                     if (phase != 1) { frame?.recycle(); return@launch }
-                    if (frame == null) { releasePlayback(); error = "Vidéo illisible."; phase = 0; return@launch }
+                    if (frame == null) { releasePlayback(); error = Tr.s(R.string.video_illisible); phase = 0; return@launch }
                     // L'image-clé se reconstruit en pièces ; la lecture démarre quand le puzzle est posé.
                     engine.reveal(frame, SystemClock.uptimeMillis())
                     animKey++
                 }
             }
             if (account.biometricEnabled && BiometricGate.isAvailable(activity)) {
-                BiometricGate.prompt(activity) { ok -> if (ok) go() else error = "Ouverture annulée." }
+                BiometricGate.prompt(activity) { ok -> if (ok) go() else error = Tr.s(R.string.ouverture_annulee) }
             } else {
                 go()
             }
@@ -444,7 +447,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { "@$it" } ?: "?"
-                TopBar("Vidéo scellée", "De $from · déchiffrée sur ton téléphone, jamais enregistrée", onBack = onBack) {
+                TopBar(stringResource(R.string.video_scellee), stringResource(R.string.dechiffree_sur_telephone_jamais_enregist, from), onBack = onBack) {
                     if (phase == 2) CountdownRing(secondsLeft, (windowMs / 1000).toInt())
                 }
                 Box(
@@ -534,26 +537,26 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                 Spacer(Modifier.height(10.dp))
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     val text = when (phase) {
-                        0 -> "Pièces chiffrées : le bruit vient du chiffré, aucune image en clair n'est en mémoire."
-                        1 -> "Les pièces de l'image-clé se posent…"
-                        2 -> if (account.peekReveal) "Pose le doigt pour voir · rebrouillage dans $secondsLeft s" else "Rebrouillage automatique dans $secondsLeft s."
-                        else -> "Rebrouillé. La clé et la vidéo chiffrée ont été effacées de la mémoire."
+                        0 -> stringResource(R.string.pieces_chiffrees_bruit_vient_chiffre_2)
+                        1 -> stringResource(R.string.pieces_image_cle_se_posent)
+                        2 -> if (account.peekReveal) stringResource(R.string.pose_doigt_pour_voir_rebrouillage, secondsLeft) else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft)
+                        else -> stringResource(R.string.rebrouille_cle_video_chiffree_ont)
                     }
                     Text(text, style = TType.Body)
                     error?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                     Spacer(Modifier.height(14.dp))
                     if (phase == 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton(if (playing) "Pause" else "Lecture", Modifier.weight(1f)) {
+                            GhostButton(if (playing) stringResource(R.string.pause) else stringResource(R.string.lecture), Modifier.weight(1f)) {
                                 player.value?.let { p -> if (p.isPlaying) p.pause() else p.play() }
                             }
-                            GhostButton("Rebrouiller", Modifier.weight(1f)) { relock() }
+                            GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
                         }
                         Spacer(Modifier.height(8.dp))
-                        GhostButton("Demander à partager", Modifier.fillMaxWidth(), onClick = onShare)
+                        GhostButton(stringResource(R.string.demander_partager), Modifier.fillMaxWidth(), onClick = onShare)
                     } else {
                         JadeButton(
-                            if (phase == 3) "Rassembler à nouveau" else "Rassembler les pièces",
+                            if (phase == 3) stringResource(R.string.rassembler_nouveau) else stringResource(R.string.rassembler_pieces),
                             Modifier.fillMaxWidth(),
                             enabled = phase != 1 && !(message.mode.singleView && (phase == 3 || message.opened)),
                         ) { startOpen() }

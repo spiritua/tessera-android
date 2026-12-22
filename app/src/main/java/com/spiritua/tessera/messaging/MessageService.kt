@@ -1,5 +1,7 @@
 package com.spiritua.tessera.messaging
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.crypto.MediaCipher
 import com.spiritua.tessera.domain.ReadMode
@@ -77,7 +79,7 @@ data class SealedContent(
 }
 
 /** La clé d'identité publiée par le contact ne correspond plus à celle épinglée : envoi bloqué. */
-class IdentityMismatchException : IllegalStateException("La clé de sécurité de ce contact a changé")
+class IdentityMismatchException : IllegalStateException(Tr.s(R.string.cle_securite_ce_contact_change))
 
 /** Expéditeur impossible à vérifier maintenant (réseau) : à réessayer plus tard, rien n'est consommé. */
 class UnverifiableException(message: String) : IllegalStateException(message)
@@ -149,7 +151,7 @@ class MessageService(
         sizes: IntArray = Schema.ENVELOPE_SIZES,
     ): ByteArray = withContext(Dispatchers.Default) {
         if (!crypto.hasSession(toUid)) {
-            val bundle = transport.fetchKeys(toUid) ?: throw IllegalStateException("Clés du contact introuvables")
+            val bundle = transport.fetchKeys(toUid) ?: throw IllegalStateException(Tr.s(R.string.cles_contact_introuvables))
             if (!MessageDigest.isEqual(bundle.identityKey, peerIk)) throw IdentityMismatchException()
             crypto.startSession(toUid, bundle)
         }
@@ -161,7 +163,7 @@ class MessageService(
         }
         val inner = EnvelopeCodec.encode(EnvelopeCodec.Inner(myUid(), myDevice(), signal.type, signal.body))
         val target = EnvelopeCodec.innerTarget(inner.size, overhead(peerIk), sizes)
-        require(target > 0) { "Message trop long" }
+        require(target > 0) { Tr.s(R.string.message_trop_long) }
         val envelope = crypto.sealTo(peerIk, EnvelopeCodec.padExact(inner, target))
         require(envelope.size in sizes) { "Taille d'enveloppe inattendue : ${envelope.size}" }
         envelope
@@ -230,48 +232,48 @@ class MessageService(
             val padded = try {
                 crypto.openSealed(item.envelope)
             } catch (e: Exception) {
-                throw RejectedException("Enveloppe illisible")
+                throw RejectedException(Tr.s(R.string.enveloppe_illisible))
             }
             val inner = try {
                 EnvelopeCodec.decode(EnvelopeCodec.unpadExact(padded))
             } catch (e: Exception) {
-                throw RejectedException("Enveloppe mal formée")
+                throw RejectedException(Tr.s(R.string.enveloppe_mal_formee))
             }
             if (!Regex("^[A-Za-z0-9]{6,128}$").matches(inner.senderUid) || inner.senderDevice !in 1..5 ||
                 (inner.senderUid == myUid() && (inner.senderDevice == myDevice() || devices == null))
             ) {
-                throw RejectedException("Expéditeur invalide")
+                throw RejectedException(Tr.s(R.string.expediteur_invalide))
             }
             // Appareil lié (2 à 5) : il doit figurer dans la liste SIGNÉE du compte, avec la clé de la session.
             val listed: ByteArray? = if (inner.senderDevice == 1) null else {
-                val hooks = devices ?: throw RejectedException("Appareils liés non pris en charge")
+                val hooks = devices ?: throw RejectedException(Tr.s(R.string.appareils_lies_non_pris_charge))
                 hooks.deviceIdentity(inner.senderUid, inner.senderDevice)
-                    ?: throw RejectedException("Appareil absent de la liste signée (révoqué ou fantôme)")
+                    ?: throw RejectedException(Tr.s(R.string.appareil_absent_liste_signee_revoque))
             }
             if (inner.signalType == PREKEY_TYPE) {
                 val claimed = try {
                     crypto.preKeyMessageIdentity(inner.body)
                 } catch (e: Exception) {
-                    throw RejectedException("Message d'ouverture mal formé")
+                    throw RejectedException(Tr.s(R.string.message_ouverture_mal_forme))
                 }
                 val published = listed ?: transport.fetchIdentityKey(inner.senderUid)
-                    ?: throw UnverifiableException("Clé de l'expéditeur indisponible")
-                if (!MessageDigest.isEqual(claimed, published)) throw RejectedException("Usurpation : clé différente de celle publiée")
+                    ?: throw UnverifiableException(Tr.s(R.string.cle_expediteur_indisponible))
+                if (!MessageDigest.isEqual(claimed, published)) throw RejectedException(Tr.s(R.string.usurpation_cle_differente_celle_publiee))
             } else if (listed != null) {
                 val session = crypto.deviceIdentity(inner.senderUid, inner.senderDevice)
                 if (session == null || !MessageDigest.isEqual(session, listed)) {
-                    throw RejectedException("Session d'un appareil révoqué ou remplacé")
+                    throw RejectedException(Tr.s(R.string.session_appareil_revoque_ou_remplace))
                 }
             }
             val plain = try {
                 crypto.decrypt(inner.senderUid, CryptoEngine.Envelope(inner.signalType, inner.body), inner.senderDevice)
             } catch (e: Exception) {
-                throw RejectedException("Déchiffrement impossible")
+                throw RejectedException(Tr.s(R.string.dechiffrement_impossible_2))
             }
             val content = try {
                 json.decodeFromString(SealedContent.serializer(), plain.toString(Charsets.UTF_8))
             } catch (e: Exception) {
-                throw RejectedException("Contenu illisible")
+                throw RejectedException(Tr.s(R.string.contenu_illisible))
             } finally {
                 plain.fill(0)
             }
@@ -290,7 +292,7 @@ class MessageService(
     suspend fun attachVideo(content: SealedContent, file: java.io.File, onProgress: (Int, Int) -> Unit): SealedContent =
         withContext(Dispatchers.IO) {
             val size = file.length()
-            require(size in 1..com.spiritua.tessera.media.VideoPrep.MAX_BYTES) { "Vidéo trop lourde (16 Mio maximum)." }
+            require(size in 1..com.spiritua.tessera.media.VideoPrep.MAX_BYTES) { Tr.s(R.string.video_trop_lourde_16_mio) }
             val key = MediaCipher.newKey()
             val nonce = com.spiritua.tessera.crypto.SegmentedCipher.newNonce()
             try {

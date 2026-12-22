@@ -1,5 +1,7 @@
 package com.spiritua.tessera.transport
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.domain.ShareGrant
 import kotlinx.coroutines.flow.Flow
@@ -68,7 +70,7 @@ interface Transport {
 
     /** Connexion avec le jeton d'identité Google obtenu par Credential Manager (compte créé au besoin). */
     suspend fun signInWithGoogle(idToken: String): AuthOutcome =
-        AuthOutcome.Failure("Connexion Google indisponible en mode démo hors ligne.")
+        AuthOutcome.Failure(Tr.s(R.string.connexion_google_indisponible_mode_demo))
 
     /**
      * @pseudo de mon profil serveur ; succès avec null si le profil n'existe pas encore

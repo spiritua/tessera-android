@@ -1,5 +1,7 @@
 package com.spiritua.tessera.circles
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.messaging.SealedContent
@@ -19,7 +21,7 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
     /** Envoie [jpeg] en défi à [uid] avec [pieces] pièces (12, 20 ou 30 ; rotation à 30). */
     suspend fun send(uid: String, jpeg: ByteArray, pieces: Int, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result<Unit> = runCatching {
         requireAdult()
-        val level = ChallengeRules.LEVELS[pieces] ?: throw IllegalArgumentException("Difficulté inconnue")
+        val level = ChallengeRules.LEVELS[pieces] ?: throw IllegalArgumentException(Tr.s(R.string.difficulte_inconnue))
         val (contact, ak) = d.ready(uid)
         val base = SealedContent(
             com.spiritua.tessera.transport.Ids.random(), Kinds.CHALLENGE,
@@ -29,7 +31,7 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
         content = d.messages.attachMedia(content, jpeg, onProgress)
         d.messages.sendContent(uid, ak, content, d.b64d.decode(contact.ik)).getOrThrow()
         store.upsertChallenge(ChallengeRecord(content.id, uid, fromMe = true, pieces = pieces, sentAt = content.sentAt, ref = content.id))
-        store.log("Défi envoyé à @${contact.handle}", "$pieces pièces · photo scellée · expire dans 24 h", 0xFFD8BE7A)
+        store.log(Tr.s(R.string.defi_envoye, contact.handle), Tr.s(R.string.pieces_photo_scellee_expire_dans, pieces), 0xFFD8BE7A)
     }
 
     /** Défi reçu d'un contact actif : la description du blob est rescellée localement. */
@@ -47,15 +49,15 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
         }
         val rec = ChallengeRecord(item.id, from, fromMe = false, pieces = pieces, sentAt = item.sentAt, ref = c.id)
         store.upsertChallenge(store.withMedia(rec, media))
-        store.log("Défi reçu de ${d.handleOf(from)}", "$pieces pièces${if (e.rotate == true) " à faire pivoter" else ""} · à relever sous 24 h", 0xFFD8BE7A)
+        store.log(Tr.s(R.string.defi_recu, d.handleOf(from)), if (e.rotate == true) Tr.s(R.string.challenge_log_rotate, pieces) else Tr.s(R.string.challenge_log, pieces), 0xFFD8BE7A)
     }
 
     /** Photo du défi (JPEG), téléchargée et déchiffrée en mémoire seulement. */
     suspend fun loadImage(id: String): Result<ByteArray> = runCatching {
         requireAdult()
-        val rec = store.challenge(id) ?: throw IllegalStateException("Défi expiré")
+        val rec = store.challenge(id) ?: throw IllegalStateException(Tr.s(R.string.defi_expire))
         require(!rec.fromMe)
-        val media = store.challengeMedia(rec) ?: throw IllegalStateException("Défi déjà terminé")
+        val media = store.challengeMedia(rec) ?: throw IllegalStateException(Tr.s(R.string.defi_deja_termine))
         val plain = media.open()
         val content = try {
             d.messages.decodeContent(plain)
@@ -67,7 +69,7 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
 
     /** Défi réussi : temps renvoyé scellé à l'expéditeur ; la description du blob est détruite. */
     suspend fun solved(id: String, timeMs: Long): Result<Unit> = runCatching {
-        val rec = store.challenge(id) ?: throw IllegalStateException("Défi expiré")
+        val rec = store.challenge(id) ?: throw IllegalStateException(Tr.s(R.string.defi_expire))
         if (rec.solvedMs != null) return@runCatching
         store.challengeMedia(rec)?.destroy()
         store.upsertChallenge(store.withMedia(rec.copy(solvedMs = timeMs, played = true), null))
@@ -85,21 +87,21 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
         )
         if (verdict == ChallengeRules.Verdict.OK && rec != null) {
             store.upsertChallenge(rec.copy(solvedMs = e.timeMs))
-            store.log("${d.handleOf(from)} a relevé ton défi", "En ${ChallengeRules.format(e.timeMs ?: 0L)} · réponse scellée vérifiée", 0xFF5FE3B8)
+            store.log(Tr.s(R.string.releve_defi, d.handleOf(from)), Tr.s(R.string.reponse_scellee_verifiee, ChallengeRules.format(e.timeMs ?: 0L)), 0xFF5FE3B8)
         } else {
-            store.log("Réponse de défi rejetée", "De ${d.handleOf(from)} : ${verdictLabel(verdict)}", 0xFFA4ABA7)
+            store.log(Tr.s(R.string.reponse_defi_rejetee), "De ${d.handleOf(from)} : ${verdictLabel(verdict)}", 0xFFA4ABA7)
         }
     }
 
     private fun verdictLabel(v: ChallengeRules.Verdict) = when (v) {
-        ChallengeRules.Verdict.UNKNOWN -> "défi inconnu"
-        ChallengeRules.Verdict.NOT_MINE -> "ce défi n'est pas le tien"
-        ChallengeRules.Verdict.WRONG_SENDER -> "ce défi n'était pas pour lui"
-        ChallengeRules.Verdict.ALREADY -> "réponse déjà reçue"
-        ChallengeRules.Verdict.IMPOSSIBLE_TIME -> "temps impossible"
-        ChallengeRules.Verdict.EXPIRED -> "défi expiré"
+        ChallengeRules.Verdict.UNKNOWN -> Tr.s(R.string.defi_inconnu)
+        ChallengeRules.Verdict.NOT_MINE -> Tr.s(R.string.ce_defi_est_pas_tien)
+        ChallengeRules.Verdict.WRONG_SENDER -> Tr.s(R.string.ce_defi_etait_pas_pour)
+        ChallengeRules.Verdict.ALREADY -> Tr.s(R.string.reponse_deja_recue)
+        ChallengeRules.Verdict.IMPOSSIBLE_TIME -> Tr.s(R.string.temps_impossible)
+        ChallengeRules.Verdict.EXPIRED -> Tr.s(R.string.defi_expire_2)
         ChallengeRules.Verdict.OK -> "ok"
     }
 }
 
-class AdultRequiredException : IllegalStateException("Défi photo réservé aux 18 ans et plus : déclare ton âge d'abord.")
+class AdultRequiredException : IllegalStateException(Tr.s(R.string.defi_photo_reserve_aux_18_2))

@@ -1,5 +1,6 @@
 package com.spiritua.tessera
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
@@ -9,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
+import com.spiritua.tessera.i18n.AppLocale
 import com.spiritua.tessera.ui.TesseraRoot
 import com.spiritua.tessera.ui.theme.TesseraTheme
 
@@ -21,6 +23,11 @@ import com.spiritua.tessera.ui.theme.TesseraTheme
  * Verrouillage automatique dès que l'activité n'est plus visible.
  */
 class MainActivity : FragmentActivity() {
+
+    // Android 8 à 12 : langue choisie dans Réglages (Android 13+ : LocaleManager s'en charge).
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)

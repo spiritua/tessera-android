@@ -1,5 +1,7 @@
 package com.spiritua.tessera.devices
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.os.Build
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.data.ChatMessage
@@ -99,7 +101,7 @@ class DeviceManager(
         if (!force) cache[uid]?.let { (t, m) -> if (now - t < CACHE_MS) return m }
         if (!dt.available) return emptyMap()
         val aik = accountIdentity(uid) ?: return emptyMap()
-        val remote = dt.fetchList(uid).getOrElse { throw UnverifiableException("Liste d'appareils indisponible") }
+        val remote = dt.fetchList(uid).getOrElse { throw UnverifiableException(Tr.s(R.string.liste_appareils_indisponible)) }
         val own = uid == me()
         val known = if (own) store.ownKnown() else store.known(uid)
         val result: Map<Int, ByteArray> = if (remote == null) {
@@ -111,11 +113,11 @@ class DeviceManager(
                     v.devices
                 }
                 is DeviceList.Verdict.Rollback -> {
-                    refused(uid, own, "une ancienne liste d'appareils a été rejouée")
+                    refused(uid, own, Tr.s(R.string.ancienne_liste_appareils_ete_rejouee))
                     decode(known)
                 }
                 else -> {
-                    refused(uid, own, "liste d'appareils sans signature valide (appareil fantôme)")
+                    refused(uid, own, Tr.s(R.string.liste_appareils_sans_signature_valide))
                     decode(known)
                 }
             }
@@ -127,15 +129,15 @@ class DeviceManager(
     private fun decode(k: KnownList?): Map<Int, ByteArray> =
         k?.devices?.mapNotNull { (i, s) -> runCatching { i to b64d.decode(s) }.getOrNull() }?.toMap() ?: emptyMap()
 
-    private fun name(uid: String) = vault.contact(uid)?.handle?.let { "@$it" } ?: "Un contact"
+    private fun name(uid: String) = vault.contact(uid)?.handle?.let { "@$it" } ?: Tr.s(R.string.contact_2)
 
     private fun record(uid: String, v: DeviceList.Verdict.Valid, known: KnownList?, own: Boolean) {
         val enc = v.devices.mapValues { b64.encodeToString(it.value) }
         if (known != null && v.body.v <= known.v && enc == known.devices) return
         val added = enc.filter { (i, k) -> known?.devices?.get(i) != k }.keys
         if (known != null && added.isNotEmpty()) {
-            val text = if (own) "Un nouvel appareil a été lié à ton compte (n° ${added.joinToString()})."
-            else "${name(uid)} a lié un nouvel appareil : tes messages lui sont aussi chiffrés."
+            val text = if (own) Tr.s(R.string.nouvel_appareil_ete_lie_compte, added.joinToString())
+            else Tr.s(R.string.lie_nouvel_appareil_messages_lui, name(uid))
             store.addAlert(text, danger = false)
             if (own) notify(text)
         }
@@ -143,8 +145,8 @@ class DeviceManager(
     }
 
     private fun refused(uid: String, own: Boolean, why: String) {
-        val text = if (own) "Ton compte : $why. Ignorée. Si ce n'est pas toi, change ton mot de passe."
-        else "${name(uid)} : $why. Ignorée, tes messages ne vont qu'à ses appareils vérifiés."
+        val text = if (own) Tr.s(R.string.compte_ignoree_si_ce_est, why)
+        else Tr.s(R.string.ignoree_messages_ne_vont_ses, name(uid), why)
         store.addAlert(text, danger = true)
         if (own) notify(text)
     }
@@ -252,7 +254,7 @@ class DeviceManager(
         if (d != DeviceList.PRIMARY_ID && known != null && !eq(known, ik)) crypto.resetDevice(uid, d) // identifiant réattribué
         if (!crypto.hasSession(uid, d)) {
             val bundle = (if (d == DeviceList.PRIMARY_ID) transport.fetchKeys(uid) else dt.fetchDeviceBundle(uid, d))
-                ?: throw IllegalStateException("Clés de l'appareil introuvables")
+                ?: throw IllegalStateException(Tr.s(R.string.cles_appareil_introuvables))
             if (!eq(bundle.identityKey, ik) || bundle.deviceId != d) throw IdentityMismatchException()
             crypto.startSession(uid, bundle)
         }
@@ -265,7 +267,7 @@ class DeviceManager(
         val inner = EnvelopeCodec.encode(EnvelopeCodec.Inner(me(), myDevice(), signal.type, signal.body))
         if (hpkeOverhead < 0) hpkeOverhead = crypto.sealTo(ik, ByteArray(16)).size - 16
         val target = EnvelopeCodec.innerTarget(inner.size, hpkeOverhead)
-        require(target > 0) { "Message trop long" }
+        require(target > 0) { Tr.s(R.string.message_trop_long) }
         crypto.sealTo(ik, EnvelopeCodec.padExact(inner, target))
     }
 
@@ -343,14 +345,14 @@ class DeviceManager(
 
     /** Révoque un appareil lié : nouvelle liste signée sans lui, paquet et boîte effacés. */
     suspend fun revoke(id: Int): Result<Unit> = runCatching {
-        require(isPrimary) { "Seul l'appareil principal peut révoquer." }
+        require(isPrimary) { Tr.s(R.string.seul_appareil_principal_peut_revoquer) }
         mutex.withLock {
             val current = verifiedDevices(me(), force = true)
             publishOwnList(current - id)
             runCatching { dt.deleteDeviceBundle(id) }
             dt.clearBox(id)
             store.setNames(store.names.value - id)
-            store.addAlert("Appareil n° $id révoqué : il ne reçoit plus rien et s'effacera à sa prochaine connexion. S'il a été perdu ou volé, change aussi ton mot de passe.")
+            store.addAlert(Tr.s(R.string.appareil_revoque_il_ne_recoit, id))
         }
     }
 
@@ -362,10 +364,10 @@ class DeviceManager(
     class PendingDevice internal constructor(val name: String, internal val identity: ByteArray, internal val expectedCode: String)
 
     suspend fun startLink(): Result<LinkOffer> = runCatching {
-        require(isPrimary) { "Lie les appareils depuis ton téléphone principal." }
-        require(dt.available) { "Indisponible en mode démo hors ligne." }
+        require(isPrimary) { Tr.s(R.string.lie_appareils_depuis_telephone_principal) }
+        require(dt.available) { Tr.s(R.string.indisponible_mode_demo_hors_ligne) }
         val current = runCatching { verifiedDevices(me(), force = true) }.getOrDefault(emptyMap())
-        require(DeviceList.freeId(current.keys) != null) { "4 appareils liés au plus : révoques-en un d'abord." }
+        require(DeviceList.freeId(current.keys) != null) { Tr.s(R.string.n4_appareils_lies_au_plus_2) }
         val pair = ECKeyPair.generate()
         val pub = pair.publicKey.serialize()
         val secret = Ids.secret32()
@@ -376,25 +378,25 @@ class DeviceManager(
     /** Attend la réponse du nouvel appareil (10 min au plus) et vérifie qu'il connaît le secret du QR. */
     suspend fun awaitResponse(offer: LinkOffer): Result<PendingDevice> = runCatching {
         val doc = withTimeoutOrNull(LinkProtocol.VALIDITY_MS) { dt.watchLink().first { it == null || it.response != null } }
-            ?: throw IllegalStateException("Liaison expirée : recommence.")
-        val sealed = doc.response ?: throw IllegalStateException("Liaison annulée ou expirée.")
+            ?: throw IllegalStateException(Tr.s(R.string.liaison_expiree_recommence))
+        val sealed = doc.response ?: throw IllegalStateException(Tr.s(R.string.liaison_annulee_ou_expiree))
         val plain = try {
             offer.privateKey.open(sealed, LinkProtocol.HPKE_INFO, me().toByteArray())
         } catch (e: Exception) {
-            throw IllegalStateException("Réponse illisible : liaison refusée.")
+            throw IllegalStateException(Tr.s(R.string.reponse_illisible_liaison_refusee))
         }
         val r = json.decodeFromString(LinkProtocol.Response.serializer(), plain.toString(Charsets.UTF_8))
-        if (!eq(LinkProtocol.unb64(r.s), offer.secret)) throw IllegalStateException("Réponse sans le secret du QR : liaison refusée.")
-        val ik = LinkProtocol.unb64(r.ik)?.takeIf { it.size == 33 } ?: throw IllegalStateException("Clé du nouvel appareil invalide.")
-        PendingDevice(r.n.take(40).ifBlank { "Appareil" }, ik, LinkProtocol.code(offer.secret, ik))
+        if (!eq(LinkProtocol.unb64(r.s), offer.secret)) throw IllegalStateException(Tr.s(R.string.reponse_sans_secret_qr_liaison))
+        val ik = LinkProtocol.unb64(r.ik)?.takeIf { it.size == 33 } ?: throw IllegalStateException(Tr.s(R.string.cle_nouvel_appareil_invalide))
+        PendingDevice(r.n.take(40).ifBlank { Tr.s(R.string.appareil) }, ik, LinkProtocol.code(offer.secret, ik))
     }
 
     /** Vérifie le code tapé ; ajoute l'appareil à la liste signée et lui remet contacts et clés (scellés). */
     suspend fun confirmLink(offer: LinkOffer, pending: PendingDevice, typedCode: String): Result<Int> = runCatching {
-        require(LinkProtocol.codeMatches(pending.expectedCode, typedCode)) { "Code incorrect." }
+        require(LinkProtocol.codeMatches(pending.expectedCode, typedCode)) { Tr.s(R.string.code_incorrect) }
         mutex.withLock {
             val current = verifiedDevices(me(), force = true)
-            val id = DeviceList.freeId(current.keys) ?: throw IllegalStateException("4 appareils liés au plus.")
+            val id = DeviceList.freeId(current.keys) ?: throw IllegalStateException(Tr.s(R.string.n4_appareils_lies_au_plus_3))
             publishOwnList(current + (id to pending.identity))
             store.setNames(store.names.value + (id to pending.name))
             val answer = LinkProtocol.Answer(
@@ -407,7 +409,7 @@ class DeviceManager(
             } finally {
                 plain.fill(0)
             }
-            store.addAlert("Appareil « ${pending.name} » lié (n° $id). Aucun message passé ne lui a été transmis.")
+            store.addAlert(Tr.s(R.string.appareil_lie_aucun_message_passe, pending.name, id))
             id
         }
     }
@@ -424,11 +426,11 @@ class DeviceManager(
 
     /** Scanne le QR de l'appareil principal : identité propre, réponse scellée, code à afficher. */
     suspend fun join(qrText: String): Result<JoinState> = runCatching {
-        val qr = LinkProtocol.parseQr(qrText) ?: throw IllegalArgumentException("Ce n'est pas un QR de liaison Tessera.")
-        require(qr.uid == me()) { "Ce QR vient d'un autre compte : connecte-toi au même compte que ton téléphone principal." }
-        val doc = dt.getLink().getOrThrow() ?: throw IllegalStateException("Liaison expirée : affiche un nouveau QR sur ton téléphone principal.")
-        require(eq(doc.ephemeral, qr.ephemeral)) { "La clé du serveur ne correspond pas au QR : liaison refusée." }
-        require(doc.response == null) { "Ce QR a déjà servi : affiche-en un nouveau." }
+        val qr = LinkProtocol.parseQr(qrText) ?: throw IllegalArgumentException(Tr.s(R.string.ce_est_pas_qr_liaison))
+        require(qr.uid == me()) { Tr.s(R.string.ce_qr_vient_autre_compte) }
+        val doc = dt.getLink().getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.liaison_expiree_affiche_nouveau_qr))
+        require(eq(doc.ephemeral, qr.ephemeral)) { Tr.s(R.string.cle_serveur_ne_correspond_pas) }
+        require(doc.response == null) { Tr.s(R.string.ce_qr_deja_servi_affiche) }
         crypto.ensureIdentity()
         val myIk = crypto.publicBundle().identityKey
         val response = LinkProtocol.Response(LinkProtocol.b64(qr.secret), LinkProtocol.b64(myIk), deviceName())
@@ -445,33 +447,33 @@ class DeviceManager(
     /** Attend la confirmation de l'appareil principal, vérifie tout, puis met cet appareil en service. */
     suspend fun awaitAnswer(state: JoinState): Result<Int> = runCatching {
         val doc = withTimeoutOrNull(LinkProtocol.VALIDITY_MS) { dt.watchLink().first { it == null || it.answer != null } }
-            ?: throw IllegalStateException("Liaison expirée : recommence.")
-        val sealed = doc.answer ?: throw IllegalStateException("Liaison annulée ou expirée.")
+            ?: throw IllegalStateException(Tr.s(R.string.liaison_expiree_recommence))
+        val sealed = doc.answer ?: throw IllegalStateException(Tr.s(R.string.liaison_annulee_ou_expiree))
         val plain = try {
             crypto.openSealed(sealed)
         } catch (e: Exception) {
-            throw IllegalStateException("Réponse illisible : liaison refusée.")
+            throw IllegalStateException(Tr.s(R.string.reponse_illisible_liaison_refusee))
         }
         val a = try {
             json.decodeFromString(LinkProtocol.Answer.serializer(), plain.toString(Charsets.UTF_8))
         } finally {
             plain.fill(0)
         }
-        require(eq(LinkProtocol.unb64(a.s), state.secret) && a.u == me() && a.d in DeviceList.LINKED_IDS) { "Réponse non liée à ce QR : liaison refusée." }
-        val aik = LinkProtocol.unb64(a.aik)?.takeIf { it.size == 33 } ?: throw IllegalStateException("Clé du compte invalide.")
-        val published = transport.fetchIdentityKey(me()) ?: throw IllegalStateException("Réseau indisponible : réessaie.")
-        require(eq(published, aik)) { "La clé du compte ne correspond pas à celle publiée : liaison refusée." }
+        require(eq(LinkProtocol.unb64(a.s), state.secret) && a.u == me() && a.d in DeviceList.LINKED_IDS) { Tr.s(R.string.reponse_non_liee_ce_qr) }
+        val aik = LinkProtocol.unb64(a.aik)?.takeIf { it.size == 33 } ?: throw IllegalStateException(Tr.s(R.string.cle_compte_invalide))
+        val published = transport.fetchIdentityKey(me()) ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible_reessaie))
+        require(eq(published, aik)) { Tr.s(R.string.cle_compte_ne_correspond_pas) }
         val myIk = crypto.publicBundle().identityKey
-        val remote = dt.fetchList(me()).getOrThrow() ?: throw IllegalStateException("Liste d'appareils absente.")
+        val remote = dt.fetchList(me()).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.liste_appareils_absente))
         val v = DeviceList.verify(me(), remote.list, remote.signature, remote.version, aik, 0, crypto::verify)
-        require(v is DeviceList.Verdict.Valid && eq(v.devices[a.d], myIk)) { "Cet appareil n'est pas dans la liste signée : liaison refusée." }
+        require(v is DeviceList.Verdict.Valid && eq(v.devices[a.d], myIk)) { Tr.s(R.string.cet_appareil_est_pas_dans) }
         store.accountIdentity = b64.encodeToString(aik)
         store.setRole(DeviceRole.LINKED, a.d)
         store.saveKnown(me(), KnownList(v.body.v, v.devices.mapValues { b64.encodeToString(it.value) }, System.currentTimeMillis()), own = true)
         applySync(a.sync)
         dt.putDeviceBundle(a.d, crypto.publicBundle()).getOrThrow()
         dt.deleteLink()
-        store.addAlert("Cet appareil est lié à ton compte (n° ${a.d}). Les messages passés ne sont pas transférés.")
+        store.addAlert(Tr.s(R.string.cet_appareil_est_lie_compte, a.d))
         a.d
     }
 
@@ -499,11 +501,11 @@ class DeviceManager(
                         if (!eq(v.devices[myDevice()], mine)) _revoked.value = true
                     }
                 }
-                is DeviceList.Verdict.Rollback -> refused(me(), true, "une ancienne liste d'appareils a été rejouée")
+                is DeviceList.Verdict.Rollback -> refused(me(), true, Tr.s(R.string.ancienne_liste_appareils_ete_rejouee))
                 else -> {
                     // Nouveau téléphone principal (nouvelle clé) : l'ancienne liste, signée par l'ancienne
                     // clé, est simplement remplacée par une liste vide. Sinon : falsification → alerte.
-                    if (!(isPrimary && known == null)) refused(me(), true, "liste d'appareils modifiée sans ta signature (appareil fantôme)")
+                    if (!(isPrimary && known == null)) refused(me(), true, Tr.s(R.string.liste_appareils_modifiee_sans_signature))
                     if (isPrimary) mutex.withLock { runCatching { publishOwnList(decode(known)) } }
                 }
             }

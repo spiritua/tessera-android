@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.emoji
 
+import androidx.annotation.StringRes
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -32,12 +35,16 @@ import kotlin.math.sin
  * Emojis maison Tessera (portage de la structure de pe/emoji : couleur × yeux × bouche × accessoire,
  * chacun animé). Corps = pièce de puzzle. Les emojis et réactions ne sont JAMAIS chiffrés ni brouillés.
  */
-enum class EyeStyle(val label: String) { POINTS("Points"), JOIE("Joyeux"), DODO("Endormis"), CLIN("Clin d'œil"), COEURS("Cœurs"), GRANDS("Grands yeux"), CROIX("Croix"), FACHE("Fâchés") }
-enum class MouthStyle(val label: String) { SOURIRE("Sourire"), RIRE("Rire"), LANGUE("Rire langue"), NEUTRE("Neutre"), TRISTE("Triste"), OH("Oh !"), VAGUE("Ondulée"), DENTS("Dents serrées") }
-enum class Extra(val label: String) { AUCUN("Aucun"), LARMES("Larmes"), JOUES("Joues roses"), AUREOLE("Auréole"), COEURS("Petits cœurs") }
+enum class EyeStyle(@StringRes val labelRes: Int) { POINTS(R.string.points), JOIE(R.string.joyeux), DODO(R.string.endormis), CLIN(R.string.clin_d_oeil), COEURS(R.string.coeurs), GRANDS(R.string.grands_yeux), CROIX(R.string.croix), FACHE(R.string.faches);
+    val label: String get() = Tr.s(labelRes) }
+enum class MouthStyle(@StringRes val labelRes: Int) { SOURIRE(R.string.sourire), RIRE(R.string.rire), LANGUE(R.string.rire_langue), NEUTRE(R.string.neutre), TRISTE(R.string.triste), OH(R.string.oh), VAGUE(R.string.ondulee), DENTS(R.string.dents_serrees);
+    val label: String get() = Tr.s(labelRes) }
+enum class Extra(@StringRes val labelRes: Int) { AUCUN(R.string.aucun), LARMES(R.string.larmes), JOUES(R.string.joues_roses), AUREOLE(R.string.aureole), COEURS(R.string.petits_coeurs);
+    val label: String get() = Tr.s(labelRes) }
 enum class Anim { BOB, SHAKE, WOBBLE, ANGRY, BREATHE }
 
-data class TesseraEmoji(val id: Int, val colorName: String, val color: Color, val eyes: EyeStyle, val mouth: MouthStyle, val extra: Extra) {
+data class TesseraEmoji(val id: Int, @StringRes val colorRes: Int, val color: Color, val eyes: EyeStyle, val mouth: MouthStyle, val extra: Extra) {
+    val colorName: String get() = Tr.s(colorRes)
     val label: String get() = "$colorName · ${eyes.label} · ${mouth.label}" + if (extra != Extra.AUCUN) " · ${extra.label}" else ""
     /** Même règle que la démo : fâché/dents = colère, rire/langue = secousse, endormi = respiration. */
     val anim: Anim get() = when {
@@ -51,9 +58,9 @@ data class TesseraEmoji(val id: Int, val colorName: String, val color: Color, va
 
 object EmojiCatalog {
     val COLORS = listOf(
-        "Soleil" to Color(0xFFFFB36B), "Corail" to Color(0xFFFF6B4A), "Menthe" to Color(0xFF7FE0C4), "Violet" to Color(0xFF6A5CFF),
-        "Rose" to Color(0xFFE2557A), "Citron" to Color(0xFFFFD84A), "Ciel" to Color(0xFF4FC3FF), "Pomme" to Color(0xFF9BE36B),
-        "Lilas" to Color(0xFFC78BFF), "Sable" to Color(0xFFF5C99B), "Cacao" to Color(0xFF8A5A3C), "Bonbon" to Color(0xFFFF9EC7),
+        R.string.soleil to Color(0xFFFFB36B), R.string.corail to Color(0xFFFF6B4A), R.string.menthe to Color(0xFF7FE0C4), R.string.violet to Color(0xFF6A5CFF),
+        R.string.rose to Color(0xFFE2557A), R.string.citron to Color(0xFFFFD84A), R.string.ciel to Color(0xFF4FC3FF), R.string.pomme to Color(0xFF9BE36B),
+        R.string.lilas to Color(0xFFC78BFF), R.string.sable to Color(0xFFF5C99B), R.string.cacao to Color(0xFF8A5A3C), R.string.bonbon to Color(0xFFFF9EC7),
     )
 
     /** Catalogue déterministe : toutes les combinaisons couleur × yeux × bouche, puis variantes à accessoire. */

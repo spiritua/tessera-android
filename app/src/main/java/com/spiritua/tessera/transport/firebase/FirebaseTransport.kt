@@ -1,5 +1,7 @@
 package com.spiritua.tessera.transport.firebase
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -50,18 +52,18 @@ class FirebaseTransport(
     private val deviceBox: () -> Int = { 1 },
 ) : Transport {
     override val isRemote = true
-    override val label = "Serveur Tessera (Firebase)"
+    override val label: String get() = Tr.s(R.string.serveur_tessera_firebase)
 
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
 
-    private fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException("Non connecté")
+    private fun me(): String = auth.currentUser?.uid ?: throw IllegalStateException(Tr.s(R.string.non_connecte))
 
     // ------------------------------------------------------------------ Compte
 
     override suspend fun signUp(email: String, password: String): AuthOutcome = try {
         val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
-        val user = res.user ?: throw IllegalStateException("Compte non créé")
+        val user = res.user ?: throw IllegalStateException(Tr.s(R.string.compte_non_cree))
         runCatching { user.sendEmailVerification().await() }
         AuthOutcome.Ok(user.uid, user.isEmailVerified)
     } catch (e: Exception) {
@@ -70,7 +72,7 @@ class FirebaseTransport(
 
     override suspend fun signIn(email: String, password: String): AuthOutcome = try {
         val res = auth.signInWithEmailAndPassword(email.trim(), password).await()
-        val user = res.user ?: throw IllegalStateException("Connexion refusée")
+        val user = res.user ?: throw IllegalStateException(Tr.s(R.string.connexion_refusee))
         AuthOutcome.Ok(user.uid, user.isEmailVerified)
     } catch (e: Exception) {
         AuthOutcome.Failure(FirebaseErrors.french(e))
@@ -111,7 +113,7 @@ class FirebaseTransport(
 
     override suspend fun signInWithGoogle(idToken: String): AuthOutcome = try {
         val res = auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-        val user = res.user ?: throw IllegalStateException("Connexion refusée")
+        val user = res.user ?: throw IllegalStateException(Tr.s(R.string.connexion_refusee))
         // Les règles exigent email_verified : un compte Google l'a toujours, mais on rafraîchit le jeton.
         runCatching { user.getIdToken(true).await() }
         AuthOutcome.Ok(user.uid, user.isEmailVerified)
@@ -127,7 +129,7 @@ class FirebaseTransport(
     // ------------------------------------------------------------------ Profil, pseudo, clés
 
     override suspend fun claimHandle(handle: String): Result<Unit> = runCatching {
-        require(Schema.HANDLE_REGEX.matches(handle)) { "Pseudo invalide" }
+        require(Schema.HANDLE_REGEX.matches(handle)) { Tr.s(R.string.pseudo_invalide) }
         val uid = me()
         val batch = db.batch()
         batch.set(
@@ -145,7 +147,7 @@ class FirebaseTransport(
     }.getOrNull()
 
     override suspend fun publishKeys(bundle: CryptoEngine.PublicBundle): Result<Unit> = runCatching {
-        require(bundle.isAcceptable()) { "Paquet de clés incomplet (prékey Kyber obligatoire)" }
+        require(bundle.isAcceptable()) { Tr.s(R.string.paquet_cles_incomplet_prekey_kyber) }
         val ref = db.collection(Schema.KEYS).document(me())
         val existing = ref.get().await()
         val sameIdentity = existing.exists() &&
@@ -236,7 +238,7 @@ class FirebaseTransport(
     // ------------------------------------------------------------------ Demandes de contact
 
     override suspend fun sendContactRequest(toUid: String, envelope: ByteArray): Result<Unit> = runCatching {
-        require(envelope.size in Schema.REQUEST_SIZES) { "Taille de demande refusée" }
+        require(envelope.size in Schema.REQUEST_SIZES) { Tr.s(R.string.taille_demande_refusee) }
         val rid = Ids.random()
         val ref = db.collection(Schema.REQ).document(toUid).collection(Schema.ITEMS).document(rid)
         withQuota(Schema.Quota.request(toUid, rid)) { b ->
@@ -323,7 +325,7 @@ class FirebaseTransport(
 
     /** Quota de la fenêtre de 10 min (ou du jour) atteint : [waitMs] avant de pouvoir réécrire. */
     class QuotaWait(val waitMs: Long, val daily: Boolean, detail: String? = null) :
-        IllegalStateException(detail ?: if (daily) "Quota du jour atteint (600 envois par 24 h)" else "Quota atteint : reprise dans quelques minutes")
+        IllegalStateException(detail ?: if (daily) Tr.s(R.string.quota_jour_atteint_600_envois) else Tr.s(R.string.quota_atteint_reprise_dans_quelques))
 
     /**
      * [chunks] > 0 : en-tête de pièce jointe, qui réserve ses morceaux dans la fenêtre de volume
@@ -372,7 +374,7 @@ class FirebaseTransport(
                     stillOpen && cn + chunks <= VOLUME_MAX -> { data["cs"] = cs!!; data["cn"] = cn + chunks }
                     else -> throw QuotaWait(
                         cs!!.toDate().time + VOLUME_WINDOW_MS + 120_000L - nowMs, daily = true,
-                        detail = "Volume du jour atteint (192 Mio de pièces jointes par 24 h)",
+                        detail = Tr.s(R.string.volume_jour_atteint_192_mio),
                     )
                 }
             }
@@ -385,7 +387,7 @@ class FirebaseTransport(
     private fun exp24(): Timestamp = Timestamp(Date(System.currentTimeMillis() + 23L * 3_600_000 + 50 * 60_000))
 
     override suspend fun send(toUid: String, accessKey: ByteArray, envelope: ByteArray, retractHash: ByteArray): Result<String> = runCatching {
-        require(envelope.size in Schema.ENVELOPE_SIZES) { "Taille d'enveloppe refusée" }
+        require(envelope.size in Schema.ENVELOPE_SIZES) { Tr.s(R.string.taille_enveloppe_refusee) }
         require(accessKey.size == 32 && retractHash.size == 32)
         val mid = Ids.random()
         val ref = db.collection(Schema.MAIL).document(toUid).collection(Schema.ITEMS).document(mid)
@@ -494,7 +496,7 @@ class FirebaseTransport(
         framed[3] = ciphertext.size.toByte()
         ciphertext.copyInto(framed, 4)
         val n = (framed.size + Schema.CHUNK_SIZE - 1) / Schema.CHUNK_SIZE
-        require(n in 1..Schema.MAX_CHUNKS) { "Fichier trop gros (16 Mio max)" }
+        require(n in 1..Schema.MAX_CHUNKS) { Tr.s(R.string.fichier_trop_gros_16_mio_2) }
         val bid = Ids.random()
         val head = db.collection(Schema.BLOBS).document(bid)
         val exp = exp24()
@@ -548,7 +550,7 @@ class FirebaseTransport(
 
     override suspend fun downloadBlob(blobId: String): Result<ByteArray> = runCatching {
         val head = db.collection(Schema.BLOBS).document(blobId).get().await()
-        val n = head.getLong("n")?.toInt() ?: throw NoSuchElementException("Blob effacé")
+        val n = head.getLong("n")?.toInt() ?: throw NoSuchElementException(Tr.s(R.string.blob_efface))
         val all = ByteArray(n * Schema.CHUNK_SIZE)
         for (i in 0 until n) {
             val c = db.collection(Schema.BLOBS).document(blobId).collection(Schema.CHUNKS).document(i.toString()).get().await()
@@ -606,7 +608,7 @@ class FirebaseTransport(
             "by" to me(), "t" to targetUid, "r" to reason, "at" to FieldValue.serverTimestamp(),
         )
         if (evidence != null) {
-            require(evidence.size in EvidenceSealer.SIZES) { "Preuves : taille refusée" }
+            require(evidence.size in EvidenceSealer.SIZES) { Tr.s(R.string.preuves_taille_refusee) }
             data["ev"] = Blob.fromBytes(evidence)
             data["k"] = Blob.fromBytes(evidence.copyOfRange(4, 12))
         }
@@ -617,7 +619,7 @@ class FirebaseTransport(
         val ds = cap.getTimestamp("ds")
         val dn = cap.getLong("dn") ?: 0L
         val reset = !cap.exists() || ds == null || System.currentTimeMillis() >= ds.toDate().time + 24 * 3_600_000L
-        if (!reset && dn >= REPORTS_PER_DAY) throw IllegalStateException("Plafond atteint : 10 signalements par 24 h.")
+        if (!reset && dn >= REPORTS_PER_DAY) throw IllegalStateException(Tr.s(R.string.plafond_atteint_10_signalements_par))
         capData["ds"] = if (reset) FieldValue.serverTimestamp() else ds!!
         capData["dn"] = if (reset) 1L else dn + 1
         capData["m"] = label
@@ -640,8 +642,8 @@ class FirebaseTransport(
     }
 
     override suspend fun reauthenticatePassword(password: String): Result<Unit> = runCatching {
-        val user = auth.currentUser ?: throw IllegalStateException("Non connecté")
-        val email = user.email ?: throw IllegalStateException("Adresse e-mail inconnue")
+        val user = auth.currentUser ?: throw IllegalStateException(Tr.s(R.string.non_connecte))
+        val email = user.email ?: throw IllegalStateException(Tr.s(R.string.adresse_e_mail_inconnue))
         try {
             user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
         } catch (e: Exception) {
@@ -651,7 +653,7 @@ class FirebaseTransport(
     }
 
     override suspend fun reauthenticateGoogle(idToken: String): Result<Unit> = runCatching {
-        val user = auth.currentUser ?: throw IllegalStateException("Non connecté")
+        val user = auth.currentUser ?: throw IllegalStateException(Tr.s(R.string.non_connecte))
         try {
             user.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).await()
         } catch (e: Exception) {

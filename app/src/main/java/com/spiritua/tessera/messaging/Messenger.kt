@@ -1,5 +1,7 @@
 package com.spiritua.tessera.messaging
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.Contact
@@ -58,7 +60,7 @@ class Messenger(
     private fun me(): String = account.state.value.uid
     private fun myHandle(): String = account.state.value.handle
     private fun myAccessKey(): ByteArray =
-        mailboxKeys.get(ACCESS_KEY) ?: throw IllegalStateException("Boîte non configurée")
+        mailboxKeys.get(ACCESS_KEY) ?: throw IllegalStateException(Tr.s(R.string.boite_non_configuree))
 
     // ================================================================== QR code de contact
 
@@ -76,12 +78,12 @@ class Messenger(
      * @return le pseudo du contact.
      */
     suspend fun addFromQr(payload: String): Result<String> = runCatching {
-        val qr = parseQr(payload) ?: throw IllegalArgumentException("Ce QR n'est pas un QR Tessera.")
-        require(qr.uid != me()) { "C'est ton propre QR." }
+        val qr = parseQr(payload) ?: throw IllegalArgumentException(Tr.s(R.string.ce_qr_est_pas_qr))
+        require(qr.uid != me()) { Tr.s(R.string.c_est_propre_qr) }
         val published = transport.fetchIdentityKey(qr.uid)
-            ?: throw IllegalStateException("Compte introuvable ou réseau indisponible.")
+            ?: throw IllegalStateException(Tr.s(R.string.compte_introuvable_ou_reseau_indisponibl))
         if (!MessageDigest.isEqual(published, qr.identityKey)) {
-            throw IllegalStateException("La clé de ce QR ne correspond pas à celle du serveur : contact NON ajouté. Demande-lui un QR à jour.")
+            throw IllegalStateException(Tr.s(R.string.cle_ce_qr_ne_correspond))
         }
         val existing = vault.contact(qr.uid)
         crypto.trustPeerIdentity(qr.uid, qr.identityKey)
@@ -95,7 +97,7 @@ class Messenger(
         // Il ne connaît peut-être pas encore notre clé d'accès : on la lui remet, scellée (sans elle,
         // il ne pourrait pas nous répondre et nos messages seraient ignorés chez lui).
         sendControl(qr.uid, SealedContent.HELLO).onFailure {
-            throw IllegalStateException("@${qr.handle} est ajouté, mais ta clé n'a pas pu lui être remise (réseau ou quota). Scanne à nouveau son QR.")
+            throw IllegalStateException(Tr.s(R.string.est_ajoute_mais_cle_pas, qr.handle))
         }
         qr.handle
     }
@@ -105,17 +107,17 @@ class Messenger(
     /** Envoie une demande de contact scellée à @pseudo (contact « non vérifié » jusqu'à vérification). */
     suspend fun requestByHandle(rawHandle: String): Result<String> = runCatching {
         val handle = rawHandle.trim().removePrefix("@").lowercase()
-        require(Schema.HANDLE_REGEX.matches(handle)) { "Pseudo invalide (3 à 20 caractères a-z, 0-9, _)." }
-        require(handle != myHandle()) { "C'est ton propre pseudo." }
-        val uid = transport.lookupHandle(handle) ?: throw IllegalStateException("Aucun compte @$handle (ou réseau indisponible).")
+        require(Schema.HANDLE_REGEX.matches(handle)) { Tr.s(R.string.pseudo_invalide_3_20_caracteres) }
+        require(handle != myHandle()) { Tr.s(R.string.c_est_propre_pseudo) }
+        val uid = transport.lookupHandle(handle) ?: throw IllegalStateException(Tr.s(R.string.aucun_compte_ou_reseau_indisponible, handle))
         val existing = vault.contact(uid)
-        if (existing?.status == Contact.ACTIVE) throw IllegalStateException("@$handle est déjà dans tes liens.")
+        if (existing?.status == Contact.ACTIVE) throw IllegalStateException(Tr.s(R.string.est_deja_dans_liens, handle))
         if (existing?.status == Contact.RECEIVED) {
             // Il nous a déjà écrit : accepter suffit.
             acceptRequest(uid).getOrThrow()
             return@runCatching handle
         }
-        val ik = transport.fetchIdentityKey(uid) ?: throw IllegalStateException("Clés de @$handle introuvables.")
+        val ik = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.cles_introuvables, handle))
         val content = SealedContent(
             Ids.random(), SealedContent.REQUEST, sentAt = System.currentTimeMillis(),
             handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
@@ -173,8 +175,8 @@ class Messenger(
 
     /** J'accepte : je lui remets MA clé d'accès (scellée) dans sa boîte. */
     suspend fun acceptRequest(uid: String): Result<Unit> = runCatching {
-        val c = vault.contact(uid) ?: throw IllegalStateException("Demande introuvable")
-        require(c.status == Contact.RECEIVED) { "Rien à accepter" }
+        val c = vault.contact(uid) ?: throw IllegalStateException(Tr.s(R.string.demande_introuvable))
+        require(c.status == Contact.RECEIVED) { Tr.s(R.string.rien_accepter) }
         vault.upsertContact(c.copy(status = Contact.ACTIVE, viaQr = false))
         sendControl(uid, SealedContent.ACCEPT).onFailure { e ->
             vault.upsertContact(c)
@@ -188,8 +190,8 @@ class Messenger(
     }
 
     private suspend fun sendControl(uid: String, kind: String): Result<Unit> = runCatching {
-        val c = vault.contact(uid) ?: throw IllegalStateException("Contact inconnu")
-        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException("Clé d'accès inconnue")
+        val c = vault.contact(uid) ?: throw IllegalStateException(Tr.s(R.string.contact_inconnu))
+        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException(Tr.s(R.string.cle_acces_inconnue))
         val content = SealedContent(
             Ids.random(), kind, sentAt = System.currentTimeMillis(),
             handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
@@ -333,10 +335,10 @@ class Messenger(
     }
 
     private suspend fun ready(uid: String): Pair<Contact, ByteArray> {
-        val c = vault.contact(uid) ?: throw IllegalStateException("Contact inconnu")
-        if (c.blocked) throw IllegalStateException("Contact bloqué")
-        if (c.status != Contact.ACTIVE) throw IllegalStateException("Le contact n'a pas encore accepté")
-        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException("Clé d'accès inconnue")
+        val c = vault.contact(uid) ?: throw IllegalStateException(Tr.s(R.string.contact_inconnu))
+        if (c.blocked) throw IllegalStateException(Tr.s(R.string.contact_bloque_2))
+        if (c.status != Contact.ACTIVE) throw IllegalStateException(Tr.s(R.string.contact_pas_encore_accepte))
+        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException(Tr.s(R.string.cle_acces_inconnue))
         if (!checkIdentity(uid)) throw IdentityMismatchException()
         return c to ak
     }
@@ -381,7 +383,7 @@ class Messenger(
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Result<Unit> = runCatching {
         require(kind != Kind.TEXT)
-        require(bytes.size <= MAX_MEDIA_BYTES) { "Fichier trop gros (16 Mio maximum)." }
+        require(bytes.size <= MAX_MEDIA_BYTES) { Tr.s(R.string.fichier_trop_gros_16_mio) }
         val (c, ak) = ready(uid)
         val k = when (kind) {
             Kind.IMAGE -> SealedContent.IMAGE
@@ -442,7 +444,7 @@ class Messenger(
 
     /** Vidéo reçue : descripteur déchiffré localement, chiffré téléchargé, lecture à la volée. */
     suspend fun openVideo(m: ChatMessage): Result<com.spiritua.tessera.media.SealedVideo> = runCatching {
-        val media = m.media ?: throw IllegalStateException("Message effacé")
+        val media = m.media ?: throw IllegalStateException(Tr.s(R.string.message_efface))
         require(m.kind == Kind.VIDEO && m.remote)
         val plain = media.open()
         val content = try {
@@ -455,7 +457,7 @@ class Messenger(
 
     /** Contenu clair à afficher (après biométrie) : texte, ou pièce jointe téléchargée et déchiffrée. */
     suspend fun openPayload(m: ChatMessage): Result<ByteArray> = runCatching {
-        val media = m.media ?: throw IllegalStateException("Message effacé")
+        val media = m.media ?: throw IllegalStateException(Tr.s(R.string.message_efface))
         val plain = media.open()
         if (!m.remote) return@runCatching plain
         val content = try {
@@ -479,18 +481,18 @@ class Messenger(
 
     /** Demande de retrait (5 min, non ouvert, « lu » visible des deux côtés : vérifié par le serveur). */
     suspend fun retract(messageId: String): Result<Unit> = runCatching {
-        val m = vault.message(messageId) ?: throw IllegalStateException("Message introuvable")
-        require(m.fromMe) { "Seuls tes messages peuvent être retirés" }
+        val m = vault.message(messageId) ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        require(m.fromMe) { Tr.s(R.string.seuls_messages_peuvent_etre_retires) }
         val verdict = RetractionRule.senderCheck(m.sentAt, System.currentTimeMillis(), !account.state.value.readStatusVisible)
         when (verdict) {
             RetractionRule.Verdict.ALLOWED -> Unit
-            RetractionRule.Verdict.READ_STATUS_HIDDEN -> throw IllegalStateException("Retrait impossible : ton statut « lu » est masqué.")
-            else -> throw IllegalStateException("Retrait impossible : plus de 5 minutes.")
+            RetractionRule.Verdict.READ_STATUS_HIDDEN -> throw IllegalStateException(Tr.s(R.string.retrait_impossible_statut_lu_est_2))
+            else -> throw IllegalStateException(Tr.s(R.string.retrait_impossible_plus_5_minutes))
         }
-        val sid = m.serverId ?: throw IllegalStateException("Message non envoyé")
-        val secret = m.retractSecret ?: throw IllegalStateException("Secret de retrait absent")
+        val sid = m.serverId ?: throw IllegalStateException(Tr.s(R.string.message_non_envoye))
+        val secret = m.retractSecret ?: throw IllegalStateException(Tr.s(R.string.secret_retrait_absent))
         transport.requestRetraction(m.linkId, sid, secret).getOrElse {
-            throw IllegalStateException("Retrait refusé par le serveur : déjà ouvert, délai dépassé, ou statut « lu » masqué chez ton contact.")
+            throw IllegalStateException(Tr.s(R.string.retrait_refuse_par_serveur_deja))
         }
         runCatching { messages.devices?.retractCopies(sid, secret) } // copies des appareils liés
         vault.updateMessage(messageId) { it.copy(retractState = Retract.PENDING) }
@@ -562,7 +564,7 @@ class Messenger(
 
     /** L'utilisateur prend acte du changement de clé : nouvelle clé épinglée, NON vérifiée. */
     suspend fun acceptNewIdentity(uid: String): Result<Unit> = runCatching {
-        val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException("Réseau indisponible")
+        val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible))
         crypto.trustPeerIdentity(uid, published)
         vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false) }
     }
@@ -582,7 +584,7 @@ class Messenger(
         told
     }
 
-    fun displayName(uid: String): String = vault.contact(uid)?.handle?.let { "@$it" } ?: "Contact"
+    fun displayName(uid: String): String = vault.contact(uid)?.handle?.let { "@$it" } ?: Tr.s(R.string.contact)
 
     companion object {
         const val ACCESS_KEY = "accessKey"

@@ -1,6 +1,10 @@
 package com.spiritua.tessera.ui.screens
 
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,15 +25,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.spiritua.tessera.R
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.Pill
@@ -45,14 +52,18 @@ import java.util.Locale
  * Documents légaux embarqués (app/src/main/assets/legal/{fr,en}/{fichier}.md).
  * Source : docs/legal/ — les copies des assets doivent rester identiques.
  */
-enum class LegalDoc(val file: String, val titleFr: String, val titleEn: String, val blurbFr: String, val blurbEn: String) {
-    TERMS("cgu", "Conditions d'utilisation", "Terms of Use", "Âge minimum, interdits, signalement", "Minimum age, forbidden uses, reporting"),
-    PRIVACY("confidentialite", "Politique de confidentialité", "Privacy Policy", "Ce que Google et nous voyons, durées, vos droits", "What Google and we see, retention, your rights"),
-    NOTICE("mentions", "Mentions légales", "Legal Notice", "Éditeur, hébergeur, licence", "Publisher, host, licence"),
-    DELETION("suppression", "Suppression du compte", "Account deletion", "Supprimer son compte et ses données", "Delete your account and data");
+enum class LegalDoc(val file: String, @StringRes val titleRes: Int, @StringRes val blurbRes: Int) {
+    TERMS("cgu", R.string.legal_terms_title, R.string.legal_terms_blurb),
+    PRIVACY("confidentialite", R.string.legal_privacy_title, R.string.legal_privacy_blurb),
+    NOTICE("mentions", R.string.legal_notice_title, R.string.legal_notice_blurb),
+    DELETION("suppression", R.string.legal_deletion_title, R.string.legal_deletion_blurb);
+}
 
-    fun title(fr: Boolean) = if (fr) titleFr else titleEn
-    fun blurb(fr: Boolean) = if (fr) blurbFr else blurbEn
+/** Ressources dans la langue choisie pour les documents (fr ou en), indépendamment de la langue de l'appli. */
+private fun legalResources(context: Context, lang: String): Resources {
+    val config = Configuration(context.resources.configuration)
+    config.setLocale(Locale.forLanguageTag(lang))
+    return context.createConfigurationContext(config).resources
 }
 
 /**
@@ -62,7 +73,12 @@ enum class LegalDoc(val file: String, val titleFr: String, val titleEn: String, 
  */
 @Composable
 fun LegalScreen(onBack: () -> Unit, initial: LegalDoc? = null) {
-    var french by rememberSaveable { mutableStateOf(Locale.getDefault().language != "en") }
+    // Langue des documents : celle de l'appli (anglais si l'appli est en anglais, français sinon) ;
+    // la pastille FR · EN permet de lire l'autre version.
+    val appLang = LocalConfiguration.current.locales[0].language
+    var french by rememberSaveable { mutableStateOf(appLang != "en") }
+    val context = LocalContext.current
+    val res = remember(french) { legalResources(context, if (french) "fr" else "en") }
     var openName by rememberSaveable { mutableStateOf(initial?.name) }
     val open = openName?.let { n -> LegalDoc.entries.firstOrNull { it.name == n } }
 
@@ -77,40 +93,40 @@ fun LegalScreen(onBack: () -> Unit, initial: LegalDoc? = null) {
     Backdrop {
         if (open == null) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                TopBar(if (french) "Informations légales" else "Legal information", if (french) "Projets à faire relire par un juriste" else "Drafts pending legal review", onBack = onBack, trailing = langToggle)
+                TopBar(res.getString(R.string.legal_info_title), res.getString(R.string.legal_drafts_note), onBack = onBack, trailing = langToggle)
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionTitle(if (french) "Documents" else "Documents")
+                    SectionTitle(res.getString(R.string.legal_documents))
                     LegalDoc.entries.forEach { doc ->
                         GlassCard(Modifier.fillMaxWidth(), onClick = { openName = doc.name }) {
-                            Text(doc.title(french), style = TType.Heading)
+                            Text(res.getString(doc.titleRes), style = TType.Heading)
                             Spacer(Modifier.height(2.dp))
-                            Text(doc.blurb(french), style = TType.Small)
+                            Text(res.getString(doc.blurbRes), style = TType.Small)
                         }
                     }
                 }
             }
         } else {
-            LegalDocument(open, french, onClose = closeDoc, langToggle = langToggle)
+            LegalDocument(open, french, res, onClose = closeDoc, langToggle = langToggle)
         }
     }
 }
 
 @Composable
-private fun LegalDocument(doc: LegalDoc, french: Boolean, onClose: () -> Unit, langToggle: @Composable () -> Unit) {
+private fun LegalDocument(doc: LegalDoc, french: Boolean, res: Resources, onClose: () -> Unit, langToggle: @Composable () -> Unit) {
     val context = LocalContext.current
     val lang = if (french) "fr" else "en"
     val blocks by produceState<List<MdBlock>?>(null, doc, lang) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 context.assets.open("legal/$lang/${doc.file}.md").bufferedReader(Charsets.UTF_8).use { parseMarkdown(it.readText()) }
-            }.getOrElse { listOf(MdBlock(MdKind.Paragraph, if (french) "Document introuvable." else "Document not found.")) }
+            }.getOrElse { listOf(MdBlock(MdKind.Paragraph, res.getString(R.string.legal_not_found))) }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar(doc.title(french), onBack = onClose, trailing = langToggle)
+        TopBar(res.getString(doc.titleRes), onBack = onClose, trailing = langToggle)
         val list = blocks
         if (list == null) {
-            Text(if (french) "Chargement…" else "Loading…", style = TType.Small, modifier = Modifier.padding(20.dp))
+            Text(res.getString(R.string.chargement), style = TType.Small, modifier = Modifier.padding(20.dp))
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().navigationBarsPadding(),

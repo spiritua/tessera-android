@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,12 +69,12 @@ fun AdultDeclaration(container: AppContainer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TIcon(TIcons.Alert, tint = TColors.Gold)
             Spacer(Modifier.width(10.dp))
-            Text("Défi photo réservé aux 18 ans et plus", style = TType.Heading)
+            Text(stringResource(R.string.defi_photo_reserve_aux_18), style = TType.Heading)
         }
         Spacer(Modifier.height(6.dp))
-        Text("Les défis sont des photos, souvent de soi. Ils sont réservés aux personnes majeures. Une fausse déclaration engage ta responsabilité ; tout abus peut être signalé.", style = TType.Body)
+        Text(stringResource(R.string.defis_sont_photos_souvent_soi), style = TType.Body)
         Spacer(Modifier.height(10.dp))
-        JadeButton("Je déclare avoir 18 ans ou plus", Modifier.fillMaxWidth()) { container.circles.store.setAdult(true) }
+        JadeButton(stringResource(R.string.je_declare_avoir_18_ans), Modifier.fillMaxWidth()) { container.circles.store.setAdult(true) }
     }
 }
 
@@ -82,7 +86,7 @@ fun ChallengesScreen(container: AppContainer, linkId: String, onBack: () -> Unit
     val adult by engine.store.adult.collectAsStateWithLifecycle()
     val all by engine.store.challenges.collectAsStateWithLifecycle()
     val list = all.filter { it.peer == linkId }.sortedByDescending { it.sentAt }
-    val name = container.vault.contact(linkId)?.handle?.let { "@$it" } ?: "ce lien"
+    val name = container.vault.contact(linkId)?.handle?.let { "@$it" } ?: stringResource(R.string.ce_lien)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pieces by remember { mutableIntStateOf(20) }
@@ -93,7 +97,7 @@ fun ChallengesScreen(container: AppContainer, linkId: String, onBack: () -> Unit
         container.sessionLock.endExternal()
         if (uri == null) return@rememberLauncherForActivityResult
         sending = true
-        status = "Préparation de la photo…"
+        status = Tr.s(R.string.preparation_photo)
         scope.launch {
             val jpeg = withContext(Dispatchers.IO) {
                 runCatching { MediaPrep.readUri(context, uri, 40 shl 20).bytes }.getOrNull()?.let { raw ->
@@ -101,68 +105,68 @@ fun ChallengesScreen(container: AppContainer, linkId: String, onBack: () -> Unit
                 }
             }
             if (jpeg == null) {
-                status = "Photo illisible."
+                status = Tr.s(R.string.photo_illisible)
                 sending = false
                 return@launch
             }
-            val r = engine.challenges.send(linkId, jpeg, pieces) { done, total -> status = "Chiffrement et envoi… $done / $total" }
+            val r = engine.challenges.send(linkId, jpeg, pieces) { done, total -> status = Tr.s(R.string.chiffrement_envoi, done, total) }
             jpeg.fill(0)
-            status = if (r.isSuccess) "Défi scellé envoyé à $name." else (r.exceptionOrNull()?.message ?: "Envoi impossible.")
+            status = if (r.isSuccess) Tr.s(R.string.defi_scelle_envoye, name) else (r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible))
             sending = false
         }
     }
 
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar("Défis", "Avec $name · photo à reconstituer", onBack = onBack)
+            TopBar(stringResource(R.string.defis), stringResource(R.string.avec_photo_reconstituer, name), onBack = onBack)
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!engine.available) {
-                    Text("Disponible avec un compte Tessera (mode serveur).", style = TType.Body)
+                    Text(stringResource(R.string.disponible_avec_compte_tessera_mode), style = TType.Body)
                     return@Column
                 }
                 if (!adult) {
                     AdultDeclaration(container)
                 } else {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text("Nouveau défi", style = TType.Heading)
-                        Text("La photo part scellée. $name ne la verra en entier qu'en ayant remis toutes les pièces en place ; son temps te revient chiffré. Tout disparaît en 24 h.", style = TType.Body)
+                        Text(stringResource(R.string.nouveau_defi), style = TType.Heading)
+                        Text(stringResource(R.string.photo_part_scellee_ne_verra, name), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (n in ChallengeRules.LEVELS.keys.sorted()) {
                                 val rot = ChallengeRules.LEVELS.getValue(n).third
                                 Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, if (pieces == n) TColors.Jade else TColors.Line, RoundedCornerShape(14.dp))) {
-                                    GhostButton(if (rot) "$n · pivot" else "$n pièces", color = if (pieces == n) TColors.Jade else TColors.Text2) { pieces = n }
+                                    GhostButton(if (rot) stringResource(R.string.pivot, n) else stringResource(R.string.pieces, n), color = if (pieces == n) TColors.Jade else TColors.Text2) { pieces = n }
                                 }
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        JadeButton("Choisir la photo et envoyer", Modifier.fillMaxWidth(), enabled = !sending) {
+                        JadeButton(stringResource(R.string.choisir_photo_envoyer), Modifier.fillMaxWidth(), enabled = !sending) {
                             container.sessionLock.beginExternal()
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                         status?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                     }
                 }
-                SectionTitle("Défis en cours (24 h)")
-                if (list.isEmpty()) Text("Aucun défi avec $name.", style = TType.Small)
+                SectionTitle(stringResource(R.string.defis_cours_24_h))
+                if (list.isEmpty()) Text(stringResource(R.string.aucun_defi_avec, name), style = TType.Small)
                 list.forEach { c ->
                     GlassCard(Modifier.fillMaxWidth(), onClick = if (!c.fromMe && c.solvedMs == null) ({ onPlay(c.id) }) else null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TIcon(TIcons.Piece, tint = if (c.solvedMs != null) TColors.Jade else TColors.Gold)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(if (c.fromMe) "Envoyé · ${c.pieces} pièces" else "Reçu · ${c.pieces} pièces", style = TType.Label)
+                                Text(if (c.fromMe) stringResource(R.string.envoye_pieces, c.pieces) else stringResource(R.string.recu_pieces, c.pieces), style = TType.Label)
                                 Text(
                                     when {
-                                        c.fromMe && c.solvedMs != null -> "Relevé en ${ChallengeRules.format(c.solvedMs)} · réponse vérifiée"
-                                        c.fromMe -> "En attente de $name"
-                                        c.solvedMs != null -> "Réussi en ${ChallengeRules.format(c.solvedMs)}"
-                                        else -> "Touche pour relever le défi"
+                                        c.fromMe && c.solvedMs != null -> stringResource(R.string.releve_reponse_verifiee, ChallengeRules.format(c.solvedMs))
+                                        c.fromMe -> stringResource(R.string.attente, name)
+                                        c.solvedMs != null -> stringResource(R.string.reussi, ChallengeRules.format(c.solvedMs))
+                                        else -> stringResource(R.string.touche_pour_relever_defi)
                                     },
                                     style = TType.Small,
                                 )
                             }
-                            if (!c.fromMe && c.solvedMs == null) Pill("Relever", TColors.Jade)
+                            if (!c.fromMe && c.solvedMs == null) Pill(stringResource(R.string.relever), TColors.Jade)
                         }
                     }
                 }
@@ -199,10 +203,10 @@ fun ChallengePlayScreen(container: AppContainer, challengeId: String, onBack: ()
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             val from = rec?.let { container.vault.contact(it.peer)?.handle }?.let { "@$it" } ?: "?"
-            TopBar("Défi de $from", rec?.let { "${it.pieces} pièces${if (ChallengeRules.LEVELS[it.pieces]?.third == true) " · touche une pièce pour la faire pivoter" else ""}" }, onBack = onBack)
+            TopBar(stringResource(R.string.defi, from), rec?.let { pluralStringResource(R.plurals.challenge_pieces, it.pieces, it.pieces) + if (ChallengeRules.LEVELS[it.pieces]?.third == true) stringResource(R.string.challenge_rotate_hint) else "" }, onBack = onBack)
             Column(Modifier.padding(horizontal = 20.dp)) {
                 if (rec == null || rec.fromMe) {
-                    Text("Défi expiré ou introuvable.", style = TType.Body)
+                    Text(stringResource(R.string.defi_expire_ou_introuvable), style = TType.Body)
                     return@Column
                 }
                 if (!adult) {
@@ -214,20 +218,20 @@ fun ChallengePlayScreen(container: AppContainer, challengeId: String, onBack: ()
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))) {
                         ChallengeBoardView(
                             b, showImage = phase == 3, modifier = Modifier.fillMaxWidth(),
-                            onProgress = { k, n -> progress = "$k / $n pièces placées" },
+                            onProgress = { k, n -> progress = Tr.s(R.string.pieces_placees, k, n) },
                             onSolved = { ms ->
                                 timeMs = ms
                                 phase = 3
                                 scope.launch {
                                     val r = engine.challenges.solved(rec.id, ms)
-                                    progress = if (r.isSuccess) "Temps envoyé à $from (scellé)." else "Temps non envoyé : ${r.exceptionOrNull()?.message}"
+                                    progress = if (r.isSuccess) Tr.s(R.string.temps_envoye_scelle, from) else Tr.s(R.string.temps_non_envoye, r.exceptionOrNull()?.message)
                                 }
                             },
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    if (phase == 3) Text("Défi réussi en ${ChallengeRules.format(timeMs)} · se rebrouille dans $secondsLeft s", style = TType.Heading.copy(color = TColors.JadeLight))
-                    else Text("Glisse chaque pièce à sa place : elle s'aimante quand elle est proche.", style = TType.Body)
+                    if (phase == 3) Text(stringResource(R.string.defi_reussi_se_rebrouille_dans, ChallengeRules.format(timeMs), secondsLeft), style = TType.Heading.copy(color = TColors.JadeLight))
+                    else Text(stringResource(R.string.glisse_chaque_piece_sa_place), style = TType.Body)
                     Text(progress, style = TType.Small)
                 } else {
                     GlassCard(Modifier.fillMaxWidth()) {
@@ -235,9 +239,9 @@ fun ChallengePlayScreen(container: AppContainer, challengeId: String, onBack: ()
                             TIcon(TIcons.Piece, tint = TColors.Gold, size = 30.dp)
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text(if (phase == 4 || rec.solvedMs != null) "Défi terminé" else "Défi scellé", style = TType.Heading)
+                                Text(if (phase == 4 || rec.solvedMs != null) stringResource(R.string.defi_termine) else stringResource(R.string.defi_scelle), style = TType.Heading)
                                 Text(
-                                    if (phase == 4 || rec.solvedMs != null) "La photo a été effacée de la mémoire." else "La photo n'existe qu'en pièces chiffrées jusqu'à ce que tu commences.",
+                                    if (phase == 4 || rec.solvedMs != null) stringResource(R.string.photo_ete_effacee_memoire) else stringResource(R.string.photo_existe_pieces_chiffrees_jusqu),
                                     style = TType.Small,
                                 )
                             }
@@ -245,7 +249,7 @@ fun ChallengePlayScreen(container: AppContainer, challengeId: String, onBack: ()
                     }
                     Spacer(Modifier.height(14.dp))
                     if (phase != 4 && rec.solvedMs == null) {
-                        JadeButton(if (phase == 1) "Ouverture…" else "Relever le défi", Modifier.fillMaxWidth(), enabled = phase == 0) {
+                        JadeButton(if (phase == 1) stringResource(R.string.ouverture) else stringResource(R.string.relever_defi), Modifier.fillMaxWidth(), enabled = phase == 0) {
                             withUnlock(container, activity, onOk = {
                                 phase = 1
                                 scope.launch {
@@ -256,19 +260,19 @@ fun ChallengePlayScreen(container: AppContainer, challengeId: String, onBack: ()
                                         }
                                     }
                                     if (bmp == null) {
-                                        error = bytes.exceptionOrNull()?.message ?: "Photo illisible (expirée ou réseau indisponible)."
+                                        error = bytes.exceptionOrNull()?.message ?: Tr.s(R.string.photo_illisible_expiree_ou_reseau)
                                         phase = 0
                                         return@launch
                                     }
                                     val (cols, rows, rot) = ChallengeRules.LEVELS.getValue(rec.pieces)
                                     board = withContext(Dispatchers.Default) { ChallengeBoard(bmp, cols, rows, rot) }
-                                    progress = "0 / ${rec.pieces} pièces placées"
+                                    progress = Tr.s(R.string.n0_pieces_placees, rec.pieces)
                                     phase = 2
                                 }
-                            }, onCancel = { error = "Ouverture annulée." })
+                            }, onCancel = { error = Tr.s(R.string.ouverture_annulee) })
                         }
                     } else {
-                        GhostButton("Retour", Modifier.fillMaxWidth(), onClick = onBack)
+                        GhostButton(stringResource(R.string.retour), Modifier.fillMaxWidth(), onClick = onBack)
                     }
                     error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                 }

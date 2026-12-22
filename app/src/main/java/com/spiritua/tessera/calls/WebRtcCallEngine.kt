@@ -1,5 +1,7 @@
 package com.spiritua.tessera.calls
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -127,7 +129,7 @@ class WebRtcCallEngine(
         if (inCall) return@withContext
         endedJob?.cancel()
         if (!isAvailable) {
-            _state.value = CallState(Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video, message = "Appels indisponibles en mode démo hors ligne.")
+            _state.value = CallState(Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video, message = Tr.s(R.string.appels_indisponibles_mode_demo_hors))
             return@withContext
         }
         callsBlocked()?.let { why ->
@@ -135,7 +137,7 @@ class WebRtcCallEngine(
             return@withContext
         }
         if (!granted(Manifest.permission.RECORD_AUDIO)) {
-            _state.value = CallState(Phase.ENDED, peerUid = peerUid, peerName = peerName, message = "Autorise le micro pour appeler.")
+            _state.value = CallState(Phase.ENDED, peerUid = peerUid, peerName = peerName, message = Tr.s(R.string.autorise_micro_pour_appeler))
             scheduleIdle()
             return@withContext
         }
@@ -154,7 +156,7 @@ class WebRtcCallEngine(
             p.awaitSetLocal(offer)
             val sdp = awaitGathered(p)
             if (CallSignal.dtlsFingerprint(sdp) == null || !CallSignal.requiresDtlsSrtp(sdp)) {
-                finish("Appel impossible : chiffrement DTLS-SRTP indisponible.", notifyPeer = false)
+                finish(Tr.s(R.string.appel_impossible_chiffrement_dtls_srtp), notifyPeer = false)
                 return@withContext
             }
             offerSdp = sdp
@@ -164,17 +166,17 @@ class WebRtcCallEngine(
             }
             if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
             sent.onFailure { e ->
-                finish("Appel impossible : ${e.message ?: "réseau indisponible"}.", notifyPeer = false)
+                finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_network_unavailable)), notifyPeer = false)
                 return@withContext
             }
             audio.startRingback()
             timeoutJob?.cancel()
             timeoutJob = scope.launch {
                 delay(CallSignal.RING_TIMEOUT_MS)
-                if (isCurrent(callId, Phase.OUTGOING)) finish("Pas de réponse.", notifyPeer = true, reason = CallSignal.TIMEOUT)
+                if (isCurrent(callId, Phase.OUTGOING)) finish(Tr.s(R.string.pas_reponse), notifyPeer = true, reason = CallSignal.TIMEOUT)
             }
         } catch (e: Exception) {
-            if (_state.value.callId == callId) finish("Appel impossible : ${e.message ?: "erreur WebRTC"}.", notifyPeer = false)
+            if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_webrtc_error)), notifyPeer = false)
         }
     } }
 
@@ -223,7 +225,7 @@ class WebRtcCallEngine(
             delay(CallSignal.RING_TIMEOUT_MS)
             if (isCurrent(callId, Phase.RINGING)) {
                 addMissed(from, name, sentAt, c.video)
-                finish("Appel manqué.", notifyPeer = false)
+                finish(Tr.s(R.string.appel_manque_2), notifyPeer = false)
             }
         }
     }
@@ -236,7 +238,7 @@ class WebRtcCallEngine(
             val callId = cur.callId
             audio.stopRinging()
             if (!granted(Manifest.permission.RECORD_AUDIO)) {
-                _state.value = cur.copy(message = "Autorise le micro pour répondre.")
+                _state.value = cur.copy(message = Tr.s(R.string.autorise_micro_pour_repondre))
                 audio.startRinging()
                 return@launch
             }
@@ -261,12 +263,12 @@ class WebRtcCallEngine(
                 }
                 if (_state.value.callId != callId) return@launch
                 sent.onFailure { e ->
-                    finish("Réponse impossible : ${e.message ?: "réseau indisponible"}.", notifyPeer = false)
+                    finish(Tr.s(R.string.answer_failed_reason, e.message ?: Tr.s(R.string.reason_network_unavailable)), notifyPeer = false)
                     return@launch
                 }
                 armConnectTimeout(callId)
             } catch (e: Exception) {
-                if (_state.value.callId == callId) finish("Appel impossible : ${e.message ?: "erreur WebRTC"}.", notifyPeer = false)
+                if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_webrtc_error)), notifyPeer = false)
             }
         }
     }
@@ -276,7 +278,7 @@ class WebRtcCallEngine(
             val cur = _state.value
             if (cur.phase != Phase.RINGING) return@launch
             ioScope.launch { messenger.sendCallSignal(cur.peerUid, signal(cur.callId, CallSignal.END, reason = CallSignal.REJECT)) }
-            finish("Appel refusé.", notifyPeer = false)
+            finish(Tr.s(R.string.appel_refuse), notifyPeer = false)
         }
     }
 
@@ -285,7 +287,7 @@ class WebRtcCallEngine(
         if (cur.callId != callId || cur.peerUid != from || cur.phase != Phase.OUTGOING) return
         val sdp = c.sdp ?: return
         if (sdp.length > CallSignal.MAX_SDP_CHARS || !CallSignal.requiresDtlsSrtp(sdp) || CallSignal.dtlsFingerprint(sdp) == null) {
-            finish("Réponse invalide : appel interrompu.", notifyPeer = true)
+            finish(Tr.s(R.string.reponse_invalide_appel_interrompu), notifyPeer = true)
             return
         }
         val p = pc ?: return
@@ -298,7 +300,7 @@ class WebRtcCallEngine(
             updateVerification()
             armConnectTimeout(callId)
         } catch (e: Exception) {
-            finish("Appel impossible : ${e.message ?: "réponse refusée"}.", notifyPeer = true)
+            finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_answer_refused)), notifyPeer = true)
         }
     }
 
@@ -308,15 +310,15 @@ class WebRtcCallEngine(
         val message = when (cur.phase) {
             Phase.RINGING -> {
                 addMissed(from, cur.peerName, System.currentTimeMillis(), cur.video)
-                "Appel manqué."
+                Tr.s(R.string.appel_manque_2)
             }
             Phase.OUTGOING -> when (reason) {
-                CallSignal.REJECT -> "Appel refusé."
-                CallSignal.BUSY -> "Occupé : ton contact est déjà en appel."
-                CallSignal.TIMEOUT -> "Pas de réponse."
-                else -> "Appel annulé."
+                CallSignal.REJECT -> Tr.s(R.string.appel_refuse)
+                CallSignal.BUSY -> Tr.s(R.string.occupe_contact_est_deja_appel)
+                CallSignal.TIMEOUT -> Tr.s(R.string.pas_reponse)
+                else -> Tr.s(R.string.appel_annule)
             }
-            else -> "Appel terminé."
+            else -> Tr.s(R.string.appel_termine_2)
         }
         finish(message, notifyPeer = false)
     }
@@ -331,9 +333,9 @@ class WebRtcCallEngine(
                 Phase.RINGING -> {
                     val cur = _state.value
                     ioScope.launch { messenger.sendCallSignal(cur.peerUid, signal(cur.callId, CallSignal.END, reason = CallSignal.REJECT)) }
-                    finish("Appel refusé.", notifyPeer = false)
+                    finish(Tr.s(R.string.appel_refuse), notifyPeer = false)
                 }
-                else -> finish("Appel terminé.", notifyPeer = true)
+                else -> finish(Tr.s(R.string.appel_termine_2), notifyPeer = true)
             }
         }
     }
@@ -457,7 +459,7 @@ class WebRtcCallEngine(
             keyType = PeerConnection.KeyType.ECDSA
         }
         gathering.value = PeerConnection.IceGatheringState.NEW
-        val p = f.createPeerConnection(config, peerObserver(callId)) ?: throw IllegalStateException("WebRTC indisponible")
+        val p = f.createPeerConnection(config, peerObserver(callId)) ?: throw IllegalStateException(Tr.s(R.string.webrtc_indisponible))
         pc = p
         // Canal de données négocié (même identifiant des deux côtés) : raccrocher, état de la caméra.
         val init = DataChannel.Init().apply { negotiated = true; id = 0; ordered = true }
@@ -562,7 +564,7 @@ class WebRtcCallEngine(
             scope.launch {
                 if (_state.value.callId != callId) return@launch
                 when (text) {
-                    "bye" -> finish("Appel terminé.", notifyPeer = false)
+                    "bye" -> finish(Tr.s(R.string.appel_termine_2), notifyPeer = false)
                     "cam:1" -> _state.value = _state.value.copy(remoteCameraOn = true)
                     "cam:0" -> _state.value = _state.value.copy(remoteCameraOn = false)
                 }
@@ -599,12 +601,12 @@ class WebRtcCallEngine(
                 disconnectJob?.cancel()
                 disconnectJob = scope.launch {
                     delay(10_000)
-                    if (_state.value.callId == callId && inCall) finish("Connexion perdue.", notifyPeer = false)
+                    if (_state.value.callId == callId && inCall) finish(Tr.s(R.string.connexion_perdue), notifyPeer = false)
                 }
             }
             PeerConnection.IceConnectionState.FAILED -> finish(
-                if (CallConfig.hasTurn) "Connexion impossible." else
-                    "Connexion impossible : ce réseau bloque le pair-à-pair (4G, entreprise). Un relais TURN serait nécessaire.",
+                if (CallConfig.hasTurn) Tr.s(R.string.connexion_impossible) else
+                    Tr.s(R.string.connexion_impossible_ce_reseau_bloque),
                 notifyPeer = true,
             )
             else -> Unit
@@ -616,7 +618,7 @@ class WebRtcCallEngine(
         timeoutJob = scope.launch {
             delay(30_000)
             if (isCurrent(callId, Phase.CONNECTING)) {
-                finish("Connexion impossible : ce réseau bloque le pair-à-pair. Un relais TURN serait nécessaire.", notifyPeer = true)
+                finish(Tr.s(R.string.connexion_impossible_ce_reseau_bloque_2), notifyPeer = true)
             }
         }
     }

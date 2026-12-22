@@ -1,5 +1,6 @@
 package com.spiritua.tessera.notify
 
+import com.spiritua.tessera.i18n.Tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -125,8 +126,8 @@ class FastDeliveryService : Service() {
         private fun ongoing(context: Context): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (nm != null && nm.getNotificationChannel(CHANNEL) == null) {
-                val ch = NotificationChannel(CHANNEL, "Livraison rapide", NotificationManager.IMPORTANCE_MIN)
-                ch.description = "Connexion maintenue pour être prévenu tout de suite (désactivable dans les Réglages de Tessera)."
+                val ch = NotificationChannel(CHANNEL, Tr.s(R.string.livraison_rapide), NotificationManager.IMPORTANCE_MIN)
+                ch.description = Tr.s(R.string.connexion_maintenue_pour_etre_prevenu)
                 ch.lockscreenVisibility = Notification.VISIBILITY_SECRET
                 ch.setShowBadge(false)
                 nm.createNotificationChannel(ch)
@@ -137,8 +138,8 @@ class FastDeliveryService : Service() {
             )
             return NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(context.getString(R.string.app_name))
-                .setContentText("Livraison rapide active")
+                .setContentTitle(Tr.s(R.string.app_name))
+                .setContentText(Tr.s(R.string.livraison_rapide_active))
                 .setPriority(NotificationCompat.PRIORITY_MIN)
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setOngoing(true)
@@ -170,7 +171,7 @@ object SecurityNotifier {
         ) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            val ch = NotificationChannel(CHANNEL, "Alertes de sécurité", NotificationManager.IMPORTANCE_HIGH)
+            val ch = NotificationChannel(CHANNEL, Tr.s(R.string.alertes_securite), NotificationManager.IMPORTANCE_HIGH)
             ch.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             nm.createNotificationChannel(ch)
         }
@@ -180,11 +181,11 @@ object SecurityNotifier {
         )
         val public = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Alerte de sécurité Tessera")
+            .setContentTitle(Tr.s(R.string.alerte_securite_tessera))
             .build()
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Alerte de sécurité")
+            .setContentTitle(Tr.s(R.string.alerte_securite))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

@@ -1,5 +1,7 @@
 package com.spiritua.tessera.circles
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.security.EncryptedFileStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +31,7 @@ data class Circle(
     /** Qui m'a invité (invitation reçue). */
     val invitedBy: String = "",
 ) {
-    fun handleOf(uid: String): String = roster[uid]?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "membre ${uid.take(4)}…"
+    fun handleOf(uid: String): String = roster[uid]?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: Tr.s(R.string.membre_2, uid.take(4))
 
     companion object {
         const val INVITED = "invited"

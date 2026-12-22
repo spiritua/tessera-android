@@ -1,5 +1,6 @@
 package com.spiritua.tessera.calls
 
+import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -53,8 +54,8 @@ class CallService : Service() {
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm != null && nm.getNotificationChannel(CHANNEL) == null) {
-            val ch = NotificationChannel(CHANNEL, getString(R.string.call_channel_name), NotificationManager.IMPORTANCE_LOW)
-            ch.description = getString(R.string.call_channel_desc)
+            val ch = NotificationChannel(CHANNEL, Tr.s(R.string.call_channel_name), NotificationManager.IMPORTANCE_LOW)
+            ch.description = Tr.s(R.string.call_channel_desc)
             ch.lockscreenVisibility = Notification.VISIBILITY_SECRET
             ch.setSound(null, null)
             nm.createNotificationChannel(ch)
@@ -71,14 +72,14 @@ class CallService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(getString(R.string.call_ongoing))
-            .setContentText(getString(R.string.call_ongoing_desc))
+            .setContentTitle(Tr.s(R.string.call_ongoing))
+            .setContentText(Tr.s(R.string.call_ongoing_desc))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
-            .addAction(0, getString(R.string.call_hang_up), hangUp)
+            .addAction(0, Tr.s(R.string.call_hang_up), hangUp)
             .build()
     }
 

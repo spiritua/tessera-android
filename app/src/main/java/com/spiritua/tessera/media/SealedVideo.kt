@@ -2,6 +2,8 @@
 
 package com.spiritua.tessera.media
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.graphics.Bitmap
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
@@ -127,7 +129,7 @@ class SealedMediaDataSource(private val reader: SegmentedReader) : MediaDataSour
             val n = try {
                 reader.read(position + done, buffer, offset + done, size - done)
             } catch (e: Exception) {
-                throw IOException("Segment illisible", e)
+                throw IOException(Tr.s(R.string.segment_illisible), e)
             }
             if (n <= 0) break
             done += n

@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,14 +80,14 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
         }
         Spacer(Modifier.height(14.dp))
         val label = when {
-            !available -> "Google · bientôt disponible"
-            busy -> "Connexion à Google…"
-            else -> "Continuer avec Google"
+            !available -> stringResource(R.string.google_bientot_disponible)
+            busy -> stringResource(R.string.connexion_google)
+            else -> stringResource(R.string.continuer_avec_google)
         }
         GoogleButtonFace(label, enabled = available && !busy) {
             val activity = GoogleSignIn.findActivity(context)
             if (activity == null || clientId == null) {
-                error = "Connexion Google indisponible."
+                error = Tr.s(R.string.connexion_google_indisponible)
                 return@GoogleButtonFace
             }
             busy = true; error = null
@@ -96,7 +99,7 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                         is AuthOutcome.Failure -> error = r.message
                         is AuthOutcome.Ok -> if (!r.emailVerified) {
                             container.transport.signOut()
-                            error = "Ce compte Google n'a pas d'adresse e-mail vérifiée."
+                            error = Tr.s(R.string.ce_compte_google_pas_adresse)
                         } else {
                             container.transport.myHandle().fold(
                                 onSuccess = { handle ->
@@ -104,12 +107,12 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                                         onNeedProfile(t.email)
                                     } else {
                                         AccountSetup.finish(container, r.uid, handle, t.email, claimHandle = false)
-                                            .onFailure { error = "Connexion réussie, mais la mise en service a échoué. Réessaie." }
+                                            .onFailure { error = Tr.s(R.string.connexion_reussie_mais_mise_service) }
                                     }
                                 },
                                 onFailure = {
                                     container.transport.signOut()
-                                    error = "Profil injoignable. Vérifie ta connexion et réessaie."
+                                    error = Tr.s(R.string.profil_injoignable_verifie_connexion_ree)
                                 },
                             )
                         }
@@ -121,7 +124,7 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
         if (!available) {
             Spacer(Modifier.height(6.dp))
             Text(
-                if (container.transport.isRemote) "La connexion Google arrive dans une prochaine version." else "Indisponible en mode démo hors ligne.",
+                if (container.transport.isRemote) stringResource(R.string.connexion_google_arrive_dans_prochaine) else stringResource(R.string.indisponible_mode_demo_hors_ligne),
                 style = TType.Small, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             )
         }
@@ -176,47 +179,47 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Spacer(Modifier.height(18.dp))
-            Text("Bienvenue sur Tessera", style = TType.Display)
-            Text("Ton compte Google est relié. Choisis le @pseudo par lequel tes contacts te trouveront.", style = TType.Body)
+            Text(stringResource(R.string.bienvenue_sur_tessera), style = TType.Display)
+            Text(stringResource(R.string.compte_google_est_relie_choisis), style = TType.Body)
             if (email.isNotBlank()) {
                 Spacer(Modifier.height(12.dp)); Pill(email, TColors.Steel)
             }
             Spacer(Modifier.height(22.dp))
             TField(handle, { v -> handle = v.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20) }, "@pseudo")
             Text(
-                if (handle.isEmpty() || handleOk) "3 à 20 caractères : lettres, chiffres, _" else "Pseudo invalide",
+                if (handle.isEmpty() || handleOk) stringResource(R.string.n3_20_caracteres_lettres_chiffres) else stringResource(R.string.pseudo_invalide),
                 style = TType.Small.copy(color = if (handle.isEmpty() || handleOk) TColors.Muted else TColors.Danger),
                 modifier = Modifier.padding(start = 6.dp, top = 4.dp),
             )
             Spacer(Modifier.height(16.dp))
-            CheckRow(age15, { age15 = it }, "J'ai 15 ans ou plus")
-            CheckRow(terms, { terms = it }, "J'accepte les conditions d'utilisation et la politique de confidentialité")
+            CheckRow(age15, { age15 = it }, stringResource(R.string.j_ai_15_ans_ou))
+            CheckRow(terms, { terms = it }, stringResource(R.string.j_accepte_conditions_utilisation_politiq))
             error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(18.dp))
-            JadeButton(if (busy) "Création…" else "Créer mon coffre", Modifier.fillMaxWidth(), enabled = ready) {
+            JadeButton(if (busy) stringResource(R.string.creation) else stringResource(R.string.creer_mon_coffre), Modifier.fillMaxWidth(), enabled = ready) {
                 busy = true; error = null
                 scope.launch {
                     val t = container.transport
                     val uid = t.currentUid()
                     if (uid == null) {
-                        error = "Session Google expirée. Recommence."
+                        error = Tr.s(R.string.session_google_expiree_recommence)
                         busy = false
                         return@launch
                     }
                     // Reprise après un échec partiel : le profil peut déjà exister avec ce pseudo.
                     val existing = t.myHandle().getOrNull()
                     if (existing == null && t.lookupHandle(handle) != null) {
-                        error = "Ce pseudo est déjà pris."
+                        error = Tr.s(R.string.ce_pseudo_est_deja_pris)
                         busy = false
                         return@launch
                     }
                     AccountSetup.finish(container, uid, existing ?: handle, email, claimHandle = existing == null)
-                        .onFailure { error = "Création du profil impossible. Vérifie ta connexion et réessaie." }
+                        .onFailure { error = Tr.s(R.string.creation_profil_impossible_verifie_conne) }
                     busy = false
                 }
             }
             Spacer(Modifier.height(10.dp))
-            GhostButton("Annuler", Modifier.fillMaxWidth(), color = TColors.Muted, onClick = { if (!busy) cancel() })
+            GhostButton(stringResource(R.string.annuler), Modifier.fillMaxWidth(), color = TColors.Muted, onClick = { if (!busy) cancel() })
         }
     }
 }

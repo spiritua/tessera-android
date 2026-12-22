@@ -1,5 +1,7 @@
 package com.spiritua.tessera.di
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.spiritua.tessera.BuildConfig
@@ -82,7 +84,7 @@ class AppContainer(context: Context) {
         if (firebaseEnabled) WebRtcCallEngine(app, messenger, transport, { account.state.value.uid }) {
             // Signalisation adressée à l'appareil principal seulement : un appareil lié ne sonnerait pas
             // et ne recevrait pas la réponse (docs/SECURITE.md § 13.5).
-            if (devices.isLinked) "Appareil lié : les appels passent par ton téléphone principal." else null
+            if (devices.isLinked) Tr.s(R.string.appareil_lie_appels_passent_par) else null
         } else UnavailableCallEngine()
     }
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
@@ -121,7 +123,7 @@ class AppContainer(context: Context) {
         CircleEngine(
             Direct(crypto, messages, { messenger }, vault, account).also { d ->
                 // Cercles, défis et partages ne sont adressés qu'à l'appareil principal (docs/SECURITE.md § 13.5).
-                d.blocked = { if (devices.isLinked) "Appareil lié : Cercles, défis et partages se font depuis ton téléphone principal." else null }
+                d.blocked = { if (devices.isLinked) Tr.s(R.string.appareil_lie_cercles_defis_partages) else null }
             },
             CircleStore(if (firebaseEnabled) store("circles") else null),
             transport,

@@ -1,5 +1,8 @@
 package com.spiritua.tessera.calls
 
+import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.R
+import androidx.annotation.StringRes
 import java.security.MessageDigest
 
 /**
@@ -84,20 +87,23 @@ object CallSignal {
         return (0 until 4).map { i -> SAS_EMOJIS[(bits shr (18 - 6 * i)) and 0x3F] }
     }
 
-    data class SasEmoji(val glyph: String, val name: String)
+    data class SasEmoji(val glyph: String, @StringRes val nameRes: Int) {
+        /** Nom à prononcer, dans la langue de l'appli. */
+        val name: String get() = Tr.s(nameRes)
+    }
 
     /** 64 emojis faciles à nommer à voix haute (même principe que la vérification par emojis de Matrix). */
     val SAS_EMOJIS: List<SasEmoji> = listOf(
-        "🐶" to "chien", "🐱" to "chat", "🦁" to "lion", "🐎" to "cheval", "🦄" to "licorne", "🐷" to "cochon",
-        "🐘" to "éléphant", "🐰" to "lapin", "🐼" to "panda", "🐓" to "coq", "🐧" to "manchot", "🐢" to "tortue",
-        "🐟" to "poisson", "🐙" to "pieuvre", "🦋" to "papillon", "🌷" to "tulipe", "🌳" to "arbre", "🌵" to "cactus",
-        "🍄" to "champignon", "🌏" to "globe", "🌙" to "lune", "☁️" to "nuage", "🔥" to "feu", "🍌" to "banane",
-        "🍎" to "pomme", "🍓" to "fraise", "🌽" to "maïs", "🍕" to "pizza", "🎂" to "gâteau", "❤️" to "cœur",
-        "😀" to "sourire", "🤖" to "robot", "🎩" to "chapeau", "👓" to "lunettes", "🔧" to "clé à molette", "🎅" to "père Noël",
-        "👍" to "pouce", "☂️" to "parapluie", "⌛" to "sablier", "⏰" to "réveil", "🎁" to "cadeau", "💡" to "ampoule",
-        "📕" to "livre", "✏️" to "crayon", "📎" to "trombone", "✂️" to "ciseaux", "🔒" to "cadenas", "🔑" to "clé",
-        "🔨" to "marteau", "☎️" to "téléphone", "🏁" to "drapeau", "🚂" to "train", "🚲" to "vélo", "✈️" to "avion",
-        "🚀" to "fusée", "🏆" to "trophée", "⚽" to "ballon", "🎸" to "guitare", "🎺" to "trompette", "🔔" to "cloche",
-        "⚓" to "ancre", "🎧" to "casque", "📁" to "dossier", "📌" to "punaise",
+        "🐶" to R.string.sas_chien, "🐱" to R.string.sas_chat, "🦁" to R.string.sas_lion, "🐎" to R.string.sas_cheval, "🦄" to R.string.sas_licorne, "🐷" to R.string.sas_cochon,
+        "🐘" to R.string.sas_elephant, "🐰" to R.string.sas_lapin, "🐼" to R.string.sas_panda, "🐓" to R.string.sas_coq, "🐧" to R.string.sas_manchot, "🐢" to R.string.sas_tortue,
+        "🐟" to R.string.sas_poisson, "🐙" to R.string.sas_pieuvre, "🦋" to R.string.sas_papillon, "🌷" to R.string.sas_tulipe, "🌳" to R.string.sas_arbre, "🌵" to R.string.sas_cactus,
+        "🍄" to R.string.sas_champignon, "🌏" to R.string.sas_globe, "🌙" to R.string.sas_lune, "☁️" to R.string.sas_nuage, "🔥" to R.string.sas_feu, "🍌" to R.string.sas_banane,
+        "🍎" to R.string.sas_pomme, "🍓" to R.string.sas_fraise, "🌽" to R.string.sas_mais, "🍕" to R.string.sas_pizza, "🎂" to R.string.sas_gateau, "❤️" to R.string.sas_coeur,
+        "😀" to R.string.sas_sourire, "🤖" to R.string.sas_robot, "🎩" to R.string.sas_chapeau, "👓" to R.string.sas_lunettes, "🔧" to R.string.sas_cle_a_molette, "🎅" to R.string.sas_pere_noel,
+        "👍" to R.string.sas_pouce, "☂️" to R.string.sas_parapluie, "⌛" to R.string.sas_sablier, "⏰" to R.string.sas_reveil, "🎁" to R.string.sas_cadeau, "💡" to R.string.sas_ampoule,
+        "📕" to R.string.sas_livre, "✏️" to R.string.sas_crayon, "📎" to R.string.sas_trombone, "✂️" to R.string.sas_ciseaux, "🔒" to R.string.sas_cadenas, "🔑" to R.string.sas_cle,
+        "🔨" to R.string.sas_marteau, "☎️" to R.string.sas_telephone, "🏁" to R.string.sas_drapeau, "🚂" to R.string.sas_train, "🚲" to R.string.sas_velo, "✈️" to R.string.sas_avion,
+        "🚀" to R.string.sas_fusee, "🏆" to R.string.sas_trophee, "⚽" to R.string.sas_ballon, "🎸" to R.string.sas_guitare, "🎺" to R.string.sas_trompette, "🔔" to R.string.sas_cloche,
+        "⚓" to R.string.sas_ancre, "🎧" to R.string.sas_casque, "📁" to R.string.sas_dossier, "📌" to R.string.sas_punaise,
     ).map { (g, n) -> SasEmoji(g, n) }
 }

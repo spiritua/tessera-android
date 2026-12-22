@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.auth
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -57,16 +59,16 @@ object GoogleSignIn {
                 val google = GoogleIdTokenCredential.createFrom(credential.data)
                 Outcome.Token(google.idToken, google.id)
             } else {
-                Outcome.Failure("Réponse inattendue de Google. Réessaie.")
+                Outcome.Failure(Tr.s(R.string.reponse_inattendue_google_reessaie))
             }
         } catch (e: GetCredentialCancellationException) {
             Outcome.Cancelled
         } catch (e: NoCredentialException) {
-            Outcome.Failure("Aucun compte Google sur ce téléphone. Ajoute-en un dans les réglages Android.")
+            Outcome.Failure(Tr.s(R.string.aucun_compte_google_sur_ce))
         } catch (e: GoogleIdTokenParsingException) {
-            Outcome.Failure("Réponse de Google illisible. Réessaie.")
+            Outcome.Failure(Tr.s(R.string.reponse_google_illisible_reessaie))
         } catch (e: GetCredentialException) {
-            Outcome.Failure("Connexion Google impossible pour le moment. Réessaie.")
+            Outcome.Failure(Tr.s(R.string.connexion_google_impossible_pour_moment))
         }
     }
 }

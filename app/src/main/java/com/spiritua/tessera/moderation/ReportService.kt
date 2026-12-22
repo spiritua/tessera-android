@@ -1,5 +1,7 @@
 package com.spiritua.tessera.moderation
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.VaultRepository
@@ -77,13 +79,13 @@ class ReportService(
         canBlockHere: Boolean,
     ): Result<Outcome> = withContext(Dispatchers.Default) {
         runCatching {
-            require(reason in Schema.REPORT_REASONS) { "Motif inconnu." }
-            require(messageIds.size <= MAX_MESSAGES) { "10 messages au plus." }
+            require(reason in Schema.REPORT_REASONS) { Tr.s(R.string.motif_inconnu) }
+            require(messageIds.size <= MAX_MESSAGES) { Tr.s(R.string.n10_messages_au_plus) }
             val pub = ModerationKey.publicKey()
             var skipped = 0
             val evidence: ByteArray? = if (pub != null && messageIds.isNotEmpty()) {
                 val chosen = candidates(targetUid).filter { it.id in messageIds }
-                require(chosen.isNotEmpty()) { "Ces messages ne sont plus disponibles." }
+                require(chosen.isNotEmpty()) { Tr.s(R.string.ces_messages_ne_sont_plus) }
                 var budget = MEDIA_BUDGET
                 val items = chosen.sortedBy { it.sentAt }.map { m ->
                     // Vidéo scellée : chiffrée par segments (lecture en flux) et jusqu'à 16 Mio, bien au-delà

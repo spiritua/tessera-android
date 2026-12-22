@@ -1,5 +1,6 @@
 package com.spiritua.tessera.notify
 
+import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -29,8 +30,8 @@ object Notifier {
         ) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            val ch = NotificationChannel(CHANNEL, context.getString(R.string.notif_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
-            ch.description = context.getString(R.string.notif_channel_desc)
+            val ch = NotificationChannel(CHANNEL, Tr.s(R.string.notif_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+            ch.description = Tr.s(R.string.notif_channel_desc)
             ch.lockscreenVisibility = Notification.VISIBILITY_SECRET
             nm.createNotificationChannel(ch)
         }
@@ -39,8 +40,8 @@ object Notifier {
         val pi = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notif = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(context.getString(R.string.notif_new_message))
+            .setContentTitle(Tr.s(R.string.app_name))
+            .setContentText(Tr.s(R.string.notif_new_message))
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setAutoCancel(true)
             .setContentIntent(pi)

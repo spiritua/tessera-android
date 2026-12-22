@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.components
 
+import androidx.annotation.StringRes
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,13 +99,15 @@ fun TesseraLogo(size: Dp, modifier: Modifier = Modifier, progress: Float = 1f) {
     }
 }
 
-data class NavTab(val key: String, val label: String, val icon: String)
+data class NavTab(val key: String, @StringRes val labelRes: Int, val icon: String) {
+    val label: String get() = Tr.s(labelRes)
+}
 
 val MainTabs = listOf(
-    NavTab("coffre", "Coffre", TIcons.Vault),
-    NavTab("mosaique", "Mosaïque", TIcons.Mosaic),
-    NavTab("demandes", "Demandes", TIcons.Requests),
-    NavTab("bouclier", "Bouclier", TIcons.Shield),
+    NavTab("coffre", R.string.coffre, TIcons.Vault),
+    NavTab("mosaique", R.string.mosaique, TIcons.Mosaic),
+    NavTab("demandes", R.string.demandes, TIcons.Requests),
+    NavTab("bouclier", R.string.bouclier, TIcons.Shield),
 )
 
 /** Capsule de navigation en verre dépoli, flottante : 4 onglets + bouton central jade « Sceller ». */

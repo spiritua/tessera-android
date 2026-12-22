@@ -1,5 +1,7 @@
 package com.spiritua.tessera.devices
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Base64
@@ -37,7 +39,7 @@ object DeviceList {
 
     /** Octets canoniques (appareils triés par identifiant) : ce sont eux qui sont signés et stockés. */
     fun encode(uid: String, version: Long, timeMs: Long, devices: Map<Int, ByteArray>, addedAt: Map<Int, Long> = emptyMap()): ByteArray {
-        require(devices.size <= MAX_LINKED) { "4 appareils liés au plus" }
+        require(devices.size <= MAX_LINKED) { Tr.s(R.string.n4_appareils_lies_au_plus) }
         val entries = devices.toSortedMap().map { (id, ik) ->
             require(id in LINKED_IDS && ik.size == 33) { "appareil invalide" }
             DeviceEntry(id, b64.encodeToString(ik), addedAt[id] ?: timeMs)

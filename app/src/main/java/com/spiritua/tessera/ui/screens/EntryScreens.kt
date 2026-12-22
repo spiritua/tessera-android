@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -94,7 +97,7 @@ fun OpeningScreen(onDone: () -> Unit) {
             TesseraLogo(size = 150.dp, progress = progress.value)
             Spacer(Modifier.height(18.dp))
             Text("Tessera", style = TType.Display.copy(fontSize = 40.sp, color = TColors.Text.copy(alpha = wordmark.value)))
-            Text("Tes messages, en pièces.", style = TType.Body.copy(color = TColors.Muted.copy(alpha = wordmark.value)))
+            Text(stringResource(R.string.messages_pieces), style = TType.Body.copy(color = TColors.Muted.copy(alpha = wordmark.value)))
         }
     }
 }
@@ -104,9 +107,9 @@ fun OpeningScreen(onDone: () -> Unit) {
 @Composable
 fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
     val steps = listOf(
-        Triple("Tes messages arrivent en pièces", "Chaque photo, vidéo, texte ou vocal est chiffré et brouillé en milliers de pièces de puzzle. Personne ne peut le lire, pas même nous.", "Suivant"),
-        Triple("Toi seul les rassembles", "Avec ton empreinte et ton code, les pièces se posent une à une. Tu lis, puis tout se rebrouille seul.", "Suivant"),
-        Triple("Rien ne sort de Tessera", "Pas de capture, pas d'enregistrement, pas de partage sans l'accord de l'auteur. Et tout s'efface après 24 h.", "Commencer"),
+        Triple(stringResource(R.string.messages_arrivent_pieces), stringResource(R.string.chaque_photo_video_texte_ou), stringResource(R.string.suivant)),
+        Triple(stringResource(R.string.toi_seul_rassembles), stringResource(R.string.avec_empreinte_code_pieces_se), stringResource(R.string.suivant)),
+        Triple(stringResource(R.string.rien_ne_sort_tessera), stringResource(R.string.pas_capture_pas_enregistrement_pas), stringResource(R.string.commencer)),
     )
     var step by rememberSaveable { mutableIntStateOf(0) }
     val anim = remember { Animatable(0f) }
@@ -117,8 +120,8 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Bienvenue sur Tessera", style = TType.Caps, modifier = Modifier.weight(1f))
-                Text("Passer", style = TType.Label.copy(color = TColors.Muted), modifier = Modifier.clickable { onSignup() })
+                Text(stringResource(R.string.bienvenue_sur_tessera), style = TType.Caps, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.passer), style = TType.Label.copy(color = TColors.Muted), modifier = Modifier.clickable { onSignup() })
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(300.dp)) {
@@ -153,7 +156,7 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
             Spacer(Modifier.height(22.dp))
             JadeButton(steps[step].third, Modifier.fillMaxWidth()) { if (step < 2) step++ else onSignup() }
             Spacer(Modifier.height(10.dp))
-            GhostButton("J'ai déjà un compte", Modifier.fillMaxWidth(), onClick = onLogin)
+            GhostButton(stringResource(R.string.j_ai_deja_compte), Modifier.fillMaxWidth(), onClick = onLogin)
         }
     }
 }
@@ -172,24 +175,24 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
             Spacer(Modifier.height(30.dp))
             TesseraLogo(72.dp)
             Spacer(Modifier.height(24.dp))
-            Text("Bon retour", style = TType.Display)
-            Text("Connecte-toi pour retrouver ton coffre.", style = TType.Body)
+            Text(stringResource(R.string.bon_retour), style = TType.Display)
+            Text(stringResource(R.string.connecte_toi_pour_retrouver_coffre), style = TType.Body)
             if (!container.transport.isRemote) {
-                Spacer(Modifier.height(10.dp)); Pill("Mode démo hors ligne · rien ne quitte ce téléphone", TColors.Gold)
+                Spacer(Modifier.height(10.dp)); Pill(stringResource(R.string.mode_demo_hors_ligne_rien), TColors.Gold)
             }
             Spacer(Modifier.height(26.dp))
-            TField(email, { email = it.trim() }, "Adresse e-mail", keyboardType = KeyboardType.Email)
+            TField(email, { email = it.trim() }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email)
             Spacer(Modifier.height(12.dp))
-            TField(password, { password = it }, "Mot de passe", password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
+            TField(password, { password = it }, stringResource(R.string.mot_passe), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
             Text(
-                "Mot de passe oublié ?",
+                stringResource(R.string.mot_passe_oublie),
                 style = TType.Small.copy(color = TColors.Jade),
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clickable(onClick = onForgot),
                 textAlign = TextAlign.End,
             )
             error?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(22.dp))
-            JadeButton(if (busy) "Connexion…" else "Se connecter", Modifier.fillMaxWidth(), enabled = !busy && email.contains('@') && password.isNotEmpty()) {
+            JadeButton(if (busy) stringResource(R.string.connexion) else stringResource(R.string.se_connecter), Modifier.fillMaxWidth(), enabled = !busy && email.contains('@') && password.isNotEmpty()) {
                 busy = true; error = null
                 scope.launch {
                     when (val r = container.transport.signIn(email, password)) {
@@ -199,7 +202,7 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
                                 container.transport.myHandle().getOrNull()
                                     ?: email.substringBefore('@').lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20)
                             }
-                            AccountSetup.finish(container, r.uid, handle, email, claimHandle = false).onFailure { error = "Connexion réussie, mais la mise en service a échoué. Réessaie." }
+                            AccountSetup.finish(container, r.uid, handle, email, claimHandle = false).onFailure { error = Tr.s(R.string.connexion_reussie_mais_mise_service) }
                         }
                     }
                     password = ""
@@ -207,7 +210,7 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
                 }
             }
             Spacer(Modifier.height(10.dp))
-            GhostButton("Créer un compte", Modifier.fillMaxWidth(), onClick = onSignup)
+            GhostButton(stringResource(R.string.creer_compte), Modifier.fillMaxWidth(), onClick = onSignup)
             Spacer(Modifier.height(18.dp))
             GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
@@ -232,37 +235,37 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Spacer(Modifier.height(18.dp))
-            Text("Crée ton coffre", style = TType.Display)
-            Text("Pas de numéro de téléphone, pas de carnet d'adresses. Tes contacts te trouvent par @pseudo ou QR code.", style = TType.Body)
+            Text(stringResource(R.string.cree_coffre), style = TType.Display)
+            Text(stringResource(R.string.pas_numero_telephone_pas_carnet), style = TType.Body)
             Spacer(Modifier.height(22.dp))
             TField(handle, { v -> handle = v.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20) }, "@pseudo")
-            Text(if (handle.isEmpty() || handleOk) "3 à 20 caractères : lettres, chiffres, _" else "Pseudo invalide", style = TType.Small.copy(color = if (handle.isEmpty() || handleOk) TColors.Muted else TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+            Text(if (handle.isEmpty() || handleOk) stringResource(R.string.n3_20_caracteres_lettres_chiffres) else stringResource(R.string.pseudo_invalide), style = TType.Small.copy(color = if (handle.isEmpty() || handleOk) TColors.Muted else TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
             Spacer(Modifier.height(12.dp))
-            TField(email, { email = it.trim() }, "Adresse e-mail", keyboardType = KeyboardType.Email)
+            TField(email, { email = it.trim() }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email)
             Spacer(Modifier.height(12.dp))
-            TField(password, { password = it }, "Mot de passe (10 caractères minimum)", password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
+            TField(password, { password = it }, stringResource(R.string.mot_passe_10_caracteres_minimum), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
             Spacer(Modifier.height(8.dp))
             PasswordGauge(score)
             Spacer(Modifier.height(16.dp))
-            CheckRow(age15, { age15 = it }, "J'ai 15 ans ou plus")
-            CheckRow(terms, { terms = it }, "J'accepte les conditions d'utilisation et la politique de confidentialité")
+            CheckRow(age15, { age15 = it }, stringResource(R.string.j_ai_15_ans_ou))
+            CheckRow(terms, { terms = it }, stringResource(R.string.j_accepte_conditions_utilisation_politiq))
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Lire les conditions", style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { onLegal(LegalDoc.TERMS.name) })
-                Text("Lire la politique de confidentialité", style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { onLegal(LegalDoc.PRIVACY.name) })
+                Text(stringResource(R.string.lire_conditions), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { onLegal(LegalDoc.TERMS.name) })
+                Text(stringResource(R.string.lire_politique_confidentialite), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { onLegal(LegalDoc.PRIVACY.name) })
             }
             error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(18.dp))
-            JadeButton(if (busy) "Création…" else "Créer mon compte", Modifier.fillMaxWidth(), enabled = ready) {
+            JadeButton(if (busy) stringResource(R.string.creation) else stringResource(R.string.creer_mon_compte), Modifier.fillMaxWidth(), enabled = ready) {
                 busy = true; error = null
                 scope.launch {
                     val taken = container.transport.isRemote && container.transport.lookupHandle(handle) != null
-                    if (taken) { error = "Ce pseudo est déjà pris."; busy = false; return@launch }
+                    if (taken) { error = Tr.s(R.string.ce_pseudo_est_deja_pris); busy = false; return@launch }
                     when (val r = container.transport.signUp(email, password)) {
                         is AuthOutcome.Failure -> error = r.message
                         is AuthOutcome.Ok -> {
                             container.account.update { it.copy(handle = handle, email = email, uid = r.uid) }
                             if (!r.emailVerified) onNeedVerify(handle)
-                            else AccountSetup.finish(container, r.uid, handle, email, claimHandle = true).onFailure { error = it.message ?: "Échec de la mise en service." }
+                            else AccountSetup.finish(container, r.uid, handle, email, claimHandle = true).onFailure { error = it.message ?: Tr.s(R.string.echec_mise_service) }
                         }
                     }
                     password = ""
@@ -270,7 +273,7 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
                 }
             }
             Spacer(Modifier.height(10.dp))
-            GhostButton("J'ai déjà un compte", Modifier.fillMaxWidth(), onClick = onLogin)
+            GhostButton(stringResource(R.string.j_ai_deja_compte), Modifier.fillMaxWidth(), onClick = onLogin)
             Spacer(Modifier.height(18.dp))
             GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
@@ -279,7 +282,7 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
 
 @Composable
 private fun PasswordGauge(score: Int) {
-    val labels = listOf("", "Faible", "Moyen", "Solide", "Excellent")
+    val labels = listOf("", stringResource(R.string.faible), stringResource(R.string.moyen), stringResource(R.string.solide), stringResource(R.string.excellent))
     val colors = listOf(TColors.Line, TColors.Danger, TColors.Gold, TColors.JadeLight, TColors.Jade)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -314,30 +317,30 @@ fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Uni
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
             TIcon(TIcons.Check, tint = TColors.Jade, size = 48.dp)
             Spacer(Modifier.height(18.dp))
-            Text("Vérifie ton e-mail", style = TType.Display)
-            Text("Nous t'avons envoyé un lien de confirmation. Ouvre-le, puis reviens ici.", style = TType.Body)
+            Text(stringResource(R.string.verifie_e_mail), style = TType.Display)
+            Text(stringResource(R.string.nous_avons_envoye_lien_confirmation), style = TType.Body)
             msg?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
             Spacer(Modifier.height(24.dp))
-            JadeButton(if (busy) "Vérification…" else "J'ai confirmé mon e-mail", Modifier.fillMaxWidth(), enabled = !busy) {
+            JadeButton(if (busy) stringResource(R.string.verification_2) else stringResource(R.string.j_ai_confirme_mon_e), Modifier.fillMaxWidth(), enabled = !busy) {
                 busy = true
                 scope.launch {
                     if (container.transport.refreshEmailVerified()) {
                         val st = container.account.state.value
                         val uid = container.transport.currentUid() ?: st.uid
                         AccountSetup.finish(container, uid, handle.ifBlank { st.handle }, st.email, claimHandle = true)
-                            .onFailure { msg = "Mise en service impossible : ${it.message ?: "erreur"}" }
+                            .onFailure { msg = Tr.s(R.string.mise_service_impossible, it.message ?: "erreur") }
                     } else {
-                        msg = "Pas encore confirmé. Regarde aussi dans les courriers indésirables."
+                        msg = Tr.s(R.string.pas_encore_confirme_regarde_aussi)
                     }
                     busy = false
                 }
             }
             Spacer(Modifier.height(10.dp))
-            GhostButton("Renvoyer le lien", Modifier.fillMaxWidth()) {
-                scope.launch { msg = if (container.transport.sendVerificationEmail()) "Lien renvoyé." else "Envoi impossible pour le moment." }
+            GhostButton(stringResource(R.string.renvoyer_lien), Modifier.fillMaxWidth()) {
+                scope.launch { msg = if (container.transport.sendVerificationEmail()) Tr.s(R.string.lien_renvoye) else Tr.s(R.string.envoi_impossible_pour_moment) }
             }
             Spacer(Modifier.height(10.dp))
-            GhostButton("Retour", Modifier.fillMaxWidth(), color = TColors.Muted, onClick = onBack)
+            GhostButton(stringResource(R.string.retour), Modifier.fillMaxWidth(), color = TColors.Muted, onClick = onBack)
         }
     }
 }
@@ -360,19 +363,19 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
     val wantsBio = container.account.state.value.biometricEnabled && bioAvailable
 
     LaunchedEffect(setup) {
-        if (!setup && wantsBio) BiometricGate.prompt(activity) { ok -> bioPassed = ok; if (!ok) message = "Biométrie annulée : saisis ton code." }
+        if (!setup && wantsBio) BiometricGate.prompt(activity) { ok -> bioPassed = ok; if (!ok) message = Tr.s(R.string.biometrie_annulee_saisis_code) }
     }
 
     val title = when {
-        setup && first == null -> "Choisis ton code secret"
-        setup -> "Confirme ton code"
-        else -> "Ton coffre est scellé"
+        setup && first == null -> stringResource(R.string.choisis_code_secret)
+        setup -> stringResource(R.string.confirme_code)
+        else -> stringResource(R.string.coffre_est_scelle)
     }
     val subtitle = when {
-        setup -> "6 chiffres minimum. Il ne quitte jamais ce téléphone."
-        wantsBio && bioPassed -> "Empreinte vérifiée · étape 2 sur 2 : ton code"
-        wantsBio -> "Étape 1 sur 2 : empreinte ou visage, puis ton code"
-        else -> "Saisis ton code pour ouvrir Tessera"
+        setup -> stringResource(R.string.n6_chiffres_minimum_il_ne)
+        wantsBio && bioPassed -> stringResource(R.string.empreinte_verifiee_etape_2_sur)
+        wantsBio -> stringResource(R.string.etape_1_sur_2_empreinte)
+        else -> stringResource(R.string.saisis_code_pour_ouvrir_tessera)
     }
 
     fun submit(code: String) {
@@ -380,11 +383,11 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
         if (setup) {
             when {
                 first == null -> {
-                    if (!PinManager.isValid(code)) { message = "6 chiffres minimum."; return }
-                    if (PinManager.isWeak(code)) { message = "Code trop simple (suite ou répétition)."; entry = ""; return }
+                    if (!PinManager.isValid(code)) { message = Tr.s(R.string.n6_chiffres_minimum); return }
+                    if (PinManager.isWeak(code)) { message = Tr.s(R.string.code_trop_simple_suite_ou); entry = ""; return }
                     first = code; entry = ""; message = null
                 }
-                first != code -> { message = "Les deux codes diffèrent. Recommence."; first = null; entry = "" }
+                first != code -> { message = Tr.s(R.string.deux_codes_different_recommence); first = null; entry = "" }
                 else -> {
                     busy = true
                     scope.launch {
@@ -404,14 +407,14 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
                 when (res) {
                     is PinManager.Result.Ok -> {
                         if (wantsBio && !bioPassed) {
-                            message = "Vérifie d'abord ton empreinte."
+                            message = Tr.s(R.string.verifie_abord_empreinte)
                             BiometricGate.prompt(activity) { ok -> bioPassed = ok }
                         } else {
                             container.sessionLock.unlock(); onDone()
                         }
                     }
-                    is PinManager.Result.Wrong -> message = "Code incorrect · encore ${res.attemptsBeforeWait} essai(s) avant attente."
-                    is PinManager.Result.Wait -> message = "Trop d'essais. Réessaie dans ${res.seconds} s."
+                    is PinManager.Result.Wrong -> message = Tr.s(R.string.code_incorrect_encore_essai_avant, res.attemptsBeforeWait)
+                    is PinManager.Result.Wait -> message = Tr.s(R.string.trop_essais_reessaie_dans, res.seconds)
                 }
                 busy = false
             }
@@ -462,7 +465,7 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
                 }
             }
             Spacer(Modifier.height(10.dp))
-            JadeButton(if (setup && first == null) "Continuer" else "Valider", Modifier.fillMaxWidth(), enabled = entry.length >= PinManager.MIN_LENGTH && !busy) { submit(entry) }
+            JadeButton(if (setup && first == null) stringResource(R.string.continuer) else stringResource(R.string.valider), Modifier.fillMaxWidth(), enabled = entry.length >= PinManager.MIN_LENGTH && !busy) { submit(entry) }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.spiritua.tessera.data
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -19,7 +21,7 @@ import kotlin.math.sin
  */
 object DemoMedia {
 
-    fun sceneJpeg(width: Int = 900, height: Int = 1125, title: String = "Marée haute", sub: String = "Ce soir, 21 h"): ByteArray {
+    fun sceneJpeg(width: Int = 900, height: Int = 1125, title: String = Tr.s(R.string.maree_haute), sub: String = Tr.s(R.string.ce_soir_21_h)): ByteArray {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = width.toFloat()

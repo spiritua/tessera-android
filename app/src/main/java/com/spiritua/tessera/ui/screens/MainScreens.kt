@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,30 +85,30 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 Text("COFFRE", style = TType.Caps)
                 Text("Tessera", style = TType.Display)
             }
-            Pill("Bouclier 92", TColors.Gold)
+            Pill(stringResource(R.string.shield_score, 92), TColors.Gold)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.size(40.dp).clip(CircleShape).background(TColors.Card).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
                 TIcon(TIcons.Gear, tint = TColors.Text2, size = 20.dp)
             }
         }
         if (!container.transport.isRemote) {
-            Spacer(Modifier.height(8.dp)); Pill("Mode démo hors ligne · données de démonstration", TColors.Gold)
+            Spacer(Modifier.height(8.dp)); Pill(stringResource(R.string.mode_demo_hors_ligne_donnees), TColors.Gold)
         }
         Spacer(Modifier.height(16.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Box {
                 Rosette(Modifier.size(150.dp).align(Alignment.CenterEnd), alpha = 0.14f)
                 Column {
-                    Text("Ton coffre", style = TType.Title)
+                    Text(stringResource(R.string.coffre_2), style = TType.Title)
                     val sealed = links.sumOf { it.badge }
-                    Text("$sealed messages scellés t'attendent.", style = TType.Body)
+                    Text(pluralStringResource(R.plurals.sealed_waiting, sealed, sealed), style = TType.Body)
                     Spacer(Modifier.height(12.dp))
                     Text(if (account.handle.isNotBlank()) "@${account.handle}" else "", style = TType.Small.copy(color = TColors.Jade))
                 }
             }
         }
         if (incoming.isNotEmpty()) {
-            SectionTitle("Demandes de contact")
+            SectionTitle(stringResource(R.string.demandes_contact))
             incoming.forEach { ContactRequestCard(container, it) }
         }
         if (!remote) {
@@ -114,26 +118,26 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 MosaicMini(Modifier.size(84.dp))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Mosaïque avec Léa", style = TType.Heading)
-                    Text("68 % posée", style = TType.Body)
-                    Text("+4 pièces aujourd'hui", style = TType.Small.copy(color = TColors.Gold))
+                    Text(stringResource(R.string.mosaique_avec_lea), style = TType.Heading)
+                    Text(stringResource(R.string.n68_posee), style = TType.Body)
+                    Text(stringResource(R.string.n4_pieces_aujourd_hui), style = TType.Small.copy(color = TColors.Gold))
                 }
                 TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
             }
         }
         }
-        SectionTitle("Tes liens")
+        SectionTitle(stringResource(R.string.liens))
         val visible = links.filterNot { it.blocked }
         if (remote && visible.isEmpty()) {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("Aucun lien pour l'instant", style = TType.Heading)
-                Text("Ajoute quelqu'un en face à face (QR, lien vérifié) ou par son @pseudo exact.", style = TType.Body)
+                Text(stringResource(R.string.aucun_lien_pour_instant), style = TType.Heading)
+                Text(stringResource(R.string.ajoute_quelqu_face_face_qr), style = TType.Body)
             }
             Spacer(Modifier.height(10.dp))
         }
         visible.forEach { LinkRow(it, remote) { onLink(it.id) }; Spacer(Modifier.height(10.dp)) }
         if (remote) {
-            JadeButton("Ajouter un lien", Modifier.fillMaxWidth(), onClick = onAddContact)
+            JadeButton(stringResource(R.string.ajouter_lien), Modifier.fillMaxWidth(), onClick = onAddContact)
             Spacer(Modifier.height(10.dp))
             CirclesHomeCards(container, onCircle = onCircle, onRequests = onRequests)
         }
@@ -143,8 +147,8 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 TIcon(TIcons.Users, tint = TColors.Lilac)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Cercle « Les 5 »", style = TType.Label)
-                    Text("Coffre de Sami · 2 clés sur 3", style = TType.Small)
+                    Text(stringResource(R.string.cercle_5), style = TType.Label)
+                    Text(stringResource(R.string.coffre_sami_2_cles_sur), style = TType.Small)
                 }
                 TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
             }
@@ -156,8 +160,8 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TIcon(TIcons.Requests, tint = TColors.Gold)
                     Spacer(Modifier.width(12.dp))
-                    Text("${requests.first().from} demande à partager une de tes photos", style = TType.Label, modifier = Modifier.weight(1f))
-                    Text("Voir", style = TType.Label.copy(color = TColors.Jade))
+                    Text(stringResource(R.string.demande_partager_photos, requests.first().from), style = TType.Label, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.voir), style = TType.Label.copy(color = TColors.Jade))
                 }
             }
         }
@@ -210,12 +214,12 @@ fun MosaicMini(modifier: Modifier = Modifier, placed: Int = 33) {
 fun MosaicScreen(container: AppContainer) {
     val placed by container.vault.mosaicPlaced.collectAsStateWithLifecycle()
     TabColumn {
-        Text("MOSAÏQUE DU LIEN", style = TType.Caps, modifier = Modifier.padding(top = 14.dp))
-        Text("Toi & Léa", style = TType.Display)
-        Text("depuis le 2 novembre", style = TType.Small)
+        Text(stringResource(R.string.mosaique_lien), style = TType.Caps, modifier = Modifier.padding(top = 14.dp))
+        Text(stringResource(R.string.toi_lea), style = TType.Display)
+        Text(stringResource(R.string.depuis_2_novembre), style = TType.Small)
         Spacer(Modifier.height(16.dp))
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("Fresque n° 1 : « Marée haute »", style = TType.Label)
+            Text(stringResource(R.string.fresque_1_maree_haute), style = TType.Label)
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().aspectRatio(12f / 9f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (r in 0 until 9) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -238,15 +242,15 @@ fun MosaicScreen(container: AppContainer) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("$placed", "pièces posées", Modifier.weight(1f))
-            StatCard("${120 - placed}", "avant la fin", Modifier.weight(1f))
-            StatCard("3", "sceaux gagnés", Modifier.weight(1f), TColors.Gold)
+            StatCard("$placed", stringResource(R.string.pieces_posees), Modifier.weight(1f))
+            StatCard("${120 - placed}", stringResource(R.string.avant_fin), Modifier.weight(1f))
+            StatCard("3", stringResource(R.string.sceaux_gagnes), Modifier.weight(1f), TColors.Gold)
         }
         Spacer(Modifier.height(12.dp))
-        Text("Chaque message scellé entre vous pose une pièce. La fresque n'existe que sur vos deux téléphones : le serveur ne la voit jamais.", style = TType.Body)
-        SectionTitle("Sceaux du lien")
+        Text(stringResource(R.string.chaque_message_scelle_entre_vous), style = TType.Body)
+        SectionTitle(stringResource(R.string.sceaux_lien))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(Triple("Comète", TColors.Jade, 1f), Triple("Marée", TColors.JadeLight, 1f), Triple("Aube", TColors.Gold, 1f), Triple("Fresque 2", TColors.Steel, 0.4f)).forEach { (n, c, o) ->
+            listOf(Triple(stringResource(R.string.comete), TColors.Jade, 1f), Triple(stringResource(R.string.maree), TColors.JadeLight, 1f), Triple(stringResource(R.string.aube), TColors.Gold, 1f), Triple(stringResource(R.string.mural_n, 2), TColors.Steel, 0.4f)).forEach { (n, c, o) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Box(Modifier.size(54.dp).clip(CircleShape).background(c.copy(alpha = 0.16f * o)).border(1.5.dp, c.copy(alpha = o), CircleShape), contentAlignment = Alignment.Center) {
                         TIcon(TIcons.Piece, tint = c.copy(alpha = o))
@@ -276,20 +280,20 @@ fun RequestsScreen(container: AppContainer) {
     val logs by container.vault.logs.collectAsStateWithLifecycle()
     var done by remember { mutableStateOf<String?>(null) }
     TabColumn {
-        Text("DEMANDES DE PARTAGE", style = TType.Caps, modifier = Modifier.padding(top = 14.dp))
-        Text("Demandes", style = TType.Display)
-        Text("Rien ne circule sans ton accord, et rien ne sort de Tessera.", style = TType.Body)
+        Text(stringResource(R.string.demandes_partage), style = TType.Caps, modifier = Modifier.padding(top = 14.dp))
+        Text(stringResource(R.string.demandes), style = TType.Display)
+        Text(stringResource(R.string.rien_ne_circule_sans_accord), style = TType.Body)
         Spacer(Modifier.height(12.dp))
         val remote = container.transport.isRemote
         if (!remote) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Reçues · ${requests.size}", TColors.Jade)
-                Pill("Envoyées · 2", TColors.Text2)
+                Pill(stringResource(R.string.recues, requests.size), TColors.Jade)
+                Pill(stringResource(R.string.envoyees_2), TColors.Text2)
             }
         }
         Spacer(Modifier.height(14.dp))
         if (incoming.isNotEmpty()) {
-            SectionTitle("Demandes de contact")
+            SectionTitle(stringResource(R.string.demandes_contact))
             incoming.forEach { ContactRequestCard(container, it) }
         }
         // Mode serveur : vraies demandes (partage, Cercles, coffres) et vrai journal.
@@ -301,38 +305,38 @@ fun RequestsScreen(container: AppContainer) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(r.from, style = TType.Heading)
-                        Text("veut transférer ${r.what}", style = TType.Small)
+                        Text(stringResource(R.string.veut_transferer, r.what), style = TType.Small)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Vers", style = TType.Small); Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.vers), style = TType.Small); Spacer(Modifier.width(8.dp))
                     Avatar(r.to, TColors.Steel, size = 26.dp); Spacer(Modifier.width(6.dp))
                     Text(r.to, style = TType.Label)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("${r.to} uniquement", TColors.Text2); Pill("1 seule fois", TColors.Text2)
+                    Pill(stringResource(R.string.only_recipient, r.to), TColors.Text2); Pill(stringResource(R.string.n1_seule_fois), TColors.Text2)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("valable 10 min", TColors.Gold); Pill("dans Tessera uniquement", TColors.Jade)
+                    Pill(stringResource(R.string.valable_10_min), TColors.Gold); Pill(stringResource(R.string.dans_tessera_uniquement), TColors.Jade)
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JadeButton("Autoriser", Modifier.weight(1f)) {
+                    JadeButton(stringResource(R.string.autoriser), Modifier.weight(1f)) {
                         container.vault.answerRequest(r.id, true)
-                        done = "Autorisation signée envoyée. ${r.from} peut transférer à ${r.to}, une fois."
+                        done = Tr.s(R.string.autorisation_signee_envoyee_peut_transfe, r.from, r.to)
                     }
-                    GhostButton("Refuser", Modifier.weight(1f)) {
+                    GhostButton(stringResource(R.string.refuser), Modifier.weight(1f)) {
                         container.vault.answerRequest(r.id, false)
-                        done = "Refus envoyé. La photo reste entre vous."
+                        done = Tr.s(R.string.refus_envoye_photo_reste_entre)
                     }
                 }
             }
         }
         done?.let { Spacer(Modifier.height(10.dp)); GlassCard(Modifier.fillMaxWidth()) { Text(it, style = TType.Body.copy(color = TColors.JadeLight)) } }
-        if (!remote) SectionTitle("Journal des autorisations")
+        if (!remote) SectionTitle(stringResource(R.string.journal_autorisations))
         if (!remote) logs.forEach { l ->
             Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
                 Box(Modifier.padding(top = 5.dp).size(8.dp).clip(CircleShape).background(Color(l.color)))
@@ -356,29 +360,29 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
     val scope = rememberCoroutineScope()
     TabColumn {
         Text("BOUCLIER", style = TType.Caps, modifier = Modifier.padding(top = 14.dp))
-        Text("Ton bouclier", style = TType.Display)
+        Text(stringResource(R.string.bouclier_2), style = TType.Display)
         Spacer(Modifier.height(14.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Rosette(Modifier.size(190.dp), alpha = 0.2f, rings = 4)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("92", style = TType.Display.copy(fontSize = 64.sp, color = TColors.Gold))
-                    Text("sur 100", style = TType.Small)
+                    Text(stringResource(R.string.out_of_100), style = TType.Small)
                 }
             }
-            Text("Ton coffre est solide.", style = TType.Heading)
-            Text("2 gestes pour atteindre 100.", style = TType.Body)
+            Text(stringResource(R.string.coffre_est_solide), style = TType.Heading)
+            Text(stringResource(R.string.n2_gestes_pour_atteindre_100), style = TType.Body)
         }
-        SectionTitle("À faire")
-        TodoRow("Vérifier l'empreinte de Sami en face à face", "+5")
-        TodoRow("Activer la sauvegarde chiffrée", "+3")
-        SectionTitle("Actif")
+        SectionTitle(stringResource(R.string.faire))
+        TodoRow(stringResource(R.string.verifier_empreinte_sami_face_face), "+5")
+        TodoRow(stringResource(R.string.activer_sauvegarde_chiffree), "+3")
+        SectionTitle(stringResource(R.string.actif))
         listOf(
-            "Biométrie forte + code" to "Exigés à chaque ouverture",
-            "Clé neuve à chaque message" to "Double Ratchet (protocole Signal, PQXDH + Kyber)",
-            "Anti-capture" to "Captures et enregistrement bloqués",
-            "Clé matérielle" to if (KeystoreVault.isStrongBoxBacked) "Puce StrongBox" else "Android Keystore (TEE)",
-            "Appareils signés" to if (container.devices.isLinked) "Appareil lié n° ${container.deviceStore.deviceId()}" else "Ce téléphone (principal)",
+            stringResource(R.string.biometrie_forte_code) to stringResource(R.string.exiges_chaque_ouverture),
+            stringResource(R.string.cle_neuve_chaque_message) to stringResource(R.string.double_ratchet_protocole_signal_pqxdh),
+            "Anti-capture" to stringResource(R.string.captures_enregistrement_bloques),
+            stringResource(R.string.cle_materielle) to if (KeystoreVault.isStrongBoxBacked) stringResource(R.string.puce_strongbox) else stringResource(R.string.android_keystore_tee),
+            stringResource(R.string.appareils_signes) to if (container.devices.isLinked) stringResource(R.string.appareil_lie_2, container.deviceStore.deviceId()) else stringResource(R.string.ce_telephone_principal_2),
         ).forEach { (t, d) ->
             Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(TColors.Jade.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { TIcon(TIcons.Check, tint = TColors.Jade, size = 16.dp) }
@@ -387,29 +391,29 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
             }
         }
         DevicesCard(container, onLink = onLinkDevice)
-        SectionTitle("Vérifications")
+        SectionTitle(stringResource(R.string.verifications))
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("Mon empreinte de sécurité", style = TType.Label)
-            Text(fingerprint ?: "À comparer en face à face avec tes contacts.", style = TType.Body.copy(color = if (fingerprint != null) TColors.Jade else TColors.Text2))
+            Text(stringResource(R.string.mon_empreinte_securite), style = TType.Label)
+            Text(fingerprint ?: stringResource(R.string.comparer_face_face_avec_contacts), style = TType.Body.copy(color = if (fingerprint != null) TColors.Jade else TColors.Text2))
             Spacer(Modifier.height(10.dp))
-            GhostButton("Afficher mon empreinte", Modifier.fillMaxWidth()) {
+            GhostButton(stringResource(R.string.afficher_mon_empreinte), Modifier.fillMaxWidth()) {
                 scope.launch {
                     fingerprint = withContext(Dispatchers.Default) {
-                        runCatching { container.crypto.ensureIdentity(); container.crypto.fingerprint() }.getOrElse { "Indisponible" }
+                        runCatching { container.crypto.ensureIdentity(); container.crypto.fingerprint() }.getOrElse { Tr.s(R.string.indisponible) }
                     }
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("Auto-test du chiffrement", style = TType.Label)
-            Text("Session PQXDH, Double Ratchet, AES-256-GCM, Shamir 3/5 et signatures, entièrement sur ce téléphone.", style = TType.Small)
+            Text(stringResource(R.string.auto_test_chiffrement), style = TType.Label)
+            Text(stringResource(R.string.session_pqxdh_double_ratchet_aes), style = TType.Small)
             report?.let { r ->
                 Spacer(Modifier.height(8.dp))
                 r.lines.forEach { Text("• $it", style = TType.Small.copy(color = if (r.ok) TColors.JadeLight else TColors.Danger)) }
             }
             Spacer(Modifier.height(10.dp))
-            JadeButton(if (running) "Test en cours…" else "Lancer l'auto-test", Modifier.fillMaxWidth(), enabled = !running) {
+            JadeButton(if (running) stringResource(R.string.test_cours) else stringResource(R.string.lancer_auto_test), Modifier.fillMaxWidth(), enabled = !running) {
                 running = true
                 scope.launch {
                     report = withContext(Dispatchers.Default) { ProtocolSelfTest.run() }
@@ -417,12 +421,12 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
                 }
             }
         }
-        SectionTitle("Outils")
-        GhostButton("Dictionnaire d'écriture abrégée", Modifier.fillMaxWidth(), onClick = onLexicon)
+        SectionTitle(stringResource(R.string.outils))
+        GhostButton(stringResource(R.string.dictionnaire_ecriture_abregee), Modifier.fillMaxWidth(), onClick = onLexicon)
         Spacer(Modifier.height(8.dp))
-        GhostButton("Emojis Tessera", Modifier.fillMaxWidth(), onClick = onEmoji)
+        GhostButton(stringResource(R.string.emojis_tessera), Modifier.fillMaxWidth(), onClick = onEmoji)
         Spacer(Modifier.height(8.dp))
-        GhostButton("Réglages", Modifier.fillMaxWidth(), onClick = onSettings)
+        GhostButton(stringResource(R.string.reglages), Modifier.fillMaxWidth(), onClick = onSettings)
     }
 }
 

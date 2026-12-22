@@ -1,5 +1,7 @@
 package com.spiritua.tessera.circles
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.data.Contact
 import com.spiritua.tessera.data.VaultRepository
@@ -118,10 +120,10 @@ class Direct(
     /** Contact actif, non bloqué, clé épinglée identique à la clé publiée : sinon refus. */
     suspend fun ready(uid: String): Pair<Contact, ByteArray> {
         guard()
-        val c = vault.contact(uid) ?: throw IllegalStateException("Contact inconnu")
-        if (c.blocked) throw IllegalStateException("Contact bloqué")
-        if (c.status != Contact.ACTIVE) throw IllegalStateException("@${c.handle} n'a pas encore accepté")
-        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException("Clé d'accès inconnue")
+        val c = vault.contact(uid) ?: throw IllegalStateException(Tr.s(R.string.contact_inconnu))
+        if (c.blocked) throw IllegalStateException(Tr.s(R.string.contact_bloque_2))
+        if (c.status != Contact.ACTIVE) throw IllegalStateException(Tr.s(R.string.pas_encore_accepte, c.handle))
+        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException(Tr.s(R.string.cle_acces_inconnue))
         if (!messenger().checkIdentity(uid)) throw IdentityMismatchException()
         return c to ak
     }
@@ -136,5 +138,5 @@ class Direct(
 
     suspend fun send(uid: String, kind: String, ext: Ext): Result<MessageService.Sent> = send(uid, content(kind, ext))
 
-    fun handleOf(uid: String): String = vault.contact(uid)?.handle?.let { "@$it" } ?: "un membre"
+    fun handleOf(uid: String): String = vault.contact(uid)?.handle?.let { "@$it" } ?: Tr.s(R.string.membre)
 }

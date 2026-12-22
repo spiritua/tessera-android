@@ -1,5 +1,7 @@
 package com.spiritua.tessera.moderation
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -33,7 +35,7 @@ class EvidenceSealer(private val agreement: Agreement) {
 
     fun seal(moderationPublic: ByteArray, plain: ByteArray, sizes: IntArray = SIZES): ByteArray {
         require(moderationPublic.size == 32) { "clé de modération : 32 octets" }
-        val target = sizes.firstOrNull { it - OVERHEAD >= plain.size + 1 } ?: throw IllegalArgumentException("Preuves trop volumineuses")
+        val target = sizes.firstOrNull { it - OVERHEAD >= plain.size + 1 } ?: throw IllegalArgumentException(Tr.s(R.string.preuves_trop_volumineuses))
         val padded = ByteArray(target - OVERHEAD)
         plain.copyInto(padded)
         padded[plain.size] = 0x80.toByte()

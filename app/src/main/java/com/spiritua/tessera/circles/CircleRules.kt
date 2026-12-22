@@ -1,5 +1,7 @@
 package com.spiritua.tessera.circles
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.Shamir
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -103,7 +105,7 @@ object VaultCrypto {
 
     /** nonce ‖ AES-256-GCM(clé, remplissage(clair)) : taille totale = un palier autorisé (règle enveloppe()). */
     fun seal(key: ByteArray, plain: ByteArray, aad: ByteArray): ByteArray {
-        val size = SIZES.firstOrNull { it - NONCE - 16 >= plain.size + 1 } ?: throw IllegalArgumentException("Contenu trop long")
+        val size = SIZES.firstOrNull { it - NONCE - 16 >= plain.size + 1 } ?: throw IllegalArgumentException(Tr.s(R.string.contenu_trop_long))
         val padded = ByteArray(size - NONCE - 16)
         plain.copyInto(padded)
         padded[plain.size] = 0x80.toByte()

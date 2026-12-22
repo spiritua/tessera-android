@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import android.graphics.Bitmap
 import android.Manifest
 import android.content.pm.PackageManager
@@ -183,11 +186,11 @@ fun ConversationScreen(
 
     fun sendMedia(kind: Kind, bytes: ByteArray, mime: String?, name: String?) {
         sending = true
-        status = "Chiffrement…"
+        status = Tr.s(R.string.chiffrement)
         scope.launch {
             val r = container.messenger.sendMedia(linkId, kind, bytes, mime, name, mode) { done, total -> status = progressLabel(done, total) }
             bytes.fill(0)
-            status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: "Envoi impossible.")
+            status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible))
             sending = false
         }
     }
@@ -196,13 +199,13 @@ fun ConversationScreen(
         container.sessionLock.endExternal()
         if (uri != null) {
             scope.launch {
-                status = "Préparation de la photo…"
+                status = Tr.s(R.string.preparation_photo)
                 val jpeg = withContext(Dispatchers.IO) {
                     runCatching { MediaPrep.readUri(context, uri, 40 shl 20).bytes }.getOrNull()?.let { raw ->
                         try { MediaPrep.compressImage(raw) } finally { raw.fill(0) }
                     }
                 }
-                if (jpeg == null) status = "Image illisible." else sendMedia(Kind.IMAGE, jpeg, "image/jpeg", null)
+                if (jpeg == null) status = Tr.s(R.string.image_illisible) else sendMedia(Kind.IMAGE, jpeg, "image/jpeg", null)
             }
         }
     }
@@ -212,7 +215,7 @@ fun ConversationScreen(
             sending = true
             scope.launch {
                 val r = sendVideo(container, context, linkId, uri, mode) { status = it }
-                status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: "Envoi impossible.")
+                status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible))
                 sending = false
             }
         }
@@ -221,11 +224,11 @@ fun ConversationScreen(
         container.sessionLock.endExternal()
         if (uri != null) {
             scope.launch {
-                status = "Lecture du fichier…"
+                status = Tr.s(R.string.lecture_fichier)
                 val picked = withContext(Dispatchers.IO) { runCatching { MediaPrep.readUri(context, uri, Messenger.MAX_MEDIA_BYTES) } }
                 picked.fold(
                     { p -> sendMedia(Kind.FILE, p.bytes, p.mime, p.name) },
-                    { e -> status = if (e is MediaPrep.TooLargeException) e.message else "Fichier illisible." },
+                    { e -> status = if (e is MediaPrep.TooLargeException) e.message else Tr.s(R.string.fichier_illisible) },
                 )
             }
         }
@@ -238,7 +241,7 @@ fun ConversationScreen(
             val pcm = runCatching { VoiceRecorder.record(recStop) { lvl, sec -> recLevel = lvl; recSeconds = sec } }.getOrNull()
             recording = false
             if (pcm == null || pcm.size < VoicePlayer.RATE / 2) {
-                status = if (pcm == null) "Micro indisponible." else "Vocal trop court."
+                status = if (pcm == null) Tr.s(R.string.micro_indisponible) else Tr.s(R.string.vocal_trop_court)
                 return@launch
             }
             val bytes = DemoMedia.shortsToBytes(pcm)
@@ -248,17 +251,17 @@ fun ConversationScreen(
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         container.sessionLock.endExternal()
-        if (ok) startRecording() else status = "Autorise le micro pour enregistrer un vocal."
+        if (ok) startRecording() else status = Tr.s(R.string.autorise_micro_pour_enregistrer_vocal)
     }
 
     Backdrop {
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar(
-                title = link?.name?.let { if (remote) "@$it" else it } ?: "Lien",
+                title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien),
                 subtitle = when {
-                    contact?.keyChanged == true -> "Clé de sécurité changée"
-                    link?.verified == true -> "Empreinte vérifiée · sceau Comète"
-                    else -> "Empreinte à vérifier"
+                    contact?.keyChanged == true -> stringResource(R.string.cle_securite_changee_2)
+                    link?.verified == true -> stringResource(R.string.empreinte_verifiee_sceau_comete)
+                    else -> stringResource(R.string.empreinte_verifier)
                 },
                 onBack = onBack,
             ) {
@@ -277,17 +280,17 @@ fun ConversationScreen(
                     when {
                         contact.keyChanged -> KeyChangedBanner(container, linkId, onVerify = onContact)
                         contact.status == Contact.SENT -> GlassCard(Modifier.fillMaxWidth()) {
-                            Text("Demande envoyée à @${contact.handle}", style = TType.Label)
-                            Text("Le lien s'ouvrira quand il acceptera. Rien ne peut être envoyé avant.", style = TType.Small)
+                            Text(stringResource(R.string.demande_envoyee, contact.handle), style = TType.Label)
+                            Text(stringResource(R.string.lien_ouvrira_quand_il_acceptera), style = TType.Small)
                         }
                         contact.status == Contact.RECEIVED -> ContactRequestCard(container, contact)
-                        contact.blocked -> GlassCard(Modifier.fillMaxWidth()) { Text("Contact bloqué.", style = TType.Label) }
+                        contact.blocked -> GlassCard(Modifier.fillMaxWidth()) { Text(stringResource(R.string.contact_bloque), style = TType.Label) }
                         else -> Unit
                     }
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("Aujourd'hui", TColors.Text2) } }
+                item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill(stringResource(R.string.today), TColors.Text2) } }
                 items(messages, key = { it.id }) { m ->
                     MessageBubble(
                         m, now, account.readStatusVisible,
@@ -312,19 +315,19 @@ fun ConversationScreen(
             }
             if (showAttach && remote && canSend) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    AttachAction(TIcons.Image, "Galerie") {
+                    AttachAction(TIcons.Image, stringResource(R.string.galerie)) {
                         showAttach = false
                         container.sessionLock.beginExternal()
                         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
-                    AttachAction(TIcons.Camera, "Photo") { showAttach = false; onCamera() }
-                    AttachAction(TIcons.Play, "Vidéo") {
+                    AttachAction(TIcons.Camera, stringResource(R.string.photo)) { showAttach = false; onCamera() }
+                    AttachAction(TIcons.Play, stringResource(R.string.video)) {
                         showAttach = false
                         container.sessionLock.beginExternal()
                         pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     }
-                    AttachAction(TIcons.Video, "Filmer") { showAttach = false; onVideoCamera() }
-                    AttachAction(TIcons.Mic, "Vocal") {
+                    AttachAction(TIcons.Video, stringResource(R.string.filmer)) { showAttach = false; onVideoCamera() }
+                    AttachAction(TIcons.Mic, stringResource(R.string.vocal)) {
                         showAttach = false
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             startRecording()
@@ -333,7 +336,7 @@ fun ConversationScreen(
                             micPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     }
-                    AttachAction(TIcons.File, "Fichier") {
+                    AttachAction(TIcons.File, stringResource(R.string.fichier)) {
                         showAttach = false
                         container.sessionLock.beginExternal()
                         pickFile.launch(arrayOf("*/*"))
@@ -347,14 +350,14 @@ fun ConversationScreen(
                         Modifier.clip(RoundedCornerShape(50)).background(if (on) TColors.CardSelected else TColors.Card)
                             .border(1.dp, if (on) TColors.Jade else TColors.Line, RoundedCornerShape(50))
                             .clickable { mode = rm }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) { Text("${rm.label} ${if (rm.singleView) "· 1 vue" else rm.detail}", style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted, fontWeight = FontWeight.SemiBold)) }
+                    ) { Text(rm.chipLabel, style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted, fontWeight = FontWeight.SemiBold)) }
                 }
             }
             if (recording) {
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).clip(CircleShape).background(TColors.Jade.copy(alpha = 0.4f + recLevel.coerceIn(0f, 1f) * 0.6f)))
                     Spacer(Modifier.width(10.dp))
-                    Text("Vocal · ${RetractionRule.formatCountdown(recSeconds)} / 1:00 · enregistré en mémoire seulement", style = TType.Small, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.vocal_1_00_enregistre_memoire, RetractionRule.formatCountdown(recSeconds)), style = TType.Small, modifier = Modifier.weight(1f))
                     Box(
                         Modifier.size(46.dp).clip(CircleShape).background(TColors.Jade).clickable { recStop.set(true) },
                         contentAlignment = Alignment.Center,
@@ -375,7 +378,7 @@ fun ConversationScreen(
                                 val e = engine
                                 draft = if (account.shorthandEnabled && e != null) e.onTextChanged(draft, new) ?: new else new
                             },
-                            if (account.shorthandEnabled) "Message (abrégé : bjr + espace)" else "Message",
+                            if (account.shorthandEnabled) stringResource(R.string.message_abrege_bjr_espace) else stringResource(R.string.message),
                             singleLine = false,
                         )
                     }
@@ -392,10 +395,10 @@ fun ConversationScreen(
                                     draft = ""
                                 } else {
                                     sending = true
-                                    status = "Scellement…"
+                                    status = Tr.s(R.string.scellement)
                                     scope.launch {
                                         val r = container.messenger.sendText(linkId, text, mode)
-                                        if (r.isSuccess) { draft = ""; status = null } else status = r.exceptionOrNull()?.message ?: "Envoi impossible."
+                                        if (r.isSuccess) { draft = ""; status = null } else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
                                         sending = false
                                     }
                                 }
@@ -417,11 +420,11 @@ fun IconBubble(icon: String, tint: Color = TColors.Text2, onClick: () -> Unit) {
 }
 
 private fun kindLabel(kind: Kind): String = when (kind) {
-    Kind.IMAGE -> "Image scellée"
-    Kind.VOICE -> "Vocal scellé"
-    Kind.FILE -> "Fichier scellé"
-    Kind.VIDEO -> "Vidéo scellée"
-    Kind.TEXT -> "Texte scellé"
+    Kind.IMAGE -> Tr.s(R.string.image_scellee)
+    Kind.VOICE -> Tr.s(R.string.vocal_scelle)
+    Kind.FILE -> Tr.s(R.string.fichier_scelle)
+    Kind.VIDEO -> Tr.s(R.string.video_scellee)
+    Kind.TEXT -> Tr.s(R.string.texte_scelle)
 }
 
 @Composable
@@ -431,29 +434,29 @@ private fun MessageBubble(m: ChatMessage, now: Long, readVisible: Boolean, onOpe
     Box(Modifier.fillMaxWidth(), contentAlignment = align) {
         GlassCard(Modifier.widthIn(max = 300.dp), radius = 20.dp, selected = !m.fromMe && !m.opened && !m.retracted, onClick = if (canOpen) onOpen else null) {
             when {
-                m.retracted -> Text("Message retiré", style = TType.Body.copy(color = TColors.Muted))
+                m.retracted -> Text(stringResource(R.string.message_retire), style = TType.Body.copy(color = TColors.Muted))
                 m.fromMe -> {
                     Text(scrambledText(m.media?.ciphertext ?: ByteArray(0), 7), style = TType.Body.copy(fontFamily = FontFamily.Monospace, color = TColors.Text2))
                     Spacer(Modifier.height(6.dp))
-                    Text("${kindLabel(m.kind)} · envoyé à ${hhmm(m.sentAt)}", style = TType.Small)
+                    Text(stringResource(R.string.envoye, kindLabel(m.kind), hhmm(m.sentAt)), style = TType.Small)
                     val verdict = RetractionRule.senderCheck(m.sentAt, now, senderHidesReadStatus = !readVisible)
                     when {
-                        m.retractState == Retract.PENDING -> Text("Retrait demandé… le téléphone de ton contact décide", style = TType.Small.copy(color = TColors.Gold))
-                        m.retractState == Retract.REFUSED -> Text("Retrait refusé : déjà ouvert", style = TType.Small.copy(color = TColors.Gold))
-                        m.openedByPeer -> Text("Ouvert", style = TType.Small.copy(color = TColors.JadeLight))
+                        m.retractState == Retract.PENDING -> Text(stringResource(R.string.retrait_demande_telephone_contact_decide), style = TType.Small.copy(color = TColors.Gold))
+                        m.retractState == Retract.REFUSED -> Text(stringResource(R.string.retrait_refuse_deja_ouvert), style = TType.Small.copy(color = TColors.Gold))
+                        m.openedByPeer -> Text(stringResource(R.string.ouvert), style = TType.Small.copy(color = TColors.JadeLight))
                         verdict == RetractionRule.Verdict.ALLOWED -> {
-                            Text("Non ouvert", style = TType.Small.copy(color = TColors.Gold))
+                            Text(stringResource(R.string.non_ouvert), style = TType.Small.copy(color = TColors.Gold))
                             Spacer(Modifier.height(6.dp))
-                            Pill("Retirer · ${RetractionRule.formatCountdown(RetractionRule.secondsLeft(m.sentAt, now))}", TColors.Jade, Modifier.clickable(onClick = onRetract))
+                            Pill(stringResource(R.string.retirer, RetractionRule.formatCountdown(RetractionRule.secondsLeft(m.sentAt, now))), TColors.Jade, Modifier.clickable(onClick = onRetract))
                         }
                         verdict == RetractionRule.Verdict.READ_STATUS_HIDDEN ->
-                            Text("Retrait impossible : ton statut « lu » est masqué", style = TType.Small)
-                        else -> Text(Expiry.label(m.sentAt, now), style = TType.Small)
+                            Text(stringResource(R.string.retrait_impossible_statut_lu_est), style = TType.Small)
+                        else -> Text(expiryLabel(m.sentAt, now), style = TType.Small)
                     }
                 }
                 m.opened && m.kind == Kind.TEXT && !m.mode.singleView -> {
-                    Text("Message lu · rebrouillé", style = TType.Label.copy(color = TColors.Text2))
-                    Text("${hhmm(m.sentAt)} · ${m.mode.label} ${m.mode.detail} · touche pour relire", style = TType.Small)
+                    Text(stringResource(R.string.message_lu_rebrouille), style = TType.Label.copy(color = TColors.Text2))
+                    Text(stringResource(R.string.touche_pour_relire, hhmm(m.sentAt), m.mode.localLabel, m.mode.localDetail), style = TType.Small)
                 }
                 else -> {
                     when (m.kind) {
@@ -468,8 +471,8 @@ private fun MessageBubble(m: ChatMessage, now: Long, readVisible: Boolean, onOpe
                     }
                     Spacer(Modifier.height(8.dp))
                     val size = if (m.kind == Kind.FILE && m.size > 0) " · ${MediaPrep.humanSize(m.size)}" else ""
-                    Text("${kindLabel(m.kind)}$size · ${hhmm(m.sentAt)} · ${Expiry.label(m.sentAt, now)}", style = TType.Small)
-                    Text(if (m.opened && m.mode.singleView) "Éclair : déjà vu" else "Maintenir pour ouvrir · ${m.mode.label}", style = TType.Small.copy(color = TColors.Jade))
+                    Text("${kindLabel(m.kind)}$size · ${hhmm(m.sentAt)} · ${expiryLabel(m.sentAt, now)}", style = TType.Small)
+                    Text(if (m.opened && m.mode.singleView) stringResource(R.string.eclair_deja_vu) else stringResource(R.string.maintenir_pour_ouvrir, m.mode.localLabel), style = TType.Small.copy(color = TColors.Jade))
                 }
             }
         }
@@ -534,7 +537,7 @@ fun OpenMessageScreen(
     val account by container.account.state.collectAsStateWithLifecycle()
     val media = found?.media
     if (found == null || media == null) {
-        Backdrop { Column(Modifier.padding(24.dp)) { TopBar("Message", "Effacé ou retiré", onBack = onBack) } }
+        Backdrop { Column(Modifier.padding(24.dp)) { TopBar(stringResource(R.string.message), stringResource(R.string.efface_ou_retire), onBack = onBack) } }
         return
     }
     val message: ChatMessage = found
@@ -559,7 +562,7 @@ fun OpenMessageScreen(
             PuzzleEngine(engineW, engineH, if (message.kind == Kind.TEXT) 160 else 400).also {
                 it.prepare(media.ciphertext)
                 it.peekMode = account.peekReveal
-                it.watermark = "@${account.handle.ifBlank { "moi" }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}"
+                it.watermark = "@${account.handle.ifBlank { Tr.s(R.string.watermark_me) }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}"
             }
         }
         DisposableEffect(engine) { onDispose { engine.release() } }
@@ -595,14 +598,14 @@ fun OpenMessageScreen(
 
         fun startOpen() {
             if (phase == 1 || phase == 2) return
-            if (message.mode.singleView && message.opened) { error = "Éclair : ce message ne s'ouvre qu'une fois."; return }
+            if (message.mode.singleView && message.opened) { error = Tr.s(R.string.eclair_ce_message_ne_ouvre); return }
             val go: () -> Unit = {
                 phase = 1
                 // Ouverture notée AVANT l'affichage : un retrait arrivant maintenant sera refusé (déjà ouvert).
                 markOpened()
                 scope.launch {
                     val plain = loadPlain()
-                    if (plain == null) { error = "Déchiffrement impossible (pièce jointe expirée ou réseau indisponible)."; phase = 0; return@launch }
+                    if (plain == null) { error = Tr.s(R.string.dechiffrement_impossible_piece_jointe_ex); phase = 0; return@launch }
                     if (message.kind == Kind.VOICE) {
                         val pcm = DemoMedia.bytesToShorts(plain)
                         plain.fill(0)
@@ -619,26 +622,26 @@ fun OpenMessageScreen(
                                 Kind.FILE -> {
                                     val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
-                                        ?: MediaPrep.fileCard(message.fileName ?: "Fichier", message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
+                                        ?: MediaPrep.fileCard(message.fileName ?: Tr.s(R.string.fichier), message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
                                 }
                                 Kind.VOICE, Kind.VIDEO -> null
                             }
                         }.getOrNull()
                     }
                     plain.fill(0)
-                    if (bmp == null) { error = "Déchiffrement impossible."; phase = 0; return@launch }
+                    if (bmp == null) { error = Tr.s(R.string.dechiffrement_impossible); phase = 0; return@launch }
                     engine.reveal(bmp, SystemClock.uptimeMillis())
                     animKey++
                 }
             }
-            if (account.biometricEnabled && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok -> if (ok) { go() } else { error = "Ouverture annulée." } }
+            if (account.biometricEnabled && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok -> if (ok) { go() } else { error = Tr.s(R.string.ouverture_annulee) } }
             else go()
         }
 
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
-                TopBar("Ouverture", "De $from · ${hhmm(message.sentAt)} · déchiffré sur ton téléphone", onBack = onBack) {
+                TopBar(stringResource(R.string.ouverture_2), stringResource(R.string.dechiffre_sur_telephone, from, hhmm(message.sentAt)), onBack = onBack) {
                     if (phase == 2) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
                 }
                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))) {
@@ -646,9 +649,9 @@ fun OpenMessageScreen(
                         Column(Modifier.fillMaxWidth().background(TColors.Card).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             WaveBars(NoiseFactory.waveBars(media.ciphertext), voiceProgress, locked = phase != 2, modifier = Modifier.fillMaxWidth().height(70.dp))
                             Spacer(Modifier.height(12.dp))
-                            Text(if (phase == 2) "Voix déchiffrée · capture du son bloquée" else "Vocal verrouillé : tu n'entends qu'un bruit brouillé", style = TType.Small)
+                            Text(if (phase == 2) stringResource(R.string.voix_dechiffree_capture_son_bloquee) else stringResource(R.string.vocal_verrouille_tu_entends_bruit), style = TType.Small)
                             Spacer(Modifier.height(10.dp))
-                            GhostButton("Écouter verrouillé (bruit)", Modifier.fillMaxWidth()) {
+                            GhostButton(stringResource(R.string.ecouter_verrouille_bruit), Modifier.fillMaxWidth()) {
                                 scope.launch { VoicePlayer.play(VoicePlayer.scrambledNoise(media.ciphertext, 3f)) }
                             }
                         }
@@ -659,29 +662,29 @@ fun OpenMessageScreen(
                 Spacer(Modifier.height(14.dp))
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     val status = when (phase) {
-                        0 -> "Pièces chiffrées : le bruit vient du chiffré, aucun clair n'est en mémoire."
-                        1 -> "Les pièces se posent…"
-                        2 -> if (engine.peekMode && message.kind != Kind.VOICE) "Pose le doigt pour révéler · rebrouillage dans $secondsLeft s" else "Rebrouillage automatique dans $secondsLeft s."
-                        else -> "Rebrouillé. Le clair a été effacé de la mémoire."
+                        0 -> stringResource(R.string.pieces_chiffrees_bruit_vient_chiffre)
+                        1 -> stringResource(R.string.pieces_se_posent)
+                        2 -> if (engine.peekMode && message.kind != Kind.VOICE) stringResource(R.string.pose_doigt_pour_reveler_rebrouillage, secondsLeft) else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft)
+                        else -> stringResource(R.string.rebrouille_clair_ete_efface_memoire)
                     }
                     Text(status, style = TType.Body)
                     error?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                     Spacer(Modifier.height(14.dp))
                     if (phase == 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton("Rebrouiller", Modifier.weight(1f)) { relock() }
-                            GhostButton("Demander à partager", Modifier.weight(1f), onClick = onShare)
+                            GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
+                            GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
                         }
                     } else {
                         JadeButton(
-                            if (phase == 3) "Rassembler à nouveau" else "Rassembler les pièces",
+                            if (phase == 3) stringResource(R.string.rassembler_nouveau) else stringResource(R.string.rassembler_pieces),
                             Modifier.fillMaxWidth(),
                             enabled = phase != 1 && !(message.mode.singleView && (phase == 3 || message.opened)),
                         ) { startOpen() }
                     }
                     if (remote && !message.fromMe && onReport != null) {
                         Spacer(Modifier.height(10.dp))
-                        GhostButton("Signaler ce message", Modifier.fillMaxWidth(), color = TColors.Danger) { onReport(message.linkId, message.id) }
+                        GhostButton(stringResource(R.string.signaler_ce_message), Modifier.fillMaxWidth(), color = TColors.Danger) { onReport(message.linkId, message.id) }
                     }
                     Spacer(Modifier.height(24.dp))
                 }
@@ -706,7 +709,7 @@ fun CountdownRing(seconds: Int, total: Int) {
 @Composable
 fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSent: () -> Unit) {
     val links by container.vault.links.collectAsStateWithLifecycle()
-    val name = links.firstOrNull { it.id == linkId }?.name?.let { if (container.transport.isRemote) "@$it" else it } ?: "ton lien"
+    val name = links.firstOrNull { it.id == linkId }?.name?.let { if (container.transport.isRemote) "@$it" else it } ?: stringResource(R.string.lien_2)
     var mode by remember { mutableStateOf(ReadMode.MURMURE) }
     var shareOnRequest by remember { mutableStateOf(true) }
     var watermark by remember { mutableStateOf(true) }
@@ -717,7 +720,7 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
     val pal = listOf(TColors.Jade, TColors.JadeLight, TColors.Steel, TColors.Gold, TColors.Lilac)
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()) {
-            TopBar("Sceller pour $name", "1 200 pièces · chiffrées ici", onBack = onBack)
+            TopBar(stringResource(R.string.sceller_pour, name), stringResource(R.string.n1_200_pieces_chiffrees_ici), onBack = onBack)
             Box(Modifier.fillMaxWidth().height(150.dp)) {
                 Canvas(Modifier.fillMaxSize()) {
                     for (i in 0 until 22) {
@@ -728,36 +731,36 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                     }
                 }
                 Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp)) {
-                    Text("Le contenu est découpé,", style = TType.Body)
-                    Text("chiffré, puis scellé.", style = TType.Body)
+                    Text(stringResource(R.string.contenu_est_decoupe), style = TType.Body)
+                    Text(stringResource(R.string.chiffre_puis_scelle), style = TType.Body)
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                TField(text, { text = it }, "Ton message à sceller", singleLine = false)
-                SectionTitle("Durée de lecture")
+                TField(text, { text = it }, stringResource(R.string.message_sceller), singleLine = false)
+                SectionTitle(stringResource(R.string.duree_lecture))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReadMode.entries.forEach { rm ->
                         GlassCard(Modifier.weight(1f), radius = 18.dp, selected = rm == mode, onClick = { mode = rm }) {
-                            Text(rm.label, style = TType.Heading)
-                            Text(rm.detail, style = TType.Small)
+                            Text(rm.localLabel, style = TType.Heading)
+                            Text(rm.localDetail, style = TType.Small)
                         }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    ToggleLine("Partage sur demande", "Vers un autre lien Tessera, avec ton accord", shareOnRequest) { shareOnRequest = it }
-                    ToggleLine("Filigrane au nom de $name", "Visible pendant la lecture", watermark) { watermark = it }
-                    ToggleLine("Disparaît après 24 h", "Effacé des deux téléphones · jamais exportable", true, enabled = false) {}
+                    ToggleLine(stringResource(R.string.partage_sur_demande), stringResource(R.string.vers_autre_lien_tessera_avec), shareOnRequest) { shareOnRequest = it }
+                    ToggleLine(stringResource(R.string.filigrane_au_nom, name), stringResource(R.string.visible_pendant_lecture), watermark) { watermark = it }
+                    ToggleLine(stringResource(R.string.disparait_apres_24_h), stringResource(R.string.efface_deux_telephones_jamais_exportable), true, enabled = false) {}
                 }
                 Spacer(Modifier.height(18.dp))
-                JadeButton(if (sending) "Scellement…" else "Sceller et envoyer", Modifier.fillMaxWidth(), enabled = text.isNotBlank() && !sending) {
+                JadeButton(if (sending) stringResource(R.string.scellement) else stringResource(R.string.sceller_envoyer), Modifier.fillMaxWidth(), enabled = text.isNotBlank() && !sending) {
                     sending = true
                     error = null
                     scope.launch {
                         if (container.transport.isRemote) {
                             val r = container.messenger.sendText(linkId, text.trim(), mode)
                             sending = false
-                            if (r.isSuccess) onSent() else error = r.exceptionOrNull()?.message ?: "Envoi impossible."
+                            if (r.isSuccess) onSent() else error = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
                         } else {
                             withContext(Dispatchers.Default) { container.vault.sendText(linkId, text.trim(), mode) }
                             sending = false
@@ -767,7 +770,7 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                 }
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                 Spacer(Modifier.height(10.dp))
-                Text("Le serveur ne reçoit que des pièces chiffrées. Rien ne sort de Tessera, et tout s'efface après 24 h.", style = TType.Small)
+                Text(stringResource(R.string.serveur_ne_recoit_pieces_chiffrees), style = TType.Small)
                 Spacer(Modifier.height(24.dp))
             }
         }

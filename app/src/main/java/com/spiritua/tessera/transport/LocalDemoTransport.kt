@@ -1,5 +1,7 @@
 package com.spiritua.tessera.transport
 
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.domain.Expiry
 import com.spiritua.tessera.domain.RetractionRule
@@ -18,7 +20,7 @@ import kotlinx.coroutines.flow.map
  */
 class LocalDemoTransport : Transport {
     override val isRemote = false
-    override val label = "Mode démo hors ligne"
+    override val label: String get() = Tr.s(R.string.mode_demo_hors_ligne)
 
     private var uid: String? = null
     private val handles = HashMap<String, String>()
@@ -30,8 +32,8 @@ class LocalDemoTransport : Transport {
 
     override suspend fun signUp(email: String, password: String): AuthOutcome {
         delay(400)
-        if (!email.contains('@')) return AuthOutcome.Failure("Adresse e-mail invalide.")
-        if (password.length < 10) return AuthOutcome.Failure("Mot de passe trop court (10 caractères minimum).")
+        if (!email.contains('@')) return AuthOutcome.Failure(Tr.s(R.string.adresse_e_mail_invalide))
+        if (password.length < 10) return AuthOutcome.Failure(Tr.s(R.string.mot_passe_trop_court_10))
         uid = "demo" + email.hashCode().toUInt().toString(16)
         return AuthOutcome.Ok(uid!!, emailVerified = true)
     }
@@ -45,10 +47,10 @@ class LocalDemoTransport : Transport {
     override suspend fun signOut() { uid = null }
 
     override suspend fun claimHandle(handle: String): Result<Unit> {
-        if (!Schema.HANDLE_REGEX.matches(handle)) return Result.failure(IllegalArgumentException("Pseudo invalide"))
-        val me = uid ?: return Result.failure(IllegalStateException("Non connecté"))
+        if (!Schema.HANDLE_REGEX.matches(handle)) return Result.failure(IllegalArgumentException(Tr.s(R.string.pseudo_invalide)))
+        val me = uid ?: return Result.failure(IllegalStateException(Tr.s(R.string.non_connecte)))
         val owner = handles[handle]
-        if (owner != null && owner != me) return Result.failure(IllegalStateException("Pseudo déjà pris"))
+        if (owner != null && owner != me) return Result.failure(IllegalStateException(Tr.s(R.string.pseudo_deja_pris)))
         handles[handle] = me
         return Result.success(Unit)
     }
@@ -56,8 +58,8 @@ class LocalDemoTransport : Transport {
     override suspend fun lookupHandle(handle: String): String? = handles[handle]
 
     override suspend fun publishKeys(bundle: CryptoEngine.PublicBundle): Result<Unit> {
-        if (!bundle.isAcceptable()) return Result.failure(IllegalArgumentException("Paquet incomplet (Kyber obligatoire)"))
-        val me = uid ?: return Result.failure(IllegalStateException("Non connecté"))
+        if (!bundle.isAcceptable()) return Result.failure(IllegalArgumentException(Tr.s(R.string.paquet_incomplet_kyber_obligatoire)))
+        val me = uid ?: return Result.failure(IllegalStateException(Tr.s(R.string.non_connecte)))
         keys[me] = bundle
         return Result.success(Unit)
     }
@@ -70,7 +72,7 @@ class LocalDemoTransport : Transport {
 
     // Mode démo : un seul compte sur le téléphone, personne à qui envoyer de demande.
     override suspend fun sendContactRequest(toUid: String, envelope: ByteArray): Result<Unit> =
-        Result.failure(IllegalStateException("Mode démo hors ligne : ajout de contact indisponible"))
+        Result.failure(IllegalStateException(Tr.s(R.string.mode_demo_hors_ligne_ajout)))
 
     override fun contactRequests(): Flow<List<InboxItem>> = flowOf(emptyList())
 
@@ -79,7 +81,7 @@ class LocalDemoTransport : Transport {
     override suspend fun configureMailbox(accessKeyHash: ByteArray, readVisible: Boolean) = Result.success(Unit)
 
     override suspend fun send(toUid: String, accessKey: ByteArray, envelope: ByteArray, retractHash: ByteArray): Result<String> {
-        if (envelope.size !in Schema.ENVELOPE_SIZES) return Result.failure(IllegalArgumentException("Taille d'enveloppe refusée"))
+        if (envelope.size !in Schema.ENVELOPE_SIZES) return Result.failure(IllegalArgumentException(Tr.s(R.string.taille_enveloppe_refusee)))
         val id = Ids.random()
         if (toUid == uid) {
             inboxFlow.value = inboxFlow.value + InboxItem(id, envelope, System.currentTimeMillis(), Schema.State.SEALED)
@@ -119,14 +121,14 @@ class LocalDemoTransport : Transport {
         inboxFlow.map { list -> list.firstOrNull { it.id == messageId }?.let { SentState(it.state, null) } }
 
     override suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit): Result<String> {
-        if (ciphertext.size > Schema.CHUNK_SIZE * Schema.MAX_CHUNKS) return Result.failure(IllegalArgumentException("Fichier trop gros (16 Mio max)"))
+        if (ciphertext.size > Schema.CHUNK_SIZE * Schema.MAX_CHUNKS) return Result.failure(IllegalArgumentException(Tr.s(R.string.fichier_trop_gros_16_mio_2)))
         val id = Ids.random()
         blobs[id] = ciphertext.copyOf()
         return Result.success(id)
     }
 
     override suspend fun downloadBlob(blobId: String): Result<ByteArray> =
-        blobs[blobId]?.let { Result.success(it.copyOf()) } ?: Result.failure(NoSuchElementException("Blob effacé"))
+        blobs[blobId]?.let { Result.success(it.copyOf()) } ?: Result.failure(NoSuchElementException(Tr.s(R.string.blob_efface)))
 
     override suspend fun publishGrant(grant: ShareGrant): Result<Unit> {
         grants[grant.grantId] = grant
@@ -134,15 +136,15 @@ class LocalDemoTransport : Transport {
     }
 
     override suspend fun consumeGrant(grantId: String, messageId: String): Result<Unit> {
-        val g = grants[grantId] ?: return Result.failure(NoSuchElementException("Autorisation inconnue"))
-        if (grantId in usedGrants) return Result.failure(IllegalStateException("Autorisation déjà utilisée"))
-        if (System.currentTimeMillis() >= g.expiresAt) return Result.failure(IllegalStateException("Autorisation expirée"))
+        val g = grants[grantId] ?: return Result.failure(NoSuchElementException(Tr.s(R.string.autorisation_inconnue)))
+        if (grantId in usedGrants) return Result.failure(IllegalStateException(Tr.s(R.string.autorisation_deja_utilisee)))
+        if (System.currentTimeMillis() >= g.expiresAt) return Result.failure(IllegalStateException(Tr.s(R.string.autorisation_expiree)))
         usedGrants += grantId
         return Result.success(Unit)
     }
 
     override suspend fun report(targetUid: String, reason: String, evidence: ByteArray?): Result<Unit> =
-        if (reason in Schema.REPORT_REASONS) Result.success(Unit) else Result.failure(IllegalArgumentException("Raison inconnue"))
+        if (reason in Schema.REPORT_REASONS) Result.success(Unit) else Result.failure(IllegalArgumentException(Tr.s(R.string.raison_inconnue)))
 
     override suspend fun purgeServer(minIntervalMs: Long): PurgeReport {
         val before = inboxFlow.value.size

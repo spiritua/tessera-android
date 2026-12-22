@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.R
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,11 +86,11 @@ fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> 
     }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()) {
-            TopBar("Ajouter un lien", "En face à face, ou par @pseudo", onBack = onBack)
+            TopBar(stringResource(R.string.ajouter_lien), stringResource(R.string.face_face_ou_par_pseudo), onBack = onBack)
             Column(Modifier.padding(horizontal = 20.dp)) {
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Text("Mon QR", style = TType.Heading)
-                    Text("À montrer en face à face. Le scanner ajoute un lien vérifié, scellé d'or.", style = TType.Small)
+                    Text(stringResource(R.string.mon_qr), style = TType.Heading)
+                    Text(stringResource(R.string.montrer_face_face_scanner_ajoute), style = TType.Small)
                     Spacer(Modifier.height(14.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         val payload = qr
@@ -95,31 +98,31 @@ fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> 
                             QrImage(payload, Modifier.size(240.dp))
                         } else {
                             Box(Modifier.size(240.dp).clip(RoundedCornerShape(22.dp)).background(TColors.Line), contentAlignment = Alignment.Center) {
-                                Text("Préparation…", style = TType.Small)
+                                Text(stringResource(R.string.preparation), style = TType.Small)
                             }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "Il contient ton pseudo, l'empreinte de ta clé et la clé de ta boîte : ne l'envoie pas en photo. " +
-                            "Si quelqu'un l'a vu par erreur, bloque-le : ta boîte change de clé.",
+                        stringResource(R.string.il_contient_pseudo_empreinte_cle) +
+                            stringResource(R.string.si_quelqu_vu_par_erreur),
                         style = TType.Small,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                JadeButton("Scanner son QR", Modifier.fillMaxWidth(), onClick = onScan)
-                SectionTitle("Par pseudo")
+                JadeButton(stringResource(R.string.scanner_son_qr), Modifier.fillMaxWidth(), onClick = onScan)
+                SectionTitle(stringResource(R.string.par_pseudo))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    TField(handle, { handle = it.trim().lowercase().take(21) }, "@pseudo exact", imeAction = ImeAction.Done)
+                    TField(handle, { handle = it.trim().lowercase().take(21) }, stringResource(R.string.pseudo_exact), imeAction = ImeAction.Done)
                     Spacer(Modifier.height(10.dp))
-                    JadeButton(if (busy) "Envoi scellé…" else "Envoyer la demande", Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3) {
+                    JadeButton(if (busy) stringResource(R.string.envoi_scelle) else stringResource(R.string.envoyer_demande), Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3) {
                         busy = true
                         info = null
                         scope.launch {
                             val r = container.messenger.requestByHandle(handle)
                             info = r.fold(
-                                { h -> "Demande scellée envoyée à @$h. Le lien s'ouvrira quand il acceptera." to true },
-                                { e -> (e.message ?: "Envoi impossible.") to false },
+                                { h -> Tr.s(R.string.demande_scellee_envoyee_lien_ouvrira, h) to true },
+                                { e -> (e.message ?: Tr.s(R.string.envoi_impossible)) to false },
                             )
                             if (r.isSuccess) handle = ""
                             busy = false
@@ -127,8 +130,8 @@ fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> 
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Aucun annuaire : il faut connaître le pseudo exact. Un lien ajouté ainsi est « non vérifié » : " +
-                            "compare ensuite vos numéros de sécurité, ou scannez vos QR.",
+                        stringResource(R.string.aucun_annuaire_il_faut_connaitre) +
+                            stringResource(R.string.compare_ensuite_vos_numeros_securite),
                         style = TType.Small,
                     )
                 }
@@ -167,8 +170,8 @@ fun ScanScreen(container: AppContainer, linkId: String?, onBack: () -> Unit, onD
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             TopBar(
-                if (expected != null) "Vérifier @${expected.handle}" else "Scanner un QR",
-                "Le QR Tessera de ton contact, en face à face",
+                if (expected != null) stringResource(R.string.verifier, expected.handle) else stringResource(R.string.scanner_qr),
+                stringResource(R.string.qr_tessera_contact_face_face),
                 onBack = onBack,
             )
             Column(Modifier.padding(horizontal = 20.dp)) {
@@ -178,22 +181,22 @@ fun ScanScreen(container: AppContainer, linkId: String?, onBack: () -> Unit, onD
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        !granted -> Text("Autorise la caméra pour scanner.", style = TType.Body)
+                        !granted -> Text(stringResource(R.string.autorise_camera_pour_scanner), style = TType.Body)
                         scanning -> QrScanner(Modifier.fillMaxSize()) { text ->
                             scanning = false
                             scope.launch {
                                 val parsed = container.messenger.parseQr(text)
                                 result = if (expected != null && parsed != null && parsed.uid != expected.uid) {
-                                    "Ce QR n'est pas celui de @${expected.handle}." to false
+                                    Tr.s(R.string.ce_qr_est_pas_celui, expected.handle) to false
                                 } else {
                                     container.messenger.addFromQr(text).fold(
-                                        { h -> (if (expected != null) "@$h est vérifié : vos clés correspondent." else "@$h est ajouté et vérifié.") to true },
-                                        { e -> (e.message ?: "QR refusé.") to false },
+                                        { h -> (if (expected != null) Tr.s(R.string.est_verifie_vos_cles_correspondent, h) else Tr.s(R.string.est_ajoute_verifie, h)) to true },
+                                        { e -> (e.message ?: Tr.s(R.string.qr_refuse)) to false },
                                     )
                                 }
                             }
                         }
-                        else -> Text(if (result == null) "Vérification…" else "", style = TType.Body)
+                        else -> Text(if (result == null) stringResource(R.string.verification) else "", style = TType.Body)
                     }
                     if (granted && scanning) {
                         Box(Modifier.size(200.dp).border(2.dp, TColors.Jade.copy(alpha = 0.8f), RoundedCornerShape(22.dp)))
@@ -210,13 +213,13 @@ fun ScanScreen(container: AppContainer, linkId: String?, onBack: () -> Unit, onD
                     }
                     Spacer(Modifier.height(12.dp))
                     if (ok) {
-                        JadeButton("Terminé", Modifier.fillMaxWidth(), onClick = onDone)
+                        JadeButton(stringResource(R.string.termine), Modifier.fillMaxWidth(), onClick = onDone)
                     } else {
-                        GhostButton("Scanner à nouveau", Modifier.fillMaxWidth()) { result = null; scanning = true }
+                        GhostButton(stringResource(R.string.scanner_nouveau), Modifier.fillMaxWidth()) { result = null; scanning = true }
                     }
                 }
                 if (result == null) {
-                    Text("Rien n'est enregistré : les images de la caméra restent en mémoire et sont effacées aussitôt.", style = TType.Small)
+                    Text(stringResource(R.string.rien_est_enregistre_images_camera), style = TType.Small)
                 }
             }
         }
@@ -248,12 +251,12 @@ fun CameraScreen(container: AppContainer, linkId: String, onBack: () -> Unit, on
     }
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar("Photo à sceller", "Pour ${container.messenger.displayName(linkId)} · chiffrée avant envoi", onBack = onBack)
+            TopBar(stringResource(R.string.photo_sceller), stringResource(R.string.pour_chiffree_avant_envoi, container.messenger.displayName(linkId)), onBack = onBack)
             Box(
                 Modifier.padding(horizontal = 20.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(26.dp)).background(TColors.Deep),
                 contentAlignment = Alignment.Center,
             ) {
-                if (granted) CameraPreview(taker, Modifier.fillMaxSize()) else Text("Autorise la caméra pour prendre une photo.", style = TType.Body)
+                if (granted) CameraPreview(taker, Modifier.fillMaxSize()) else Text(stringResource(R.string.autorise_camera_pour_prendre_photo), style = TType.Body)
             }
             Spacer(Modifier.height(12.dp))
             ModeChips(mode) { mode = it }
@@ -264,11 +267,11 @@ fun CameraScreen(container: AppContainer, linkId: String, onBack: () -> Unit, on
                         .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                         .clickable(enabled = !busy && granted) {
                             busy = true
-                            status = "Capture…"
+                            status = Tr.s(R.string.capture)
                             taker.take { bmp ->
                                 scope.launch {
                                     if (bmp == null) {
-                                        status = "Capture impossible."
+                                        status = Tr.s(R.string.capture_impossible)
                                         busy = false
                                         return@launch
                                     }
@@ -279,13 +282,13 @@ fun CameraScreen(container: AppContainer, linkId: String, onBack: () -> Unit, on
                                             bmp.recycle()
                                         }
                                     }
-                                    status = "Chiffrement et envoi…"
+                                    status = Tr.s(R.string.chiffrement_envoi_2)
                                     val r = container.messenger.sendMedia(linkId, Kind.IMAGE, jpeg, "image/jpeg", null, mode) { done, total ->
                                         status = progressLabel(done, total)
                                     }
                                     jpeg.fill(0)
                                     busy = false
-                                    if (r.isSuccess) onSent() else status = r.exceptionOrNull()?.message ?: "Envoi impossible."
+                                    if (r.isSuccess) onSent() else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
                                 }
                             }
                         },
@@ -297,9 +300,9 @@ fun CameraScreen(container: AppContainer, linkId: String, onBack: () -> Unit, on
 }
 
 fun progressLabel(done: Int, total: Int): String = when {
-    done < 0 -> "Pause imposée par le quota anti-spam : reprise automatique dans quelques minutes…"
-    done >= total -> "Scellement du message…"
-    else -> "Envoi des pièces chiffrées : $done / $total"
+    done < 0 -> Tr.s(R.string.pause_imposee_par_quota_anti)
+    done >= total -> Tr.s(R.string.scellement_message)
+    else -> Tr.s(R.string.envoi_pieces_chiffrees, done, total)
 }
 
 @Composable
@@ -312,7 +315,7 @@ fun ModeChips(mode: ReadMode, onMode: (ReadMode) -> Unit) {
                     .border(1.dp, if (on) TColors.Jade else TColors.Line, RoundedCornerShape(50))
                     .clickable { onMode(rm) }.padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text("${rm.label} ${if (rm.singleView) "· 1 vue" else rm.detail}", style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted))
+                Text(rm.chipLabel, style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted))
             }
         }
     }
@@ -332,27 +335,27 @@ fun ContactRequestCard(container: AppContainer, c: Contact) {
             Column(Modifier.weight(1f)) {
                 Text("@${c.handle}", style = TType.Heading)
                 Text(
-                    if (c.viaQr) "a scanné ton QR et veut ouvrir un lien" else "veut ouvrir un lien avec toi",
+                    if (c.viaQr) stringResource(R.string.scanne_qr_veut_ouvrir_lien) else stringResource(R.string.veut_ouvrir_lien_avec_toi),
                     style = TType.Small,
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill("Pseudo et clé vérifiés par le serveur", TColors.Text2)
-            Pill("Non vérifié en face à face", TColors.Gold)
+            Pill(stringResource(R.string.pseudo_cle_verifies_par_serveur), TColors.Text2)
+            Pill(stringResource(R.string.non_verifie_face_face), TColors.Gold)
         }
         error?.let { Spacer(Modifier.height(6.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            JadeButton(if (busy) "…" else "Accepter", Modifier.weight(1f), enabled = !busy) {
+            JadeButton(if (busy) "…" else stringResource(R.string.accepter), Modifier.weight(1f), enabled = !busy) {
                 busy = true
                 scope.launch {
-                    container.messenger.acceptRequest(c.uid).onFailure { error = it.message ?: "Acceptation impossible." }
+                    container.messenger.acceptRequest(c.uid).onFailure { error = it.message ?: Tr.s(R.string.acceptation_impossible) }
                     busy = false
                 }
             }
-            GhostButton("Refuser", Modifier.weight(1f)) { container.messenger.refuseRequest(c.uid) }
+            GhostButton(stringResource(R.string.refuser), Modifier.weight(1f)) { container.messenger.refuseRequest(c.uid) }
         }
     }
 }
@@ -383,19 +386,19 @@ fun KeyChangedBanner(container: AppContainer, uid: String, onVerify: () -> Unit)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TIcon(TIcons.Alert, tint = TColors.Gold)
             Spacer(Modifier.width(10.dp))
-            Text("La clé de sécurité de $name a changé", style = TType.Heading.copy(color = TColors.Gold))
+            Text(stringResource(R.string.cle_securite_change, name), style = TType.Heading.copy(color = TColors.Gold))
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Nouveau téléphone ou réinstallation… ou quelqu'un qui se fait passer pour lui. " +
-                "L'envoi est bloqué. Vérifiez ensemble vos numéros de sécurité ou scannez son QR.",
+            stringResource(R.string.nouveau_telephone_ou_reinstallation_ou) +
+                stringResource(R.string.envoi_est_bloque_verifiez_ensemble),
             style = TType.Small,
         )
         error?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton("Vérifier", Modifier.weight(1f), onClick = onVerify)
-            GhostButton("Accepter la clé", Modifier.weight(1f), color = TColors.Gold) {
+            GhostButton(stringResource(R.string.verifier_2), Modifier.weight(1f), onClick = onVerify)
+            GhostButton(stringResource(R.string.accepter_cle), Modifier.weight(1f), color = TColors.Gold) {
                 scope.launch { container.messenger.acceptNewIdentity(uid).onFailure { error = it.message } }
             }
         }
