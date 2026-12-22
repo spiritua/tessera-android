@@ -1,0 +1,119 @@
+# Tessera Privacy Policy
+
+> **Draft document — to be reviewed by a lawyer before publication.**
+> Version 0.1, 22 December 2026. "Tessera" is a working name. The French version prevails in case of discrepancy.
+
+## 1. In one minute
+
+- **We cannot read your messages.** Text, images, voice notes, files and calls are end-to-end encrypted on your phone (Signal protocol). Only you and your recipients have the keys.
+- **We collect the minimum**: your e-mail address, your @handle, your public keys and technical metadata (who writes to which mailbox, when, approximate size).
+- **No phone number, no address book, no location, no advertising, no analytics.**
+- **All content disappears within 24 hours at most.**
+- **Hosting**: Google Firebase. The database is in Europe (region "eur3"); Google's sign-in service (Firebase Authentication) processes data in the United States.
+
+## 2. Controller
+
+Boris Arnaud TABWE ESSOME, private individual, publisher of the Tessera app.
+Contact for any question about your data: **borisessome16@gmail.com**.
+
+## 3. Data we process
+
+### 3.1 Your account (Firebase Authentication)
+
+- e-mail address and its verification status;
+- password, stored only as a hash by Google (the Publisher never knows it);
+- technical account identifier, creation and last sign-in dates;
+- IP address and browser/device information ("user agent") logged by Google at sign-in;
+- if Google sign-in is offered and you choose it: your e-mail address and, where applicable, the name and photo of your Google account, sent by Google.
+
+### 3.2 Your profile and directory entry (Cloud Firestore)
+
+- your @handle, your "I am 15 or older" declaration and the profile creation date;
+- the @handle → account identifier mapping. Any signed-in user who knows your exact @handle can look it up; there is no list and no fuzzy search.
+
+### 3.3 Your public keys
+
+Your public identity key, public pre-keys and their signatures, your registration ID and the date of the last key change. Any signed-in user can read them, because they are needed to start an encrypted conversation with you. **Your private keys never leave your phone.**
+
+### 3.4 Your encrypted mailbox
+
+- messages addressed to you, as **encrypted envelopes** of fixed sizes (steps from 256 bytes to 64 KiB), with arrival time, deletion deadline and a technical state (sealed, opened, withdrawal requested, withdrawn). **The sender is not recorded in the stored envelope**;
+- encrypted contact requests;
+- attachments, encrypted and split into fixed-size chunks;
+- the hash of your access key (which stops strangers from dropping messages) and your "read" receipt setting with the date it was changed;
+- sharing authorisations (author, beneficiary, recipient, content hash and signature), valid for 10 minutes;
+- for Circles: the member list, the opening threshold and the vault's encrypted envelope.
+
+### 3.5 Abuse prevention
+
+- a per-account usage counter (number of actions over 10 minutes and 24 hours, and a technical label naming the last object created, e.g. the destination mailbox of the last message);
+- reports: reporter's identifier, reported account's identifier, reason and date. **Message content is not sent.**
+
+### 3.6 Technical data processed by Google
+
+- **Connection metadata**: on every request Google sees your device's IP address, your account identifier, the time and volume of traffic;
+- **Firebase App Check / Play Integrity**: a token proving the app is genuine, valid for 7 days at most (30 days at most with replay protection);
+- **Firebase Cloud Messaging**: an installation identifier may be generated on your phone by Google's library. Tessera does not send it to any server and sends no server push notifications.
+
+### 3.7 What stays only on your phone
+
+Your private keys, the decrypted content of your messages, your contact list, your code (never stored: only a derivation is used to protect the keys) and biometric data (handled by Android; the app never has access to it). The app makes no cloud backup.
+
+The camera is used to scan QR codes and take photos you choose to send; the microphone is used for voice notes and calls. These captures are encrypted on your phone before anything is sent.
+
+### 3.8 What we do not collect
+
+Phone number, address book, location, advertising ID, usage statistics, crash reports, the content of your messages.
+
+## 4. Purposes and legal bases
+
+- **Providing the Service** (account, @handle, keys, message delivery, attachments, Circles, 24-hour deletion): performance of the contract formed by the Terms of Use (Article 6(1)(b) GDPR).
+- **Securing the Service and fighting abuse** (e-mail verification, App Check, quotas, handling reports, suspending accounts): legitimate interest of the Publisher and users in a safe service (Article 6(1)(f) GDPR).
+- **Complying with legal obligations and requests from authorities**: legal obligation (Article 6(1)(c) GDPR).
+
+We do no profiling, no advertising and no automated decision-making with legal effects.
+
+## 5. Who receives your data
+
+- **Google**, the Publisher's processor for hosting (Firebase), under the "Firebase Data Processing and Security Terms". Google's sub-processors: firebase.google.com/terms/subprocessors.
+- **Other users**: your @handle and public keys; your contacts receive what you send them; your "read" status if you keep it visible; Circle members see the member list.
+- **Authorities** with legal power, on a lawful request. The Publisher can only disclose what it holds: it does not hold the decrypted content of your messages.
+
+Your data is never sold or rented.
+
+## 6. Where your data is
+
+- The Cloud Firestore database is hosted in the European multi-region "eur3".
+- Firebase Authentication processes account data **exclusively in the United States**. Firebase Cloud Messaging and App Check are global services.
+- These transfers outside the EU rely on Google LLC's certification under the **EU–US Data Privacy Framework** and, failing that, on the European Commission's **Standard Contractual Clauses** included in Firebase's terms. The validity of the framework is being challenged before the Court of Justice of the EU; this section will be updated if its status changes.
+
+## 7. How long
+
+- **Messages, requests, attachments**: unreadable 24 hours after sending (the server refuses to serve them), then physically deleted by their owner's app. Limitation: Firebase's free tier does not allow automatic server-side deletion, so expired content — still encrypted and unreadable — may remain stored until its recipient opens the app again.
+- **Sharing authorisations**: valid 10 minutes, then deleted by the app.
+- **Account, profile, @handle, public keys, settings, abuse counter**: as long as your account exists; deleted when the account is deleted (within 30 days of your request). Google then erases its backups within 180 days at most.
+- **Google's sign-in logs (IP address)**: a few weeks, according to Google.
+- **Reports**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims.
+- **On your phone**: messages are erased at the latest 24 hours after sending; everything else until you delete the app or use "Sign out and erase everything from this phone".
+
+## 8. Security
+
+End-to-end encryption (Signal protocol: PQXDH then Double Ratchet), sealed envelopes without sender, padded message sizes, keys stored in the phone's hardware keystore (Android Keystore, StrongBox when available), encrypted local database, code and biometrics, screenshot blocking, encrypted network traffic (TLS), strict server-side access rules tested against more than a hundred attacks. No system is invulnerable; if a data breach puts you at risk, the Publisher will notify the CNIL and, where required, the people affected.
+
+## 9. Minors
+
+The Service is for people aged 15 or over. Under French law, a person aged 15 or over can consent alone to the processing of their data for an online service. Some features are reserved for adults.
+
+## 10. Your rights
+
+You have the rights of access, rectification, erasure, restriction, objection (for processing based on legitimate interest) and portability, and, under French law, the right to give instructions about your data after your death.
+
+- To exercise them, write to **borisessome16@gmail.com** from your account's e-mail address, stating your @handle. You will get an answer within one month (extendable by two months for complex requests, with prior notice).
+- Rectification of your e-mail address or @handle can be requested at the same address; account deletion is described on the "Account and data deletion" page.
+- Since the Publisher never holds your messages in readable form, it cannot provide their content.
+
+If you believe your rights are not respected, you can lodge a complaint with the **CNIL** (French data protection authority): www.cnil.fr, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07, France — or with the authority of your EU country of residence.
+
+## 11. Changes
+
+Any significant change to this policy is announced in the app before it takes effect. The version date is shown at the top of this document.

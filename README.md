@@ -57,7 +57,7 @@ Ce fichier, les keystores et `local.properties` ne sont jamais versionnés (`.gi
 ### Brancher Firebase
 
 1. Créer un projet Firebase (forfait Spark), une appli Android `com.spiritua.tessera`.
-2. Activer Authentication (e-mail/mot de passe ; Google plus tard), Firestore, App Check (Play Integrity).
+2. Activer Authentication (e-mail/mot de passe et Google), Firestore, App Check (Play Integrity). Pour Google : ajouter les empreintes SHA-1/SHA-256 affichées par la CI (étape « Empreintes de la clé de signature »), voir docs/SECURITE.md § 7.1-7.2.
 3. Déployer `firebase/firestore.rules`. Le TTL (`firestore.indexes.json`) exige le forfait Blaze ; sur Spark, l'appli purge elle-même les documents expirés (voir docs/SECURITE.md § 5).
 4. Copier `google-services.json` dans le secret `GOOGLE_SERVICES_JSON`.
 5. Build debug : déclarer le jeton App Check de débogage (affiché dans Logcat) dans la console.

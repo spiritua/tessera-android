@@ -51,6 +51,13 @@ android {
     }
 
     buildTypes {
+        // Clé de TEST de la CI : l'APK debug est signé avec la même clé que la release, pour n'avoir
+        // qu'une empreinte SHA-1/SHA-256 à déclarer (connexion Google). Jamais avec une vraie clé.
+        if (tsKeystore != null && System.getenv("TS_DEBUG_USES_TEST_KEY") == "true") {
+            debug {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -140,6 +147,11 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
+
+    // Connexion Google : Credential Manager (+ Play Services pour Android 13 et moins) → jeton d'identité Google.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
 
     implementation(libs.zxing.core)
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lu par getIdentifier() (connexion Google) : le réducteur de ressources ne doit pas le retirer.
+     Ressource générée par le plugin google-services seulement si un client OAuth « Web » existe. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/default_web_client_id" />

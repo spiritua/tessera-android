@@ -37,8 +37,12 @@ import com.spiritua.tessera.ui.navigation.CircleRoute
 import com.spiritua.tessera.ui.navigation.ContactRoute
 import com.spiritua.tessera.ui.navigation.ConversationRoute
 import com.spiritua.tessera.ui.navigation.EmojiRoute
+import com.spiritua.tessera.ui.navigation.GoogleProfileRoute
 import com.spiritua.tessera.ui.navigation.HomeRoute
 import com.spiritua.tessera.ui.navigation.LexiconRoute
+import com.spiritua.tessera.ui.navigation.LegalRoute
+import com.spiritua.tessera.ui.screens.LegalDoc
+import com.spiritua.tessera.ui.screens.LegalScreen
 import com.spiritua.tessera.ui.navigation.LoginRoute
 import com.spiritua.tessera.ui.navigation.MosaicRoute
 import com.spiritua.tessera.ui.navigation.MultiKeyRoute
@@ -61,6 +65,7 @@ import com.spiritua.tessera.ui.screens.ConversationScreen
 import com.spiritua.tessera.ui.screens.EmojiScreen
 import com.spiritua.tessera.ui.screens.HomeScreen
 import com.spiritua.tessera.ui.screens.LexiconScreen
+import com.spiritua.tessera.ui.screens.GoogleProfileScreen
 import com.spiritua.tessera.ui.screens.LoginScreen
 import com.spiritua.tessera.ui.screens.MosaicScreen
 import com.spiritua.tessera.ui.screens.MultiKeyScreen
@@ -112,6 +117,7 @@ private fun AuthFlow(container: AppContainer) {
                 container,
                 onSignup = { nav.navigate(SignupRoute) },
                 onNeedVerify = { nav.navigate(VerifyEmailRoute) },
+                onGoogleProfile = { nav.navigate(GoogleProfileRoute(it)) },
                 onForgot = { nav.navigate(ForgotPasswordRoute) },
             )
         }
@@ -119,7 +125,15 @@ private fun AuthFlow(container: AppContainer) {
             ForgotPasswordScreen(container, onBack = { nav.popBackStack() })
         }
         composable<SignupRoute> {
-            SignupScreen(container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) })
+            SignupScreen(
+                container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) },
+                onGoogleProfile = { nav.navigate(GoogleProfileRoute(it)) },
+                onLegal = { nav.navigate(LegalRoute(it)) },
+            )
+        }
+        composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }
+        composable<GoogleProfileRoute> { entry ->
+            GoogleProfileScreen(container, entry.toRoute<GoogleProfileRoute>().email, onCancel = { nav.popBackStack() })
         }
         composable<VerifyEmailRoute> {
             VerifyEmailScreen(container, pendingHandle, onBack = { nav.popBackStack() })
@@ -252,7 +266,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<CameraRoute>()
                 CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }) }
+            composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }
             composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
             composable<EmojiRoute> { EmojiScreen(onBack = { nav.popBackStack() }) }
         }

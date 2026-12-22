@@ -3,6 +3,7 @@ package com.spiritua.tessera.ui.navigation
 import kotlinx.serialization.Serializable
 
 /** Destinations type-safe (Navigation Compose 2.8+), comme WorldGreen. */
+@Serializable data class LegalRoute(val doc: String? = null)
 @Serializable data object HomeRoute
 @Serializable data object MosaicRoute
 @Serializable data object RequestsRoute
@@ -30,3 +31,4 @@ import kotlinx.serialization.Serializable
 @Serializable data class ScanRoute(val linkId: String? = null)
 @Serializable data class CameraRoute(val linkId: String)
 @Serializable data object ForgotPasswordRoute
+@Serializable data class GoogleProfileRoute(val email: String)

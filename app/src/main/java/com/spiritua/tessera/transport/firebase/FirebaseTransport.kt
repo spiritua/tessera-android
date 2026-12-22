@@ -3,6 +3,7 @@ package com.spiritua.tessera.transport.firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
@@ -100,6 +101,21 @@ class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()
     }
 
     override suspend fun signOut() = auth.signOut()
+
+    override suspend fun signInWithGoogle(idToken: String): AuthOutcome = try {
+        val res = auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        val user = res.user ?: throw IllegalStateException("Connexion refusée")
+        // Les règles exigent email_verified : un compte Google l'a toujours, mais on rafraîchit le jeton.
+        runCatching { user.getIdToken(true).await() }
+        AuthOutcome.Ok(user.uid, user.isEmailVerified)
+    } catch (e: Exception) {
+        AuthOutcome.Failure(FirebaseErrors.french(e))
+    }
+
+    override suspend fun myHandle(): Result<String?> = runCatching {
+        val snap = db.collection(Schema.USERS).document(me()).get(Source.SERVER).await()
+        if (snap.exists()) snap.getString("handle") else null
+    }
 
     // ------------------------------------------------------------------ Profil, pseudo, clés
 

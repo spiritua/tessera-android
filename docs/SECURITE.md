@@ -230,10 +230,23 @@ Limite : la liste de sa propre boîte par le destinataire peut encore montrer se
 - E-mail + mot de passe (**e-mail vérifié obligatoire**) ou Google. Les règles exigent `email_verified == true` et `sign_in_provider ∈ {password, google.com}` : anonyme, téléphone et jeton personnalisé sont refusés (A02, A03, A74).
 - Console : activer la **protection contre l'énumération des e-mails**, une politique de mot de passe (12 caractères minimum), désactiver tous les autres fournisseurs.
 - Inscription : déclaration « j'ai 15 ans ou plus » (`age15 == true` exigé, A11), pseudo unique `@pseudo` (3 à 20 caractères `a-z 0-9 _`, A10), créé dans le même lot que le profil. Changement de pseudo : l'ancien est libéré dans le même lot (A09, A60, A67, A75).
+- **Connexion Google** (Credential Manager → jeton d'identité Google → `GoogleAuthProvider`) : aucun mot de passe ne transite par l'appli. À la première connexion Google, l'appli impose le même parcours que l'inscription (choix du `@pseudo`, « 15 ans ou plus », conditions) avant toute mise en service. L'identifiant client « Web » vient de `google-services.json` (`default_web_client_id`) : sans client OAuth dans le projet, le bouton affiche « bientôt disponible ». Prérequis console : fournisseur **Google** activé dans Authentication, et empreintes **SHA-1 et SHA-256** de chaque clé de signature (test CI, clé d'importation, clé de signature Play) enregistrées dans les paramètres de l'appli Android, puis `google-services.json` retéléchargé et recopié dans le secret `GOOGLE_SERVICES_JSON`.
 
 ### 7.2 App Check
 
 App Check **n'est pas vérifiable dans les règles** : on l'active dans la console (Firestore, Storage, Authentication → « Appliquer »). Les émulateurs ne l'appliquent pas, donc l'attaque « sans App Check » ne peut pas être testée automatiquement : elle figure dans la liste de contrôle de mise en production (§ 10).
+
+Côté appli (déjà en place) : `TesseraApp` installe le fournisseur au démarrage si Firebase est configuré ; `src/release/…/AppCheckInstaller.kt` = **Play Integrity**, `src/debug/…/AppCheckInstaller.kt` = **fournisseur de débogage** (jamais dans l'APK release).
+
+**Procédure d'activation (console Firebase, dans cet ordre) :**
+
+1. **Empreintes** : *Paramètres du projet → Vos applications → com.spiritua.tessera → Ajouter une empreinte* : SHA-256 (et SHA-1) de la **clé de signature d'application Play** (*Play Console → Tester et publier → Intégrité de l'application → Signature d'application*), de la clé d'importation, et de la clé de test de la CI (affichées par l'étape « Empreintes de la clé de signature » de `build.yml`, aussi dans le résumé du run).
+2. **Play Integrity** : *App Check → Applications → com.spiritua.tessera → Play Integrity → Enregistrer* (accepter les conditions ; l'API Play Integrity est associée au projet Google Cloud dans la Play Console : *Intégrité de l'application → Associer un projet Cloud*).
+3. **Jetons de débogage** : lancer l'APK debug, relever dans Logcat la ligne `DebugAppCheckProvider … debug secret` et l'ajouter dans *App Check → ⋮ → Gérer les jetons de débogage*. Un jeton = un appareil de développement ; le révoquer quand il ne sert plus.
+4. **Observer** quelques jours : *App Check → API → Cloud Firestore / Authentication* montre la part des requêtes « vérifiées ». Tant qu'elle n'est pas proche de 100 %, rester en mode surveillance (sinon les vrais utilisateurs seraient bloqués).
+5. **Appliquer** : bouton *Appliquer* pour Cloud Firestore, puis Authentication (et Storage si Blaze). Effet en ~15 min. Retour arrière possible à tout moment (*Ne plus appliquer*).
+
+Limite : un APK installé hors Play Store (ex. l'APK de la branche `apk` signé par la clé de test) **ne passe normalement pas** Play Integrity (« appli non reconnue », selon les exigences réglées dans App Check → Play Integrity) ; une fois « Appliquer » activé, seules les versions installées depuis Google Play (ou les appareils déclarés avec un jeton de débogage) pourront parler au serveur.
 
 ### 7.3 Quotas anti-spam dans les règles (sans Cloud Functions)
 

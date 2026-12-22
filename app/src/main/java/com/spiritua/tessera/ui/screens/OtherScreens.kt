@@ -359,7 +359,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 // ============================================================ Réglages
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmWipe by remember { mutableStateOf(false) }
@@ -411,6 +411,10 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                     SettingRow("Fichiers (PDF, documents)", "Mêmes règles : lecture limitée, 24 h", "Activés", TColors.JadeLight)
                 }
                 SectionTitle("Compte")
+                GlassCard(Modifier.fillMaxWidth()) {
+                    SettingRow("Informations légales", "Conditions, confidentialité, suppression du compte", "Ouvrir", TColors.Jade, onClick = onLegal)
+                }
+                Spacer(Modifier.height(12.dp))
                 if (!confirmWipe) {
                     DangerButton("Se déconnecter et tout effacer de ce téléphone", Modifier.fillMaxWidth()) { confirmWipe = true }
                 } else {

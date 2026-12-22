@@ -32,3 +32,9 @@
 
 # ---- ZXing (génération de QR) ----
 -dontwarn com.google.zxing.**
+
+# ---- Credential Manager (connexion Google) : implémentation Play Services chargée par réflexion ----
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+  *;
+}
