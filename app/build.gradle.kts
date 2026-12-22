@@ -79,6 +79,11 @@ android {
         abortOnError = false
     }
     packaging {
+        // libsignal livre une bibliothèque de test énorme, inutile dans l'appli ; natives compressées dans l'APK
+        jniLibs {
+            excludes += "**/libsignal_jni_testing.so"
+            useLegacyPackaging = true
+        }
         resources {
             excludes += listOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
