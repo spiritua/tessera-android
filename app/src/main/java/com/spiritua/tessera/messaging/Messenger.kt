@@ -287,6 +287,7 @@ class Messenger(
             SealedContent.IMAGE -> Kind.IMAGE
             SealedContent.VOICE -> Kind.VOICE
             SealedContent.FILE -> Kind.FILE
+            SealedContent.VIDEO -> Kind.VIDEO
             else -> Kind.TEXT
         }
         // Identifiant local = identifiant du document dans MA boîte (unique ; jamais celui choisi par l'expéditeur).
@@ -391,6 +392,52 @@ class Messenger(
                 fileName = content.name, mime = mime, size = bytes.size.toLong(),
             ),
         )
+    }
+
+    /**
+     * Vidéo scellée : [video] est un fichier temporaire privé déjà transcodé (effacé par l'appelant),
+     * chiffré par segments, déposé en morceaux ; durée et dimensions voyagent dans le contenu scellé.
+     */
+    suspend fun sendVideo(
+        uid: String,
+        video: com.spiritua.tessera.media.VideoPrep.Prepared,
+        mode: ReadMode,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): Result<Unit> = runCatching {
+        val (c, ak) = ready(uid)
+        var content = SealedContent(
+            Ids.random(), SealedContent.VIDEO, mime = "video/mp4", mode = mode.name, sentAt = System.currentTimeMillis(),
+            durationMs = video.meta.durationMs, width = video.meta.displayWidth, height = video.meta.displayHeight,
+        )
+        content = messages.attachVideo(content, video.file, onProgress)
+        val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        val descriptor = messages.encodeContent(content)
+        val media = try {
+            SealedMedia.seal(descriptor, content.id)
+        } finally {
+            descriptor.fill(0)
+        }
+        vault.addMessage(
+            ChatMessage(
+                id = content.id, linkId = uid, fromMe = true, kind = Kind.VIDEO, mode = mode,
+                sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
+                serverId = sent.messageId, retractSecret = sent.retractSecret, remote = true,
+                mime = "video/mp4", size = content.size,
+            ),
+        )
+    }
+
+    /** Vidéo reçue : descripteur déchiffré localement, chiffré téléchargé, lecture à la volée. */
+    suspend fun openVideo(m: ChatMessage): Result<com.spiritua.tessera.media.SealedVideo> = runCatching {
+        val media = m.media ?: throw IllegalStateException("Message effacé")
+        require(m.kind == Kind.VIDEO && m.remote)
+        val plain = media.open()
+        val content = try {
+            messages.decodeContent(plain)
+        } finally {
+            plain.fill(0)
+        }
+        messages.fetchVideo(content).getOrThrow()
     }
 
     /** Contenu clair à afficher (après biométrie) : texte, ou pièce jointe téléchargée et déchiffrée. */

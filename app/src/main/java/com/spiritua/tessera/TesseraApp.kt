@@ -27,5 +27,7 @@ class TesseraApp : Application() {
         // On efface les contenus de plus de 24 h à chaque rebrouillage.
         container.sessionLock.onLock { container.vault.relockAll() }
         runCatching { InboxCheckWorker.schedule(this) }
+        // Restes de vidéo en cours de préparation (appli tuée pendant un transcodage) : effacés.
+        Thread { runCatching { com.spiritua.tessera.media.VideoPrep.wipeTemp(this) } }.start()
     }
 }

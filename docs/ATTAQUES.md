@@ -170,6 +170,21 @@ Ces attaques ne se jouent pas dans les règles Firebase ; la parade est cryptogr
 
 ---
 
+## Vidéo et suppression du compte (branche feat/video, 22/12/2026)
+
+Batterie dédiée : `firebase/tests/attaques-video.test.js` (8 usages légitimes LV01-LV08, 11 attaques AV01-AV11) ; 13 mutations ajoutées en fin de `tests/mutations.js`, toutes tuées (48/48 au total, moteur local).
+
+| Attaque | Parade |
+|---|---|
+| En-tête de pièce jointe sans réservation de volume, ou réservation inexacte (moins ou plus que `n`) — AV01, AV02 | `reserveMorceaux(n)` : `cn` après le lot = `cn` avant + `n` exactement (ou nouvelle fenêtre ouverte à `n`) |
+| Dépasser 192 Mio par 24 h — AV03 | `cn <= 768` |
+| Remettre le volume à zéro : effacer `cs`/`cn`, rouvrir la fenêtre avant l'échéance, décrémenter, antidater, modifier sans unité — AV04 | `volumeAvance()` : champs indélébiles, fenêtre neuve seulement si échue, croissance de +1 à +64 seulement |
+| Effacer puis réécrire un morceau sans payer ; morceau créé dans le lot qui supprime l'en-tête — AV05, AV06 | morceau supprimable seulement avec son en-tête (`!existsAfter`) ; création contrôlée sur l'état APRÈS le lot (`getAfter`) |
+| Deux en-têtes pour une seule unité — AV07 | une étiquette par lot (`unite`) |
+| Réservation géante glissée dans un message, compteur créé gonflé ou antidaté, `cs` sans `cn` — AV08 | +64 au plus par lot ; création : `cs == request.time`, `cn <= 64` ; `cs` et `cn` vont ensemble |
+| Supprimer un compteur actif (même sous couvert de suppression de compte) pour le remettre à zéro — AV09 | suppression seulement si le compteur est neutre (toutes fenêtres échues) |
+| Supprimer le compteur d'autrui, ou un morceau orphelin d'autrui — AV10, AV11 | titulaire seulement ; la règle lit l'en-tête (absent ⇒ refus) |
+
 ## Risques résiduels (honnêtes)
 
 Ce que ni les règles ni le protocole ne peuvent fermer avec Firebase Spark :

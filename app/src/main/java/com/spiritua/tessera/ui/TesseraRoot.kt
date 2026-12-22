@@ -54,6 +54,10 @@ import com.spiritua.tessera.ui.navigation.SettingsRoute
 import com.spiritua.tessera.ui.navigation.ShieldRoute
 import com.spiritua.tessera.ui.navigation.SignupRoute
 import com.spiritua.tessera.ui.navigation.VerifyEmailRoute
+import com.spiritua.tessera.ui.navigation.DeleteAccountRoute
+import com.spiritua.tessera.ui.navigation.VideoCameraRoute
+import com.spiritua.tessera.ui.screens.AccountDeletionScreen
+import com.spiritua.tessera.ui.screens.VideoCameraScreen
 import com.spiritua.tessera.ui.screens.AddContactScreen
 import com.spiritua.tessera.ui.screens.CallOverlay
 import com.spiritua.tessera.ui.screens.CallStartScreen
@@ -229,6 +233,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onContact = { nav.navigate(ContactRoute(r.linkId)) },
                     onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) },
                     onCamera = { nav.navigate(CameraRoute(r.linkId)) },
+                    onVideoCamera = { nav.navigate(VideoCameraRoute(r.linkId)) },
                 )
             }
             composable<OpenMessageRoute> { entry ->
@@ -267,7 +272,12 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<CameraRoute>()
                 CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }) }
+            composable<DeleteAccountRoute> { AccountDeletionScreen(container, onBack = { nav.popBackStack() }, onLegal = { nav.navigate(LegalRoute(LegalDoc.DELETION.name)) }) }
+            composable<VideoCameraRoute> { entry ->
+                val r = entry.toRoute<VideoCameraRoute>()
+                VideoCameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
+            }
             composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }
             composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
             composable<EmojiRoute> { EmojiScreen(onBack = { nav.popBackStack() }) }

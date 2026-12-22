@@ -40,7 +40,7 @@ service cloud.firestore {
     }
 
     // ---------- Quota anti-spam (unités) ----------
-    // Chaque création coûteuse (message, demande, morceau, autorisation, consommation de
+    // Chaque création coûteuse (message, demande, pièce jointe, autorisation, consommation de
     // prékey, coffre, signalement) doit, DANS LE MÊME LOT, incrémenter le compteur
     // rate/{moi} et y inscrire l'étiquette exacte de l'objet créé (champ m).
     // Un compteur = une seule étiquette = un seul objet par lot (pas d'amplification).
@@ -54,10 +54,49 @@ service cloud.firestore {
 
     // Deux fenêtres : 60 unités / 10 min et 600 unités / 24 h (protège le quota Spark du projet).
     function compteurValide() {
-      return seulement(['ws', 'n', 'ds', 'dn', 'm'])
+      return nouv().keys().hasAll(['ws', 'n', 'ds', 'dn', 'm'])
+        && nouv().keys().hasOnly(['ws', 'n', 'ds', 'dn', 'm', 'cs', 'cn'])
         && nouv().m is string && nouv().m.size() <= 120
-        && nouv().n is int && nouv().dn is int;
+        && nouv().n is int && nouv().dn is int
+        && volumeValide();
     }
+    // ===== vidéo (volume des pièces jointes) =====
+    // cs/cn : fenêtre de 24 h du VOLUME des pièces jointes, en morceaux de 256 Kio (768 au plus,
+    // soit 192 Mio par jour). L'en-tête d'une pièce jointe paie 1 unité ET réserve ses n morceaux
+    // (cn += n, 64 au plus par lot) ; les morceaux eux-mêmes ne coûtent plus d'unité.
+    // cs et cn vont ensemble et, une fois présents, ne disparaissent plus (sinon remise à zéro).
+    function volumeValide() {
+      return ('cs' in nouv()) == ('cn' in nouv())
+        && (!('cs' in nouv())
+            || (nouv().cs is timestamp && nouv().cn is int && nouv().cn >= 0 && nouv().cn <= 768));
+    }
+    function volumeAvance() {
+      return (!('cs' in nouv()) && !('cs' in anc()))
+        || ('cs' in nouv() && (
+             // même fenêtre : inchangé, ou réservation (+1 à +64) tant que la fenêtre court
+             ('cs' in anc() && nouv().cs == anc().cs
+               && (nouv().cn == anc().cn
+                   || (request.time < anc().cs + duration.value(24, 'h')
+                       && nouv().cn > anc().cn && nouv().cn <= anc().cn + 64)))
+             // nouvelle fenêtre : seulement si l'ancienne est échue (ou n'existait pas)
+             || (nouv().cs == request.time && nouv().cn <= 64
+                 && (!('cs' in anc()) || request.time >= anc().cs + duration.value(24, 'h')))));
+    }
+    // L'en-tête d'une pièce jointe de k morceaux réserve exactement k morceaux dans le même lot.
+    function reserveMorceaux(k) {
+      let p = /databases/$(database)/documents/rate/$(request.auth.uid);
+      let a = getAfter(p).data;
+      return 'cs' in a && (
+        (exists(p) && 'cs' in get(p).data && a.cs == get(p).data.cs && a.cn == get(p).data.cn + k)
+        || (a.cs == request.time && a.cn == k));
+    }
+    // Compteur « neutre » : toutes ses fenêtres sont échues ; le supprimer ne rapporte rien.
+    function compteurNeutre() {
+      return request.time >= anc().ws + duration.value(10, 'm')
+        && request.time >= anc().ds + duration.value(24, 'h')
+        && (!('cs' in anc()) || request.time >= anc().cs + duration.value(24, 'h'));
+    }
+    // ===== fin vidéo (volume) =====
     function avance(deb, cpt, duree, max) {
       return (nouv()[deb] == anc()[deb] && request.time < anc()[deb] + duree
               && nouv()[cpt] == anc()[cpt] + 1 && nouv()[cpt] <= max)
@@ -68,13 +107,17 @@ service cloud.firestore {
       allow get: if estMoi(uid);
       allow create: if estMoi(uid) && compteurValide()
         && nouv().ws == request.time && nouv().n == 1
-        && nouv().ds == request.time && nouv().dn == 1;
+        && nouv().ds == request.time && nouv().dn == 1
+        && (!('cs' in nouv()) || (nouv().cs == request.time && nouv().cn <= 64));
       allow update: if estMoi(uid) && compteurValide() && (
-          (avance('ws', 'n', duration.value(10, 'm'), 60) && avance('ds', 'dn', duration.value(24, 'h'), 600))
+          (avance('ws', 'n', duration.value(10, 'm'), 60) && avance('ds', 'dn', duration.value(24, 'h'), 600)
+            && volumeAvance())
           // effacement de l'étiquette (ne coûte rien, ne rapporte rien)
           || (changeSeulement(['m']) && nouv().m == '')
         );
-      // Pas de suppression : supprimer puis recréer remettrait le compteur à zéro.
+      // Suppression (compte supprimé) seulement si le compteur est neutre : supprimer puis recréer
+      // un compteur encore actif le remettrait à zéro.
+      allow delete: if estMoi(uid) && compteurNeutre();
     }
 
     // ---------- Profil privé ----------
@@ -249,19 +292,24 @@ service cloud.firestore {
         && seulement(['o', 'n', 'at', 'exp'])
         && nouv().o == moi() && nouv().n is int && nouv().n >= 1 && nouv().n <= 64
         && nouv().at == request.time && exp24(nouv().exp)
-        && unite('b:' + bid);
+        && unite('b:' + bid) && reserveMorceaux(nouv().n);
       allow delete: if verifie() && anc().o == moi();
 
       match /c/{i} {
         function entete() { return get(/databases/$(database)/documents/blobs/$(bid)).data; }
+        // État de l'en-tête APRÈS le lot : un morceau ne peut pas renaître d'un en-tête supprimé.
+        function enteteApres() { return getAfter(/databases/$(database)/documents/blobs/$(bid)).data; }
         allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));
-        allow create: if verifie() && i.matches('^[0-9]{1,2}$') && int(i) < entete().n
-          && entete().o == moi() && vivant(entete().at, duration.value(24, 'h'))
+        // Gratuit : déjà payé par l'en-tête (réservation de n morceaux). Immuable (pas d'update).
+        allow create: if verifie() && i.matches('^[0-9]{1,2}$') && int(i) < enteteApres().n
+          && enteteApres().o == moi() && vivant(enteteApres().at, duration.value(24, 'h'))
           && seulement(['d', 'at', 'exp'])
           && nouv().d is bytes && nouv().d.size() == 262144
-          && nouv().at == request.time && nouv().exp == entete().exp
-          && unite('c:' + bid + '/' + i);
-        allow delete: if verifie() && entete().o == moi();
+          && nouv().at == request.time && nouv().exp == enteteApres().exp;
+        // Supprimer un morceau oblige à supprimer l'en-tête dans le même lot : sinon on pourrait
+        // effacer puis réécrire un morceau à l'infini sans rien payer.
+        allow delete: if verifie() && entete().o == moi()
+          && !existsAfter(/databases/$(database)/documents/blobs/$(bid));
       }
     }
 

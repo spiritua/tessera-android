@@ -142,6 +142,7 @@ fun ConversationScreen(
     onContact: () -> Unit,
     onCall: (Boolean) -> Unit,
     onCamera: () -> Unit = {},
+    onVideoCamera: () -> Unit = {},
 ) {
     val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
@@ -201,6 +202,17 @@ fun ConversationScreen(
                     }
                 }
                 if (jpeg == null) status = "Image illisible." else sendMedia(Kind.IMAGE, jpeg, "image/jpeg", null)
+            }
+        }
+    }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        container.sessionLock.endExternal()
+        if (uri != null) {
+            sending = true
+            scope.launch {
+                val r = sendVideo(container, context, linkId, uri, mode) { status = it }
+                status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: "Envoi impossible.")
+                sending = false
             }
         }
     }
@@ -301,6 +313,12 @@ fun ConversationScreen(
                         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     AttachAction(TIcons.Camera, "Photo") { showAttach = false; onCamera() }
+                    AttachAction(TIcons.Play, "Vidéo") {
+                        showAttach = false
+                        container.sessionLock.beginExternal()
+                        pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }
+                    AttachAction(TIcons.Video, "Filmer") { showAttach = false; onVideoCamera() }
                     AttachAction(TIcons.Mic, "Vocal") {
                         showAttach = false
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -397,6 +415,7 @@ private fun kindLabel(kind: Kind): String = when (kind) {
     Kind.IMAGE -> "Image scellée"
     Kind.VOICE -> "Vocal scellé"
     Kind.FILE -> "Fichier scellé"
+    Kind.VIDEO -> "Vidéo scellée"
     Kind.TEXT -> "Texte scellé"
 }
 
@@ -433,7 +452,7 @@ private fun MessageBubble(m: ChatMessage, now: Long, readVisible: Boolean, onOpe
                 }
                 else -> {
                     when (m.kind) {
-                        Kind.IMAGE -> NoisePreview(m.media?.ciphertext ?: ByteArray(0))
+                        Kind.IMAGE, Kind.VIDEO -> NoisePreview(m.media?.ciphertext ?: ByteArray(0))
                         Kind.VOICE -> WaveBars(NoiseFactory.waveBars(m.media?.ciphertext ?: ByteArray(0)), 0f, locked = true)
                         Kind.FILE -> Row(verticalAlignment = Alignment.CenterVertically) {
                             TIcon(TIcons.File, tint = TColors.JadeLight)
@@ -507,6 +526,10 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
         return
     }
     val message: ChatMessage = found
+    if (message.kind == Kind.VIDEO) {
+        VideoOpenScreen(container, activity, message, onBack, onShare)
+        return
+    }
     val remote = container.transport.isRemote
     val scope = rememberCoroutineScope()
     var phase by remember { mutableIntStateOf(0) } // 0 verrouillé, 1 reconstruction, 2 ouvert, 3 rebrouillé
@@ -586,7 +609,7 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
                                         ?: MediaPrep.fileCard(message.fileName ?: "Fichier", message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
                                 }
-                                Kind.VOICE -> null
+                                Kind.VOICE, Kind.VIDEO -> null
                             }
                         }.getOrNull()
                     }

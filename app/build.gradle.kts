@@ -130,6 +130,13 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.camera.video)   // vidéo scellée filmée dans l'appli
+    // Vidéo scellée : transcodage (≤ 720p, ≤ 60 s) et lecture déchiffrée en mémoire
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.common)
+    implementation(libs.media3.datasource)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

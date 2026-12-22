@@ -64,7 +64,7 @@ data class Contact(
     }
 }
 
-enum class Kind { TEXT, IMAGE, VOICE, FILE }
+enum class Kind { TEXT, IMAGE, VOICE, FILE, VIDEO }
 
 /** État d'un retrait demandé par l'expéditeur. */
 object Retract {
