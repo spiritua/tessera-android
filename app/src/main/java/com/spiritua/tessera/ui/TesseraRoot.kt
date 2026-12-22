@@ -142,6 +142,9 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         container.vault.purgeExpired()
+        // Après chaque déverrouillage : purge serveur des documents expirés dont on est propriétaire
+        // (pas de TTL sur le forfait Spark). Au plus une fois par heure.
+        runCatching { container.transport.purgeServer(minIntervalMs = 60L * 60 * 1000) }
     }
     // Appli ouverte : écoute de la boîte (Firestore). Notification locale générique si nouveaux éléments.
     LaunchedEffect(container.transport) {

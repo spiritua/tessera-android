@@ -5,10 +5,10 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 ## Méthode
 
 - **Cible** : `firebase/firestore.rules` et `firebase/storage.rules` (tout ce que le serveur fait respecter, faute de Cloud Functions sur Spark).
-- **Batterie** : `firebase/tests/attaques.test.js`. 77 tests d'attaque (`A01` à `A77`, **137 tentatives** au total), qui doivent tous être refusés, et 23 tests d'usage légitime (`L01` à `L23`), qui doivent tous passer. Une règle qui bloque tout ne réussit donc pas le test.
+- **Batterie** : `firebase/tests/attaques.test.js`. 79 tests d'attaque (`A01` à `A79`, **145 tentatives** au total), qui doivent tous être refusés, et 25 tests d'usage légitime (`L01` à `L25`), qui doivent tous passer. Une règle qui bloque tout ne réussit donc pas le test.
 - **Moteur** : l'émulateur officiel n'a pas pu être téléchargé dans le bac à sable (`storage.googleapis.com` bloqué par le proxy, erreur 403). J'ai écrit un interpréteur du langage des règles (`firebase/tests/lib/regles.js` : `match` imbriqués, fonctions, `let`, `get`/`getAfter`, sémantique d'erreur de `&&`/`||`, `hashing.sha256`, durées, horodatages, `diff`...). La même batterie tourne sans modification contre les **émulateurs officiels** avec `npm run test:emulateur` (workflow fourni : `firebase/ci/regles-firebase.yml`). **En CI, c'est l'émulateur qui fait foi.**
-- **Contrôle de la batterie (test de mutation)** : `firebase/tests/mutations.js` affaiblit les règles une faille à la fois (26 affaiblissements) et vérifie que la batterie le détecte. Ce contrôle a révélé deux angles morts, comblés depuis (tour 4).
-- **Tours** : v1 (premier jet complet) → v1.1 (correction F1) → v2 (corrections F2 à F11) → tour 3 (9 nouvelles attaques contre v2) → tour 4 (mutations).
+- **Contrôle de la batterie (test de mutation)** : `firebase/tests/mutations.js` affaiblit les règles une faille à la fois (30 affaiblissements) et vérifie que la batterie le détecte. Ce contrôle a révélé deux angles morts, comblés depuis (tour 4).
+- **Tours** : v1 (premier jet complet) → v1.1 (correction F1) → v2 (corrections F2 à F11) → tour 3 (9 nouvelles attaques contre v2) → tour 4 (mutations) → tour 5 (purge par les clients, sans TTL).
 
 ## Déroulé
 
@@ -19,6 +19,7 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 | 2 bis | v1.1 (F1 seul) | 80/88 : **A63 réussit** (elle n'était refusée qu'à cause du bogue F1) ; A66 réussit avec le schéma de compteur v1 |
 | 3 | v2 | 91/91, puis 9 nouvelles attaques (A69 à A77) : 100/100 |
 | 4 | v2, test de mutation | 24/26 mutations détectées → 2 attaques renforcées (A45, A46) → **26/26** |
+| 5 | v2 inchangée, purge par les propriétaires (Spark refuse le TTL) | L24, L25, A78, A79 ajoutés ; 4 mutations « suppression ouverte à tous » : **104/104 tests, 30/30 mutations** |
 
 ## Tableau des attaques sur les règles
 
@@ -103,6 +104,8 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 | A75 | Changer de pseudo sans libérer l'ancien | (tour 3) | — | Refusée |
 | A76 | Second compteur pour doubler son quota | (tour 3) | — | Refusée |
 | A77 | Changer le seuil d'un Cercle en le quittant / exclure en partant | (tour 3) | — | Refusée |
+| A78 | Purger (supprimer) les pièces jointes d'autrui : en-tête, morceau, ou destinataire du blob | (tour 5) | — | Refusée |
+| A79 | Purger l'autorisation d'autrui (tiers, destinataire final), la boîte ou les demandes d'autrui | (tour 5) | — | Refusée |
 
 ### Usages légitimes cassés par v1 (bogues de disponibilité)
 
@@ -115,12 +118,13 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 ### Test de mutation (final)
 
 ```
-26/26 mutations détectées
+30/30 mutations détectées
 (vérification e-mail, liste des pseudos, clés d'autrui, ikAt libre, prékey sans unité, boîte lisible,
  clé d'accès ignorée, horodatage client, padding, délai de retrait, secret de retrait, « lu » masqué ×2,
  lecture après expiration, plafond de quota, amplification par lot, remise à zéro, autorisation rejouable,
  autorisation élargissable, transfert sans consommation, composition de coffre, morceau d'autrui,
- thésaurisation, réglages publics, signalements lisibles, « ouvert » malgré « lu » masqué)
+ thésaurisation, réglages publics, signalements lisibles, « ouvert » malgré « lu » masqué,
+ suppression ouverte à tous : en-tête de blob, morceau, autorisation, demande)
 ```
 
 ### Sortie finale de la batterie
@@ -177,7 +181,7 @@ Ce que ni les règles ni le protocole ne peuvent fermer avec Firebase Spark :
 5. **Capture analogique** de l'écran par un autre appareil ; **recopie** d'un contenu partagé.
 6. **Destinataire malveillant** : peut refuser un retrait ou mentir sur la destruction.
 7. **Compte volé** : nouvelle `ik` possible, mais datée et signalée à tous les contacts.
-8. **Liste de sa propre boîte** : le titulaire peut voir ses propres documents expirés tant que la purge TTL n'est pas passée (les règles ne filtrent pas une liste sur l'heure). Sans conséquence pour les tiers ; l'appli les ignore et les supprime.
-9. **Purge physique** : jusqu'à 24 h après `exp` selon Google (donc ≤ 48 h après l'envoi), même si la lecture est refusée dès 24 h.
+8. **Liste de sa propre boîte** : le titulaire peut voir ses propres documents expirés tant qu'il ne les a pas purgés (les règles ne filtrent pas une liste sur l'heure). Sans conséquence pour les tiers ; l'appli les ignore et les supprime.
+9. **Purge physique** : le forfait Spark refuse les politiques TTL (« billing disabled »). La suppression physique est donc faite **par les propriétaires** (seuls autorisés par les règles) : le destinataire purge sa boîte et ses demandes, l'expéditeur ses pièces jointes (en-tête + morceaux dans un même lot), l'auteur et le bénéficiaire leurs autorisations — à chaque déverrouillage (au plus 1×/h) et par la tâche de fond (au plus 1×/6 h). Un document expiré **peut donc rester stocké** (chiffré, et illisible : lecture refusée par les règles après 24 h) tant qu'aucun propriétaire n'ouvre l'appli ; un compte abandonné laisse ses documents indéfiniment. Les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. Passage en Blaze : réactiver le TTL (`firestore.indexes.json` garde la déclaration `ttl: true` sur `exp`).
 10. **Vandalisme d'un coffre** par un membre (contenu remplacé) : détecté par signature, pas empêché.
 11. **Fidélité du moteur local** : les résultats ci-dessus viennent de mon interpréteur de règles. Ils doivent être confirmés par `npm run test:emulateur` en CI (workflow fourni) avant tout déploiement. Points connus : listes évaluées sans `resource` (équivalent pour nos règles, qui ne dépendent que du chemin) ; comptage des accès documents approximatif ; A57 (Storage, objet expiré) non simulable dans l'émulateur.

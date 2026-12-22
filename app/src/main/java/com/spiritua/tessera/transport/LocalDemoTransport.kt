@@ -128,7 +128,13 @@ class LocalDemoTransport : Transport {
     override suspend fun report(targetUid: String, reason: String, evidence: ByteArray?): Result<Unit> =
         if (reason in Schema.REPORT_REASONS) Result.success(Unit) else Result.failure(IllegalArgumentException("Raison inconnue"))
 
-    /** Purge des éléments de plus de 24 h (équivalent local du TTL Firestore). */
+    override suspend fun purgeServer(minIntervalMs: Long): PurgeReport {
+        val before = inboxFlow.value.size
+        purgeExpired()
+        return PurgeReport(inbox = before - inboxFlow.value.size)
+    }
+
+    /** Purge des éléments de plus de 24 h (équivalent local de la purge serveur). */
     fun purgeExpired(now: Long = System.currentTimeMillis()) {
         inboxFlow.value = inboxFlow.value.filterNot { Expiry.isExpired(it.sentAt, now) }
     }

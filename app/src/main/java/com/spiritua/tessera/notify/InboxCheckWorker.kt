@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Forfait Spark : aucun serveur ne peut envoyer de push. Appli fermée, cette tâche vérifie la boîte
  * toutes les 15 min (minimum imposé par Android) : s'il y a de nouveaux éléments scellés, notification
- * locale générique. Elle purge aussi les contenus locaux de plus de 24 h.
+ * locale générique. Elle purge aussi les contenus locaux de plus de 24 h et, sur le serveur, les
+ * documents expirés dont le compte est propriétaire (le forfait Spark n'a pas de TTL).
  */
 class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -26,6 +27,8 @@ class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         container.vault.purgeExpired()
         val transport = container.transport
         if (!transport.isRemote || transport.currentUid() == null) return Result.success()
+        // Purge physique des documents expirés (sans TTL serveur) : au plus toutes les 6 h ici.
+        runCatching { transport.purgeServer(minIntervalMs = 6L * 60 * 60 * 1000) }
         val items = withTimeoutOrNull(20_000) { transport.inbox().first() } ?: return Result.retry()
         val sealedIds = items.filter { it.state == Schema.State.SEALED }.map { it.id }.toSet()
         if (container.notifications.hasUnseen(sealedIds)) Notifier.showSealed(applicationContext)

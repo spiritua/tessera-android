@@ -38,6 +38,10 @@ const MUTATIONS = [
   ['thésaurisation de pseudo', "allow delete: if estMoi(uid)\n        && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle));", 'allow delete: if estMoi(uid);'],
   ['réglages de boîte publics', "allow get: if estMoi(uid);\n      allow create: if estMoi(uid) && seulement(['akh'", "allow get: if verifie();\n      allow create: if estMoi(uid) && seulement(['akh'"],
   ['signalements lisibles', 'match /reports/{rid} {', 'match /reports/{rid} {\n      allow read: if verifie();'],
+  ['en-tête de blob supprimable par tous', 'allow delete: if verifie() && anc().o == moi();', 'allow delete: if verifie();'],
+  ['morceau supprimable par tous', 'allow delete: if verifie() && entete().o == moi();', 'allow delete: if verifie();'],
+  ['autorisation supprimable par tous', 'allow delete: if verifie() && moi() in [anc().a, anc().b];', 'allow delete: if verifie();'],
+  ['demandes supprimables par tous', "allow delete: if estMoi(uid);\n    }\n\n    // ---------- Pièces jointes", "allow delete: if verifie();\n    }\n\n    // ---------- Pièces jointes"],
   ['ouvert malgré lu masqué', "&& changeSeulement(['st'])\n            && boite().rv == true;", "&& changeSeulement(['st']);"],
 ];
 

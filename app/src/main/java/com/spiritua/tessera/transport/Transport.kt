@@ -15,6 +15,11 @@ data class InboxItem(
     override fun hashCode(): Int = id.hashCode() * 31 + state.hashCode()
 }
 
+/** Bilan d'une purge physique des documents expirés (nombre de documents supprimés). */
+data class PurgeReport(val inbox: Int = 0, val requests: Int = 0, val blobs: Int = 0, val grants: Int = 0) {
+    val total: Int get() = inbox + requests + blobs + grants
+}
+
 sealed interface AuthOutcome {
     data class Ok(val uid: String, val emailVerified: Boolean) : AuthOutcome
     data class Failure(val message: String) : AuthOutcome
@@ -67,4 +72,12 @@ interface Transport {
     suspend fun publishGrant(grant: ShareGrant): Result<Unit>
     suspend fun consumeGrant(grantId: String, messageId: String): Result<Unit>
     suspend fun report(targetUid: String, reason: String, evidence: ByteArray?): Result<Unit>
+
+    // --- Purge (sans TTL serveur : ce sont les propriétaires qui suppriment) ---
+    /**
+     * Supprime physiquement les documents expirés dont ce compte est propriétaire selon les règles :
+     * sa boîte, ses demandes, ses pièces jointes, ses autorisations. Au plus une purge par
+     * [minIntervalMs]. Ne lève pas d'exception : les échecs sont retentés à la purge suivante.
+     */
+    suspend fun purgeServer(minIntervalMs: Long = 0L): PurgeReport
 }

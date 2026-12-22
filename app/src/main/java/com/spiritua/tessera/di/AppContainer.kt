@@ -18,6 +18,7 @@ import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.security.PinManager
 import com.spiritua.tessera.security.SessionLock
 import com.spiritua.tessera.transport.LocalDemoTransport
+import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
 import java.io.File
@@ -41,7 +42,13 @@ class AppContainer(context: Context) {
         BuildConfig.FIREBASE_CONFIGURED && runCatching { FirebaseApp.getApps(app).isNotEmpty() }.getOrDefault(false)
     }
 
-    val transport: Transport by lazy { if (firebaseEnabled) FirebaseTransport() else LocalDemoTransport() }
+    /** Blobs et autorisations à supprimer du serveur après expiration (purge sans TTL, chiffré au repos). */
+    val purgeLedger: PurgeLedger by lazy {
+        val s = store("purge")
+        PurgeLedger(load = { s.getString("ledger") }, save = { s.putString("ledger", it) })
+    }
+
+    val transport: Transport by lazy { if (firebaseEnabled) FirebaseTransport(purgeLedger) else LocalDemoTransport() }
 
     val crypto: CryptoEngine by lazy {
         SignalCryptoEngine(TesseraProtocolStore(FileBackend(store("signal"))), { account.state.value.uid })

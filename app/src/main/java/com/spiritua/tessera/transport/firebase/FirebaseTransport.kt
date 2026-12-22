@@ -3,17 +3,22 @@ package com.spiritua.tessera.transport.firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import com.spiritua.tessera.crypto.CryptoEngine
+import com.spiritua.tessera.domain.Expiry
 import com.spiritua.tessera.domain.ShareGrant
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
+import com.spiritua.tessera.transport.PurgeLedger
+import com.spiritua.tessera.transport.PurgeReport
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.transport.Transport
 import kotlinx.coroutines.channels.awaitClose
@@ -28,8 +33,11 @@ import java.util.Date
  *
  * Le serveur ne reçoit que : des enveloppes scellées (taille fixe), des empreintes, des horodatages.
  * Aucun champ « expéditeur » dans les messages (expéditeur scellé).
+ *
+ * Sans TTL (forfait Spark), la suppression physique des documents expirés est faite par leurs
+ * propriétaires via [purgeServer] ; [ledger] garde la trace des blobs et autorisations créés ici.
  */
-class FirebaseTransport : Transport {
+class FirebaseTransport(private val ledger: PurgeLedger = PurgeLedger.inMemory()) : Transport {
     override val isRemote = true
     override val label = "Serveur Tessera (Firebase)"
 
@@ -285,6 +293,7 @@ class FirebaseTransport : Transport {
             .limit(Schema.INBOX_LIMIT)
             .addSnapshotListener { snap, error ->
                 if (error != null || snap == null) return@addSnapshotListener
+                val now = System.currentTimeMillis()
                 val items = snap.documents.mapNotNull { d ->
                     val env = d.getBlob(Schema.Item.ENV)?.toBytes() ?: return@mapNotNull null
                     InboxItem(
@@ -293,7 +302,7 @@ class FirebaseTransport : Transport {
                         sentAt = d.getTimestamp(Schema.Item.AT)?.toDate()?.time ?: System.currentTimeMillis(),
                         state = d.getString(Schema.Item.STATE) ?: Schema.State.SEALED,
                     )
-                }
+                }.filterNot { Expiry.isExpired(it.sentAt, now) } // expiré, en attente de purge
                 trySend(items)
             }
         awaitClose { registration.remove() }
@@ -353,6 +362,8 @@ class FirebaseTransport : Transport {
         withQuota(Schema.Quota.blob(bid)) { b ->
             b.set(head, mapOf("o" to me(), "n" to n.toLong(), "at" to FieldValue.serverTimestamp(), "exp" to exp))
         }
+        // Noté dès l'en-tête créé : même un envoi interrompu sera purgé (morceaux absents : suppression permise).
+        runCatching { ledger.addBlob(bid, n, exp.toDate().time) }
         for (i in 0 until n) {
             val chunk = ByteArray(Schema.CHUNK_SIZE)
             val from = i * Schema.CHUNK_SIZE
@@ -386,6 +397,7 @@ class FirebaseTransport : Transport {
     override suspend fun publishGrant(grant: ShareGrant): Result<Unit> = runCatching {
         require(Ids.isValid(grant.grantId))
         val ref = db.collection(Schema.GRANTS).document(grant.grantId)
+        val grantExp = Timestamp(Date(System.currentTimeMillis() + ShareGrant.VALIDITY_MS - 30_000))
         withQuota(Schema.Quota.grant(grant.grantId)) { b ->
             b.set(
                 ref,
@@ -396,15 +408,19 @@ class FirebaseTransport : Transport {
                     "fp" to Blob.fromBytes(grant.contentHash),
                     "sig" to Blob.fromBytes(grant.signature),
                     "at" to FieldValue.serverTimestamp(),
-                    "exp" to Timestamp(Date(System.currentTimeMillis() + ShareGrant.VALIDITY_MS - 30_000)),
+                    "exp" to grantExp,
                     "u" to false,
                 ),
             )
         }
+        runCatching { ledger.addGrant(grant.grantId, grantExp.toDate().time) }
+        Unit
     }
 
     override suspend fun consumeGrant(grantId: String, messageId: String): Result<Unit> = runCatching {
         db.collection(Schema.GRANTS).document(grantId).update(mapOf("u" to true, "mid" to messageId)).await()
+        // Le bénéficiaire peut aussi la supprimer (règle grants : a ou b) une fois expirée.
+        runCatching { ledger.addGrant(grantId, System.currentTimeMillis() + ShareGrant.VALIDITY_MS) }
         Unit
     }
 
@@ -420,5 +436,83 @@ class FirebaseTransport : Transport {
             data["ev"] = Blob.fromBytes(evidence)
         }
         withQuota(Schema.Quota.report(rid)) { b -> b.set(ref, data) }
+    }
+
+    // ------------------------------------------------------------------ Purge (sans TTL)
+
+    /**
+     * Purge physique des documents expirés dont ce compte est propriétaire (firestore.rules) :
+     *  1) mail/{moi}/items : liste permise au propriétaire (limite 200) → requête `at` < maintenant − 24 h ;
+     *  2) req/{moi}/items : idem (limite 50) ;
+     *  3) blobs/{bid} + c/{i} dont je suis `o` : non listables → identifiants notés à l'envoi,
+     *     morceaux et en-tête supprimés dans le MÊME lot (la règle des morceaux lit l'en-tête avant le lot) ;
+     *  4) grants/{gid} dont je suis `a` ou `b` : non listables → identifiants notés.
+     * Rien d'autre n'est tenté (messages envoyés chez autrui : c'est au destinataire de purger).
+     */
+    override suspend fun purgeServer(minIntervalMs: Long): PurgeReport {
+        val uid = auth.currentUser?.uid ?: return PurgeReport()
+        val now = System.currentTimeMillis()
+        if (!ledger.tryStart(now, minIntervalMs)) return PurgeReport()
+        val cutoff = Timestamp(Date(PurgeLedger.inboxCutoffMs(now)))
+        val inbox = runCatching {
+            purgeOlderThan(db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS), cutoff, Schema.INBOX_LIMIT)
+        }.getOrDefault(0)
+        val requests = runCatching {
+            purgeOlderThan(db.collection(Schema.REQ).document(uid).collection(Schema.ITEMS), cutoff, Schema.REQUEST_LIST_LIMIT)
+        }.getOrDefault(0)
+
+        var blobs = 0
+        for (e in ledger.due(PurgeLedger.Kind.BLOB, now)) {
+            try {
+                val batch = db.batch()
+                PurgeLedger.blobPaths(e.id, e.chunks).forEach { batch.delete(db.document(it)) }
+                batch.commit().await()
+                ledger.done(e)
+                blobs++
+            } catch (ex: Exception) {
+                onPurgeFailure(e, ex)
+            }
+        }
+        var grants = 0
+        for (e in ledger.due(PurgeLedger.Kind.GRANT, now)) {
+            try {
+                db.collection(Schema.GRANTS).document(e.id).delete().await()
+                ledger.done(e)
+                grants++
+            } catch (ex: Exception) {
+                onPurgeFailure(e, ex)
+            }
+        }
+        return PurgeReport(inbox = inbox, requests = requests, blobs = blobs, grants = grants)
+    }
+
+    /** Supprime par lots (≤ 500) les documents de [col] envoyés avant [cutoff] ; pages de [pageLimit]. */
+    private suspend fun purgeOlderThan(col: CollectionReference, cutoff: Timestamp, pageLimit: Long): Int {
+        var total = 0
+        repeat(MAX_PURGE_PAGES) {
+            val docs = col.whereLessThan(Schema.Item.AT, cutoff).limit(pageLimit).get().await().documents
+            if (docs.isEmpty()) return total
+            PurgeLedger.batches(docs.map { it.reference }).forEach { part ->
+                val batch = db.batch()
+                part.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
+            total += docs.size
+            if (docs.size < pageLimit) return total
+        }
+        return total
+    }
+
+    /** Refus des règles alors qu'on est propriétaire = document déjà effacé : on oublie l'entrée. */
+    private fun onPurgeFailure(e: PurgeLedger.Entry, ex: Exception) {
+        if (ex is FirebaseFirestoreException && ex.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            ledger.done(e)
+        } else {
+            ledger.failed(e)
+        }
+    }
+
+    private companion object {
+        const val MAX_PURGE_PAGES = 10
     }
 }

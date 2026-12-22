@@ -58,6 +58,8 @@ object Schema {
     const val CHUNK_SIZE = 262_144
     const val MAX_CHUNKS = 64
     const val INBOX_LIMIT = 200L
+    /** Liste des demandes de contact : limite imposée par les règles (req/{uid}/items). */
+    const val REQUEST_LIST_LIMIT = 50L
 
     /** Raisons de signalement acceptées par les règles. */
     val REPORT_REASONS = listOf("spam", "harcelement", "contenu_illegal", "usurpation", "mineur", "autre")

@@ -58,7 +58,7 @@ Ce fichier, les keystores et `local.properties` ne sont jamais versionnés (`.gi
 
 1. Créer un projet Firebase (forfait Spark), une appli Android `com.spiritua.tessera`.
 2. Activer Authentication (e-mail/mot de passe ; Google plus tard), Firestore, App Check (Play Integrity).
-3. Déployer `firebase/firestore.rules` et `firebase/firestore.indexes.json`, activer le TTL sur le champ `exp`.
+3. Déployer `firebase/firestore.rules`. Le TTL (`firestore.indexes.json`) exige le forfait Blaze ; sur Spark, l'appli purge elle-même les documents expirés (voir docs/SECURITE.md § 5).
 4. Copier `google-services.json` dans le secret `GOOGLE_SERVICES_JSON`.
 5. Build debug : déclarer le jeton App Check de débogage (affiché dans Logcat) dans la console.
 

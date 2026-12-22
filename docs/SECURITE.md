@@ -6,7 +6,7 @@
 
 - **Le serveur est aveugle.** Firebase ne reçoit que des enveloppes chiffrées de bout en bout, de tailles fixes, sans champ « expéditeur ». Aucun texte, aucune image, aucun son en clair ne quitte le téléphone.
 - **Chiffrement** : protocole Signal via `libsignal` (PQXDH avec Kyber, puis Double Ratchet). Clés privées uniquement dans le téléphone (Android Keystore, StrongBox si présent).
-- **Tout disparaît en 24 h** : TTL Firestore, effacement local programmé, et règles qui refusent la lecture après 24 h même si la purge n'est pas encore passée.
+- **Tout disparaît en 24 h** : règles qui refusent la lecture après 24 h, suppression physique par les téléphones propriétaires (le forfait Spark n'autorise pas le TTL), effacement local programmé.
 - **Le serveur fait respecter les règles métier sans Cloud Functions** : délais (horloge serveur `request.time`), retrait en 5 min, autorisations de partage à usage unique, quotas anti-spam, pseudos uniques. Tout est écrit dans les règles de sécurité et a été attaqué (100 tests, 137 tentatives d'attaque, toutes refusées ; 26 affaiblissements volontaires des règles, tous détectés).
 - **Forfait Spark (gratuit)** : pas de Cloud Functions, pas de Cloud Storage (fermé aux projets Spark depuis le 3 février 2026), pas d'envoi de notifications depuis un serveur. Les pièces jointes passent donc par Firestore, découpées en morceaux chiffrés de 256 Kio.
 - **Limites dites franchement** (§ 11) : Google voit qui se connecte et quand ; les quotas Spark du projet peuvent être épuisés par une armée de faux comptes ; un destinataire malveillant peut toujours photographier son écran avec un autre appareil.
@@ -17,7 +17,7 @@
 
 | Adversaire | Ce qu'il peut faire | Ce qu'on protège | Parade principale | Limite honnête |
 |---|---|---|---|---|
-| **Serveur curieux** (employé, fuite de base, injonction) | Lire toute la base, les journaux | Contenu, graphe social | Chiffrement de bout en bout, enveloppe scellée sans expéditeur, padding, TTL 24 h, réglages de boîte privés | Il voit les uid qui écrivent, l'heure, les tailles par palier, la boîte de destination (§ 9) |
+| **Serveur curieux** (employé, fuite de base, injonction) | Lire toute la base, les journaux | Contenu, graphe social | Chiffrement de bout en bout, enveloppe scellée sans expéditeur, padding, lecture refusée après 24 h et purge, réglages de boîte privés | Il voit les uid qui écrivent, l'heure, les tailles par palier, la boîte de destination (§ 9) |
 | **Serveur compromis** (écrit dans la base, contourne les règles) | Remplacer des clés publiques, rejouer, supprimer, retarder | Authenticité, confidentialité | Numéros de sécurité / QR en face à face, alerte de changement de clé, Double Ratchet (rejeu et réordonnancement détectés par le client), signatures | Déni de service (supprimer ou retenir des messages) impossible à empêcher |
 | **Voleur de téléphone** (déverrouillé ou non) | Accès physique, extraction | Messages, clés | Code 6+ chiffres + biométrie, Keystore/StrongBox, base SQLCipher, verrouillage automatique, effacement après 10 échecs, rien ne dure plus de 24 h | Téléphone rooté avec exploit matériel : protection au mieux |
 | **Réseau espion** (Wi-Fi public, opérateur, État) | Écouter, modifier, bloquer | Contenu, métadonnées | TLS 1.2+ uniquement (pas de trafic en clair), épinglage des autorités Google, tout est déjà chiffré de bout en bout | Il voit qu'on parle à Firebase, et le volume |
@@ -107,7 +107,7 @@ Le destinataire ouvre l'enveloppe, lit l'identité de l'expéditeur, puis **prou
 | `ak` | Clé d'accès à la boîte (§ 3.4) | 32 octets, `SHA-256(ak) == akh` de la boîte (A20) |
 | `rh` | `SHA-256(r)`, r = secret de retrait connu du seul expéditeur | 32 octets |
 | `at` | Heure d'envoi | **`== request.time`** (horloge serveur, A22) |
-| `exp` | Date de purge TTL | entre +23 h et +24 h de l'heure serveur (A23) |
+| `exp` | Date d'expiration (TTL si Blaze ; sinon repère de purge client) | entre +23 h et +24 h de l'heure serveur (A23) |
 | `st` | État : `s` scellé, `o` ouvert, `r` retrait demandé, `x` retiré, `n` retrait refusé | création en `s` uniquement |
 | `g` (optionnel) | Autorisation de partage consommée (transfert) | § 4.2 |
 | `rr`, `ack` | Secret de retrait révélé ; accusé signé du destinataire | § 4.1 |
@@ -116,7 +116,7 @@ Le destinataire ouvre l'enveloppe, lit l'identité de l'expéditeur, puis **prou
 
 ### 3.3 Expiration et durée de lecture
 
-- 24 h après `at` : lecture refusée par les règles (A33), purge TTL sur `exp`, effacement local par une tâche WorkManager et à chaque ouverture de l'appli.
+- 24 h après `at` : lecture refusée par les règles (A33), suppression par le destinataire (requête sur `at`, § 5), effacement local par une tâche WorkManager et à chaque ouverture de l'appli.
 - La durée de lecture (Murmure 30 s, Souffle 60 s, Éclair 1 vue) est **dans** le contenu chiffré : le serveur ne la connaît pas.
 
 ### 3.4 Clé d'accès (anti-spam, anti-inconnus, blocage)
@@ -185,11 +185,16 @@ Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autori
 ## 5. Suppression en 24 h (quatre couches)
 
 1. **Règles** : toute lecture d'un message, d'une pièce jointe ou d'un morceau est refusée 24 h après `at` (heure serveur), même si la purge n'a pas encore eu lieu (A33, A40). En option Storage : `resource.timeCreated + 24 h` (A57).
-2. **TTL Firestore** sur le champ `exp` des groupes `items`, `blobs`, `c`, `grants` (déclaré dans `firestore.indexes.json`, `ttl: true`). Google indique une purge « généralement sous 24 h » après l'échéance : `exp` vaut au plus +24 h, donc suppression physique sous 48 h au pire.
-3. **Suppression active** : le destinataire supprime chaque message après lecture ou à l'échéance ; l'expéditeur supprime ses en-têtes et morceaux de pièces jointes ; le compteur `rate.m` est effacé après usage.
+2. **Purge par les clients (pas de TTL)** : le projet est sur le forfait gratuit Spark, qui refuse les politiques TTL (« billing disabled »). Ce sont donc les téléphones qui suppriment physiquement les documents expirés, **seulement ceux dont ils sont propriétaires selon les règles** (`allow delete`), par lots `WriteBatch` de 500 au plus (`FirebaseTransport.purgeServer`, `PurgeLedger`) :
+   - `mail/{moi}/items` et `req/{moi}/items` : le propriétaire peut les lister (limites 200 et 50) → requête `at < maintenant − 24 h − 10 min` (champ `at` indexé par défaut ; l'index de `exp` est désactivé pour le TTL), puis suppression ;
+   - `blobs/{bid}` et `c/{i}` dont je suis `o` : pas de règle `list` → l'identifiant et le nombre de morceaux sont notés à l'envoi (magasin chiffré local) ; morceaux et en-tête sont supprimés **dans le même lot** (la règle des morceaux lit l'en-tête avant le lot) ;
+   - `grants/{gid}` dont je suis `a` ou `b` : identifiants notés à la création / consommation, suppression par identifiant.
+   Déclenchement : à chaque déverrouillage (au plus une fois par heure) et par la tâche WorkManager de 15 min (au plus une fois toutes les 6 h). Marge de 10 min après l'échéance contre une horloge de téléphone en avance. Un refus des règles sur une suppression par identifiant signifie que le document n'existe plus : l'entrée est oubliée ; après 5 échecs réseau, idem. Testé : L24, L25 (propriétaire) et A78, A79 (tiers refusés).
+   **Limite** : un document expiré reste stocké (chiffré, illisible car la lecture est refusée) tant qu'aucun de ses propriétaires n'ouvre l'appli ; les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. **Si le projet passe en Blaze**, réactiver le TTL : `firestore.indexes.json` garde la déclaration `ttl: true` sur `exp` (`items`, `blobs`, `c`, `grants`) ; la purge client reste utile en complément.
+3. **Suppression active** : le destinataire peut supprimer chaque message après lecture ; le compteur `rate.m` est effacé après usage.
 4. **Local** : WorkManager (toutes les 15 min) et chaque ouverture de l'appli effacent les messages de plus de 24 h dans SQLCipher (`DELETE` puis `VACUUM` périodique ; les clés de message du Double Ratchet sont déjà détruites après déchiffrement).
 
-Limite : la liste de sa propre boîte par le destinataire peut encore montrer ses documents expirés tant que la purge n'est pas passée (les règles ne peuvent pas filtrer une requête de liste sur l'heure). L'appli les ignore et les supprime.
+Limite : la liste de sa propre boîte par le destinataire peut encore montrer ses documents expirés tant qu'il ne les a pas purgés (les règles ne peuvent pas filtrer une requête de liste sur l'heure). L'appli les ignore et les supprime.
 
 ---
 
@@ -235,7 +240,7 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 
 | Besoin | Sans Spark | Choix Tessera |
 |---|---|---|
-| Logique serveur | Cloud Functions | Règles de sécurité + TTL |
+| Logique serveur | Cloud Functions | Règles de sécurité + purge par les clients (TTL refusé sur Spark) |
 | Pièces jointes | Cloud Storage (Blaze obligatoire depuis 2024, accès coupé aux projets Spark le 03/02/2026) | Morceaux chiffrés dans Firestore ; `storage.rules` prêtes si passage en Blaze |
 | Notifications push | Envoi FCM depuis un serveur (compte de service) | **Pas de push serveur** : écouteur Firestore quand l'appli est ouverte, vérification périodique WorkManager (15 min minimum imposé par Android) quand elle est fermée. Notification locale générique |
 | Appels audio/vidéo | Serveur de signalisation + TURN | Signalisation par messages scellés ; WebRTC en pair-à-pair ; serveurs STUN publics ; **sans TURN, certains réseaux (4G avec NAT symétrique) ne connecteront pas** |
@@ -279,7 +284,7 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 
 ## 10. Liste de contrôle de mise en production
 
-1. `firebase deploy --only firestore:rules,firestore:indexes` (règles et TTL) ; vérifier dans la console que les 4 politiques TTL sont « actives ».
+1. `firebase deploy --only firestore:rules` (Spark). Les politiques TTL de `firestore.indexes.json` ne sont déployables qu'en Blaze (`firestore:indexes`) ; sur Spark, la purge est faite par les clients (§ 5).
 2. App Check : fournisseur Play Integrity, **Appliquer** pour Firestore et Authentication (et Storage si Blaze).
 3. Authentication : seulement E-mail/Mot de passe et Google ; protection contre l'énumération des e-mails ; politique de mot de passe ; domaines autorisés réduits.
 4. CI : `firebase/ci/regles-firebase.yml` copié dans `.github/workflows/` ; la batterie doit passer **contre l'émulateur officiel** avant chaque déploiement de règles.
@@ -300,4 +305,5 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 7. **Téléphone rooté avec outillage avancé** : la détection est au mieux ; StrongBox limite les dégâts.
 8. **Pas de push serveur, pas de TURN** sur Spark : notifications retardées (jusqu'à 15 min appli fermée), appels parfois impossibles derrière certains NAT.
 9. **Pseudo réutilisable** après libération : un nouveau titulaire de `@alice` n'a pas la clé d'Alice. Les contacts sont épinglés par uid et `ik`, jamais par pseudo.
-10. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les requêtes de liste sont évaluées sans `resource` (nos règles de liste ne dépendent que du chemin, donc c'est équivalent) ; le comptage des accès documents est approximatif.
+10. **Purge physique sans TTL** : sur Spark, un document expiré (chiffré, illisible) reste stocké tant qu'aucun propriétaire n'ouvre l'appli (§ 5) ; un compte abandonné laisse ses documents. TTL à réactiver en cas de passage en Blaze.
+11. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les requêtes de liste sont évaluées sans `resource` (nos règles de liste ne dépendent que du chemin, donc c'est équivalent) ; le comptage des accès documents est approximatif.

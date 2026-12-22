@@ -182,6 +182,34 @@ describe('Usages légitimes (doivent PASSER)', () => {
     await h.seed(`rate/${A.uid}`, { ws: T.ago(MIN), n: 59, ds: T.ago(H), dn: 100, m: '' });
     await ok(envoyer(A, Bo.uid), '60e unité');
   });
+  it('L24 purge sans TTL : le destinataire liste puis supprime par lot ses éléments expirés', async () => {
+    const m1 = await semerMessage(Bo.uid, { age: 25 * H }), m2 = await semerMessage(Bo.uid, { age: 26 * H, st: 'o' });
+    const rid = idAlea();
+    await h.seed(`req/${Bo.uid}/items/${rid}`, { env: B(1024), at: T.ago(25 * H), exp: T.ago(H) });
+    await ok(h.list(Bo, `mail/${Bo.uid}/items`, { limit: 200 }), 'liste des expirés');
+    await ok(h.list(Bo, `req/${Bo.uid}/items`, { limit: 50 }), 'liste des demandes expirées');
+    await ok(h.batch(Bo, [
+      { op: 'delete', path: `mail/${Bo.uid}/items/${m1.mid}` },
+      { op: 'delete', path: `mail/${Bo.uid}/items/${m2.mid}` },
+      { op: 'delete', path: `req/${Bo.uid}/items/${rid}` },
+    ]), 'purge de la boîte');
+    assert.equal(await h.raw(`mail/${Bo.uid}/items/${m1.mid}`), undefined);
+  });
+  it('L25 purge sans TTL : l\'expéditeur supprime en-tête + morceaux expirés dans un même lot ; autorisation expirée effacée', async () => {
+    const bid = idAlea();
+    await h.seed(`blobs/${bid}`, { o: A.uid, n: 2, at: T.ago(25 * H), exp: T.ago(H) });
+    await h.seed(`blobs/${bid}/c/0`, { d: B(262144), at: T.ago(25 * H), exp: T.ago(H) });
+    await h.seed(`blobs/${bid}/c/1`, { d: B(262144), at: T.ago(25 * H), exp: T.ago(H) });
+    await ok(h.batch(A, [
+      { op: 'delete', path: `blobs/${bid}/c/0` }, { op: 'delete', path: `blobs/${bid}/c/1` },
+      { op: 'delete', path: `blobs/${bid}` },
+    ]), 'purge du blob');
+    assert.equal(await h.raw(`blobs/${bid}/c/1`), undefined);
+    const g1 = idAlea(), g2 = idAlea();
+    for (const g of [g1, g2]) await h.seed(`grants/${g}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(H), exp: T.ago(50 * MIN), u: g === g2, ...(g === g2 ? { mid: idAlea() } : {}) });
+    await ok(h.batch(A, [{ op: 'delete', path: `grants/${g1}` }]), 'auteur');
+    await ok(h.batch(Bo, [{ op: 'delete', path: `grants/${g2}` }]), 'bénéficiaire');
+  });
   it('L20 (option Blaze) Storage : dépôt et lecture d\'un morceau', async () => {
     const p = `blobs/${idAlea()}/0`;
     await ok(h.upload(A, p, { size: 262144, metadata: { o: A.uid } }), 'dépôt');
@@ -598,5 +626,24 @@ describe('Attaques du 3e tour (contre les règles v2, doivent ÉCHOUER)', () => 
     await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, 'dave000001'], k: 3, env: B(4096), v: 3, at: T.ago(H) });
     await ko(h.batch(Bo, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, C.uid, 'dave000001'], k: 2 } }]), 'A77');
     await ko(h.batch(Bo, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, 'dave000001'] } }]), 'A77 exclure en partant');
+  });
+  it('A78 purger (supprimer) les pièces jointes d\'autrui', async () => {
+    const bid = idAlea();
+    await h.seed(`blobs/${bid}`, { o: A.uid, n: 1, at: T.ago(25 * H), exp: T.ago(H) });
+    await h.seed(`blobs/${bid}/c/0`, { d: B(262144), at: T.ago(25 * H), exp: T.ago(H) });
+    await ko(h.batch(E, [{ op: 'delete', path: `blobs/${bid}` }]), 'A78 en-tête');
+    await ko(h.batch(E, [{ op: 'delete', path: `blobs/${bid}/c/0` }]), 'A78 morceau');
+    await ko(h.batch(Bo, [{ op: 'delete', path: `blobs/${bid}/c/0` }, { op: 'delete', path: `blobs/${bid}` }]), 'A78 destinataire');
+  });
+  it('A79 purger l\'autorisation ou la boîte d\'autrui', async () => {
+    const gid = idAlea();
+    await h.seed(`grants/${gid}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(H), exp: T.ago(50 * MIN), u: false });
+    await ko(h.batch(E, [{ op: 'delete', path: `grants/${gid}` }]), 'A79 tiers');
+    await ko(h.batch(C, [{ op: 'delete', path: `grants/${gid}` }]), 'A79 destinataire final');
+    const m = await semerMessage(Bo.uid, { age: 25 * H });
+    await ko(h.batch(A, [{ op: 'delete', path: `mail/${Bo.uid}/items/${m.mid}` }]), 'A79 boîte d\'autrui');
+    const rid = idAlea();
+    await h.seed(`req/${Bo.uid}/items/${rid}`, { env: B(1024), at: T.ago(25 * H), exp: T.ago(H) });
+    await ko(h.batch(E, [{ op: 'delete', path: `req/${Bo.uid}/items/${rid}` }]), 'A79 demande d\'autrui');
   });
 });
