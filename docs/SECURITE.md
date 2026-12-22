@@ -263,7 +263,7 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 | Logique serveur | Cloud Functions | Règles de sécurité + purge par les clients (TTL refusé sur Spark) |
 | Pièces jointes | Cloud Storage (Blaze obligatoire depuis 2024, accès coupé aux projets Spark le 03/02/2026) | Morceaux chiffrés dans Firestore ; `storage.rules` prêtes si passage en Blaze |
 | Notifications push | Envoi FCM depuis un serveur (compte de service) | **Pas de push serveur** : écouteur Firestore quand l'appli est ouverte, vérification périodique WorkManager (15 min minimum imposé par Android) quand elle est fermée. Notification locale générique |
-| Appels audio/vidéo | Serveur de signalisation + TURN | Signalisation par messages scellés ; WebRTC en pair-à-pair ; serveurs STUN publics ; **sans TURN, certains réseaux (4G avec NAT symétrique) ne connecteront pas** |
+| Appels audio/vidéo | Serveur de signalisation + TURN | Signalisation par messages scellés ; WebRTC en pair-à-pair ; serveurs STUN publics ; **sans TURN, certains réseaux (4G avec NAT symétrique) ne connecteront pas** ; TURN facultatif par secrets de compilation (§ 12) |
 
 ---
 
@@ -327,3 +327,53 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 9. **Pseudo réutilisable** après libération : un nouveau titulaire de `@alice` n'a pas la clé d'Alice. Les contacts sont épinglés par uid et `ik`, jamais par pseudo.
 10. **Purge physique sans TTL** : sur Spark, un document expiré (chiffré, illisible) reste stocké tant qu'aucun propriétaire n'ouvre l'appli (§ 5) ; un compte abandonné laisse ses documents. TTL à réactiver en cas de passage en Blaze.
 11. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les requêtes de liste sont évaluées sans `resource` (nos règles de liste ne dépendent que du chemin, donc c'est équivalent) ; le comptage des accès documents est approximatif.
+
+---
+
+## 12. Appels audio et vidéo (agent « appels »)
+
+Code : `app/…/calls/` (`WebRtcCallEngine`, `CallSignal`, `CallService`, `CallAudio`, `CallConfig`), écran `ui/screens/CallScreens.kt`. Bibliothèque : `io.getstream:stream-webrtc-android:1.3.10` (libwebrtc précompilée, API `org.webrtc`).
+
+### 12.1 Chiffrement et signalisation
+
+```
+Alice                                    boîte de Bob (Firestore)                      Bob
+createOffer → collecte ICE terminée (≤ 5 s)
+SDP complet (candidats ICE + a=fingerprint DTLS)
+  → message Signal scellé kind="call", op="offer" ─►  enveloppe opaque 16/64 Kio  ─► authentifiée par la session
+                                                                                    Signal, sonnerie si < 50 s
+                                    ◄─  enveloppe opaque  ◄─ op="answer" (SDP + empreinte DTLS de Bob)
+◄══════════ ICE (STUN) puis DTLS-SRTP pair-à-pair : WebRTC exige le certificat annoncé dans le SDP ══════════►
+                         canal de données SCTP/DTLS : « bye », état de la caméra (hors serveur)
+```
+
+- **Aucune collection nouvelle, aucune règle modifiée** : offre, réponse et fin sont des messages scellés ordinaires (`mail/{uid}/items`, palier de taille, clé d'accès, 1 unité de quota). Le serveur ne distingue pas un appel d'un message, ne voit ni SDP, ni adresse IP, ni empreinte. ICE « non ruisselant » : 2 messages par appel (+1 pour une fin hors canal de données). Le destinataire efface le signal dès sa lecture.
+- **Authenticité** : l'empreinte DTLS voyage dans un message que seule la session Signal du contact (clé épinglée, alerte en cas de changement) peut produire ; WebRTC refuse toute poignée de main DTLS dont le certificat ne correspond pas. Contrôles locaux : empreinte `sha-256` unique, profil `UDP/TLS/RTP/SAVPF` sur chaque ligne média (pas de RTP en clair), SDP ≤ 48 000 caractères, identifiant d'appel aléatoire. Seuls les contacts **actifs, non bloqués, à clé inchangée** peuvent faire sonner.
+- **4 emojis de vérification** : `SHA-256("tessera/appel/sas/v1" | appel | empreinte offre | empreinte réponse)`, 6 bits × 4 parmi 64 emojis nommés en français. Identiques des deux côtés = pas d'intermédiaire (protège même un contact non vérifié en face à face).
+- **Appels croisés** : l'uid le plus petit garde son offre ; occupé → fin « busy ».
+
+### 12.2 Attaques (batterie `firebase/tests/attaques-appels.test.js`, 11 tests, 8 affaiblissements des règles tous détectés)
+
+| Attaque | Parade |
+|---|---|
+| APP01/02 inconnu ou contact bloqué qui fait sonner | clé d'accès de la boîte (rotation au blocage) |
+| APP03 écouter les appels d'autrui | boîte listable par son seul titulaire ; groupes de collections refusés |
+| APP04 SDP / ICE / expéditeur en clair | champs du document fixés |
+| APP05 injecter un SDP (remplacer l'enveloppe) | enveloppe immuable ; et un SDP forgé ne passerait pas la session Signal |
+| APP06 effacer l'offre ou la fin d'autrui | suppression par le titulaire seul |
+| APP07 vieille offre « rajeunie » | `at == request.time` ; une offre de plus de 50 s devient « appel manqué » |
+| APP08/10 spam de sonneries | 60 unités / 10 min, une unité par signal |
+| APP09 taille révélatrice | paliers 256 o … 64 Kio |
+
+### 12.3 Appareil
+
+- **Anti-capture** : FLAG_SECURE global + `SurfaceView.setSecure(true)` sur les rendus vidéo ; lecture `USAGE_VOICE_COMMUNICATION` avec `ALLOW_CAPTURE_BY_NONE` (module audio WebRTC) + `setAllowedCapturePolicy` global + `allowAudioPlaybackCapture="false"` ; aucun enregistrement (aucun rappel d'échantillons, rien n'est écrit) ; filigrane `@pseudo · date` comme sur le canevas.
+- **Permissions au moment de l'appel** : RECORD_AUDIO (et CAMERA pour la vidéo ou en allumant la caméra) ; sans caméra, l'appel vidéo part caméra éteinte.
+- **Service au premier plan** `CallService`, `foregroundServiceType="microphone|camera"` (+ `FOREGROUND_SERVICE_MICROPHONE/CAMERA`), démarré appli au premier plan, type caméra ajouté seulement si la caméra tourne ; notification générique sans nom, masquée sur l'écran verrouillé, bouton « Raccrocher ». L'appel survit au verrouillage automatique ; revenir à l'écran d'appel demande le déverrouillage.
+
+### 12.4 Limites (honnêtes)
+
+1. **Pas de TURN gratuit fiable** : STUN publics seulement (Google, Cloudflare). Derrière un NAT symétrique (beaucoup de 4G) ou un réseau d'entreprise/hôtel qui bloque l'UDP, l'appel **échoue** (message explicite après 30 s). TURN facultatif : secrets GitHub `TS_TURN_URLS` (virgules, ex. `turns:turn.exemple.fr:443?transport=tcp`), `TS_TURN_USERNAME`, `TS_TURN_PASSWORD` ; le relais ne voit que du SRTP chiffré, mais des identifiants statiques sont extractibles de l'APK (limiter le débit côté TURN, ou identifiants temporaires — exige un serveur).
+2. **Adresse IP** : en pair-à-pair, chaque correspondant apprend l'adresse IP publique de l'autre (et le serveur STUN la sienne). Seul un relais TURN « relais uniquement » la masquerait.
+3. **Sonnerie** : seulement appli **ouverte et déverrouillée** (écoute Firestore). Appli fermée ou verrouillée : aucun push serveur sur Spark ; la tâche de fond (≤ 15 min) affiche « Nouveau message scellé » (elle ne peut pas savoir que c'est un appel), puis à l'ouverture l'offre trop ancienne devient un bandeau « Appel manqué · @contact · Rappeler ».
+4. **Métadonnées** : Google voit deux dépôts rapprochés entre deux boîtes (comme pour des messages).

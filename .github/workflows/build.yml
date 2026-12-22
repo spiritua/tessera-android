@@ -122,6 +122,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Compiler les APK debug et release
+        # Appels : relais TURN facultatif (secrets absents = STUN public seulement).
+        env:
+          TS_TURN_URLS: ${{ secrets.TS_TURN_URLS }}
+          TS_TURN_USERNAME: ${{ secrets.TS_TURN_USERNAME }}
+          TS_TURN_PASSWORD: ${{ secrets.TS_TURN_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease --stacktrace

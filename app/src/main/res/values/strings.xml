@@ -4,6 +4,11 @@
     <string name="notif_channel_name">Messages scellés</string>
     <string name="notif_channel_desc">Signale l\'arrivée d\'un message scellé, sans jamais en montrer le contenu.</string>
     <string name="notif_new_message">Nouveau message scellé</string>
+    <string name="call_channel_name">Appels chiffrés</string>
+    <string name="call_channel_desc">Indique qu\'un appel chiffré est en cours, sans nom ni contenu.</string>
+    <string name="call_ongoing">Appel chiffré en cours</string>
+    <string name="call_ongoing_desc">Chiffré de bout en bout. Touchez pour revenir à l\'appel.</string>
+    <string name="call_hang_up">Raccrocher</string>
     <string name="biometric_title">Ouvrir Tessera</string>
     <string name="biometric_subtitle">Confirme avec ton empreinte ou ton visage</string>
     <string name="biometric_cancel">Utiliser mon code</string>

@@ -5,6 +5,7 @@ import com.google.firebase.FirebaseApp
 import com.spiritua.tessera.BuildConfig
 import com.spiritua.tessera.calls.CallEngine
 import com.spiritua.tessera.calls.UnavailableCallEngine
+import com.spiritua.tessera.calls.WebRtcCallEngine
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.crypto.signal.FileBackend
 import com.spiritua.tessera.crypto.signal.SignalCryptoEngine
@@ -58,11 +59,15 @@ class AppContainer(context: Context) {
 
     val messages: MessageService by lazy { MessageService(crypto, transport) { account.state.value.uid } }
     val shorthand: ShorthandDictionary by lazy { ShorthandDictionary(app) }
-    val calls: CallEngine by lazy { UnavailableCallEngine() }
+    /** Appels WebRTC (mode serveur) ; signalisation par messages scellés (voir Messenger.onCallSignal). */
+    val calls: CallEngine by lazy {
+        if (firebaseEnabled) WebRtcCallEngine(app, messenger, transport) { account.state.value.uid } else UnavailableCallEngine()
+    }
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
     val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) store("vault") else null) }
 
     val messenger: Messenger by lazy {
         Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
+            .also { m -> m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) } }
     }
 }

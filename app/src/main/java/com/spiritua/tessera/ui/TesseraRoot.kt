@@ -55,7 +55,8 @@ import com.spiritua.tessera.ui.navigation.ShieldRoute
 import com.spiritua.tessera.ui.navigation.SignupRoute
 import com.spiritua.tessera.ui.navigation.VerifyEmailRoute
 import com.spiritua.tessera.ui.screens.AddContactScreen
-import com.spiritua.tessera.ui.screens.CallScreen
+import com.spiritua.tessera.ui.screens.CallOverlay
+import com.spiritua.tessera.ui.screens.CallStartScreen
 import com.spiritua.tessera.ui.screens.CameraScreen
 import com.spiritua.tessera.ui.screens.ForgotPasswordScreen
 import com.spiritua.tessera.ui.screens.ScanScreen
@@ -242,7 +243,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             composable<MultiKeyRoute> { MultiKeyScreen(onBack = { nav.popBackStack() }) }
             composable<CallRoute> { entry ->
                 val r = entry.toRoute<CallRoute>()
-                CallScreen(container, linkName(r.linkId), r.video, onBack = { nav.popBackStack() })
+                CallStartScreen(container, r.linkId, linkName(r.linkId), r.video, onBack = { nav.popBackStack() })
             }
             composable<ContactRoute> { entry ->
                 val r = entry.toRoute<ContactRoute>()
@@ -286,5 +287,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        // Appel en cours ou entrant : au-dessus de tout (sonnerie appli ouverte et déverrouillée).
+        CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) })
     }
 }

@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.spiritua.tessera.calls.CallEngine
 import com.spiritua.tessera.crypto.MediaCipher
 import com.spiritua.tessera.crypto.Shamir
 import com.spiritua.tessera.di.AppContainer
@@ -182,52 +181,6 @@ fun MultiKeyScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Les 3 doivent rester connectés pendant l'ouverture.", style = TType.Small)
-            }
-        }
-    }
-}
-
-// ============================================================ Appel
-
-@Composable
-fun CallScreen(container: AppContainer, name: String, video: Boolean, onBack: () -> Unit) {
-    val state by container.calls.state.collectAsState()
-    var elapsed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        container.calls.startCall("", name, video)
-        while (true) { delay(1000); elapsed++ }
-    }
-    Backdrop {
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar(if (video) "Appel vidéo chiffré" else "Appel chiffré", null, onBack = { container.calls.hangUp(); onBack() })
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Rosette(Modifier.size(300.dp), alpha = 0.14f, rings = 4)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Avatar(name, TColors.Jade, size = 110.dp, ring = true)
-                    Spacer(Modifier.height(16.dp))
-                    Text(name, style = TType.Display)
-                    Text("%02d:%02d".format(elapsed / 60, elapsed % 60), style = TType.Label.copy(color = TColors.Text2))
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Chiffré de bout en bout", TColors.Jade); Pill("Enregistrement bloqué", TColors.Gold)
-                    }
-                    if (state.phase == CallEngine.Phase.UNAVAILABLE) {
-                        Spacer(Modifier.height(14.dp))
-                        Text("Appels WebRTC : à venir (interface prête, moteur non branché).", style = TType.Small)
-                    }
-                }
-            }
-            Text(
-                "Captures, enregistrement d'écran et capture du son par d'autres applis sont bloqués pendant tout l'appel.",
-                style = TType.Small, modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                IconBubble(if (state.muted) TIcons.BellOff else TIcons.Mic) { container.calls.toggleMute() }
-                IconBubble(TIcons.Video, tint = if (video) TColors.Jade else TColors.Text2) {}
-                Box(
-                    Modifier.size(60.dp).clip(CircleShape).background(TColors.Danger).clickable { container.calls.hangUp(); onBack() },
-                    contentAlignment = Alignment.Center,
-                ) { TIcon(TIcons.Phone, tint = Color.White) }
             }
         }
     }

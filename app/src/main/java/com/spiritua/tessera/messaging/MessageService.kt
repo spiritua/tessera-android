@@ -23,7 +23,7 @@ data class SealedContent(
     /**
      * Messages : "text" | "image" | "voice" | "file".
      * Contrôle : "req" (demande de contact), "accept" (demande acceptée), "hello" (j'ai scanné ton QR),
-     * "ak" (nouvelle clé d'accès de ma boîte, après un blocage).
+     * "ak" (nouvelle clé d'accès de ma boîte, après un blocage). Appel : "call" (signalisation WebRTC).
      */
     val kind: String,
     val text: String? = null,
@@ -39,6 +39,16 @@ data class SealedContent(
     /** Contrôle : pseudo de l'expéditeur et clé d'accès de SA boîte (base64), pour qu'on puisse lui répondre. */
     val handle: String? = null,
     val accessKey: String? = null,
+    /**
+     * Appel ("call") : identifiant d'appel, opération ("offer" | "answer" | "end"), SDP complet
+     * (candidats ICE et empreinte DTLS inclus : jamais en clair sur le serveur), vidéo demandée,
+     * raison de fin ("hangup" | "reject" | "busy" | "timeout"). Voir calls/CallSignal.kt.
+     */
+    val callId: String? = null,
+    val callOp: String? = null,
+    val sdp: String? = null,
+    val video: Boolean = false,
+    val reason: String? = null,
 ) {
     companion object {
         const val TEXT = "text"
@@ -49,6 +59,7 @@ data class SealedContent(
         const val ACCEPT = "accept"
         const val HELLO = "hello"
         const val ACCESS_KEY = "ak"
+        const val CALL = "call"
         val MESSAGE_KINDS = setOf(TEXT, IMAGE, VOICE, FILE)
     }
 }

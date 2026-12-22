@@ -14,6 +14,9 @@ if (hasFirebaseConfig) {
 
 // Signature release : fournie par l'environnement (GitHub Actions, voir .github/workflows/build.yml).
 // Sans TS_KEYSTORE_FILE (compilation locale), la release est signée avec la clé debug pour rester installable.
+/** Valeur d'environnement sûre pour un champ BuildConfig (guillemets et antislash retirés). */
+fun turnEnv(name: String): String = (System.getenv(name) ?: "").filterNot { it == '"' || it == '\\' || it == '\n' }
+
 val tsKeystore: String? = System.getenv("TS_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
 
 android {
@@ -31,6 +34,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
+        // Appels : serveur TURN FACULTATIF (relais quand le pair-à-pair échoue : 4G à NAT symétrique,
+        // réseaux d'entreprise). Fourni par l'environnement (secrets GitHub TS_TURN_*), vide par défaut.
+        // URLs séparées par des virgules, ex. "turns:turn.exemple.fr:443?transport=tcp".
+        buildConfigField("String", "TURN_URLS", "\"${turnEnv("TS_TURN_URLS")}\"")
+        buildConfigField("String", "TURN_USERNAME", "\"${turnEnv("TS_TURN_USERNAME")}\"")
+        buildConfigField("String", "TURN_PASSWORD", "\"${turnEnv("TS_TURN_PASSWORD")}\"")
     }
 
     // Langues embarquées (FR par défaut, EN)
@@ -154,6 +163,9 @@ dependencies {
     implementation(libs.googleid)
 
     implementation(libs.zxing.core)
+
+    // Appels audio/vidéo : WebRTC (DTLS-SRTP), pair-à-pair ; signalisation par messages scellés Signal.
+    implementation(libs.stream.webrtc.android)
 
     testImplementation(libs.junit)
 }

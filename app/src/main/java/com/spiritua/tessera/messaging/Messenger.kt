@@ -43,6 +43,13 @@ class Messenger(
     private val b64 = Base64.getEncoder()
     private val b64d = Base64.getDecoder()
     private val inboxMutex = Mutex()
+
+    /**
+     * Appels : reçoit chaque signal d'appel authentifié (session Signal) d'un contact actif, non bloqué,
+     * à la clé inchangée : (expéditeur, contenu, heure serveur du dépôt). Branché par AppContainer.
+     * Doit rendre la main vite (appelé sous le verrou de la boîte).
+     */
+    @Volatile var onCallSignal: (suspend (String, SealedContent, Long) -> Unit)? = null
     private val requestMutex = Mutex()
 
     private fun me(): String = account.state.value.uid
@@ -223,6 +230,14 @@ class Messenger(
                 handleControl(from, c, opened.senderIdentity)
                 transport.deleteFromInbox(item.id)
             }
+            SealedContent.CALL -> {
+                // Signal éphémère : jamais stocké, effacé du serveur dès sa lecture.
+                transport.deleteFromInbox(item.id)
+                val now = vault.contact(from)
+                if (now != null && now.status == Contact.ACTIVE && !now.blocked && !now.keyChanged) {
+                    runCatching { onCallSignal?.invoke(from, c, item.sentAt) }
+                }
+            }
             in SealedContent.MESSAGE_KINDS -> {
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) {
                     transport.deleteFromInbox(item.id)
@@ -329,6 +344,13 @@ class Messenger(
                 serverId = sent.messageId, retractSecret = sent.retractSecret,
             ),
         )
+    }
+
+    /** Signal d'appel (offre, réponse, fin) scellé dans la boîte du contact : 1 unité de quota. */
+    suspend fun sendCallSignal(uid: String, content: SealedContent): Result<Unit> = runCatching {
+        require(content.kind == SealedContent.CALL)
+        val (c, ak) = ready(uid)
+        messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
     }
 
     /**
