@@ -21,6 +21,8 @@ fragment = "1.8.9"                 # utilisé par Signal-Android (BiometricPromp
 zxing = "3.5.4"                    # com.google.zxing:core, utilisé par Signal-Android (affichage de mon QR)
 work = "2.12.0"                     # developer.android.com/jetpack/androidx/releases/work (stable 23 sept. 2026)
 desugarJdkLibs = "2.1.5"           # utilisé par Signal-Android ; exigé par libsignal-android (desugaring)
+credentials = "1.6.0"              # developer.android.com/jetpack/androidx/releases/credentials (stable 8 avr. 2026, minSdk 23)
+googleId = "1.2.1"                 # developers.google.com/identity/android-credential-manager/releases (16 sept. 2026)
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -32,6 +34,9 @@ androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", 
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleId" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

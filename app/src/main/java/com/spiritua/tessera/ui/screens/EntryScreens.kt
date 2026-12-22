@@ -161,7 +161,7 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
 // ============================================================ Connexion
 
 @Composable
-fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () -> Unit) {
+fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () -> Unit, onGoogleProfile: (email: String) -> Unit = {}) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -189,7 +189,10 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
                     when (val r = container.transport.signIn(email, password)) {
                         is AuthOutcome.Failure -> error = r.message
                         is AuthOutcome.Ok -> if (!r.emailVerified) onNeedVerify() else {
-                            val handle = container.account.state.value.handle.ifBlank { email.substringBefore('@').lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20) }
+                            val handle = container.account.state.value.handle.ifBlank {
+                                container.transport.myHandle().getOrNull()
+                                    ?: email.substringBefore('@').lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20)
+                            }
                             AccountSetup.finish(container, r.uid, handle, email, claimHandle = false).onFailure { error = "Connexion réussie, mais la mise en service a échoué. Réessaie." }
                         }
                     }
@@ -199,8 +202,8 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
             }
             Spacer(Modifier.height(10.dp))
             GhostButton("Créer un compte", Modifier.fillMaxWidth(), onClick = onSignup)
-            Spacer(Modifier.height(16.dp))
-            Text("Connexion Google : à venir.", style = TType.Small, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
     }
 }
@@ -208,7 +211,7 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
 // ============================================================ Inscription
 
 @Composable
-fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (handle: String) -> Unit) {
+fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (handle: String) -> Unit, onGoogleProfile: (email: String) -> Unit = {}) {
     var handle by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -258,6 +261,8 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
             }
             Spacer(Modifier.height(10.dp))
             GhostButton("J'ai déjà un compte", Modifier.fillMaxWidth(), onClick = onLogin)
+            Spacer(Modifier.height(18.dp))
+            GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
     }
 }

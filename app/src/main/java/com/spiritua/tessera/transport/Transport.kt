@@ -44,6 +44,16 @@ interface Transport {
     fun currentUid(): String?
     suspend fun signOut()
 
+    /** Connexion avec le jeton d'identité Google obtenu par Credential Manager (compte créé au besoin). */
+    suspend fun signInWithGoogle(idToken: String): AuthOutcome =
+        AuthOutcome.Failure("Connexion Google indisponible en mode démo hors ligne.")
+
+    /**
+     * @pseudo de mon profil serveur ; succès avec null si le profil n'existe pas encore
+     * (première connexion Google : choix du pseudo). Échec = réseau ou refus, à ne pas confondre.
+     */
+    suspend fun myHandle(): Result<String?> = Result.success(null)
+
     // --- Profil, pseudo, clés ---
     /** Réserve @pseudo et crée le profil (déclaration 15 ans et plus). */
     suspend fun claimHandle(handle: String): Result<Unit>

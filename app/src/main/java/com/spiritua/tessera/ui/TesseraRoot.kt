@@ -32,6 +32,7 @@ import com.spiritua.tessera.ui.navigation.CircleRoute
 import com.spiritua.tessera.ui.navigation.ContactRoute
 import com.spiritua.tessera.ui.navigation.ConversationRoute
 import com.spiritua.tessera.ui.navigation.EmojiRoute
+import com.spiritua.tessera.ui.navigation.GoogleProfileRoute
 import com.spiritua.tessera.ui.navigation.HomeRoute
 import com.spiritua.tessera.ui.navigation.LexiconRoute
 import com.spiritua.tessera.ui.navigation.LoginRoute
@@ -52,6 +53,7 @@ import com.spiritua.tessera.ui.screens.ConversationScreen
 import com.spiritua.tessera.ui.screens.EmojiScreen
 import com.spiritua.tessera.ui.screens.HomeScreen
 import com.spiritua.tessera.ui.screens.LexiconScreen
+import com.spiritua.tessera.ui.screens.GoogleProfileScreen
 import com.spiritua.tessera.ui.screens.LoginScreen
 import com.spiritua.tessera.ui.screens.MosaicScreen
 import com.spiritua.tessera.ui.screens.MultiKeyScreen
@@ -99,10 +101,19 @@ private fun AuthFlow(container: AppContainer) {
             OnboardingScreen(onLogin = { nav.navigate(LoginRoute) }, onSignup = { nav.navigate(SignupRoute) })
         }
         composable<LoginRoute> {
-            LoginScreen(container, onSignup = { nav.navigate(SignupRoute) }, onNeedVerify = { nav.navigate(VerifyEmailRoute) })
+            LoginScreen(
+                container, onSignup = { nav.navigate(SignupRoute) }, onNeedVerify = { nav.navigate(VerifyEmailRoute) },
+                onGoogleProfile = { nav.navigate(GoogleProfileRoute(it)) },
+            )
         }
         composable<SignupRoute> {
-            SignupScreen(container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) })
+            SignupScreen(
+                container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) },
+                onGoogleProfile = { nav.navigate(GoogleProfileRoute(it)) },
+            )
+        }
+        composable<GoogleProfileRoute> { entry ->
+            GoogleProfileScreen(container, entry.toRoute<GoogleProfileRoute>().email, onCancel = { nav.popBackStack() })
         }
         composable<VerifyEmailRoute> {
             VerifyEmailScreen(container, pendingHandle, onBack = { nav.popBackStack() })

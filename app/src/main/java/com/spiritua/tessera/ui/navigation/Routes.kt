@@ -23,3 +23,4 @@ import kotlinx.serialization.Serializable
 @Serializable data object LoginRoute
 @Serializable data object SignupRoute
 @Serializable data object VerifyEmailRoute
+@Serializable data class GoogleProfileRoute(val email: String)
