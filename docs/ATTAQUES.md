@@ -170,6 +170,10 @@ Ces attaques ne se jouent pas dans les règles Firebase ; la parade est cryptogr
 
 ---
 
+## Tour « cercles » (vague 2)
+
+Section `// ===== cercles =====` des règles (Cercles, messages de groupe, ouverture de coffre) et partage entre contacts réels : 8 usages légitimes (LC01-LC08) et 12 attaques (AC01-AC12, 80 tentatives) dans `firebase/tests/attaques-cercles.test.js`, 23 mutations supplémentaires, toutes détectées. Détail : `docs/CERCLES.md` § 5.
+
 ## Risques résiduels (honnêtes)
 
 Ce que ni les règles ni le protocole ne peuvent fermer avec Firebase Spark :

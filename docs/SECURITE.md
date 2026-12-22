@@ -186,6 +186,7 @@ Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autori
 - Ouvrir le coffre : le demandeur sollicite les autres membres ; chacun **approuve sur son téléphone** et renvoie sa part chiffrée ; le coffre est reconstitué en mémoire puis effacé.
 - Règles : lecture par les membres seulement (A52) ; **composition et seuil immuables**. Un membre ne peut ni exclure, ni coopter, ni baisser le seuil (A53, A64, A77). Le départ volontaire est permis (L21). Les versions sont strictement croissantes (A54).
 - Limite : un membre peut remplacer l'enveloppe par du contenu illisible (vandalisme). Le contenu est signé par son auteur et chaque téléphone garde la dernière version valide.
+- **Mise en œuvre réelle (Cercles, ouverture en 10 min, parts scellées, défis, partage entre contacts)** : voir `docs/CERCLES.md`.
 
 ---
 
