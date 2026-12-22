@@ -468,6 +468,7 @@ Ce qui reste **mono-appareil** (téléphone principal seulement), par conception
 - **Cercles, coffres de Cercle, défis puzzle, partage avec consentement** : invitations, défis, demandes et transferts ne visent que l'appareil principal (types hors `MESSAGE_KINDS`, pas de copie), les exemplaires de Cercle sont scellés pour la clé du compte et l'état (Cercles, parts de coffre, défis, journal des autorisations) n'est pas synchronisé. Un appareil lié refuse ces actions avec un message explicite (`Direct.guard`).
 - **Partage d'un message envoyé depuis un appareil lié** : la demande d'accord arrive à l'appareil principal, qui ne connaît ce message que par sa copie (autre identifiant serveur) : la demande est ignorée (« message inconnu »).
 - **Demandes de contact**, blocage, ajout : déjà réservés au principal (§ 13.1).
+- **Livraison rapide × appels** : le service ne déchiffre rien en arrière-plan (notification générique seulement) ; un appel reçu appli fermée reste un « Nouveau message scellé » puis un « Appel manqué » à l'ouverture (§ 12.4).
 
 ## 14. Signalements avec preuves
 
