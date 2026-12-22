@@ -77,9 +77,9 @@ class FirebaseCircleBackend : CircleBackend {
             batch.set(
                 rateRef,
                 mapOf(
-                    "ws" to (if (resetW) FieldValue.serverTimestamp() else (ws ?: FieldValue.serverTimestamp())),
+                    "ws" to (if (resetW || ws == null) FieldValue.serverTimestamp() else ws),
                     "n" to (if (resetW) 1L else n + 1),
-                    "ds" to (if (resetD) FieldValue.serverTimestamp() else (ds ?: FieldValue.serverTimestamp())),
+                    "ds" to (if (resetD || ds == null) FieldValue.serverTimestamp() else ds),
                     "dn" to (if (resetD) 1L else dn + 1),
                     "m" to label,
                 ),
@@ -126,13 +126,11 @@ class FirebaseCircleBackend : CircleBackend {
         val c = current(cid)
         require(me() in c.invited) { "Invitation introuvable ou retirée" }
         circleRef(cid).update(mapOf("m" to c.members + me(), "inv" to c.invited - me())).await()
-        Unit
     }
 
     override suspend fun declineInvite(cid: String): Result<Unit> = runCatching {
         val c = current(cid)
         if (me() in c.invited) circleRef(cid).update("inv", c.invited - me()).await()
-        Unit
     }
 
     override suspend fun leave(cid: String, newOwner: String?): Result<Unit> = runCatching {
@@ -151,13 +149,11 @@ class FirebaseCircleBackend : CircleBackend {
         val c = current(cid)
         val next = (c.invited + invited.filter { it !in c.members }).distinct()
         circleRef(cid).update("inv", next).await()
-        Unit
     }
 
     override suspend fun exclude(cid: String, uid: String): Result<Unit> = runCatching {
         val c = current(cid)
         circleRef(cid).update("m", c.members - uid).await()
-        Unit
     }
 
     override suspend fun dissolve(cid: String): Result<Unit> = runCatching {
@@ -171,7 +167,6 @@ class FirebaseCircleBackend : CircleBackend {
             if (page.size() < 200) break
         }
         circleRef(cid).delete().await()
-        Unit
     }
 
     // ------------------------------------------------------------------ Messages de Cercle
@@ -232,7 +227,6 @@ class FirebaseCircleBackend : CircleBackend {
 
     override suspend fun deleteVault(vid: String): Result<Unit> = runCatching {
         vaultRef(vid).delete().await()
-        Unit
     }
 
     override suspend fun requestOpening(vid: String, oid: String): Result<Long> = runCatching {
@@ -257,7 +251,6 @@ class FirebaseCircleBackend : CircleBackend {
         require(env.size in Schema.ENVELOPE_SIZES)
         openRef(vid, oid).collection(PARTS).document(me())
             .set(mapOf("env" to Blob.fromBytes(env), "at" to FieldValue.serverTimestamp())).await()
-        Unit
     }
 
     override fun parts(vid: String, oid: String): Flow<List<Pair<String, ByteArray>>> = callbackFlow {

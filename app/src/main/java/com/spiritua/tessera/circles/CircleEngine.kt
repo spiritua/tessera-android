@@ -439,7 +439,7 @@ class CircleEngine(
         onProgress(received.size, v.k, null)
         try {
             try {
-              withTimeout((o.expiresAt - System.currentTimeMillis()).coerceAtLeast(1L)) {
+                withTimeout((o.expiresAt - System.currentTimeMillis()).coerceAtLeast(1L)) {
                 be().parts(v.id, o.openId).first { list ->
                     for ((uid, env) in list) {
                         if (!seen.add(uid)) continue
@@ -457,7 +457,7 @@ class CircleEngine(
                     }
                     received.size >= v.k
                 }
-              }
+                }
             } catch (e: TimeoutCancellationException) {
                 throw IllegalStateException("Délai de 10 min dépassé : ${received.size} clé(s) sur ${v.k}, le coffre reste fermé.")
             }
