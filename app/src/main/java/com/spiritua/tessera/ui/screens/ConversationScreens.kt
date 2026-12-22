@@ -586,7 +586,7 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
                                         ?: MediaPrep.fileCard(message.fileName ?: "Fichier", message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
                                 }
-                                else -> null
+                                Kind.VOICE -> null
                             }
                         }.getOrNull()
                     }

@@ -75,7 +75,6 @@ class Messenger(
         }
         val existing = vault.contact(qr.uid)
         crypto.trustPeerIdentity(qr.uid, qr.identityKey)
-        val wasActive = existing != null && existing.status == Contact.ACTIVE && existing.ak != null
         vault.upsertContact(
             Contact(
                 uid = qr.uid, handle = qr.handle, ik = b64.encodeToString(qr.identityKey), ak = b64.encodeToString(qr.accessKey),
@@ -83,9 +82,10 @@ class Messenger(
                 muted = existing?.muted ?: false, blocked = false, addedAt = existing?.addedAt ?: System.currentTimeMillis(),
             ),
         )
-        if (!wasActive) {
-            // Il ne connaît peut-être pas encore notre clé d'accès : on la lui remet, scellée.
-            sendControl(qr.uid, SealedContent.HELLO).onFailure { /* il pourra aussi scanner notre QR */ }
+        // Il ne connaît peut-être pas encore notre clé d'accès : on la lui remet, scellée (sans elle,
+        // il ne pourrait pas nous répondre et nos messages seraient ignorés chez lui).
+        sendControl(qr.uid, SealedContent.HELLO).onFailure {
+            throw IllegalStateException("@${qr.handle} est ajouté, mais ta clé n'a pas pu lui être remise (réseau ou quota). Scanne à nouveau son QR.")
         }
         qr.handle
     }
@@ -184,8 +184,7 @@ class Messenger(
             Ids.random(), kind, sentAt = System.currentTimeMillis(),
             handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
         )
-        messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
-        Unit
+        messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow().let { }
     }
 
     // ================================================================== Réception
