@@ -22,7 +22,9 @@ service firebase.storage {
         && request.time < resource.timeCreated + duration.value(24, 'h');
       allow list: if false;
       // Création unique (jamais d'écrasement), taille fixe, type neutre, métadonnée minimale.
+      // resource == null : l'émulateur officiel classe un écrasement en « create » → refus explicite.
       allow create: if verifie()
+        && resource == null
         && bid.matches('^[A-Za-z0-9_-]{22,40}$')
         && i.matches('^[0-9]{1,2}$')
         && request.resource.size == 262144
