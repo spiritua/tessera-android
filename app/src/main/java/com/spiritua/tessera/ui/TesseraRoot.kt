@@ -35,6 +35,9 @@ import com.spiritua.tessera.ui.navigation.EmojiRoute
 import com.spiritua.tessera.ui.navigation.GoogleProfileRoute
 import com.spiritua.tessera.ui.navigation.HomeRoute
 import com.spiritua.tessera.ui.navigation.LexiconRoute
+import com.spiritua.tessera.ui.navigation.LegalRoute
+import com.spiritua.tessera.ui.screens.LegalDoc
+import com.spiritua.tessera.ui.screens.LegalScreen
 import com.spiritua.tessera.ui.navigation.LoginRoute
 import com.spiritua.tessera.ui.navigation.MosaicRoute
 import com.spiritua.tessera.ui.navigation.MultiKeyRoute
@@ -216,7 +219,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<ContactRoute>()
                 ContactScreen(container, r.linkId, onBack = { nav.popBackStack() }, onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }) }
+            composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }
             composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
             composable<EmojiRoute> { EmojiScreen(onBack = { nav.popBackStack() }) }
         }
