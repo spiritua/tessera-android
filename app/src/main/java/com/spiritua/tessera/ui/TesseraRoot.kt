@@ -27,7 +27,12 @@ import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.notify.Notifier
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.components.NavCapsule
+import com.spiritua.tessera.data.Contact
+import com.spiritua.tessera.ui.navigation.AddContactRoute
 import com.spiritua.tessera.ui.navigation.CallRoute
+import com.spiritua.tessera.ui.navigation.CameraRoute
+import com.spiritua.tessera.ui.navigation.ForgotPasswordRoute
+import com.spiritua.tessera.ui.navigation.ScanRoute
 import com.spiritua.tessera.ui.navigation.CircleRoute
 import com.spiritua.tessera.ui.navigation.ContactRoute
 import com.spiritua.tessera.ui.navigation.ConversationRoute
@@ -45,7 +50,11 @@ import com.spiritua.tessera.ui.navigation.SettingsRoute
 import com.spiritua.tessera.ui.navigation.ShieldRoute
 import com.spiritua.tessera.ui.navigation.SignupRoute
 import com.spiritua.tessera.ui.navigation.VerifyEmailRoute
+import com.spiritua.tessera.ui.screens.AddContactScreen
 import com.spiritua.tessera.ui.screens.CallScreen
+import com.spiritua.tessera.ui.screens.CameraScreen
+import com.spiritua.tessera.ui.screens.ForgotPasswordScreen
+import com.spiritua.tessera.ui.screens.ScanScreen
 import com.spiritua.tessera.ui.screens.CircleScreen
 import com.spiritua.tessera.ui.screens.ContactScreen
 import com.spiritua.tessera.ui.screens.ConversationScreen
@@ -99,7 +108,15 @@ private fun AuthFlow(container: AppContainer) {
             OnboardingScreen(onLogin = { nav.navigate(LoginRoute) }, onSignup = { nav.navigate(SignupRoute) })
         }
         composable<LoginRoute> {
-            LoginScreen(container, onSignup = { nav.navigate(SignupRoute) }, onNeedVerify = { nav.navigate(VerifyEmailRoute) })
+            LoginScreen(
+                container,
+                onSignup = { nav.navigate(SignupRoute) },
+                onNeedVerify = { nav.navigate(VerifyEmailRoute) },
+                onForgot = { nav.navigate(ForgotPasswordRoute) },
+            )
+        }
+        composable<ForgotPasswordRoute> {
+            ForgotPasswordScreen(container, onBack = { nav.popBackStack() })
         }
         composable<SignupRoute> {
             SignupScreen(container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) })
@@ -146,13 +163,23 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         // (pas de TTL sur le forfait Spark). Au plus une fois par heure.
         runCatching { container.transport.purgeServer(minIntervalMs = 60L * 60 * 1000) }
     }
-    // Appli ouverte : écoute de la boîte (Firestore). Notification locale générique si nouveaux éléments.
+    // Appli ouverte : écoute de la boîte (Firestore) ; chaque nouvelle enveloppe est authentifiée,
+    // déchiffrée (Signal) puis rescellée localement. Notification locale générique si nouveaux éléments.
     LaunchedEffect(container.transport) {
         if (container.transport.isRemote) {
             container.transport.inbox().collect { items ->
+                runCatching { container.messenger.processInbox(items) }
                 val ids = items.filter { it.state == Schema.State.SEALED }.map { it.id }.toSet()
                 if (container.notifications.hasUnseen(ids)) Notifier.showSealed(activity)
                 container.notifications.markSeen(ids)
+            }
+        }
+    }
+    // Demandes de contact reçues (req/{moi}/items), traitées puis effacées du serveur.
+    LaunchedEffect(container.transport) {
+        if (container.transport.isRemote) {
+            container.transport.contactRequests().collect { items ->
+                runCatching { container.messenger.processRequests(items) }
             }
         }
     }
@@ -169,6 +196,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onSettings = { nav.navigate(SettingsRoute) },
                     onCircle = { nav.navigate(CircleRoute) },
                     onMosaic = { nav.goTab("mosaique") },
+                    onAddContact = { nav.navigate(AddContactRoute) },
                 )
             }
             composable<MosaicRoute> { MosaicScreen(container) }
@@ -185,6 +213,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onSeal = { nav.navigate(SealRoute(r.linkId)) },
                     onContact = { nav.navigate(ContactRoute(r.linkId)) },
                     onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) },
+                    onCamera = { nav.navigate(CameraRoute(r.linkId)) },
                 )
             }
             composable<OpenMessageRoute> { entry ->
@@ -203,7 +232,25 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<ContactRoute> { entry ->
                 val r = entry.toRoute<ContactRoute>()
-                ContactScreen(container, r.linkId, onBack = { nav.popBackStack() }, onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) })
+                ContactScreen(
+                    container, r.linkId,
+                    onBack = { nav.popBackStack() },
+                    onCall = { video -> nav.navigate(CallRoute(r.linkId, video)) },
+                    onScanVerify = { nav.navigate(ScanRoute(r.linkId)) },
+                )
+            }
+            composable<AddContactRoute> {
+                AddContactScreen(container, onBack = { nav.popBackStack() }, onScan = { nav.navigate(ScanRoute(null)) })
+            }
+            composable<ScanRoute> { entry ->
+                val r = entry.toRoute<ScanRoute>()
+                ScanScreen(container, r.linkId, onBack = { nav.popBackStack() }, onDone = {
+                    if (r.linkId == null) nav.popBackStack(HomeRoute, inclusive = false) else nav.popBackStack()
+                })
+            }
+            composable<CameraRoute> { entry ->
+                val r = entry.toRoute<CameraRoute>()
+                CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
             composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }) }
             composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
@@ -213,7 +260,14 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             NavCapsule(
                 current = tab,
                 onTab = { nav.goTab(it) },
-                onSeal = { nav.navigate(SealRoute(container.vault.links.value.firstOrNull()?.id ?: "lea")) },
+                onSeal = {
+                    if (container.transport.isRemote) {
+                        val first = container.vault.contacts.value.firstOrNull { it.status == Contact.ACTIVE && !it.blocked }
+                        if (first != null) nav.navigate(SealRoute(first.uid)) else nav.navigate(AddContactRoute)
+                    } else {
+                        nav.navigate(SealRoute(container.vault.links.value.firstOrNull()?.id ?: "lea"))
+                    }
+                },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

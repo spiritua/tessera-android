@@ -7,7 +7,7 @@
 - **Le serveur est aveugle.** Firebase ne reçoit que des enveloppes chiffrées de bout en bout, de tailles fixes, sans champ « expéditeur ». Aucun texte, aucune image, aucun son en clair ne quitte le téléphone.
 - **Chiffrement** : protocole Signal via `libsignal` (PQXDH avec Kyber, puis Double Ratchet). Clés privées uniquement dans le téléphone (Android Keystore, StrongBox si présent).
 - **Tout disparaît en 24 h** : règles qui refusent la lecture après 24 h, suppression physique par les téléphones propriétaires (le forfait Spark n'autorise pas le TTL), effacement local programmé.
-- **Le serveur fait respecter les règles métier sans Cloud Functions** : délais (horloge serveur `request.time`), retrait en 5 min, autorisations de partage à usage unique, quotas anti-spam, pseudos uniques. Tout est écrit dans les règles de sécurité et a été attaqué (100 tests, 137 tentatives d'attaque, toutes refusées ; 26 affaiblissements volontaires des règles, tous détectés).
+- **Le serveur fait respecter les règles métier sans Cloud Functions** : délais (horloge serveur `request.time`), retrait en 5 min, autorisations de partage à usage unique, quotas anti-spam, pseudos uniques. Tout est écrit dans les règles de sécurité et a été attaqué (111 tests ; 35 affaiblissements volontaires des règles, tous détectés).
 - **Forfait Spark (gratuit)** : pas de Cloud Functions, pas de Cloud Storage (fermé aux projets Spark depuis le 3 février 2026), pas d'envoi de notifications depuis un serveur. Les pièces jointes passent donc par Firestore, découpées en morceaux chiffrés de 256 Kio.
 - **Limites dites franchement** (§ 11) : Google voit qui se connecte et quand ; les quotas Spark du projet peuvent être épuisés par une armée de faux comptes ; un destinataire malveillant peut toujours photographier son écran avec un autre appareil.
 
@@ -124,6 +124,13 @@ Le destinataire ouvre l'enveloppe, lit l'identité de l'expéditeur, puis **prou
 Chaque utilisateur tire une clé d'accès `ak` (32 octets) et publie seulement `akh = SHA-256(ak)` dans `mail/{uid}`. Il remet `ak` à ses contacts **dans un message chiffré**. Sans `ak`, impossible de déposer un message (A20). **Bloquer** quelqu'un = tirer une nouvelle `ak` et la remettre aux autres contacts : le bloqué ne peut plus rien déposer. Une seule `ak` pour tous les contacts : le serveur ne peut pas distinguer les expéditeurs entre eux.
 
 Les **inconnus** passent par `req/{uid}/items/{rid}` (demande de contact : enveloppe de 1 ou 4 Kio, quota, lecture par le seul destinataire).
+
+### 3.5 bis Ajout d'un contact (mis en œuvre dans `messaging/Messenger.kt`)
+
+- **QR en face à face** : `TESSERA1|uid|pseudo|ik|ak` (`messaging/ContactQr.kt`). Le téléphone qui scanne compare `ik` à `keys/{uid}.ik` (refus si différent), épingle la clé, marque le contact **vérifié** et remet sa propre `ak` dans un message scellé (« hello »). Chez l'autre, ce contact apparaît comme demande à accepter (« a scanné ton QR »), non vérifié tant qu'il n'a pas scanné à son tour.
+- **Par @pseudo** : lecture unitaire `handles/{h}`, puis demande scellée (message d'ouverture Signal, palier 4 Kio) dans `req/{uid}/items` contenant le pseudo et l'`ak` du demandeur. Les règles exigent que le destinataire ait publié ses clés et que le demandeur ait publié les siennes et ouvert sa boîte (attaques A80, A81) ; aucun champ en clair (A82). Le destinataire **authentifie** la demande : clé du message d'ouverture = `keys/{uid}.ik` publiée, pseudo annoncé = `handles/{pseudo}.uid` ; sinon elle est détruite (usurpation). Accepter = déposer son `ak` scellée dans la boîte du demandeur. Contact « non vérifié » : vérification ultérieure par **numéro de sécurité** (60 chiffres, `NumericFingerprintGenerator` de libsignal, 5200 itérations) ou par QR.
+- **Clé changée** : à chaque ouverture de conversation et avant chaque envoi, `keys/{uid}.ik` est comparée à la clé épinglée ; un message d'ouverture portant une autre clé n'est accepté que si c'est la clé publiée. Dans les deux cas : alerte (triangle), sceau retiré, **envoi bloqué** jusqu'à confirmation explicite.
+- **Spam de demandes** : borné par le quota (60 / 10 min, 600 / 24 h par compte, A85) ; les demandes d'un contact bloqué sont ignorées. Un adversaire disposant de nombreux comptes reste possible (§ 11.1).
 
 ### 3.5 Pièces de puzzle et bruit
 

@@ -8,6 +8,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
  * Faux transport local (mode démo hors ligne) : même contrat que le serveur, tout reste en mémoire
@@ -38,6 +40,7 @@ class LocalDemoTransport : Transport {
 
     override suspend fun sendVerificationEmail(): Boolean = true
     override suspend fun refreshEmailVerified(): Boolean = true
+    override suspend fun sendPasswordReset(email: String): Boolean = email.contains('@')
     override fun currentUid(): String? = uid
     override suspend fun signOut() { uid = null }
 
@@ -62,6 +65,16 @@ class LocalDemoTransport : Transport {
     override suspend fun fetchKeys(uid: String): CryptoEngine.PublicBundle? = keys[uid]?.takeIf { it.isAcceptable() }
 
     override suspend fun publishOneTimeKeys(keys: CryptoEngine.OneTimeKeys): Result<Unit> = Result.success(Unit)
+
+    override suspend fun fetchIdentityKey(uid: String): ByteArray? = keys[uid]?.identityKey?.copyOf()
+
+    // Mode démo : un seul compte sur le téléphone, personne à qui envoyer de demande.
+    override suspend fun sendContactRequest(toUid: String, envelope: ByteArray): Result<Unit> =
+        Result.failure(IllegalStateException("Mode démo hors ligne : ajout de contact indisponible"))
+
+    override fun contactRequests(): Flow<List<InboxItem>> = flowOf(emptyList())
+
+    override suspend fun deleteContactRequest(requestId: String): Result<Unit> = Result.success(Unit)
 
     override suspend fun configureMailbox(accessKeyHash: ByteArray, readVisible: Boolean) = Result.success(Unit)
 
@@ -102,7 +115,10 @@ class LocalDemoTransport : Transport {
         return Result.success(Unit)
     }
 
-    override suspend fun uploadBlob(ciphertext: ByteArray): Result<String> {
+    override fun watchSent(toUid: String, messageId: String): Flow<SentState?> =
+        inboxFlow.map { list -> list.firstOrNull { it.id == messageId }?.let { SentState(it.state, null) } }
+
+    override suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit): Result<String> {
         if (ciphertext.size > Schema.CHUNK_SIZE * Schema.MAX_CHUNKS) return Result.failure(IllegalArgumentException("Fichier trop gros (16 Mio max)"))
         val id = Ids.random()
         blobs[id] = ciphertext.copyOf()

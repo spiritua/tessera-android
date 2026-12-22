@@ -9,6 +9,7 @@ import org.signal.libsignal.protocol.SessionCipher
 import org.signal.libsignal.protocol.SignalProtocolAddress
 import org.signal.libsignal.protocol.ecc.ECKeyPair
 import org.signal.libsignal.protocol.ecc.ECPublicKey
+import org.signal.libsignal.protocol.fingerprint.NumericFingerprintGenerator
 import org.signal.libsignal.protocol.kem.KEMKeyPair
 import org.signal.libsignal.protocol.kem.KEMKeyType
 import org.signal.libsignal.protocol.kem.KEMPublicKey
@@ -181,6 +182,35 @@ class SignalCryptoEngine(
     override fun verify(identityKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean =
         runCatching { IdentityKey(identityKey).publicKey.verifySignature(message, signature) }.getOrDefault(false)
 
+    override fun peerIdentity(peerId: String): ByteArray? = synchronized(lock) {
+        store.getIdentity(SignalProtocolAddress(peerId, 1))?.serialize()
+    }
+
+    override fun peerIdentityChanged(peerId: String): Boolean = synchronized(lock) {
+        store.identityChanged(SignalProtocolAddress(peerId, 1))
+    }
+
+    override fun trustPeerIdentity(peerId: String, identityKey: ByteArray) {
+        synchronized(lock) {
+            val address = SignalProtocolAddress(peerId, 1)
+            val key = IdentityKey(identityKey)
+            val previous = store.getIdentity(address)
+            if (previous != null && previous != key) store.deleteSession(address)
+            store.replaceIdentity(address, key)
+            store.markIdentityVerified(address)
+        }
+    }
+
+    override fun preKeyMessageIdentity(body: ByteArray): ByteArray =
+        PreKeySignalMessage(body).identityKey.serialize()
+
+    override fun safetyNumber(myId: String, peerId: String, peerIdentityKey: ByteArray): String = synchronized(lock) {
+        val mine = store.getIdentityKeyPair().publicKey
+        NumericFingerprintGenerator(FINGERPRINT_ITERATIONS)
+            .createFor(FINGERPRINT_VERSION, myId.toByteArray(), mine, peerId.toByteArray(), IdentityKey(peerIdentityKey))
+            .displayableFingerprint.displayText
+    }
+
     override fun wipe() {
         synchronized(lock) { store.wipe() }
     }
@@ -190,5 +220,8 @@ class SignalCryptoEngine(
         /** Les prékeys « de dernier recours » ont un identifiant >= 1000 ; 0..999 = usage unique. */
         const val LAST_RESORT_MIN_ID = 1000
         const val ONE_TIME_MAX_ID = 999
+        /** Comme Signal : 5200 itérations (> 112 bits), version 2 (identifiants stables = uid). */
+        const val FINGERPRINT_ITERATIONS = 5200
+        const val FINGERPRINT_VERSION = 2
     }
 }

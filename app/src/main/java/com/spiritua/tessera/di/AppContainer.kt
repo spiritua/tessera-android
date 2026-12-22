@@ -12,6 +12,8 @@ import com.spiritua.tessera.crypto.signal.TesseraProtocolStore
 import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.lex.ShorthandDictionary
 import com.spiritua.tessera.messaging.MessageService
+import com.spiritua.tessera.messaging.Messenger
+import com.spiritua.tessera.ui.auth.AccountSetup
 import com.spiritua.tessera.notify.NotificationMemory
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
@@ -57,5 +59,10 @@ class AppContainer(context: Context) {
     val messages: MessageService by lazy { MessageService(crypto, transport) { account.state.value.uid } }
     val shorthand: ShorthandDictionary by lazy { ShorthandDictionary(app) }
     val calls: CallEngine by lazy { UnavailableCallEngine() }
-    val vault: VaultRepository by lazy { VaultRepository() }
+    /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
+    val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) store("vault") else null) }
+
+    val messenger: Messenger by lazy {
+        Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
+    }
 }

@@ -223,6 +223,8 @@ service cloud.firestore {
     }
 
     // ---------- Demandes de contact (inconnus) ----------
+    // Le contenu (pseudo de l'expéditeur, sa clé d'accès de boîte) est scellé : aucun champ en clair.
+    // Le destinataire authentifie l'expéditeur sur son téléphone (session Signal + keys/{uid} + handles/{h}).
     match /req/{uid}/items/{rid} {
       allow list: if estMoi(uid) && request.query.limit <= 50;
       allow get: if estMoi(uid);
@@ -230,6 +232,11 @@ service cloud.firestore {
         && seulement(['env', 'at', 'exp'])
         && nouv().env is bytes && nouv().env.size() in [1024, 4096]
         && nouv().at == request.time && exp24(nouv().exp)
+        // Destinataire réel (clés publiées) ; expéditeur complet : clés publiées (sinon la demande
+        // est invérifiable) et boîte ouverte (sinon on ne peut pas lui répondre).
+        && exists(/databases/$(database)/documents/keys/$(uid))
+        && exists(/databases/$(database)/documents/keys/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/mail/$(request.auth.uid))
         && unite('q:' + uid + '/' + rid);
       allow delete: if estMoi(uid);
     }

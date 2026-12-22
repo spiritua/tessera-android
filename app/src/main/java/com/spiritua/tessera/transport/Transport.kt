@@ -20,6 +20,12 @@ data class PurgeReport(val inbox: Int = 0, val requests: Int = 0, val blobs: Int
     val total: Int get() = inbox + requests + blobs + grants
 }
 
+/** État d'un message envoyé, suivi par l'expéditeur grâce à son identifiant secret (capacité). */
+data class SentState(val state: String, val ack: ByteArray?) {
+    override fun equals(other: Any?): Boolean = other is SentState && state == other.state && ack.contentEquals(other.ack)
+    override fun hashCode(): Int = state.hashCode()
+}
+
 sealed interface AuthOutcome {
     data class Ok(val uid: String, val emailVerified: Boolean) : AuthOutcome
     data class Failure(val message: String) : AuthOutcome
@@ -42,6 +48,11 @@ interface Transport {
     /** Recharge le compte et renvoie true si l'e-mail est vérifié (jeton rafraîchi). */
     suspend fun refreshEmailVerified(): Boolean
     fun currentUid(): String?
+    /**
+     * E-mail de réinitialisation du mot de passe. Ne révèle jamais si le compte existe :
+     * renvoie false seulement pour une erreur réseau ou une adresse mal formée.
+     */
+    suspend fun sendPasswordReset(email: String): Boolean
     suspend fun signOut()
 
     // --- Profil, pseudo, clés ---
@@ -52,6 +63,14 @@ interface Transport {
     /** Paquet public d'un contact (avec une prékey X25519 et une Kyber à usage unique si disponibles) ; null si incomplet. */
     suspend fun fetchKeys(uid: String): CryptoEngine.PublicBundle?
     suspend fun publishOneTimeKeys(keys: CryptoEngine.OneTimeKeys): Result<Unit>
+    /** Clé d'identité publiée par un compte (keys/{uid}.ik), sans consommer de prékey ; null si absente. */
+    suspend fun fetchIdentityKey(uid: String): ByteArray?
+
+    // --- Demandes de contact (req/{uid}/items) : enveloppes scellées de 1 ou 4 Kio ---
+    suspend fun sendContactRequest(toUid: String, envelope: ByteArray): Result<Unit>
+    /** Mes demandes reçues, en direct (liste bornée à 50 par les règles). */
+    fun contactRequests(): Flow<List<InboxItem>>
+    suspend fun deleteContactRequest(requestId: String): Result<Unit>
 
     // --- Boîte aux lettres ---
     /** Crée/maj la boîte : empreinte SHA-256 de la clé d'accès donnée aux contacts, statut « lu » visible. */
@@ -63,9 +82,12 @@ interface Transport {
     suspend fun requestRetraction(toUid: String, messageId: String, retractSecret: ByteArray): Result<Unit>
     suspend fun answerRetraction(messageId: String, accepted: Boolean, signature: ByteArray): Result<Unit>
     suspend fun deleteFromInbox(messageId: String): Result<Unit>
+    /** Suit en direct un message envoyé (ouvert, retrait accepté ou refusé) ; null s'il n'existe plus. */
+    fun watchSent(toUid: String, messageId: String): Flow<SentState?>
 
     // --- Pièces jointes chiffrées ---
-    suspend fun uploadBlob(ciphertext: ByteArray): Result<String>
+    /** Dépose un blob chiffré en morceaux ; [onProgress] (morceaux envoyés, total). */
+    suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result<String>
     suspend fun downloadBlob(blobId: String): Result<ByteArray>
 
     // --- Partage avec consentement, signalement ---

@@ -236,10 +236,13 @@ fun CallScreen(container: AppContainer, name: String, video: Boolean, onBack: ()
 // ============================================================ Options du contact (bloquer, signaler)
 
 @Composable
-fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onCall: (Boolean) -> Unit) {
+fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onCall: (Boolean) -> Unit, onScanVerify: () -> Unit = {}) {
+    val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
+    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
+    val contact = contacts.firstOrNull { it.uid == linkId }
     val link = links.firstOrNull { it.id == linkId }
-    val name = link?.name ?: "Contact"
+    val name = link?.name?.let { if (remote) "@$it" else it } ?: contact?.handle?.let { "@$it" } ?: "Contact"
     var reportOpen by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf(Schema.REPORT_REASONS.first()) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -255,7 +258,14 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                 Avatar(name, Color(link?.color ?: 0xFF2ED3A0), size = 80.dp, ring = true)
                 Spacer(Modifier.height(10.dp))
                 Text(name, style = TType.Title)
-                Text(if (link?.verified == true) "Empreinte vérifiée" else "Empreinte à vérifier", style = TType.Small.copy(color = TColors.Jade))
+                Text(
+                    when {
+                        contact?.keyChanged == true -> "Clé de sécurité changée"
+                        link?.verified == true -> "Empreinte vérifiée"
+                        else -> "Empreinte à vérifier"
+                    },
+                    style = TType.Small.copy(color = if (contact?.keyChanged == true) TColors.Gold else TColors.Jade),
+                )
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GhostButton("Appel", Modifier.weight(1f)) { onCall(false) }
@@ -264,18 +274,56 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                SectionTitle("Dans cette conversation")
-                GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow("Statut « lu »", "Le sien, tel qu'il le partage", "Masqué")
-                    SettingRow("Fichiers échangés", "Mêmes règles : lecture limitée", "2 · effacés dans 23 h")
-                    SettingRow("Note de verrouillage de $name", "Entendue sur ses vocaux scellés", "10 s")
+                if (remote && contact != null) {
+                    if (contact.keyChanged) {
+                        KeyChangedBanner(container, linkId, onVerify = onScanVerify)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    SectionTitle("Numéro de sécurité")
+                    GlassCard(Modifier.fillMaxWidth(), selected = contact.verified) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TIcon(if (contact.verified) TIcons.Check else TIcons.Shield, tint = if (contact.verified) TColors.Gold else TColors.Text2, size = 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (contact.verified) "Vérifié en face à face" else "Non vérifié", style = TType.Label.copy(color = if (contact.verified) TColors.Gold else TColors.Text))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        val number = remember(contact.ik) { container.messenger.safetyNumber(linkId) }
+                        if (number != null) SafetyNumber(number) else Text("Indisponible.", style = TType.Small)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Comparez ces 60 chiffres de vive voix (identiques sur vos deux téléphones), ou scannez son QR Tessera.", style = TType.Small)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GhostButton("Scanner son QR", Modifier.weight(1f), onClick = onScanVerify)
+                            if (!contact.verified && !contact.keyChanged) {
+                                GhostButton("Les chiffres correspondent", Modifier.weight(1f), color = TColors.Gold) {
+                                    container.messenger.markVerified(linkId)
+                                }
+                            }
+                        }
+                    }
+                } else if (!remote) {
+                    SectionTitle("Dans cette conversation")
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        SettingRow("Statut « lu »", "Le sien, tel qu'il le partage", "Masqué")
+                        SettingRow("Fichiers échangés", "Mêmes règles : lecture limitée", "2 · effacés dans 23 h")
+                        SettingRow("Note de verrouillage de $name", "Entendue sur ses vocaux scellés", "10 s")
+                    }
                 }
                 SectionTitle("Sécurité")
                 DangerButton("Bloquer $name", Modifier.fillMaxWidth()) {
-                    container.vault.block(linkId)
-                    // Bloquer = nouvelle clé d'accès de boîte : le contact bloqué ne peut plus rien déposer.
-                    scope.launch { AccountSetup.rotateAccessKey(container) }
-                    info = "$name est bloqué. Ta boîte a une nouvelle clé d'accès."
+                    if (remote) {
+                        // Bloquer = nouvelle clé d'accès de boîte, remise aux AUTRES contacts : il ne peut plus rien déposer.
+                        scope.launch {
+                            info = container.messenger.block(linkId).fold(
+                                { n -> "$name est bloqué. Ta boîte a une nouvelle clé d'accès, remise à $n autre${if (n > 1) "s" else ""} contact${if (n > 1) "s" else ""}." },
+                                { "$name est bloqué, mais le changement de clé a échoué : réessaie avec du réseau." },
+                            )
+                        }
+                    } else {
+                        container.vault.block(linkId)
+                        scope.launch { AccountSetup.rotateAccessKey(container) }
+                        info = "$name est bloqué. Ta boîte a une nouvelle clé d'accès."
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 DangerButton("Signaler $name", Modifier.fillMaxWidth()) { reportOpen = !reportOpen }
@@ -292,7 +340,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                         DangerButton("Envoyer le signalement", Modifier.fillMaxWidth()) {
                             scope.launch {
                                 val res = container.transport.report(linkId, reason, null)
-                                container.vault.block(linkId)
+                                if (remote) container.messenger.block(linkId) else container.vault.block(linkId)
                                 info = if (res.isSuccess) "Signalement envoyé. $name est bloqué." else "Signalement impossible pour le moment."
                                 reportOpen = false
                             }
@@ -377,6 +425,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                                     container.transport.signOut()
                                     container.crypto.wipe()
                                     container.mailboxKeys.wipe()
+                                    container.vault.wipe()
                                     container.account.signOutAndWipe()
                                 }
                             }

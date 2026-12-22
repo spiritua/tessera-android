@@ -108,6 +108,10 @@ class TesseraProtocolStore(private val kv: KeyValueBackend) :
     override fun getIdentity(address: SignalProtocolAddress): IdentityKey? =
         kv.get(K_PEER_IDENTITY + addrKey(address))?.let { IdentityKey(it) }
 
+    /** Remplace la clé épinglée d'un contact (confirmation explicite de l'utilisateur). */
+    fun replaceIdentity(address: SignalProtocolAddress, identityKey: IdentityKey) =
+        kv.put(K_PEER_IDENTITY + addrKey(address), identityKey.serialize())
+
     /** Vrai si la clé d'identité de ce contact a changé depuis la dernière vérification. */
     fun identityChanged(address: SignalProtocolAddress): Boolean = kv.contains(K_PEER_CHANGED + addrKey(address))
 

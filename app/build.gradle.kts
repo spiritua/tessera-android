@@ -109,6 +109,11 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.work.runtime) // vérification de la boîte toutes les 15 min, appli fermée
+    // CameraX : scan des QR de contact (ZXing) et photo prise en mémoire (aucun fichier écrit)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

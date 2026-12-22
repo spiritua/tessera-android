@@ -2,7 +2,8 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    # Branches de travail : compilation et tests seulement (la publication de l'APK reste réservée à main).
+    branches: [main, 'feat/**']
   workflow_dispatch:
 
 permissions:
@@ -10,7 +11,7 @@ permissions:
 
 # Un seul build à la fois : la clé de test en cache reste unique et la branche apk n'est pas écrasée par un build plus ancien.
 concurrency:
-  group: build-apk
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -134,7 +135,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publier les APK sur la branche apk
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         run: |
           rm -f app/google-services.json
           mkdir -p /tmp/out

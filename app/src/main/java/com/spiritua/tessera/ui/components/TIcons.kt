@@ -53,6 +53,10 @@ object TIcons {
     const val Hourglass = "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"
     const val Book = "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19"
     const val Undo = "M9 7L4.5 11.5L9 16M5 11.5h9a5 5 0 0 1 0 10h-2"
+    /** Triangle : réservé aux alertes (changement de clé). */
+    const val Alert = "M12 4l9 16H3zM12 10v4.5M12 17.5h.01"
+    const val Camera = "M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4zM12 10.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z"
+    const val Stop = "M7 7h10v10H7z"
     const val Smile = "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM8.5 14.5c1.8 2 5.2 2 7 0M9 10h.01M15 10h.01"
 }
 

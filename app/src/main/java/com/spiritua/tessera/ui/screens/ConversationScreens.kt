@@ -1,6 +1,19 @@
 package com.spiritua.tessera.ui.screens
 
 import android.graphics.Bitmap
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.spiritua.tessera.data.Contact
+import com.spiritua.tessera.data.Retract
+import com.spiritua.tessera.media.MediaPrep
+import com.spiritua.tessera.media.VoiceRecorder
+import com.spiritua.tessera.messaging.Messenger
+import java.util.concurrent.atomic.AtomicBoolean
 import android.graphics.Canvas as ACanvas
 import android.os.SystemClock
 import android.text.Layout
@@ -128,28 +141,112 @@ fun ConversationScreen(
     onSeal: () -> Unit,
     onContact: () -> Unit,
     onCall: (Boolean) -> Unit,
+    onCamera: () -> Unit = {},
 ) {
+    val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
+    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
     val all by container.vault.messages.collectAsStateWithLifecycle()
     val account by container.account.state.collectAsStateWithLifecycle()
     val link = links.firstOrNull { it.id == linkId }
+    val contact = contacts.firstOrNull { it.uid == linkId }
     val messages = all.filter { it.linkId == linkId }
     var mode by remember { mutableStateOf(ReadMode.MURMURE) }
     var draft by remember { mutableStateOf("") }
     var showEmoji by remember { mutableStateOf(false) }
+    var showAttach by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var recSeconds by remember { mutableIntStateOf(0) }
+    var recLevel by remember { mutableFloatStateOf(0f) }
+    val recStop = remember { AtomicBoolean(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val engine by produceState<ShorthandEngine?>(null) { value = runCatching { container.shorthand.get() }.getOrNull() }
+    val canSend = !remote || (contact != null && contact.status == Contact.ACTIVE && !contact.keyChanged && !contact.blocked && contact.ak != null)
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.Default) { container.vault.seedDemo() }
+        if (!remote) withContext(Dispatchers.Default) { container.vault.seedDemo() }
         while (true) { delay(1000); now = System.currentTimeMillis() }
+    }
+    if (remote) {
+        // Clé publiée toujours identique à la clé épinglée ? (sinon : alerte, envoi bloqué)
+        LaunchedEffect(linkId) { container.messenger.checkIdentity(linkId) }
+        // Suivi en direct des messages envoyés (ouvert, retrait accepté ou refusé).
+        val trackKey = messages.filter { it.fromMe }.joinToString(",") { "${it.id}:${it.retractState}" }
+        LaunchedEffect(linkId, trackKey) { container.messenger.trackSent(linkId) }
+    }
+
+    fun sendMedia(kind: Kind, bytes: ByteArray, mime: String?, name: String?) {
+        sending = true
+        status = "Chiffrement…"
+        scope.launch {
+            val r = container.messenger.sendMedia(linkId, kind, bytes, mime, name, mode) { done, total -> status = progressLabel(done, total) }
+            bytes.fill(0)
+            status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: "Envoi impossible.")
+            sending = false
+        }
+    }
+
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        container.sessionLock.endExternal()
+        if (uri != null) {
+            scope.launch {
+                status = "Préparation de la photo…"
+                val jpeg = withContext(Dispatchers.IO) {
+                    runCatching { MediaPrep.readUri(context, uri, 40 shl 20).bytes }.getOrNull()?.let { raw ->
+                        try { MediaPrep.compressImage(raw) } finally { raw.fill(0) }
+                    }
+                }
+                if (jpeg == null) status = "Image illisible." else sendMedia(Kind.IMAGE, jpeg, "image/jpeg", null)
+            }
+        }
+    }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        container.sessionLock.endExternal()
+        if (uri != null) {
+            scope.launch {
+                status = "Lecture du fichier…"
+                val picked = withContext(Dispatchers.IO) { runCatching { MediaPrep.readUri(context, uri, Messenger.MAX_MEDIA_BYTES) } }
+                picked.fold(
+                    { p -> sendMedia(Kind.FILE, p.bytes, p.mime, p.name) },
+                    { e -> status = if (e is MediaPrep.TooLargeException) e.message else "Fichier illisible." },
+                )
+            }
+        }
+    }
+    fun startRecording() {
+        recStop.set(false)
+        recording = true
+        recSeconds = 0
+        scope.launch {
+            val pcm = runCatching { VoiceRecorder.record(recStop) { lvl, sec -> recLevel = lvl; recSeconds = sec } }.getOrNull()
+            recording = false
+            if (pcm == null || pcm.size < VoicePlayer.RATE / 2) {
+                status = if (pcm == null) "Micro indisponible." else "Vocal trop court."
+                return@launch
+            }
+            val bytes = DemoMedia.shortsToBytes(pcm)
+            pcm.fill(0)
+            sendMedia(Kind.VOICE, bytes, "audio/pcm;rate=16000", null)
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        container.sessionLock.endExternal()
+        if (ok) startRecording() else status = "Autorise le micro pour enregistrer un vocal."
     }
 
     Backdrop {
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar(
-                title = link?.name ?: "Lien",
-                subtitle = if (link?.verified == true) "Empreinte vérifiée · sceau Comète" else "Empreinte à vérifier",
+                title = link?.name?.let { if (remote) "@$it" else it } ?: "Lien",
+                subtitle = when {
+                    contact?.keyChanged == true -> "Clé de sécurité changée"
+                    link?.verified == true -> "Empreinte vérifiée · sceau Comète"
+                    else -> "Empreinte à vérifier"
+                },
                 onBack = onBack,
             ) {
                 IconBubble(TIcons.Phone) { onCall(false) }
@@ -158,15 +255,66 @@ fun ConversationScreen(
                 Spacer(Modifier.width(8.dp))
                 IconBubble(TIcons.Gear, onClick = onContact)
             }
+            if (remote && contact != null) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    when {
+                        contact.keyChanged -> KeyChangedBanner(container, linkId, onVerify = onContact)
+                        contact.status == Contact.SENT -> GlassCard(Modifier.fillMaxWidth()) {
+                            Text("Demande envoyée à @${contact.handle}", style = TType.Label)
+                            Text("Le lien s'ouvrira quand il acceptera. Rien ne peut être envoyé avant.", style = TType.Small)
+                        }
+                        contact.status == Contact.RECEIVED -> ContactRequestCard(container, contact)
+                        contact.blocked -> GlassCard(Modifier.fillMaxWidth()) { Text("Contact bloqué.", style = TType.Label) }
+                        else -> Unit
+                    }
+                }
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("Aujourd'hui", TColors.Text2) } }
                 items(messages, key = { it.id }) { m ->
-                    MessageBubble(m, now, account.readStatusVisible, onOpen = { onOpen(m.id) }, onRetract = { container.vault.retract(m.id) })
+                    MessageBubble(
+                        m, now, account.readStatusVisible,
+                        onOpen = { onOpen(m.id) },
+                        onRetract = {
+                            if (!remote) {
+                                container.vault.retract(m.id)
+                            } else {
+                                scope.launch { container.messenger.retract(m.id).onFailure { status = it.message } }
+                            }
+                        },
+                    )
                 }
+            }
+            status?.let {
+                Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             }
             if (showEmoji) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EmojiCatalog.quick.forEach { e -> Box(Modifier.clickable { draft += " :${e.id}: " }) { EmojiGlyph(e, 40.dp) } }
+                }
+            }
+            if (showAttach && remote && canSend) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    AttachAction(TIcons.Image, "Galerie") {
+                        showAttach = false
+                        container.sessionLock.beginExternal()
+                        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    AttachAction(TIcons.Camera, "Photo") { showAttach = false; onCamera() }
+                    AttachAction(TIcons.Mic, "Vocal") {
+                        showAttach = false
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startRecording()
+                        } else {
+                            container.sessionLock.beginExternal()
+                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                    AttachAction(TIcons.File, "Fichier") {
+                        showAttach = false
+                        container.sessionLock.beginExternal()
+                        pickFile.launch(arrayOf("*/*"))
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,28 +327,59 @@ fun ConversationScreen(
                     ) { Text("${rm.label} ${if (rm.singleView) "· 1 vue" else rm.detail}", style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted, fontWeight = FontWeight.SemiBold)) }
                 }
             }
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBubble(TIcons.Smile) { showEmoji = !showEmoji }
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
-                    TField(
-                        draft,
-                        { new ->
-                            val e = engine
-                            draft = if (account.shorthandEnabled && e != null) e.onTextChanged(draft, new) ?: new else new
-                        },
-                        if (account.shorthandEnabled) "Message (abrégé : bjr + espace)" else "Message",
-                        singleLine = false,
-                    )
+            if (recording) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(TColors.Jade.copy(alpha = 0.4f + recLevel.coerceIn(0f, 1f) * 0.6f)))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Vocal · ${RetractionRule.formatCountdown(recSeconds)} / 1:00 · enregistré en mémoire seulement", style = TType.Small, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).background(TColors.Jade).clickable { recStop.set(true) },
+                        contentAlignment = Alignment.Center,
+                    ) { TIcon(TIcons.Send, tint = TColors.Bg, size = 20.dp) }
                 }
-                Spacer(Modifier.width(8.dp))
-                IconBubble(TIcons.Piece, onClick = onSeal)
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape).background(if (draft.isNotBlank()) TColors.Jade else TColors.Line)
-                        .clickable(enabled = draft.isNotBlank()) { container.vault.sendText(linkId, draft.trim(), mode); draft = "" },
-                    contentAlignment = Alignment.Center,
-                ) { TIcon(TIcons.Send, tint = TColors.Bg, size = 20.dp) }
+            } else {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconBubble(TIcons.Smile) { showEmoji = !showEmoji }
+                    if (remote) {
+                        Spacer(Modifier.width(8.dp))
+                        IconBubble(TIcons.Plus, tint = if (canSend) TColors.JadeLight else TColors.Dim) { if (canSend) showAttach = !showAttach }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        TField(
+                            draft,
+                            { new ->
+                                val e = engine
+                                draft = if (account.shorthandEnabled && e != null) e.onTextChanged(draft, new) ?: new else new
+                            },
+                            if (account.shorthandEnabled) "Message (abrégé : bjr + espace)" else "Message",
+                            singleLine = false,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    IconBubble(TIcons.Piece, onClick = onSeal)
+                    Spacer(Modifier.width(8.dp))
+                    val ready = draft.isNotBlank() && canSend && !sending
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).background(if (ready) TColors.Jade else TColors.Line)
+                            .clickable(enabled = ready) {
+                                val text = draft.trim()
+                                if (!remote) {
+                                    container.vault.sendText(linkId, text, mode)
+                                    draft = ""
+                                } else {
+                                    sending = true
+                                    status = "Scellement…"
+                                    scope.launch {
+                                        val r = container.messenger.sendText(linkId, text, mode)
+                                        if (r.isSuccess) { draft = ""; status = null } else status = r.exceptionOrNull()?.message ?: "Envoi impossible."
+                                        sending = false
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { TIcon(TIcons.Send, tint = TColors.Bg, size = 20.dp) }
+                }
             }
         }
     }
@@ -214,19 +393,29 @@ fun IconBubble(icon: String, tint: Color = TColors.Text2, onClick: () -> Unit) {
     ) { TIcon(icon, tint = tint, size = 19.dp) }
 }
 
+private fun kindLabel(kind: Kind): String = when (kind) {
+    Kind.IMAGE -> "Image scellée"
+    Kind.VOICE -> "Vocal scellé"
+    Kind.FILE -> "Fichier scellé"
+    Kind.TEXT -> "Texte scellé"
+}
+
 @Composable
 private fun MessageBubble(m: ChatMessage, now: Long, readVisible: Boolean, onOpen: () -> Unit, onRetract: () -> Unit) {
     val align = if (m.fromMe) Alignment.CenterEnd else Alignment.CenterStart
+    val canOpen = !m.fromMe && !m.retracted && m.media != null && !(m.opened && m.mode.singleView)
     Box(Modifier.fillMaxWidth(), contentAlignment = align) {
-        GlassCard(Modifier.widthIn(max = 300.dp), radius = 20.dp, selected = !m.fromMe && !m.opened && !m.retracted, onClick = if (!m.fromMe && !m.retracted && !(m.opened && m.mode.singleView)) onOpen else null) {
+        GlassCard(Modifier.widthIn(max = 300.dp), radius = 20.dp, selected = !m.fromMe && !m.opened && !m.retracted, onClick = if (canOpen) onOpen else null) {
             when {
                 m.retracted -> Text("Message retiré", style = TType.Body.copy(color = TColors.Muted))
                 m.fromMe -> {
                     Text(scrambledText(m.media?.ciphertext ?: ByteArray(0), 7), style = TType.Body.copy(fontFamily = FontFamily.Monospace, color = TColors.Text2))
                     Spacer(Modifier.height(6.dp))
-                    Text("Texte scellé · envoyé à ${hhmm(m.sentAt)}", style = TType.Small)
+                    Text("${kindLabel(m.kind)} · envoyé à ${hhmm(m.sentAt)}", style = TType.Small)
                     val verdict = RetractionRule.senderCheck(m.sentAt, now, senderHidesReadStatus = !readVisible)
                     when {
+                        m.retractState == Retract.PENDING -> Text("Retrait demandé… le téléphone de ton contact décide", style = TType.Small.copy(color = TColors.Gold))
+                        m.retractState == Retract.REFUSED -> Text("Retrait refusé : déjà ouvert", style = TType.Small.copy(color = TColors.Gold))
                         m.openedByPeer -> Text("Ouvert", style = TType.Small.copy(color = TColors.JadeLight))
                         verdict == RetractionRule.Verdict.ALLOWED -> {
                             Text("Non ouvert", style = TType.Small.copy(color = TColors.Gold))
@@ -238,19 +427,24 @@ private fun MessageBubble(m: ChatMessage, now: Long, readVisible: Boolean, onOpe
                         else -> Text(Expiry.label(m.sentAt, now), style = TType.Small)
                     }
                 }
-                m.opened && m.kind == Kind.TEXT -> {
+                m.opened && m.kind == Kind.TEXT && !m.mode.singleView -> {
                     Text("Message lu · rebrouillé", style = TType.Label.copy(color = TColors.Text2))
-                    Text("${hhmm(m.sentAt)} · ${m.mode.label} ${m.mode.detail}", style = TType.Small)
+                    Text("${hhmm(m.sentAt)} · ${m.mode.label} ${m.mode.detail} · touche pour relire", style = TType.Small)
                 }
                 else -> {
                     when (m.kind) {
                         Kind.IMAGE -> NoisePreview(m.media?.ciphertext ?: ByteArray(0))
                         Kind.VOICE -> WaveBars(NoiseFactory.waveBars(m.media?.ciphertext ?: ByteArray(0)), 0f, locked = true)
+                        Kind.FILE -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            TIcon(TIcons.File, tint = TColors.JadeLight)
+                            Spacer(Modifier.width(8.dp))
+                            Text(scrambledText(m.media?.ciphertext ?: ByteArray(0), 3), style = TType.Body.copy(fontFamily = FontFamily.Monospace, color = TColors.JadeLight))
+                        }
                         else -> Text(scrambledText(m.media?.ciphertext ?: ByteArray(0)), style = TType.Body.copy(fontFamily = FontFamily.Monospace, color = TColors.JadeLight))
                     }
                     Spacer(Modifier.height(8.dp))
-                    val what = when (m.kind) { Kind.IMAGE -> "Image scellée"; Kind.VOICE -> "Vocal scellé"; Kind.FILE -> "Fichier scellé"; Kind.TEXT -> "Texte scellé" }
-                    Text("$what · ${hhmm(m.sentAt)} · ${Expiry.label(m.sentAt, now)}", style = TType.Small)
+                    val size = if (m.kind == Kind.FILE && m.size > 0) " · ${MediaPrep.humanSize(m.size)}" else ""
+                    Text("${kindLabel(m.kind)}$size · ${hhmm(m.sentAt)} · ${Expiry.label(m.sentAt, now)}", style = TType.Small)
                     Text(if (m.opened && m.mode.singleView) "Éclair : déjà vu" else "Maintenir pour ouvrir · ${m.mode.label}", style = TType.Small.copy(color = TColors.Jade))
                 }
             }
@@ -313,6 +507,7 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
         return
     }
     val message: ChatMessage = found
+    val remote = container.transport.isRemote
     val scope = rememberCoroutineScope()
     var phase by remember { mutableIntStateOf(0) } // 0 verrouillé, 1 reconstruction, 2 ouvert, 3 rebrouillé
     var secondsLeft by remember { mutableIntStateOf(message.mode.windowMs.toInt() / 1000) }
@@ -338,6 +533,8 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
             engine.lock()
             phase = 3
             animKey++
+            // Éclair : une seule vue, la clé du contenu est détruite au rebrouillage.
+            if (message.mode.singleView) container.vault.consumeSingleView(message.id)
         }
 
         LaunchedEffect(phase) {
@@ -352,35 +549,51 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
             }
         }
 
+        /** Clair du message (texte, image, PCM, fichier), déchiffré en mémoire seulement. */
+        suspend fun loadPlain(): ByteArray? =
+            if (remote) container.messenger.openPayload(message).getOrNull()
+            else withContext(Dispatchers.Default) { runCatching { media.open() }.getOrNull() }
+
+        fun markOpened() {
+            if (remote) scope.launch { container.messenger.markOpened(message) } else container.vault.markOpened(message.id)
+        }
+
         fun startOpen() {
             if (phase == 1 || phase == 2) return
             if (message.mode.singleView && message.opened) { error = "Éclair : ce message ne s'ouvre qu'une fois."; return }
             val go: () -> Unit = {
                 phase = 1
+                // Ouverture notée AVANT l'affichage : un retrait arrivant maintenant sera refusé (déjà ouvert).
+                markOpened()
                 scope.launch {
-                    val bmp = withContext(Dispatchers.Default) {
-                        runCatching {
-                            val plain = media.open()
-                            val b = when (message.kind) {
-                                Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
-                                Kind.TEXT -> textBitmap(String(plain, Charsets.UTF_8), engineW, engineH)
-                                else -> null
-                            }
-                            plain.fill(0)
-                            b
-                        }.getOrNull()
-                    }
+                    val plain = loadPlain()
+                    if (plain == null) { error = "Déchiffrement impossible (pièce jointe expirée ou réseau indisponible)."; phase = 0; return@launch }
                     if (message.kind == Kind.VOICE) {
-                        container.vault.markOpened(message.id)
+                        val pcm = DemoMedia.bytesToShorts(plain)
+                        plain.fill(0)
                         phase = 2
-                        val pcm = withContext(Dispatchers.Default) { DemoMedia.bytesToShorts(media.open()) }
                         VoicePlayer.play(pcm) { voiceProgress = it }
+                        pcm.fill(0)
                         return@launch
                     }
+                    val bmp = withContext(Dispatchers.Default) {
+                        runCatching {
+                            when (message.kind) {
+                                Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
+                                Kind.TEXT -> textBitmap(String(plain, Charsets.UTF_8), engineW, engineH)
+                                Kind.FILE -> {
+                                    val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
+                                    (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
+                                        ?: MediaPrep.fileCard(message.fileName ?: "Fichier", message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
+                                }
+                                else -> null
+                            }
+                        }.getOrNull()
+                    }
+                    plain.fill(0)
                     if (bmp == null) { error = "Déchiffrement impossible."; phase = 0; return@launch }
                     engine.reveal(bmp, SystemClock.uptimeMillis())
                     animKey++
-                    container.vault.markOpened(message.id)
                 }
             }
             if (account.biometricEnabled && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok -> if (ok) { go() } else { error = "Ouverture annulée." } }
@@ -389,7 +602,8 @@ fun OpenMessageScreen(container: AppContainer, activity: FragmentActivity, messa
 
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                TopBar("Ouverture", "De ${container.vault.links.value.firstOrNull { it.id == message.linkId }?.name ?: "?"} · ${hhmm(message.sentAt)} · déchiffré sur ton téléphone", onBack = onBack) {
+                val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
+                TopBar("Ouverture", "De $from · ${hhmm(message.sentAt)} · déchiffré sur ton téléphone", onBack = onBack) {
                     if (phase == 2) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
                 }
                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))) {
@@ -453,12 +667,13 @@ fun CountdownRing(seconds: Int, total: Int) {
 @Composable
 fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSent: () -> Unit) {
     val links by container.vault.links.collectAsStateWithLifecycle()
-    val name = links.firstOrNull { it.id == linkId }?.name ?: "ton lien"
+    val name = links.firstOrNull { it.id == linkId }?.name?.let { if (container.transport.isRemote) "@$it" else it } ?: "ton lien"
     var mode by remember { mutableStateOf(ReadMode.MURMURE) }
     var shareOnRequest by remember { mutableStateOf(true) }
     var watermark by remember { mutableStateOf(true) }
     var text by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val pal = listOf(TColors.Jade, TColors.JadeLight, TColors.Steel, TColors.Gold, TColors.Lilac)
     Backdrop {
@@ -498,12 +713,20 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                 Spacer(Modifier.height(18.dp))
                 JadeButton(if (sending) "Scellement…" else "Sceller et envoyer", Modifier.fillMaxWidth(), enabled = text.isNotBlank() && !sending) {
                     sending = true
+                    error = null
                     scope.launch {
-                        withContext(Dispatchers.Default) { container.vault.sendText(linkId, text.trim(), mode) }
-                        sending = false
-                        onSent()
+                        if (container.transport.isRemote) {
+                            val r = container.messenger.sendText(linkId, text.trim(), mode)
+                            sending = false
+                            if (r.isSuccess) onSent() else error = r.exceptionOrNull()?.message ?: "Envoi impossible."
+                        } else {
+                            withContext(Dispatchers.Default) { container.vault.sendText(linkId, text.trim(), mode) }
+                            sending = false
+                            onSent()
+                        }
                     }
                 }
+                error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                 Spacer(Modifier.height(10.dp))
                 Text("Le serveur ne reçoit que des pièces chiffrées. Rien ne sort de Tessera, et tout s'efface après 24 h.", style = TType.Small)
                 Spacer(Modifier.height(24.dp))

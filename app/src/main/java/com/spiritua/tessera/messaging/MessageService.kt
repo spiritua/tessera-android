@@ -13,13 +13,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 import java.util.Base64
 
 /** Contenu scellé (ce que seul le destinataire peut lire, après déchiffrement Signal). */
 @Serializable
 data class SealedContent(
     val id: String,
-    val kind: String,              // "text" | "image" | "video" | "voice" | "file"
+    /**
+     * Messages : "text" | "image" | "voice" | "file".
+     * Contrôle : "req" (demande de contact), "accept" (demande acceptée), "hello" (j'ai scanné ton QR),
+     * "ak" (nouvelle clé d'accès de ma boîte, après un blocage).
+     */
+    val kind: String,
     val text: String? = null,
     val blobId: String? = null,
     val mediaKey: String? = null,  // base64, clé AES-256 propre à ce message
@@ -27,7 +33,34 @@ data class SealedContent(
     val mime: String? = null,
     val mode: String = ReadMode.MURMURE.name,
     val sentAt: Long,
-)
+    /** Fichier : nom affiché et taille en octets. */
+    val name: String? = null,
+    val size: Long = 0L,
+    /** Contrôle : pseudo de l'expéditeur et clé d'accès de SA boîte (base64), pour qu'on puisse lui répondre. */
+    val handle: String? = null,
+    val accessKey: String? = null,
+) {
+    companion object {
+        const val TEXT = "text"
+        const val IMAGE = "image"
+        const val VOICE = "voice"
+        const val FILE = "file"
+        const val REQUEST = "req"
+        const val ACCEPT = "accept"
+        const val HELLO = "hello"
+        const val ACCESS_KEY = "ak"
+        val MESSAGE_KINDS = setOf(TEXT, IMAGE, VOICE, FILE)
+    }
+}
+
+/** La clé d'identité publiée par le contact ne correspond plus à celle épinglée : envoi bloqué. */
+class IdentityMismatchException : IllegalStateException("La clé de sécurité de ce contact a changé")
+
+/** Expéditeur impossible à vérifier maintenant (réseau) : à réessayer plus tard, rien n'est consommé. */
+class UnverifiableException(message: String) : IllegalStateException(message)
+
+/** Enveloppe rejetée (usurpation, contenu corrompu) : à supprimer. */
+class RejectedException(message: String) : IllegalStateException(message)
 
 /**
  * Chaîne complète d'envoi et de réception :
@@ -55,60 +88,136 @@ class MessageService(
         return hpkeOverhead
     }
 
-    /** Scelle et envoie. [media] facultatif : chiffré à part (clé neuve), puis déposé en morceaux. */
+    /**
+     * Scelle [content] pour [toUid] dont la clé d'identité épinglée est [peerIk].
+     * Sans session : paquet public récupéré (prékeys à usage unique consommées) et comparé à [peerIk]
+     * avant PQXDH — un paquet portant une autre clé est refusé ([IdentityMismatchException]).
+     */
+    suspend fun seal(
+        toUid: String,
+        content: SealedContent,
+        peerIk: ByteArray,
+        sizes: IntArray = Schema.ENVELOPE_SIZES,
+    ): ByteArray = withContext(Dispatchers.Default) {
+        if (!crypto.hasSession(toUid)) {
+            val bundle = transport.fetchKeys(toUid) ?: throw IllegalStateException("Clés du contact introuvables")
+            if (!MessageDigest.isEqual(bundle.identityKey, peerIk)) throw IdentityMismatchException()
+            crypto.startSession(toUid, bundle)
+        }
+        val plain = json.encodeToString(SealedContent.serializer(), content).toByteArray()
+        val signal = try {
+            crypto.encrypt(toUid, plain)
+        } finally {
+            plain.fill(0)
+        }
+        val inner = EnvelopeCodec.encode(EnvelopeCodec.Inner(myUid(), 1, signal.type, signal.body))
+        val target = EnvelopeCodec.innerTarget(inner.size, overhead(peerIk), sizes)
+        require(target > 0) { "Message trop long" }
+        val envelope = crypto.sealTo(peerIk, EnvelopeCodec.padExact(inner, target))
+        require(envelope.size in sizes) { "Taille d'enveloppe inattendue : ${envelope.size}" }
+        envelope
+    }
+
+    /** Scelle et dépose dans la boîte du contact (clé d'accès [accessKey] exigée par les règles). */
+    suspend fun sendContent(toUid: String, accessKey: ByteArray, content: SealedContent, peerIk: ByteArray): Result<Sent> =
+        runCatching {
+            val envelope = seal(toUid, content, peerIk)
+            val retractSecret = Ids.secret32()
+            val messageId = transport.send(toUid, accessKey, envelope, sha256(retractSecret)).getOrThrow()
+            Sent(messageId, retractSecret)
+        }
+
+    /**
+     * Chiffre [media] (AES-256-GCM, clé neuve, lié à l'identifiant du contenu), le dépose en morceaux
+     * et renvoie le contenu complété (identifiant du blob, clé, nonce) — à sceller ensuite.
+     */
+    suspend fun attachMedia(content: SealedContent, media: ByteArray, onProgress: (Int, Int) -> Unit): SealedContent =
+        withContext(Dispatchers.Default) {
+            val sealed = MediaCipher.encrypt(media, content.id.toByteArray())
+            try {
+                val blobId = transport.uploadBlob(sealed.ciphertext, onProgress).getOrThrow()
+                content.copy(
+                    blobId = blobId,
+                    mediaKey = b64.encodeToString(sealed.key),
+                    mediaNonce = b64.encodeToString(sealed.nonce),
+                    size = media.size.toLong(),
+                )
+            } finally {
+                sealed.wipeKey()
+            }
+        }
+
+    /** Compatibilité : envoi en une étape (texte ou média). */
     suspend fun send(
         toUid: String,
         accessKey: ByteArray,
+        peerIk: ByteArray,
         kind: String,
         text: String?,
         media: ByteArray?,
         mime: String?,
         mode: ReadMode,
-    ): Result<Sent> = withContext(Dispatchers.Default) {
-        runCatching {
-            val bundle = transport.fetchKeys(toUid) ?: throw IllegalStateException("Clés du contact introuvables")
-            if (!crypto.hasSession(toUid)) crypto.startSession(toUid, bundle)
-
-            val id = Ids.random()
-            var blobId: String? = null
-            var key: String? = null
-            var nonce: String? = null
-            if (media != null) {
-                val sealed = MediaCipher.encrypt(media, id.toByteArray())
-                blobId = transport.uploadBlob(sealed.ciphertext).getOrThrow()
-                key = b64.encodeToString(sealed.key)
-                nonce = b64.encodeToString(sealed.nonce)
-                sealed.wipeKey()
-            }
-            val content = SealedContent(id, kind, text, blobId, key, nonce, mime, mode.name, System.currentTimeMillis())
-            val signal = crypto.encrypt(toUid, json.encodeToString(SealedContent.serializer(), content).toByteArray())
-            val inner = EnvelopeCodec.encode(EnvelopeCodec.Inner(myUid(), 1, signal.type, signal.body))
-            val target = EnvelopeCodec.innerTarget(inner.size, overhead(bundle.identityKey))
-            require(target > 0) { "Message trop long" }
-            val envelope = crypto.sealTo(bundle.identityKey, EnvelopeCodec.padExact(inner, target))
-            require(envelope.size in Schema.ENVELOPE_SIZES) { "Taille d'enveloppe inattendue : ${envelope.size}" }
-
-            val retractSecret = Ids.secret32()
-            val messageId = transport.send(toUid, accessKey, envelope, sha256(retractSecret)).getOrThrow()
-            Sent(messageId, retractSecret)
-        }
+    ): Result<Sent> = runCatching {
+        var content = SealedContent(Ids.random(), kind, text, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis())
+        if (media != null) content = attachMedia(content, media) { _, _ -> }
+        sendContent(toUid, accessKey, content, peerIk).getOrThrow()
     }
 
-    class Opened(val senderUid: String, val content: SealedContent)
+    class Opened(val senderUid: String, val content: SealedContent, val senderIdentity: ByteArray?)
 
-    /** Ouvre une enveloppe reçue (déchiffrement local uniquement). */
+    /**
+     * Ouvre une enveloppe reçue (déchiffrement local uniquement) et AUTHENTIFIE l'expéditeur annoncé :
+     *  - message d'ouverture de session (PreKey) : la clé d'identité qu'il porte doit être celle que le
+     *    serveur publie pour cet uid (sinon usurpation : [RejectedException]) ; serveur injoignable :
+     *    [UnverifiableException], rien n'est déchiffré (on réessaiera) ;
+     *  - message de session : seule la session liée à la clé épinglée peut le déchiffrer.
+     */
     suspend fun open(item: InboxItem): Result<Opened> = withContext(Dispatchers.Default) {
         runCatching {
-            val padded = crypto.openSealed(item.envelope)
-            val inner = EnvelopeCodec.decode(EnvelopeCodec.unpadExact(padded))
-            val plain = crypto.decrypt(inner.senderUid, CryptoEngine.Envelope(inner.signalType, inner.body), inner.senderDevice)
-            val content = json.decodeFromString(SealedContent.serializer(), plain.toString(Charsets.UTF_8))
-            plain.fill(0)
-            Opened(inner.senderUid, content)
+            val padded = try {
+                crypto.openSealed(item.envelope)
+            } catch (e: Exception) {
+                throw RejectedException("Enveloppe illisible")
+            }
+            val inner = try {
+                EnvelopeCodec.decode(EnvelopeCodec.unpadExact(padded))
+            } catch (e: Exception) {
+                throw RejectedException("Enveloppe mal formée")
+            }
+            if (!Regex("^[A-Za-z0-9]{6,128}$").matches(inner.senderUid) || inner.senderUid == myUid()) {
+                throw RejectedException("Expéditeur invalide")
+            }
+            if (inner.signalType == PREKEY_TYPE) {
+                val claimed = try {
+                    crypto.preKeyMessageIdentity(inner.body)
+                } catch (e: Exception) {
+                    throw RejectedException("Message d'ouverture mal formé")
+                }
+                val published = transport.fetchIdentityKey(inner.senderUid)
+                    ?: throw UnverifiableException("Clé de l'expéditeur indisponible")
+                if (!MessageDigest.isEqual(claimed, published)) throw RejectedException("Usurpation : clé différente de celle publiée")
+            }
+            val plain = try {
+                crypto.decrypt(inner.senderUid, CryptoEngine.Envelope(inner.signalType, inner.body), inner.senderDevice)
+            } catch (e: Exception) {
+                throw RejectedException("Déchiffrement impossible")
+            }
+            val content = try {
+                json.decodeFromString(SealedContent.serializer(), plain.toString(Charsets.UTF_8))
+            } catch (e: Exception) {
+                throw RejectedException("Contenu illisible")
+            } finally {
+                plain.fill(0)
+            }
+            Opened(inner.senderUid, content, crypto.peerIdentity(inner.senderUid))
         }
     }
 
-    /** Télécharge et déchiffre le blob d'un contenu (photo, vocal…). */
+    fun encodeContent(content: SealedContent): ByteArray = json.encodeToString(SealedContent.serializer(), content).toByteArray()
+
+    fun decodeContent(bytes: ByteArray): SealedContent = json.decodeFromString(SealedContent.serializer(), bytes.toString(Charsets.UTF_8))
+
+    /** Télécharge et déchiffre le blob d'un contenu (photo, vocal, fichier). */
     suspend fun fetchMedia(content: SealedContent): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val bid = content.blobId ?: throw IllegalStateException("Pas de pièce jointe")
@@ -121,5 +230,10 @@ class MessageService(
                 key.fill(0)
             }
         }
+    }
+
+    private companion object {
+        /** CiphertextMessage.PREKEY_TYPE de libsignal. */
+        const val PREKEY_TYPE = 3
     }
 }

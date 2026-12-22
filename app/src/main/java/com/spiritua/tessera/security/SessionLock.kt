@@ -19,7 +19,23 @@ class SessionLock {
         synchronized(listeners) { listeners += listener }
     }
 
+    /**
+     * Fenêtre de grâce pendant qu'un sélecteur système (galerie, fichiers) est ouvert À LA DEMANDE de
+     * l'utilisateur : sans elle, l'appli se verrouillerait et le résultat serait perdu. Bornée à 3 min,
+     * levée dès le retour ([endExternal]).
+     */
+    @Volatile private var graceUntil = 0L
+
+    fun beginExternal(maxMs: Long = 180_000L) {
+        graceUntil = System.nanoTime() / 1_000_000L + maxMs
+    }
+
+    fun endExternal() {
+        graceUntil = 0L
+    }
+
     fun lock() {
+        if (System.nanoTime() / 1_000_000L < graceUntil) return
         if (_locked.value) return
         _locked.value = true
         val copy = synchronized(listeners) { listeners.toList() }

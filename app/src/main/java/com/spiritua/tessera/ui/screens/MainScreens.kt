@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spiritua.tessera.crypto.signal.ProtocolSelfTest
+import com.spiritua.tessera.data.Contact
 import com.spiritua.tessera.data.Link
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.security.KeystoreVault
@@ -67,8 +68,11 @@ fun TabColumn(content: @Composable () -> Unit) {
 // ============================================================ 1 · Coffre (accueil)
 
 @Composable
-fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: () -> Unit, onSettings: () -> Unit, onCircle: () -> Unit, onMosaic: () -> Unit) {
+fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: () -> Unit, onSettings: () -> Unit, onCircle: () -> Unit, onMosaic: () -> Unit, onAddContact: () -> Unit = {}) {
+    val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
+    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
+    val incoming = contacts.filter { it.status == Contact.RECEIVED && !it.blocked }
     val requests by container.vault.requests.collectAsStateWithLifecycle()
     val account by container.account.state.collectAsStateWithLifecycle()
     TabColumn {
@@ -99,6 +103,11 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 }
             }
         }
+        if (incoming.isNotEmpty()) {
+            SectionTitle("Demandes de contact")
+            incoming.forEach { ContactRequestCard(container, it) }
+        }
+        if (!remote) {
         Spacer(Modifier.height(12.dp))
         GlassCard(Modifier.fillMaxWidth(), onClick = onMosaic) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -112,8 +121,21 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
             }
         }
+        }
         SectionTitle("Tes liens")
-        links.filterNot { it.blocked }.forEach { LinkRow(it) { onLink(it.id) }; Spacer(Modifier.height(10.dp)) }
+        val visible = links.filterNot { it.blocked }
+        if (remote && visible.isEmpty()) {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Aucun lien pour l'instant", style = TType.Heading)
+                Text("Ajoute quelqu'un en face à face (QR, lien vérifié) ou par son @pseudo exact.", style = TType.Body)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        visible.forEach { LinkRow(it, remote) { onLink(it.id) }; Spacer(Modifier.height(10.dp)) }
+        if (remote) {
+            JadeButton("Ajouter un lien", Modifier.fillMaxWidth(), onClick = onAddContact)
+        }
+        if (!remote) {
         GlassCard(Modifier.fillMaxWidth(), onClick = onCircle) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TIcon(TIcons.Users, tint = TColors.Lilac)
@@ -124,6 +146,7 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                 }
                 TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
             }
+        }
         }
         if (requests.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
@@ -140,14 +163,16 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
 }
 
 @Composable
-fun LinkRow(link: Link, onClick: () -> Unit) {
+fun LinkRow(link: Link, remote: Boolean = false, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), radius = 20.dp, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(link.name, Color(link.color), ring = link.badge > 0)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(link.name, style = TType.Heading)
+                    Text(if (remote) "@${link.name}" else link.name, style = TType.Heading)
+                    if (remote && link.verified) { Spacer(Modifier.width(6.dp)); TIcon(TIcons.Check, tint = TColors.Gold, size = 14.dp) }
+                    if (link.keyChanged) { Spacer(Modifier.width(6.dp)); TIcon(TIcons.Alert, tint = TColors.Gold, size = 15.dp) }
                     if (link.muted) { Spacer(Modifier.width(6.dp)); TIcon(TIcons.BellOff, tint = TColors.Muted, size = 14.dp) }
                 }
                 Text(link.state, style = TType.Small)
@@ -244,6 +269,8 @@ fun StatCard(value: String, label: String, modifier: Modifier = Modifier, color:
 @Composable
 fun RequestsScreen(container: AppContainer) {
     val requests by container.vault.requests.collectAsStateWithLifecycle()
+    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
+    val incoming = contacts.filter { it.status == Contact.RECEIVED && !it.blocked }
     val logs by container.vault.logs.collectAsStateWithLifecycle()
     var done by remember { mutableStateOf<String?>(null) }
     TabColumn {
@@ -256,6 +283,10 @@ fun RequestsScreen(container: AppContainer) {
             Pill("Envoyées · 2", TColors.Text2)
         }
         Spacer(Modifier.height(14.dp))
+        if (incoming.isNotEmpty()) {
+            SectionTitle("Demandes de contact")
+            incoming.forEach { ContactRequestCard(container, it) }
+        }
         requests.forEach { r ->
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

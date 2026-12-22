@@ -2,12 +2,20 @@ package com.spiritua.tessera.data
 
 import android.os.SystemClock
 import com.spiritua.tessera.crypto.MediaCipher
+import com.spiritua.tessera.domain.Expiry
 import com.spiritua.tessera.domain.LocalExpiry
 import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.transport.Ids
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.text.SimpleDateFormat
+import java.util.Base64
+import java.util.Date
+import java.util.Locale
 
 /** Un lien (contact) de la page Coffre. */
 data class Link(
@@ -21,9 +29,50 @@ data class Link(
     val readHidden: Boolean = false,
     val muted: Boolean = false,
     val blocked: Boolean = false,
+    /** Contact réel : [Contact.ACTIVE], [Contact.SENT] (demande envoyée) ou [Contact.RECEIVED]. */
+    val status: String = Contact.ACTIVE,
+    /** La clé d'identité du contact a changé : alerte, envoi bloqué jusqu'à confirmation. */
+    val keyChanged: Boolean = false,
 )
 
+/**
+ * Contact réel (mode serveur), chiffré au repos. Épinglé par uid et clé d'identité, jamais par pseudo
+ * (un pseudo libéré peut être repris par quelqu'un d'autre).
+ */
+@Serializable
+data class Contact(
+    val uid: String,
+    val handle: String,
+    /** Clé d'identité épinglée (base64, 33 octets). */
+    val ik: String,
+    /** SA clé d'accès de boîte (base64, 32 octets), nécessaire pour lui écrire ; null tant qu'il n'a pas accepté. */
+    val ak: String? = null,
+    val status: String = ACTIVE,
+    /** Vérifié en face à face (QR) ou par numéro de sécurité comparé. */
+    val verified: Boolean = false,
+    val keyChanged: Boolean = false,
+    val muted: Boolean = false,
+    val blocked: Boolean = false,
+    val addedAt: Long = 0L,
+    /** Ajouté parce qu'il a scanné MON QR (pas encore accepté de mon côté). */
+    val viaQr: Boolean = false,
+) {
+    companion object {
+        const val ACTIVE = "active"
+        const val SENT = "sent"
+        const val RECEIVED = "received"
+    }
+}
+
 enum class Kind { TEXT, IMAGE, VOICE, FILE }
+
+/** État d'un retrait demandé par l'expéditeur. */
+object Retract {
+    const val NONE = 0
+    const val PENDING = 1
+    const val DONE = 2
+    const val REFUSED = 3
+}
 
 /** Message d'une conversation. Le clair n'existe que dans [SealedMedia] chiffré, jamais en mémoire à l'état verrouillé. */
 data class ChatMessage(
@@ -38,12 +87,26 @@ data class ChatMessage(
     val openedByPeer: Boolean = false,
     val retracted: Boolean = false,
     val media: SealedMedia? = null,
+    /** Identifiant du document serveur (ma boîte si reçu, la sienne si envoyé). */
+    val serverId: String? = null,
+    /** Secret de retrait (envoyé seulement), prouvé au serveur par SHA-256. */
+    val retractSecret: ByteArray? = null,
+    val retractState: Int = Retract.NONE,
+    /** Vrai si [media] contient la description d'une pièce jointe (blob serveur) et non le contenu lui-même. */
+    val remote: Boolean = false,
+    val fileName: String? = null,
+    val mime: String? = null,
+    val size: Long = 0L,
 )
 
-/** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG ou PCM. */
+/** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG, PCM, ou description de pièce jointe. */
 class SealedMedia(val ciphertext: ByteArray, private val key: ByteArray, private val nonce: ByteArray, private val aad: ByteArray) {
     fun open(): ByteArray = MediaCipher.decrypt(ciphertext, key, nonce, aad)
     fun destroy() = key.fill(0)
+
+    internal fun exportKey(): ByteArray = key.copyOf()
+    internal fun exportNonce(): ByteArray = nonce.copyOf()
+    internal fun exportAad(): ByteArray = aad.copyOf()
 
     companion object {
         fun seal(plain: ByteArray, id: String): SealedMedia {
@@ -56,49 +119,223 @@ class SealedMedia(val ciphertext: ByteArray, private val key: ByteArray, private
 data class ShareRequest(val id: String, val from: String, val what: String, val to: String)
 data class GrantLog(val title: String, val detail: String, val color: Long)
 
+/** Forme persistée d'un message (magasin chiffré par la clé matérielle). */
+@Serializable
+private data class StoredMessage(
+    val id: String,
+    val linkId: String,
+    val fromMe: Boolean,
+    val kind: String,
+    val mode: String,
+    val sentAt: Long,
+    val receivedWall: Long,
+    val receivedElapsed: Long,
+    val opened: Boolean = false,
+    val openedByPeer: Boolean = false,
+    val retracted: Boolean = false,
+    val ct: String? = null,
+    val key: String? = null,
+    val nonce: String? = null,
+    val aad: String? = null,
+    val serverId: String? = null,
+    val retractSecret: String? = null,
+    val retractState: Int = Retract.NONE,
+    val remote: Boolean = false,
+    val fileName: String? = null,
+    val mime: String? = null,
+    val size: Long = 0L,
+)
+
 /**
- * Données de démonstration (tant que le serveur n'est pas branché) et état local du coffre.
- * Les médias de démo sont réellement chiffrés ; leur déchiffrement n'a lieu qu'à l'ouverture.
+ * État local du coffre.
+ *  - [store] null : mode démo hors ligne (données de démonstration, réellement chiffrées en mémoire) ;
+ *  - [store] présent : vrais contacts et vrais messages, persistés chiffrés (Keystore), effacés après 24 h.
  */
-class VaultRepository {
+class VaultRepository(private val store: EncryptedFileStore? = null) {
+    val demo: Boolean get() = store == null
     private val now get() = System.currentTimeMillis()
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private val b64 = Base64.getEncoder()
+    private val b64d = Base64.getDecoder()
+    private val lock = Any()
 
     private fun expiryFor(sentAt: Long) = LocalExpiry(sentAt, System.currentTimeMillis(), SystemClock.elapsedRealtime())
 
     private val _links = MutableStateFlow(
-        listOf(
-            Link("lea", "Léa", 0xFF2ED3A0, "Image scellée · maintenir pour ouvrir", "21:42", 2),
-            Link("marc", "Marc", 0xFF5FE3B8, "Lu · rebrouillé il y a 3 min", "19:08", 0),
-            Link("sami", "Sami", 0xFF4C8BD6, "Vidéo scellée · 12 s", "Hier", 1, verified = false),
-        ),
+        if (store == null) {
+            listOf(
+                Link("lea", "Léa", 0xFF2ED3A0, "Image scellée · maintenir pour ouvrir", "21:42", 2),
+                Link("marc", "Marc", 0xFF5FE3B8, "Lu · rebrouillé il y a 3 min", "19:08", 0),
+                Link("sami", "Sami", 0xFF4C8BD6, "Vidéo scellée · 12 s", "Hier", 1, verified = false),
+            )
+        } else {
+            emptyList()
+        },
     )
     val links: StateFlow<List<Link>> = _links.asStateFlow()
+
+    private val _contacts = MutableStateFlow<List<Contact>>(emptyList())
+    val contacts: StateFlow<List<Contact>> = _contacts.asStateFlow()
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
 
-    private val _requests = MutableStateFlow(listOf(ShareRequest("r1", "Marc", "ta photo du 19 déc.", "Sami")))
+    private val _requests = MutableStateFlow(
+        if (store == null) listOf(ShareRequest("r1", "Marc", "ta photo du 19 déc.", "Sami")) else emptyList(),
+    )
     val requests: StateFlow<List<ShareRequest>> = _requests.asStateFlow()
 
     private val _logs = MutableStateFlow(
-        listOf(
-            GrantLog("Léa a transféré ta vidéo à Inès", "Autorisé par toi · hier 18:20 · signature vérifiée", 0xFF5FE3B8),
-            GrantLog("Sami voulait partager ton texte", "Refusé par toi · 17 déc.", 0xFF2ED3A0),
-            GrantLog("Tu as demandé à Léa de partager sa photo", "En attente de Léa", 0xFFA4ABA7),
-        ),
+        if (store == null) {
+            listOf(
+                GrantLog("Léa a transféré ta vidéo à Inès", "Autorisé par toi · hier 18:20 · signature vérifiée", 0xFF5FE3B8),
+                GrantLog("Sami voulait partager ton texte", "Refusé par toi · 17 déc.", 0xFF2ED3A0),
+                GrantLog("Tu as demandé à Léa de partager sa photo", "En attente de Léa", 0xFFA4ABA7),
+            )
+        } else {
+            emptyList()
+        },
     )
     val logs: StateFlow<List<GrantLog>> = _logs.asStateFlow()
 
     /** Pièces posées de la fresque (Mosaïque du lien), sur 120. */
-    private val _mosaicPlaced = MutableStateFlow(82)
+    private val _mosaicPlaced = MutableStateFlow(if (store == null) 82 else 0)
     val mosaicPlaced: StateFlow<Int> = _mosaicPlaced.asStateFlow()
 
     private var seeded = false
 
-    /** Crée les messages de démo (photo et vocal chiffrés) au premier affichage. */
+    init {
+        if (store != null) load()
+    }
+
+    // ================================================================== Persistance (mode réel)
+
+    private fun load() {
+        val s = store ?: return
+        runCatching {
+            _contacts.value = s.keys(K_CONTACT).mapNotNull { k ->
+                s.getString(k)?.let { runCatching { json.decodeFromString(Contact.serializer(), it) }.getOrNull() }
+            }.sortedBy { it.addedAt }
+            _messages.value = s.keys(K_MESSAGE).mapNotNull { k ->
+                s.getString(k)?.let { runCatching { fromStored(json.decodeFromString(StoredMessage.serializer(), it)) }.getOrNull() }
+            }.sortedBy { it.sentAt }
+        }
+        purgeExpired()
+        refreshLinks()
+    }
+
+    private fun toStored(m: ChatMessage) = StoredMessage(
+        id = m.id, linkId = m.linkId, fromMe = m.fromMe, kind = m.kind.name, mode = m.mode.name,
+        sentAt = m.sentAt, receivedWall = m.expiry.receivedWall, receivedElapsed = m.expiry.receivedElapsed,
+        opened = m.opened, openedByPeer = m.openedByPeer, retracted = m.retracted,
+        ct = m.media?.let { b64.encodeToString(it.ciphertext) },
+        key = m.media?.let { b64.encodeToString(it.exportKey()) },
+        nonce = m.media?.let { b64.encodeToString(it.exportNonce()) },
+        aad = m.media?.let { b64.encodeToString(it.exportAad()) },
+        serverId = m.serverId,
+        retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
+        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size,
+    )
+
+    private fun fromStored(s: StoredMessage): ChatMessage {
+        val media = if (s.ct != null && s.key != null && s.nonce != null && s.aad != null) {
+            SealedMedia(b64d.decode(s.ct), b64d.decode(s.key), b64d.decode(s.nonce), b64d.decode(s.aad))
+        } else {
+            null
+        }
+        return ChatMessage(
+            id = s.id, linkId = s.linkId, fromMe = s.fromMe,
+            kind = runCatching { Kind.valueOf(s.kind) }.getOrDefault(Kind.TEXT),
+            mode = ReadMode.fromKey(s.mode), sentAt = s.sentAt,
+            expiry = LocalExpiry(s.sentAt, s.receivedWall, s.receivedElapsed),
+            opened = s.opened, openedByPeer = s.openedByPeer, retracted = s.retracted, media = media,
+            serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
+            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size,
+        )
+    }
+
+    private fun persist(m: ChatMessage) {
+        store?.putString(K_MESSAGE + m.id, json.encodeToString(StoredMessage.serializer(), toStored(m)))
+    }
+
+    private fun persist(c: Contact) {
+        store?.putString(K_CONTACT + c.uid, json.encodeToString(Contact.serializer(), c))
+    }
+
+    // ================================================================== Contacts (mode réel)
+
+    fun contact(uid: String): Contact? = _contacts.value.firstOrNull { it.uid == uid }
+
+    fun upsertContact(c: Contact) {
+        synchronized(lock) {
+            persist(c)
+            _contacts.value = _contacts.value.filterNot { it.uid == c.uid } + c
+        }
+        refreshLinks()
+    }
+
+    fun updateContact(uid: String, transform: (Contact) -> Contact) {
+        synchronized(lock) {
+            val cur = contact(uid) ?: return
+            val next = transform(cur)
+            persist(next)
+            _contacts.value = _contacts.value.map { if (it.uid == uid) next else it }
+        }
+        refreshLinks()
+    }
+
+    fun removeContact(uid: String) {
+        synchronized(lock) {
+            store?.remove(K_CONTACT + uid)
+            _contacts.value = _contacts.value.filterNot { it.uid == uid }
+        }
+        refreshLinks()
+    }
+
+    /** Éléments serveur déjà traités (une enveloppe Signal ne se déchiffre qu'une fois). */
+    fun isProcessed(serverId: String): Boolean = store?.contains(K_SEEN + serverId) == true
+
+    fun markProcessed(serverId: String) {
+        store?.putString(K_SEEN + serverId, now.toString())
+    }
+
+    /** Recalcule la liste « Tes liens » à partir des contacts et des messages. */
+    fun refreshLinks() {
+        if (store == null) return
+        val msgs = _messages.value
+        val fmt = SimpleDateFormat("HH:mm", Locale.FRANCE)
+        _links.value = _contacts.value.filter { it.status != Contact.RECEIVED }.map { c ->
+            val mine = msgs.filter { it.linkId == c.uid }
+            val last = mine.maxByOrNull { it.sentAt }
+            val unread = mine.count { !it.fromMe && !it.opened && !it.retracted }
+            val state = when {
+                c.keyChanged -> "Clé de sécurité changée : à confirmer"
+                c.status == Contact.SENT -> "Demande envoyée · en attente"
+                unread > 0 -> "$unread message${if (unread > 1) "s" else ""} scellé${if (unread > 1) "s" else ""} · maintenir pour ouvrir"
+                last == null -> if (c.verified) "Lien vérifié · aucun message" else "Aucun message"
+                last.fromMe -> if (last.openedByPeer) "Lu" else "Envoyé · scellé"
+                else -> "Lu · rebrouillé"
+            }
+            Link(
+                id = c.uid, name = c.handle, color = colorFor(c.uid), state = state,
+                time = last?.let { fmt.format(Date(it.sentAt)) } ?: "",
+                badge = unread, verified = c.verified, muted = c.muted, blocked = c.blocked,
+                status = c.status, keyChanged = c.keyChanged,
+            )
+        }
+    }
+
+    private fun colorFor(uid: String): Long {
+        val pal = longArrayOf(0xFF2ED3A0, 0xFF5FE3B8, 0xFF4C8BD6, 0xFFD8BE7A, 0xFF9C8CE0)
+        return pal[(uid.hashCode() and 0x7fffffff) % pal.size]
+    }
+
+    // ================================================================== Messages
+
+    /** Crée les messages de démo (photo et vocal chiffrés) au premier affichage — mode démo uniquement. */
     @Synchronized
     fun seedDemo() {
-        if (seeded) return
+        if (seeded || store != null) return
         seeded = true
         val t = now
         val img = DemoMedia.sceneJpeg()
@@ -124,6 +361,32 @@ class VaultRepository {
 
     fun message(id: String): ChatMessage? = _messages.value.firstOrNull { it.id == id }
 
+    fun messageByServerId(serverId: String): ChatMessage? = _messages.value.firstOrNull { it.serverId == serverId }
+
+    /** Ajoute un vrai message (reçu ou envoyé) ; horodatage local de réception pour l'effacement à 24 h. */
+    fun addMessage(m: ChatMessage) {
+        synchronized(lock) {
+            if (_messages.value.any { it.id == m.id }) return
+            persist(m)
+            _messages.value = (_messages.value + m).sortedBy { it.sentAt }
+            if (m.fromMe) _mosaicPlaced.value = (_mosaicPlaced.value + 1).coerceAtMost(120)
+        }
+        refreshLinks()
+    }
+
+    fun newExpiry(serverSentAt: Long): LocalExpiry = expiryFor(serverSentAt)
+
+    fun updateMessage(id: String, transform: (ChatMessage) -> ChatMessage) {
+        synchronized(lock) {
+            val cur = message(id) ?: return
+            val next = transform(cur)
+            persist(next)
+            _messages.value = _messages.value.map { if (it.id == id) next else it }
+        }
+        refreshLinks()
+    }
+
+    /** Envoi local (mode démo uniquement : en mode réel, voir Messenger.sendText). */
     fun sendText(linkId: String, text: String, mode: ReadMode) {
         val id = Ids.random()
         val t = now
@@ -133,15 +396,15 @@ class VaultRepository {
         _mosaicPlaced.value = (_mosaicPlaced.value + 1).coerceAtMost(120)
     }
 
-    fun markOpened(id: String) {
-        _messages.value = _messages.value.map { if (it.id == id) it.copy(opened = true) else it }
-    }
+    fun markOpened(id: String) = updateMessage(id) { it.copy(opened = true) }
+
+    /** Éclair : après l'unique vue, la clé du contenu est détruite (plus rien à rouvrir). */
+    fun consumeSingleView(id: String) = updateMessage(id) { it.media?.destroy(); it.copy(opened = true, media = null) }
 
     /** Retrait local après accord (signé) du téléphone destinataire : clé détruite, pièces effacées. */
-    fun retract(id: String) {
-        _messages.value = _messages.value.map {
-            if (it.id == id) { it.media?.destroy(); it.copy(retracted = true, media = null) } else it
-        }
+    fun retract(id: String) = updateMessage(id) {
+        it.media?.destroy()
+        it.copy(retracted = true, media = null, retractState = if (it.fromMe) Retract.DONE else it.retractState, retractSecret = null)
     }
 
     fun answerRequest(id: String, accepted: Boolean) {
@@ -157,10 +420,18 @@ class VaultRepository {
     }
 
     fun setMuted(linkId: String, muted: Boolean) {
+        if (store != null) {
+            updateContact(linkId) { it.copy(muted = muted) }
+            return
+        }
         _links.value = _links.value.map { if (it.id == linkId) it.copy(muted = muted) else it }
     }
 
     fun block(linkId: String) {
+        if (store != null) {
+            updateContact(linkId) { it.copy(blocked = true) }
+            return
+        }
         _links.value = _links.value.map { if (it.id == linkId) it.copy(blocked = true) else it }
     }
 
@@ -171,8 +442,40 @@ class VaultRepository {
     fun purgeExpired() {
         val nowElapsed = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
-        val (gone, kept) = _messages.value.partition { it.expiry.isExpiredAfterReboot(nowElapsed, wall) }
-        gone.forEach { it.media?.destroy() }
-        if (gone.isNotEmpty()) _messages.value = kept
+        val gone: List<ChatMessage>
+        synchronized(lock) {
+            val (g, kept) = _messages.value.partition { it.expiry.isExpiredAfterReboot(nowElapsed, wall) }
+            gone = g
+            if (gone.isNotEmpty()) _messages.value = kept
+        }
+        gone.forEach { m ->
+            m.media?.destroy()
+            store?.remove(K_MESSAGE + m.id)
+        }
+        // Marques « déjà traité » : inutiles après 25 h (le serveur refuse la lecture après 24 h).
+        store?.let { s ->
+            s.keys(K_SEEN).forEach { k ->
+                val at = s.getString(k)?.toLongOrNull() ?: 0L
+                if (wall - at > Expiry.LIFETIME_MS + 3_600_000L || at - wall > Expiry.LIFETIME_MS) s.remove(k)
+            }
+        }
+        if (gone.isNotEmpty()) refreshLinks()
+    }
+
+    /** Efface tout (déconnexion). */
+    fun wipe() {
+        synchronized(lock) {
+            _messages.value.forEach { it.media?.destroy() }
+            _messages.value = emptyList()
+            _contacts.value = emptyList()
+            store?.wipe()
+        }
+        refreshLinks()
+    }
+
+    private companion object {
+        const val K_CONTACT = "c."
+        const val K_MESSAGE = "m."
+        const val K_SEEN = "s."
     }
 }

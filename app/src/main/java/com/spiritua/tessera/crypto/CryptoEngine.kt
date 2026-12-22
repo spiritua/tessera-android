@@ -81,6 +81,26 @@ interface CryptoEngine {
 
     fun verify(identityKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean
 
+    // --- Contacts : épinglage de la clé d'identité, numéro de sécurité ---
+
+    /** Clé d'identité épinglée (première utilisation ou vérifiée) d'un contact ; null si inconnue. */
+    fun peerIdentity(peerId: String): ByteArray?
+
+    /** Vrai si la clé d'identité du contact a changé depuis la dernière confirmation. */
+    fun peerIdentityChanged(peerId: String): Boolean
+
+    /**
+     * Confirme une clé d'identité pour un contact (QR en face à face, ou acceptation d'un changement) :
+     * elle remplace l'ancienne, l'alerte est levée et l'ancienne session est oubliée.
+     */
+    fun trustPeerIdentity(peerId: String, identityKey: ByteArray)
+
+    /** Clé d'identité annoncée par un message d'ouverture de session (PreKey), avant tout déchiffrement. */
+    fun preKeyMessageIdentity(body: ByteArray): ByteArray
+
+    /** Numéro de sécurité à 60 chiffres (format Signal, 12 groupes de 5), identique des deux côtés. */
+    fun safetyNumber(myId: String, peerId: String, peerIdentityKey: ByteArray): String
+
     /** Efface toutes les clés locales. */
     fun wipe()
 }

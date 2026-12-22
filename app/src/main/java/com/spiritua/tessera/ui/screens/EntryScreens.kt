@@ -161,7 +161,7 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
 // ============================================================ Connexion
 
 @Composable
-fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () -> Unit) {
+fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () -> Unit, onForgot: () -> Unit = {}) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -181,6 +181,12 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
             TField(email, { email = it.trim() }, "Adresse e-mail", keyboardType = KeyboardType.Email)
             Spacer(Modifier.height(12.dp))
             TField(password, { password = it }, "Mot de passe", password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
+            Text(
+                "Mot de passe oublié ?",
+                style = TType.Small.copy(color = TColors.Jade),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clickable(onClick = onForgot),
+                textAlign = TextAlign.End,
+            )
             error?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(22.dp))
             JadeButton(if (busy) "Connexion…" else "Se connecter", Modifier.fillMaxWidth(), enabled = !busy && email.contains('@') && password.isNotEmpty()) {

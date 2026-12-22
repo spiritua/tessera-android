@@ -1,0 +1,510 @@
+package com.spiritua.tessera.messaging
+
+import com.spiritua.tessera.crypto.CryptoEngine
+import com.spiritua.tessera.data.ChatMessage
+import com.spiritua.tessera.data.Contact
+import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.data.Retract
+import com.spiritua.tessera.data.SealedMedia
+import com.spiritua.tessera.data.VaultRepository
+import com.spiritua.tessera.domain.Expiry
+import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.domain.RetractionRule
+import com.spiritua.tessera.security.AccountStore
+import com.spiritua.tessera.security.EncryptedFileStore
+import com.spiritua.tessera.transport.Ids
+import com.spiritua.tessera.transport.InboxItem
+import com.spiritua.tessera.transport.Schema
+import com.spiritua.tessera.transport.Transport
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.security.MessageDigest
+import java.util.Base64
+
+/**
+ * Chef d'orchestre de la messagerie réelle (mode serveur) : contacts (QR en face à face, @pseudo),
+ * demandes, réception en direct, envoi texte et médias, statut « lu », retrait, changement de clé.
+ *
+ * Le serveur ne voit que des enveloppes scellées ; toutes les vérifications d'identité ont lieu ici :
+ * clé publiée (keys/{uid}) = clé du message d'ouverture, pseudo annoncé = pseudo du compte (handles/{h}),
+ * clé épinglée = clé du serveur avant chaque envoi.
+ */
+class Messenger(
+    private val crypto: CryptoEngine,
+    private val transport: Transport,
+    private val messages: MessageService,
+    private val vault: VaultRepository,
+    private val account: AccountStore,
+    private val mailboxKeys: EncryptedFileStore,
+    private val rotateAccessKey: suspend () -> Result<Unit>,
+) {
+    private val b64 = Base64.getEncoder()
+    private val b64d = Base64.getDecoder()
+    private val inboxMutex = Mutex()
+    private val requestMutex = Mutex()
+
+    private fun me(): String = account.state.value.uid
+    private fun myHandle(): String = account.state.value.handle
+    private fun myAccessKey(): ByteArray =
+        mailboxKeys.get(ACCESS_KEY) ?: throw IllegalStateException("Boîte non configurée")
+
+    // ================================================================== QR code de contact
+
+    /** Contenu de MON QR : uid, pseudo, clé d'identité, clé d'accès de ma boîte. */
+    fun myQrPayload(): String {
+        crypto.ensureIdentity()
+        return ContactQr.format(me(), myHandle(), crypto.publicBundle().identityKey, myAccessKey())
+    }
+
+    fun parseQr(payload: String): ContactQr.Parsed? = ContactQr.parse(payload)
+
+    /**
+     * Ajout (ou vérification) en face à face : la clé du QR doit être celle publiée par le serveur.
+     * Le contact devient « vérifié » ; on lui envoie notre pseudo et notre clé d'accès pour qu'il puisse répondre.
+     * @return le pseudo du contact.
+     */
+    suspend fun addFromQr(payload: String): Result<String> = runCatching {
+        val qr = parseQr(payload) ?: throw IllegalArgumentException("Ce QR n'est pas un QR Tessera.")
+        require(qr.uid != me()) { "C'est ton propre QR." }
+        val published = transport.fetchIdentityKey(qr.uid)
+            ?: throw IllegalStateException("Compte introuvable ou réseau indisponible.")
+        if (!MessageDigest.isEqual(published, qr.identityKey)) {
+            throw IllegalStateException("La clé de ce QR ne correspond pas à celle du serveur : contact NON ajouté. Demande-lui un QR à jour.")
+        }
+        val existing = vault.contact(qr.uid)
+        crypto.trustPeerIdentity(qr.uid, qr.identityKey)
+        val wasActive = existing != null && existing.status == Contact.ACTIVE && existing.ak != null
+        vault.upsertContact(
+            Contact(
+                uid = qr.uid, handle = qr.handle, ik = b64.encodeToString(qr.identityKey), ak = b64.encodeToString(qr.accessKey),
+                status = Contact.ACTIVE, verified = true, keyChanged = false,
+                muted = existing?.muted ?: false, blocked = false, addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+            ),
+        )
+        if (!wasActive) {
+            // Il ne connaît peut-être pas encore notre clé d'accès : on la lui remet, scellée.
+            sendControl(qr.uid, SealedContent.HELLO).onFailure { /* il pourra aussi scanner notre QR */ }
+        }
+        qr.handle
+    }
+
+    // ================================================================== Demande par @pseudo
+
+    /** Envoie une demande de contact scellée à @pseudo (contact « non vérifié » jusqu'à vérification). */
+    suspend fun requestByHandle(rawHandle: String): Result<String> = runCatching {
+        val handle = rawHandle.trim().removePrefix("@").lowercase()
+        require(Schema.HANDLE_REGEX.matches(handle)) { "Pseudo invalide (3 à 20 caractères a-z, 0-9, _)." }
+        require(handle != myHandle()) { "C'est ton propre pseudo." }
+        val uid = transport.lookupHandle(handle) ?: throw IllegalStateException("Aucun compte @$handle (ou réseau indisponible).")
+        val existing = vault.contact(uid)
+        if (existing?.status == Contact.ACTIVE) throw IllegalStateException("@$handle est déjà dans tes liens.")
+        if (existing?.status == Contact.RECEIVED) {
+            // Il nous a déjà écrit : accepter suffit.
+            acceptRequest(uid).getOrThrow()
+            return@runCatching handle
+        }
+        val ik = transport.fetchIdentityKey(uid) ?: throw IllegalStateException("Clés de @$handle introuvables.")
+        val content = SealedContent(
+            Ids.random(), SealedContent.REQUEST, sentAt = System.currentTimeMillis(),
+            handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
+        )
+        val env = messages.seal(uid, content, ik, Schema.REQUEST_SIZES)
+        transport.sendContactRequest(uid, env).getOrThrow()
+        vault.upsertContact(
+            Contact(uid = uid, handle = handle, ik = b64.encodeToString(ik), status = Contact.SENT, addedAt = System.currentTimeMillis()),
+        )
+        handle
+    }
+
+    /** Traite les demandes reçues (req/{moi}/items) : authentification, puis suppression du serveur. */
+    suspend fun processRequests(items: List<InboxItem>) = requestMutex.withLock {
+        for (item in items.sortedBy { it.sentAt }) {
+            if (vault.isProcessed(item.id)) {
+                transport.deleteContactRequest(item.id)
+                continue
+            }
+            val opened = messages.open(item).getOrElse { e ->
+                if (e !is UnverifiableException) {
+                    vault.markProcessed(item.id)
+                    transport.deleteContactRequest(item.id)
+                }
+                null
+            } ?: continue
+            vault.markProcessed(item.id)
+            transport.deleteContactRequest(item.id)
+            val c = opened.content
+            val from = opened.senderUid
+            val ik = opened.senderIdentity ?: continue
+            val ak = c.accessKey?.let { runCatching { b64d.decode(it) }.getOrNull() }
+            val handle = c.handle
+            if (c.kind != SealedContent.REQUEST || handle == null || ak == null || ak.size != 32) continue
+            // Anti-usurpation : le pseudo annoncé doit appartenir à ce compte.
+            if (transport.lookupHandle(handle) != from) continue
+            val existing = vault.contact(from)
+            if (existing?.blocked == true) continue
+            when {
+                existing != null && existing.status == Contact.SENT -> {
+                    // Demandes croisées : les deux le veulent, on accepte directement.
+                    vault.upsertContact(existing.copy(handle = handle, ak = b64.encodeToString(ak), status = Contact.ACTIVE))
+                    sendControl(from, SealedContent.ACCEPT)
+                }
+                existing != null && existing.status == Contact.ACTIVE -> vault.upsertContact(existing.copy(ak = b64.encodeToString(ak)))
+                else -> vault.upsertContact(
+                    Contact(
+                        uid = from, handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak),
+                        status = Contact.RECEIVED, addedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+    }
+
+    /** J'accepte : je lui remets MA clé d'accès (scellée) dans sa boîte. */
+    suspend fun acceptRequest(uid: String): Result<Unit> = runCatching {
+        val c = vault.contact(uid) ?: throw IllegalStateException("Demande introuvable")
+        require(c.status == Contact.RECEIVED) { "Rien à accepter" }
+        vault.upsertContact(c.copy(status = Contact.ACTIVE, viaQr = false))
+        sendControl(uid, SealedContent.ACCEPT).onFailure { e ->
+            vault.upsertContact(c)
+            throw e
+        }
+    }
+
+    fun refuseRequest(uid: String) {
+        val c = vault.contact(uid) ?: return
+        if (c.status == Contact.RECEIVED) vault.removeContact(uid)
+    }
+
+    private suspend fun sendControl(uid: String, kind: String): Result<Unit> = runCatching {
+        val c = vault.contact(uid) ?: throw IllegalStateException("Contact inconnu")
+        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException("Clé d'accès inconnue")
+        val content = SealedContent(
+            Ids.random(), kind, sentAt = System.currentTimeMillis(),
+            handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
+        )
+        messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        Unit
+    }
+
+    // ================================================================== Réception
+
+    /** Traite ma boîte (écouteur Firestore) : nouveaux messages, contrôle, demandes de retrait. */
+    suspend fun processInbox(items: List<InboxItem>) = inboxMutex.withLock {
+        for (item in items.sortedBy { it.sentAt }) {
+            when (item.state) {
+                Schema.State.SEALED, Schema.State.OPENED -> if (!vault.isProcessed(item.id)) receive(item)
+                Schema.State.RETRACT_REQUESTED -> answerRetraction(item)
+                else -> Unit
+            }
+        }
+    }
+
+    private suspend fun receive(item: InboxItem) {
+        val opened = messages.open(item).getOrElse { e ->
+            if (e !is UnverifiableException) {
+                vault.markProcessed(item.id)
+                transport.deleteFromInbox(item.id)
+            }
+            return
+        }
+        vault.markProcessed(item.id)
+        val from = opened.senderUid
+        val c = opened.content
+        val contact = vault.contact(from)
+        // Clé changée (acceptée par libsignal car identique à celle publiée) : alerte, sceau retiré.
+        if (contact != null && opened.senderIdentity != null &&
+            !MessageDigest.isEqual(opened.senderIdentity, b64d.decode(contact.ik))
+        ) {
+            vault.updateContact(from) { it.copy(keyChanged = true, verified = false) }
+        }
+        when (c.kind) {
+            SealedContent.ACCEPT, SealedContent.HELLO, SealedContent.ACCESS_KEY -> {
+                handleControl(from, c, opened.senderIdentity)
+                transport.deleteFromInbox(item.id)
+            }
+            in SealedContent.MESSAGE_KINDS -> {
+                if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) {
+                    transport.deleteFromInbox(item.id)
+                    return
+                }
+                storeReceived(item, c, from)
+            }
+            else -> transport.deleteFromInbox(item.id)
+        }
+    }
+
+    private suspend fun handleControl(from: String, c: SealedContent, senderIk: ByteArray?) {
+        val ak = c.accessKey?.let { runCatching { b64d.decode(it) }.getOrNull() }?.takeIf { it.size == 32 } ?: return
+        val existing = vault.contact(from)
+        if (existing?.blocked == true) return
+        when (c.kind) {
+            SealedContent.ACCEPT -> if (existing != null && existing.status == Contact.SENT) {
+                vault.upsertContact(existing.copy(ak = b64.encodeToString(ak), status = Contact.ACTIVE))
+            }
+            SealedContent.ACCESS_KEY -> if (existing != null && existing.status == Contact.ACTIVE) {
+                vault.upsertContact(existing.copy(ak = b64.encodeToString(ak)))
+            }
+            SealedContent.HELLO -> {
+                // Quelqu'un a scanné MON QR (il avait donc ma clé d'accès).
+                if (existing == null) {
+                    val handle = c.handle?.takeIf { Schema.HANDLE_REGEX.matches(it) } ?: return
+                    // Anti-usurpation : le pseudo annoncé doit appartenir à ce compte.
+                    if (transport.lookupHandle(handle) != from) return
+                    val ik = senderIk ?: return
+                    vault.upsertContact(
+                        Contact(
+                            uid = from, handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak),
+                            status = Contact.RECEIVED, addedAt = System.currentTimeMillis(), viaQr = true,
+                        ),
+                    )
+                } else if (existing.status == Contact.SENT) {
+                    vault.upsertContact(existing.copy(ak = b64.encodeToString(ak), status = Contact.ACTIVE))
+                } else {
+                    vault.upsertContact(existing.copy(ak = b64.encodeToString(ak)))
+                }
+            }
+        }
+    }
+
+    private fun storeReceived(item: InboxItem, c: SealedContent, from: String) {
+        val kind = when (c.kind) {
+            SealedContent.IMAGE -> Kind.IMAGE
+            SealedContent.VOICE -> Kind.VOICE
+            SealedContent.FILE -> Kind.FILE
+            else -> Kind.TEXT
+        }
+        // Identifiant local = identifiant du document dans MA boîte (unique ; jamais celui choisi par l'expéditeur).
+        val id = item.id
+        val payload = if (kind == Kind.TEXT) (c.text ?: "").toByteArray() else messages.encodeContent(c)
+        val media = try {
+            SealedMedia.seal(payload, id)
+        } finally {
+            payload.fill(0)
+        }
+        vault.addMessage(
+            ChatMessage(
+                id = id, linkId = from, fromMe = false, kind = kind, mode = ReadMode.fromKey(c.mode),
+                sentAt = item.sentAt, expiry = vault.newExpiry(item.sentAt),
+                media = media, serverId = item.id,
+                remote = kind != Kind.TEXT, fileName = c.name?.take(120), mime = c.mime?.take(80), size = c.size,
+            ),
+        )
+    }
+
+    // ================================================================== Envoi
+
+    /** Vérifie que la clé publiée est toujours celle épinglée ; sinon alerte et blocage de l'envoi. */
+    suspend fun checkIdentity(uid: String): Boolean {
+        val c = vault.contact(uid) ?: return false
+        val published = transport.fetchIdentityKey(uid) ?: return !c.keyChanged // hors ligne : on garde l'état connu
+        val same = MessageDigest.isEqual(published, b64d.decode(c.ik))
+        if (!same && !c.keyChanged) vault.updateContact(uid) { it.copy(keyChanged = true, verified = false) }
+        return same && !c.keyChanged
+    }
+
+    private suspend fun ready(uid: String): Pair<Contact, ByteArray> {
+        val c = vault.contact(uid) ?: throw IllegalStateException("Contact inconnu")
+        if (c.blocked) throw IllegalStateException("Contact bloqué")
+        if (c.status != Contact.ACTIVE) throw IllegalStateException("Le contact n'a pas encore accepté")
+        val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException("Clé d'accès inconnue")
+        if (!checkIdentity(uid)) throw IdentityMismatchException()
+        return c to ak
+    }
+
+    suspend fun sendText(uid: String, text: String, mode: ReadMode): Result<Unit> = runCatching {
+        val (c, ak) = ready(uid)
+        val content = SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis())
+        val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        val bytes = text.toByteArray()
+        val media = try {
+            SealedMedia.seal(bytes, content.id)
+        } finally {
+            bytes.fill(0)
+        }
+        vault.addMessage(
+            ChatMessage(
+                id = content.id, linkId = uid, fromMe = true, kind = Kind.TEXT, mode = mode,
+                sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
+                serverId = sent.messageId, retractSecret = sent.retractSecret,
+            ),
+        )
+    }
+
+    /**
+     * Photo, vocal ou fichier : chiffrement AES-256-GCM (clé par message), morceaux de 256 Kio,
+     * clé et identifiant du blob transmis dans le message scellé. [onProgress] : (morceaux, total), -1 = pause quota.
+     */
+    suspend fun sendMedia(
+        uid: String,
+        kind: Kind,
+        bytes: ByteArray,
+        mime: String?,
+        name: String?,
+        mode: ReadMode,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): Result<Unit> = runCatching {
+        require(kind != Kind.TEXT)
+        require(bytes.size <= MAX_MEDIA_BYTES) { "Fichier trop gros (16 Mio maximum)." }
+        val (c, ak) = ready(uid)
+        val k = when (kind) {
+            Kind.IMAGE -> SealedContent.IMAGE
+            Kind.VOICE -> SealedContent.VOICE
+            else -> SealedContent.FILE
+        }
+        var content = SealedContent(Ids.random(), k, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120))
+        content = messages.attachMedia(content, bytes, onProgress)
+        val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        val descriptor = messages.encodeContent(content)
+        val media = try {
+            SealedMedia.seal(descriptor, content.id)
+        } finally {
+            descriptor.fill(0)
+        }
+        vault.addMessage(
+            ChatMessage(
+                id = content.id, linkId = uid, fromMe = true, kind = kind, mode = mode,
+                sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
+                serverId = sent.messageId, retractSecret = sent.retractSecret, remote = true,
+                fileName = content.name, mime = mime, size = bytes.size.toLong(),
+            ),
+        )
+    }
+
+    /** Contenu clair à afficher (après biométrie) : texte, ou pièce jointe téléchargée et déchiffrée. */
+    suspend fun openPayload(m: ChatMessage): Result<ByteArray> = runCatching {
+        val media = m.media ?: throw IllegalStateException("Message effacé")
+        val plain = media.open()
+        if (!m.remote) return@runCatching plain
+        val content = try {
+            messages.decodeContent(plain)
+        } finally {
+            plain.fill(0)
+        }
+        messages.fetchMedia(content).getOrThrow()
+    }
+
+    // ================================================================== « Lu », retrait
+
+    /** Ouverture locale ; publiée au serveur seulement si mon statut « lu » est visible. */
+    suspend fun markOpened(m: ChatMessage) {
+        vault.markOpened(m.id)
+        val sid = m.serverId ?: return
+        if (RetractionRule.mayPublishOpened(account.state.value.readStatusVisible)) {
+            transport.markOpened(sid)
+        }
+    }
+
+    /** Demande de retrait (5 min, non ouvert, « lu » visible des deux côtés : vérifié par le serveur). */
+    suspend fun retract(messageId: String): Result<Unit> = runCatching {
+        val m = vault.message(messageId) ?: throw IllegalStateException("Message introuvable")
+        require(m.fromMe) { "Seuls tes messages peuvent être retirés" }
+        val verdict = RetractionRule.senderCheck(m.sentAt, System.currentTimeMillis(), !account.state.value.readStatusVisible)
+        when (verdict) {
+            RetractionRule.Verdict.ALLOWED -> Unit
+            RetractionRule.Verdict.READ_STATUS_HIDDEN -> throw IllegalStateException("Retrait impossible : ton statut « lu » est masqué.")
+            else -> throw IllegalStateException("Retrait impossible : plus de 5 minutes.")
+        }
+        val sid = m.serverId ?: throw IllegalStateException("Message non envoyé")
+        val secret = m.retractSecret ?: throw IllegalStateException("Secret de retrait absent")
+        transport.requestRetraction(m.linkId, sid, secret).getOrElse {
+            throw IllegalStateException("Retrait refusé par le serveur : déjà ouvert, délai dépassé, ou statut « lu » masqué chez ton contact.")
+        }
+        vault.updateMessage(messageId) { it.copy(retractState = Retract.PENDING) }
+    }
+
+    /** Côté destinataire : le téléphone décide et signe (x = retiré partout, n = déjà ouvert). */
+    private suspend fun answerRetraction(item: InboxItem) {
+        val local = vault.messageByServerId(item.id)
+        val accepted = local == null || !local.opened
+        if (accepted && local != null) vault.retract(local.id)
+        vault.markProcessed(item.id)
+        val sig = crypto.sign(retractAck(item.id, accepted))
+        transport.answerRetraction(item.id, accepted, sig)
+    }
+
+    /**
+     * Suit en direct mes messages envoyés à [uid] (ouvert, retrait accepté ou refusé, signature vérifiée).
+     * Suspend tant que l'écran de conversation est affiché.
+     */
+    suspend fun trackSent(uid: String) {
+        val contact = vault.contact(uid) ?: return
+        val ik = b64d.decode(contact.ik)
+        val now = System.currentTimeMillis()
+        val tracked = vault.conversation(uid).filter {
+            it.fromMe && it.serverId != null && !it.retracted && it.retractState != Retract.REFUSED &&
+                !Expiry.isExpired(it.sentAt, now) && (!it.openedByPeer || it.retractState == Retract.PENDING)
+        }
+        coroutineScope {
+            for (m in tracked) {
+                val sid = m.serverId ?: continue
+                launch {
+                    transport.watchSent(uid, sid).collect { st ->
+                        if (st == null) return@collect
+                        when (st.state) {
+                            Schema.State.OPENED -> vault.updateMessage(m.id) { it.copy(openedByPeer = true) }
+                            Schema.State.RETRACTED, Schema.State.RETRACT_REFUSED -> {
+                                val accepted = st.state == Schema.State.RETRACTED
+                                val ack = st.ack
+                                if (ack != null && crypto.verify(ik, retractAck(sid, accepted), ack)) {
+                                    if (accepted) {
+                                        vault.retract(m.id)
+                                    } else {
+                                        vault.updateMessage(m.id) { it.copy(retractState = Retract.REFUSED, openedByPeer = true) }
+                                    }
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun retractAck(serverId: String, accepted: Boolean): ByteArray =
+        "tessera/retrait/v1|$serverId|${if (accepted) "x" else "n"}".toByteArray()
+
+    // ================================================================== Vérification, clé changée, blocage
+
+    fun safetyNumber(uid: String): String? {
+        val c = vault.contact(uid) ?: return null
+        return runCatching { crypto.safetyNumber(me(), uid, b64d.decode(c.ik)) }.getOrNull()
+    }
+
+    /** Numéros comparés de vive voix (ou à distance par un canal sûr) : sceau « vérifié ». */
+    fun markVerified(uid: String) {
+        vault.updateContact(uid) { if (it.keyChanged) it else it.copy(verified = true) }
+    }
+
+    /** L'utilisateur prend acte du changement de clé : nouvelle clé épinglée, NON vérifiée. */
+    suspend fun acceptNewIdentity(uid: String): Result<Unit> = runCatching {
+        val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException("Réseau indisponible")
+        crypto.trustPeerIdentity(uid, published)
+        vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false) }
+    }
+
+    /**
+     * Bloquer : nouvelle clé d'accès pour MA boîte, remise (scellée) à tous les autres contacts.
+     * Le contact bloqué ne peut plus rien déposer ; ses demandes et messages sont ignorés.
+     */
+    suspend fun block(uid: String): Result<Int> = runCatching {
+        vault.updateContact(uid) { it.copy(blocked = true) }
+        rotateAccessKey().getOrThrow()
+        var told = 0
+        for (c in vault.contacts.value) {
+            if (c.uid == uid || c.blocked || c.status != Contact.ACTIVE || c.ak == null) continue
+            if (sendControl(c.uid, SealedContent.ACCESS_KEY).isSuccess) told++
+        }
+        told
+    }
+
+    fun displayName(uid: String): String = vault.contact(uid)?.handle?.let { "@$it" } ?: "Contact"
+
+    companion object {
+        const val ACCESS_KEY = "accessKey"
+        /** 64 morceaux de 256 Kio, moins l'en-tête de longueur (4 o) et l'étiquette GCM (16 o). */
+        const val MAX_MEDIA_BYTES = Schema.CHUNK_SIZE * Schema.MAX_CHUNKS - 4 - 16
+    }
+}

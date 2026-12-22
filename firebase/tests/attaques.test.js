@@ -131,6 +131,15 @@ describe('Usages légitimes (doivent PASSER)', () => {
     await ok(h.batch(E, [{ op: 'set', path: `req/${Bo.uid}/items/${rid}`, data: { env: B(1024), at: NOW, exp: T.in(23.5 * H) } }, await rateOp(E.uid, `q:${Bo.uid}/${rid}`)]), 'demande');
     await ok(h.list(Bo, `req/${Bo.uid}/items`, { limit: 20 }), 'liste demandes');
   });
+  it('L26 ajout par @pseudo : demande (4 Kio), lecture et suppression par le destinataire, réponse dans la boîte du demandeur', async () => {
+    const rid = idAlea();
+    await ok(h.get(E, 'handles/bob'), 'recherche du pseudo exact');
+    await ok(h.get(E, `keys/${Bo.uid}`), 'clés du destinataire');
+    await ok(h.batch(E, [{ op: 'set', path: `req/${Bo.uid}/items/${rid}`, data: { env: B(4096), at: NOW, exp: T.in(23.5 * H) } }, await rateOp(E.uid, `q:${Bo.uid}/${rid}`)]), 'demande');
+    await ok(h.get(Bo, `req/${Bo.uid}/items/${rid}`), 'lecture');
+    await ok(h.batch(Bo, [{ op: 'delete', path: `req/${Bo.uid}/items/${rid}` }]), 'traitée puis supprimée');
+    await ok(envoyer(Bo, E.uid), 'acceptation : message scellé avec la clé d\'accès remise dans la demande');
+  });
   it('L14 pièce jointe chiffrée découpée (Firestore)', async () => {
     const bid = idAlea();
     await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}`, data: { o: A.uid, n: 2, at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, `b:${bid}`)]), 'en-tête');
@@ -645,5 +654,42 @@ describe('Attaques du 3e tour (contre les règles v2, doivent ÉCHOUER)', () => 
     const rid = idAlea();
     await h.seed(`req/${Bo.uid}/items/${rid}`, { env: B(1024), at: T.ago(25 * H), exp: T.ago(H) });
     await ko(h.batch(E, [{ op: 'delete', path: `req/${Bo.uid}/items/${rid}` }]), 'A79 demande d\'autrui');
+  });
+  // ----- Demandes de contact par @pseudo (ajout de contact réel) -----
+  const demande = async (from, to, { rid = idAlea(), data = {} } = {}) =>
+    h.batch(from, [{ op: 'set', path: `req/${to}/items/${rid}`, data: Object.assign({ env: B(4096), at: NOW, exp: T.in(23.5 * H) }, data) }, await rateOp(from.uid, `q:${to}/${rid}`)]);
+  it('A80 demande vers un compte inexistant ou sans clés (sonder des uid)', async () => {
+    await ko(demande(E, 'fantome0001'), 'A80 uid inexistant');
+    await h.batch(C, [{ op: 'delete', path: `keys/${C.uid}` }]);
+    await ko(demande(E, C.uid), 'A80 sans clés');
+  });
+  it('A81 demande par un compte incomplet (sans clés publiées ou sans boîte : invérifiable, sans réponse possible)', async () => {
+    await h.batch(E, [{ op: 'delete', path: `keys/${E.uid}` }]);
+    await ko(demande(E, Bo.uid), 'A81 sans clés');
+    await h.seed(`keys/${E.uid}`, paquet());
+    await h.batch(E, [{ op: 'delete', path: `mail/${E.uid}` }]);
+    await ko(demande(E, Bo.uid), 'A81 sans boîte');
+  });
+  it('A82 usurpation : pseudo, uid ou clé d\'accès en clair dans la demande', async () => {
+    await ko(demande(E, Bo.uid, { data: { h: 'alice' } }), 'A82 pseudo en clair');
+    await ko(demande(E, Bo.uid, { data: { from: A.uid } }), 'A82 expéditeur en clair');
+    await ko(demande(E, Bo.uid, { data: { ak: AK[E.uid] } }), 'A82 clé d\'accès en clair');
+    await ko(demande(E, Bo.uid, { data: { env: B(1000) } }), 'A82 taille hors palier');
+  });
+  it('A83 lire ou lister les demandes d\'autrui', async () => {
+    const rid = idAlea();
+    await h.seed(`req/${Bo.uid}/items/${rid}`, { env: B(4096), at: T.ago(MIN), exp: T.in(23 * H) });
+    await ko(h.list(E, `req/${Bo.uid}/items`, { limit: 1 }), 'A83 liste');
+    await ko(h.get(A, `req/${Bo.uid}/items/${rid}`), 'A83 lecture');
+    await ko(h.batch(E, [{ op: 'update', path: `req/${Bo.uid}/items/${rid}`, data: { env: B(4096, 1) } }]), 'A83 réécriture');
+  });
+  it('A84 énumérer les pseudos (liste, compte non vérifié)', async () => {
+    await ko(h.list(E, 'handles', { limit: 1 }), 'A84 liste 1');
+    await ko(h.get(NONVERIF, 'handles/alice'), 'A84 non vérifié');
+    await ko(h.get(ANON, 'handles/alice'), 'A84 anonyme');
+  });
+  it('A85 inonder quelqu\'un de demandes (61e demande en 10 min)', async () => {
+    await h.seed(`rate/${E.uid}`, { ws: T.ago(MIN), n: 60, ds: T.ago(H), dn: 60, m: '' });
+    await ko(demande(E, Bo.uid), 'A85');
   });
 });
