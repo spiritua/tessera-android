@@ -290,7 +290,9 @@ function callMethod(obj, name, a) {
       case 'unchangedKeys': return obj.unchanged();
     }
   }
-  if (t === 'bytes') { if (name === 'size') return obj.u8.length; if (name === 'toBase64') return Buffer.from(obj.u8).toString('base64'); }
+  if (t === 'bytes') { if (name === 'size') return obj.u8.length; if (name === 'toBase64') return Buffer.from(obj.u8).toString('base64');
+    // Comme le moteur officiel : hexadécimal en MAJUSCULES (les règles appellent .lower()).
+    if (name === 'toHexString') return Buffer.from(obj.u8).toString('hex').toUpperCase(); }
   if (t === 'timestamp') {
     switch (name) {
       case 'toMillis': return obj.ms;

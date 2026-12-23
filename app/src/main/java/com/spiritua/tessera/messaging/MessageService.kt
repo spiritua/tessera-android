@@ -63,6 +63,12 @@ data class SealedContent(
     /** Engagement d'expéditeur (AUD-10, moderation/Franking) : clé d'engagement et signature, base64. */
     val fk: String? = null,
     val fs: String? = null,
+    /**
+     * Demande par QR à usage unique ("req") : le jeton du QR, scellé avec la demande. Le destinataire vérifie
+     * qu'il est identique au jeton prouvé auprès du serveur (champ q) : un serveur qui recollerait un jeton
+     * valide sur une autre enveloppe serait démasqué (docs/SECURITE.md § 16).
+     */
+    val qrToken: String? = null,
 ) {
     companion object {
         const val TEXT = "text"

@@ -5,7 +5,7 @@ set -uo pipefail
 P=tessera-7188f
 gcloud config set project $P >/dev/null
 gcloud services enable firestore.googleapis.com >/dev/null
-for G in items blobs c grants msgs d2 d3 d4 d5 opens parts links; do
+for G in items blobs c grants msgs d2 d3 d4 d5 opens parts links t; do
   echo "TTL sur $G.exp…"
   gcloud firestore fields ttls update exp --collection-group=$G --enable-ttl --async --quiet >/dev/null 2>&1 \
     && echo "  demandé" || echo "  ERREUR pour $G"

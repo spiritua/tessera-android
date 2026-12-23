@@ -114,7 +114,7 @@ class B2CaptureTest {
     companion object {
         val NIGHT = SkyMoment(hour = 23f, dayOfYear = 357, moonAge = 4.5f, seed = 42L, timeMs = 4_200L)
         /** Même forme et même longueur qu'un vrai QR de contact (contenu fictif). */
-        const val SAMPLE_QR = "TESSERA1|k3Xw9QpL2mVb7RtY5nZc8HdF4sJa|camille_r|" +
-            "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v2|w3X4y5Z6a7B8c9D0e1F2g3H4i5J6k7L8m9N0o1P2q3R"
+        const val SAMPLE_QR = "TESSERA2|k3Xw9QpL2mVb7RtY5nZc8HdF4sJa|camille_r|" +
+            "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v2|0|w3X4y5Z6a7B8c9D0e1F2gw"
     }
 }

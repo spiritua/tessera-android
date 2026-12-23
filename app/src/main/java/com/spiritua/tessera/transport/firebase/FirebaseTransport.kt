@@ -317,7 +317,10 @@ class FirebaseTransport(
                 val now = System.currentTimeMillis()
                 val items = snap.documents.mapNotNull { d ->
                     val env = d.getBlob(Schema.Item.ENV)?.toBytes() ?: return@mapNotNull null
-                    InboxItem(d.id, env, d.getTimestamp(Schema.Item.AT)?.toDate()?.time ?: now, Schema.State.SEALED)
+                    InboxItem(
+                        d.id, env, d.getTimestamp(Schema.Item.AT)?.toDate()?.time ?: now, Schema.State.SEALED,
+                        qrToken = d.getString(QR_FIELD_TOKEN),
+                    )
                 }.filterNot { Expiry.isExpired(it.sentAt, now) }
                 trySend(items)
             }
@@ -327,6 +330,75 @@ class FirebaseTransport(
     override suspend fun deleteContactRequest(requestId: String): Result<Unit> = runCatching {
         db.collection(Schema.REQ).document(me()).collection(Schema.ITEMS).document(requestId).delete().await()
         Unit
+    }
+
+    // ------------------------------------------------------------------ QR à usage unique (SECURITE.md § 16)
+
+    private fun qrSlotRef(uid: String, slot: Int): DocumentReference =
+        db.collection(Schema.QR_TOKENS).document(uid).collection(Schema.QR_TOKEN_SLOTS).document(slot.toString())
+
+    /** Principal : 0 ; appareil lié n° 2 : 1 ; n° 3 à 5 : 2 (deux téléphones du compte ne se révoquent pas). */
+    override fun qrSlot(): Int = (deviceBox() - 1).coerceIn(0, 2)
+
+    override suspend fun publishQrToken(slot: Int, tokenHash: String): Result<Long> = runCatching {
+        require(slot in 0..2 && QR_HASH.matches(tokenHash))
+        val expMs = System.currentTimeMillis() + QR_VALIDITY_MS
+        // set : création, ou remplacement (= révocation) du jeton précédent de cet emplacement.
+        withQuota(Schema.Quota.qrToken(me(), slot)) { b ->
+            b.set(
+                qrSlotRef(me(), slot),
+                mapOf(
+                    QR_FIELD_HASH to tokenHash,
+                    Schema.Item.AT to FieldValue.serverTimestamp(),
+                    Schema.Item.EXP to Timestamp(Date(expMs)),
+                ),
+            )
+        }
+        expMs
+    }
+
+    override fun watchQrToken(slot: Int, tokenHash: String): Flow<Boolean> = callbackFlow {
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            trySend(false)
+            close()
+            return@callbackFlow
+        }
+        val registration = qrSlotRef(uid, slot).addSnapshotListener { snap, error ->
+            if (error != null || snap == null) return@addSnapshotListener
+            // Consommé (supprimé par la demande), remplacé, ou purgé : le QR affiché ne vaut plus rien.
+            trySend(snap.exists() && snap.getString(QR_FIELD_HASH) == tokenHash)
+        }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun revokeQrToken(slot: Int, tokenHash: String): Result<Unit> = runCatching {
+        val ref = qrSlotRef(me(), slot)
+        val snap = ref.get(Source.SERVER).await()
+        if (snap.exists() && snap.getString(QR_FIELD_HASH) == tokenHash) ref.delete().await()
+        Unit
+    }
+
+    override suspend fun sendQrContactRequest(toUid: String, envelope: ByteArray, slot: Int, token: String): Result<Unit> = runCatching {
+        require(envelope.size in Schema.REQUEST_SIZES) { Tr.s(R.string.taille_demande_refusee) }
+        require(slot in 0..2 && QR_TOKEN.matches(token))
+        val rid = java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val ref = db.collection(Schema.REQ).document(toUid).collection(Schema.ITEMS).document(rid)
+        // Un seul lot : compteur, demande (identifiant = empreinte du jeton) et consommation du jeton.
+        withQuota(Schema.Quota.request(toUid, rid)) { b ->
+            b.set(
+                ref,
+                mapOf(
+                    Schema.Item.ENV to Blob.fromBytes(envelope),
+                    Schema.Item.AT to FieldValue.serverTimestamp(),
+                    Schema.Item.EXP to exp24(),
+                    QR_FIELD_TOKEN to token,
+                    QR_FIELD_SLOT to slot.toString(),
+                ),
+            )
+            b.delete(qrSlotRef(toUid, slot))
+        }
     }
 
     private fun DocumentSnapshot.bytes(field: String): ByteArray =
@@ -766,6 +838,7 @@ class FirebaseTransport(
         }
         runCatching { FirebaseDeviceTransport.deleteDeviceList(db, uid) }
         runCatching { db.collection("links").document(uid).delete().await() }
+        for (slot in 0..2) runCatching { qrSlotRef(uid, slot).delete().await() }
 
         var blobs = 0
         for (e in ledger.due(PurgeLedger.Kind.BLOB, Long.MAX_VALUE, 0L)) {
@@ -933,5 +1006,12 @@ class FirebaseTransport(
         const val REPORTS_PER_DAY = 10L
         /** Lecteurs déclarés d'une pièce jointe (règle blobs : lecteurs, 12 au plus). */
         const val MAX_READERS = 12
+        /** QR à usage unique (règles qrt/{uid}/t/{s} et demandeQr) : champs, formes, durée. */
+        const val QR_FIELD_HASH = "h"
+        const val QR_FIELD_TOKEN = "q"
+        const val QR_FIELD_SLOT = "s"
+        const val QR_VALIDITY_MS = 5L * 60_000L
+        val QR_HASH = Regex("^[0-9a-f]{64}$")
+        val QR_TOKEN = Regex("^[A-Za-z0-9_-]{22}$")
     }
 }

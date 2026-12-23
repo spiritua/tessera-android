@@ -23,6 +23,10 @@ object Schema {
     const val VAULTS = "vaults"        // vaults/{vid} : m, k, env, v, at
     const val REPORTS = "reports"      // reports/{rid} : by, t, r, at [, ev]
     const val RATE = "rate"            // rate/{uid} : ws, n, ds, dn, m
+    // QR à usage unique (docs/SECURITE.md § 16) : qrt/{uid}/t/{0..2} : h = SHA-256 hex du jeton, at, exp.
+    // Demande par QR : req/{uid}/items/{h} : env, at, exp, q (jeton), s (emplacement).
+    const val QR_TOKENS = "qrt"
+    const val QR_TOKEN_SLOTS = "t"
 
     object Item {
         const val ENV = "env"
@@ -88,6 +92,7 @@ object Schema {
         fun circle(cid: String) = "i:$cid"
         fun vaultLeave(vid: String) = "e:$vid"
         fun blobReaders(bid: String) = "R:$bid"
+        fun qrToken(uid: String, slot: Int) = "Q:$uid/$slot"
     }
 
     /** Lecteur déclaré d'une pièce jointe : SHA-256(uid + "/" + bid) (règle blobs : lecteurDe). */

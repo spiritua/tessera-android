@@ -12,6 +12,8 @@ data class InboxItem(
     val envelope: ByteArray,
     val sentAt: Long,
     val state: String,
+    /** Demande par QR à usage unique : jeton prouvé (champ q) et emplacement (s) ; null sinon. */
+    val qrToken: String? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is InboxItem && id == other.id && state == other.state
     override fun hashCode(): Int = id.hashCode() * 31 + state.hashCode()
@@ -94,6 +96,26 @@ interface Transport {
     /** Mes demandes reçues, en direct (liste bornée à 50 par les règles). */
     fun contactRequests(): Flow<List<InboxItem>>
     suspend fun deleteContactRequest(requestId: String): Result<Unit>
+
+    // --- QR à usage unique (qrt/{uid}/t/{emplacement}, docs/SECURITE.md § 16) ---
+    /** Emplacement de jeton de CE téléphone (0 = principal ; appareils liés : 1 ou 2). */
+    fun qrSlot(): Int = 0
+    /**
+     * Publie l'empreinte [tokenHash] dans l'emplacement [slot] (remplace, donc révoque, le jeton précédent),
+     * valable 5 min (heure serveur), contre une unité de quota. Rend l'heure locale d'expiration.
+     */
+    suspend fun publishQrToken(slot: Int, tokenHash: String): Result<Long> =
+        Result.failure(UnsupportedOperationException(Tr.s(R.string.qr_indisponible_hors_ligne)))
+    /** Vrai tant que le jeton [tokenHash] est en place ; faux dès qu'il est consommé, remplacé ou supprimé. */
+    fun watchQrToken(slot: Int, tokenHash: String): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(true)
+    /** Retire mon jeton de l'emplacement [slot] (écran quitté) ; sans effet s'il n'y est plus. */
+    suspend fun revokeQrToken(slot: Int, tokenHash: String): Result<Unit> = Result.success(Unit)
+    /**
+     * Demande par QR : dépose req/{toUid}/items/{SHA-256(jeton)} ET consomme qrt/{toUid}/t/{slot} dans le
+     * même lot (une seule demande par jeton, même en parallèle ; refus si expiré ou déjà utilisé).
+     */
+    suspend fun sendQrContactRequest(toUid: String, envelope: ByteArray, slot: Int, token: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException(Tr.s(R.string.qr_indisponible_hors_ligne)))
 
     // --- Boîte aux lettres ---
     /** Crée/maj la boîte : empreinte SHA-256 de la clé d'accès donnée aux contacts, statut « lu » visible. */

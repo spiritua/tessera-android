@@ -48,7 +48,7 @@ const MUTATIONS = [
   ['demande vers un compte sans clés', "&& exists(/databases/$(database)/documents/keys/$(uid))\n", ''],
   ['demande par un compte sans clés', "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))\n", ''],
   ['demande par un compte sans boîte', "&& exists(/databases/$(database)/documents/mail/$(request.auth.uid))\n", ''],
-  ['demande avec champs en clair', "&& seulement(['env', 'at', 'exp'])\n        && nouv().env is bytes && nouv().env.size() in [1024, 4096]", "&& nouv().env is bytes && nouv().env.size() in [1024, 4096]"],
+  ['demande avec champs en clair', "&& ((idAlea(rid) && seulement(['env', 'at', 'exp'])) || demandeQr(uid, rid))", "&& (idAlea(rid) || demandeQr(uid, rid))"],
   ['demandes lisibles par tous', "allow list: if estMoi(uid) && request.query.limit <= 50;\n      allow get: if estMoi(uid);", "allow list: if estMoi(uid) && request.query.limit <= 50;\n      allow get: if verifie();"],
   // ===== vidéo et compte =====
   ['vidéo : en-tête sans réservation de volume', '&& unite(\'b:\' + bid) && reserveMorceaux(nouv().n);', '&& unite(\'b:\' + bid);'],
@@ -211,10 +211,35 @@ const MUTATIONS = [
   // ===== demande de contact (acceptation) =====
   ['contacts : demande d\'un compte sans boîte', "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))\n        && exists(/databases/$(database)/documents/mail/$(request.auth.uid))", "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))"],
   ['contacts : demande d\'un compte sans clés', "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))\n        && exists(/databases/$(database)/documents/mail/$(request.auth.uid))", "&& exists(/databases/$(database)/documents/mail/$(request.auth.uid))"],
-  ['contacts : demande à soi-même', "allow create: if verifie() && idAlea(rid) && uid != moi()", "allow create: if verifie() && idAlea(rid)"],
+  ['contacts : demande à soi-même', "allow create: if verifie() && uid != moi()\n        && ((idAlea(rid)", "allow create: if verifie()\n        && ((idAlea(rid)"],
   ['contacts : demande sans unité', "&& unite('q:' + uid + '/' + rid);", ';'],
   ['contacts : liste des demandes non bornée', "allow list: if estMoi(uid) && request.query.limit <= 50;", "allow list: if estMoi(uid);"],
 
+  // ===== qr usage unique =====
+  ['qr : jeton non consommé dans le lot', "\n        && !existsAfter(/databases/$(database)/documents/qrt/$(uid)/t/$(nouv().s));", ';'],
+  ['qr : preuve SHA-256 du jeton retirée', "\n        && rid == hashing.sha256(nouv().q).toHexString().lower()", ''],
+  ['qr : empreinte comparée sans minuscules', "hashing.sha256(nouv().q).toHexString().lower()", "hashing.sha256(nouv().q).toHexString()"],
+  ['qr : délai at + 5 min retiré', "\n        && request.time < jetonQr(uid).at + duration.value(5, 'm')", ''],
+  ['qr : exp du jeton ignoré', "\n        && request.time < jetonQr(uid).exp", ''],
+  ['qr : forme du jeton libre', " && nouv().q.matches('^[A-Za-z0-9_-]{22}$')", ''],
+  ['qr : emplacement de la demande libre', "\n        && nouv().s is string && nouv().s.matches('^[0-2]$')", ''],
+  ['qr : champs de la demande libres', "return seulement(['env', 'at', 'exp', 'q', 's'])\n        && ", 'return '],
+  ['qr : exp sans plafond', "\n        && nouv().exp <= request.time + duration.value(6, 'm');", ';'],
+  ['qr : exp sans plancher', "\n        && nouv().exp > request.time + duration.value(4, 'm')", ''],
+  ['qr : at fixé par le client', "        && empreinteJeton(nouv().h)\n        && nouv().at == request.time\n", "        && empreinteJeton(nouv().h)\n"],
+  ['qr : empreinte publiée en majuscules', "return x is string && x.matches('^[0-9a-f]{64}$');", "return x is string && x.matches('^[0-9a-fA-F]{64}$');"],
+  ['qr : champs du jeton libres', "return seulement(['h', 'at', 'exp'])\n        && ", 'return '],
+  ['qr : emplacements illimités', "allow create: if estMoi(uid) && s.matches('^[0-2]$') && jetonPublie(uid)", "allow create: if estMoi(uid) && jetonPublie(uid)"],
+  ['qr : jeton écrit chez autrui', "allow create: if estMoi(uid) && s.matches('^[0-2]$')", "allow create: if verifie() && s.matches('^[0-2]$')"],
+  ['qr : publication gratuite', "allow create: if estMoi(uid) && s.matches('^[0-2]$') && jetonPublie(uid)\n        && unite('Q:' + uid + '/' + s);", "allow create: if estMoi(uid) && s.matches('^[0-2]$') && jetonPublie(uid);"],
+  ['qr : unité sans emplacement', "allow create: if estMoi(uid) && s.matches('^[0-2]$') && jetonPublie(uid)\n        && unite('Q:' + uid + '/' + s);", "allow create: if estMoi(uid) && s.matches('^[0-2]$') && jetonPublie(uid)\n        && unite('Q:' + uid + '/0');"],
+  ['qr : remplacement gratuit', "&& nouv().h != anc().h\n        && unite('Q:' + uid + '/' + s);", '&& nouv().h != anc().h;'],
+  ['qr : prolongation du même jeton', " && nouv().h != anc().h\n", "\n"],
+  ['qr : jetons listables', "allow get: if estMoi(uid);\n      // Publication payante", "allow get: if estMoi(uid);\n      allow list: if verifie();\n      // Publication payante"],
+  ['qr : jeton lisible par un tiers', "allow get: if estMoi(uid);\n      // Publication payante", "allow get: if verifie();\n      // Publication payante"],
+  ['qr : révocation d\'un emplacement absent', "allow delete: if (estMoi(uid) && empreinteJeton(anc().h))", "allow delete: if estMoi(uid)"],
+  ['qr : suppression par un tiers sans demande', "\n            && existsAfter(/databases/$(database)/documents/req/$(uid)/items/$(anc().h)));", ');'],
+  ['qr : suppression adossée à une demande ancienne', "\n            && !exists(/databases/$(database)/documents/req/$(uid)/items/$(anc().h))", ''],
 ];
 
 let survivants = 0;

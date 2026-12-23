@@ -137,7 +137,7 @@ Les **inconnus** passent par `req/{uid}/items/{rid}` (demande de contact : envel
 
 ### 3.5 bis Ajout d'un contact (mis en œuvre dans `messaging/Messenger.kt`)
 
-- **QR en face à face** : `TESSERA1|uid|pseudo|ik|ak` (`messaging/ContactQr.kt`). Le téléphone qui scanne compare `ik` à `keys/{uid}.ik` (refus si différent), épingle la clé, marque le contact **vérifié** et remet sa propre `ak` dans un message scellé (« hello »). Chez l'autre, ce contact apparaît comme demande à accepter (« a scanné ton QR »), non vérifié tant qu'il n'a pas scanné à son tour.
+- **QR en face à face, à usage unique** (§ 19) : `TESSERA2|uid|pseudo|ik|emplacement|jeton` (`messaging/ContactQr.kt`). Le téléphone qui scanne compare `ik` à `keys/{uid}.ik` (refus si différent), épingle la clé, marque le contact **vérifié** (« Vu en vrai ») et dépose une demande scellée qui prouve le jeton et le consomme dans le même lot. Le QR ne porte plus la clé d'accès `ak` : elle n'est remise qu'à l'acceptation, scellée. Les anciens QR `TESSERA1` sont refusés (« QR périmé, demandez-en un nouveau »).
 - **Par @pseudo** : lecture unitaire `handles/{h}`, puis demande scellée (message d'ouverture Signal, palier 4 Kio) dans `req/{uid}/items` contenant le pseudo et l'`ak` du demandeur. Les règles exigent que le destinataire ait publié ses clés et que le demandeur ait publié les siennes et ouvert sa boîte (attaques A80, A81) ; aucun champ en clair (A82). Le destinataire **authentifie** la demande : clé du message d'ouverture = `keys/{uid}.ik` publiée, pseudo annoncé = `handles/{pseudo}.uid` ; sinon elle est détruite (usurpation). Accepter = déposer son `ak` scellée dans la boîte du demandeur. Contact « non vérifié » : vérification ultérieure par **numéro de sécurité** (60 chiffres, `NumericFingerprintGenerator` de libsignal, 5200 itérations) ou par QR.
 - **Clé changée** : à chaque ouverture de conversation et avant chaque envoi, `keys/{uid}.ik` est comparée à la clé épinglée ; un message d'ouverture portant une autre clé n'est accepté que si c'est la clé publiée. Dans les deux cas : alerte (triangle), sceau retiré, **envoi bloqué** jusqu'à confirmation explicite.
 - **Spam de demandes** : borné par le quota (60 / 10 min, 600 / 24 h par compte, A85) ; les demandes d'un contact bloqué sont ignorées. Un adversaire disposant de nombreux comptes reste possible (§ 11.1).
@@ -598,3 +598,52 @@ Tout est dans `app/.../security/InputRules.kt` (Kotlin pur, testé par `InputRul
 | Jeton FCM | — | `^[A-Za-z0-9_:.-]+$`, 32 à 4 096 caractères |
 
 Erreurs : jamais le texte brut d'une exception Firebase ou système (`FirebaseErrors.safe`) ; connexion et mot de passe oublié répondent pareil que le compte existe ou non. Délai progressif après 3 échecs de mot de passe (2 s, 4 s, 8 s… 5 min), en plus des limites de Firebase Auth. Tests serveur : `firebase/tests/attaques-entrees.test.js` (+ mutations « formulaires : »).
+
+## 19. QR de contact à usage unique (branche `feat/qr-usage-unique`)
+
+**Objectif** : un QR de contact n'est valable qu'**une fois** et **5 minutes**. Une photo ou une capture du QR ne sert plus à rien dès qu'il a servi ou expiré. Auparavant (`TESSERA1`), le QR portait la clé d'accès **permanente** de la boîte (`ak`) : quiconque le photographiait pouvait, sans limite de temps, déposer des messages et des demandes « a scanné votre QR ».
+
+### 19.1 Conception
+
+| Étape | Qui | Écriture (un seul lot) | Règle |
+|---|---|---|---|
+| Affichage | titulaire | `rate/{moi}` (unité `Q:<uid>/<s>`) + `qrt/{moi}/t/{s}` = {`h`, `at`, `exp`} | `s` ∈ {0, 1, 2} ; `h` = 64 hex minuscules ; `at` = heure serveur ; `exp` ∈ ]at + 4 min, at + 6 min] ; remplacement seulement par une **autre** empreinte |
+| Scan | demandeur | `rate/{moi}` (unité `q:<uid>/<h>`) + `req/{uid}/items/{h}` = {`env`, `at`, `exp`, `q`, `s`} + **suppression** de `qrt/{uid}/t/{s}` | `h == hashing.sha256(q).toHexString().lower()`, emplacement existant avant le lot avec la même empreinte, `request.time < at + 5 min` et `< exp`, emplacement absent **après** le lot |
+| Consommation | demandeur | (même lot) | suppression par un tiers seulement si `req/{uid}/items/{h}` n'existait pas avant le lot et existe après |
+| Renouvellement | titulaire | réécriture de l'emplacement | l'ancien jeton est révoqué |
+| Écran quitté | titulaire | suppression de l'emplacement | titulaire, jeton existant |
+
+- **Jeton** : 128 bits aléatoires (`SecureRandom`), base64url sans remplissage (22 caractères, écriture canonique exigée par le client). Seule son empreinte SHA-256 est sur le serveur ; le jeton n'existe que dans le QR et, après usage, dans la demande (lisible par le seul destinataire, qui le connaît déjà).
+- **Hachage vérifié par les règles** : `hashing.sha256` est disponible ; `toHexString()` rend des majuscules dans le moteur officiel, d'où `.lower()` (le client calcule en minuscules). La variante de repli (document nommé par le jeton lui-même) n'est donc pas nécessaire.
+- **Raffinement de la conception demandée** (document nommé `qrt/{uid}/t/{hash}`) : les jetons occupent des **emplacements** `0`, `1`, `2` et l'empreinte est un champ. Les règles ne savent pas compter des documents ; avec des emplacements, « 3 jetons actifs au plus » tient **par construction**, sans index à tenir à jour, et republier un emplacement révoque le jeton précédent. Principal : emplacement 0 ; appareil lié n° 2 : 1 ; n° 3 à 5 : 2 (deux téléphones du compte ne se révoquent pas l'un l'autre). La demande porte `s` pour que la règle retrouve l'emplacement ; son identifiant reste l'empreinte du jeton.
+- **Une seule demande par jeton, même en parallèle** : les écritures d'un lot sont atomiques et Firestore sérialise les lots concurrents sur un même document. Le second lot voit l'emplacement déjà supprimé (`exists` faux) et `req/{uid}/items/{h}` déjà créé : refus. Après traitement (demande supprimée par le destinataire), l'emplacement n'existe plus : refus aussi.
+- **Validité réelle de 5 minutes** : `at + 5 min` en heure serveur. `exp` sert au TTL et au nettoyage quotidien ; il est borné à 5 min ± 1 min (tolérance d'horloge du téléphone) et ne peut pas prolonger la validité.
+- **Quota** : chaque publication coûte une unité (renouvellement automatique toutes les 5 min = 12 unités par heure d'affichage) ; la demande par QR coûte une unité au demandeur, comme par pseudo.
+- **Demande par @pseudo** : inchangée (identifiant aléatoire de 22 à 40 caractères, champs `env`, `at`, `exp`) ; les deux formes ne peuvent pas se confondre (64 hex > 40 caractères).
+- **Sceau « Vu en vrai »** : chez le demandeur, uniquement après un QR valide (clé du QR = clé publiée, demande acceptée par les règles). Chez le titulaire, uniquement si la demande porte un jeton **prouvé** : `q` du document = jeton **scellé** dans l'enveloppe (`SealedContent.qrToken`, un serveur ne peut pas recoller un jeton valide sur une autre enveloppe), `SHA-256(q)` = identifiant, et empreinte émise par ce téléphone (liste des 16 dernières dans le coffre chiffré, oubliée à l'usage). L'ancien message « hello » (clients `TESSERA1`) ne donne plus le sceau.
+- **Clé d'accès des anciens QR** : au premier affichage d'un QR v2 sur le téléphone principal, la clé d'accès de la boîte est changée une fois et remise, scellée, aux contacts actifs (comme après un blocage). Pas au démarrage de tous les comptes : deux contacts qui changeraient de clé au même instant pourraient chacun perdre la nouvelle clé de l'autre. Une demande envoyée et pas encore acceptée se répare seule (acceptation refusée → demande neuve).
+- **Écran** : compte à rebours réel jusqu'à l'expiration (« valable une fois · renouvelé dans 4:21 ») ; à l'expiration, ou dès que l'écoute de l'emplacement montre qu'il a servi (supprimé ou remplacé), un nouveau QR est publié, avec un fondu sur la carte. En quittant l'écran, le QR affiché est révoqué.
+
+### 19.2 Attaques (`firebase/tests/attaques-qr.test.js`, 16 tests ; 24 affaiblissements des règles ajoutés à `mutations.js`, tous détectés)
+
+| N° | Attaque | Parade |
+|---|---|---|
+| AQ01 | Réutiliser un jeton (même personne, tiers avec une photo, sans consommer, après traitement) | emplacement absent avant le lot ; `req/{uid}/items/{h}` déjà là |
+| AQ02 | Deux demandes simultanées avec le même jeton | lots atomiques sérialisés : une seule passe |
+| AQ03 | Jeton expiré (`at` + 5 min dépassé, `exp` dépassé) | `request.time < at + 5 min` et `< exp` |
+| AQ04 | Jeton d'un autre compte ; consommer le jeton de Bob pour une demande chez Ève ; écrire chez autrui ; scanner son propre QR | emplacement et empreinte du destinataire ; `estMoi` ; `uid != moi()` |
+| AQ05 | `exp` falsifié (30 min, 6 min 30, 2 min, passé, non horodatage), `at` client, prolongation par republication, champs en trop | bornes de `exp`, `at == request.time`, empreinte différente exigée |
+| AQ06 | Lister les jetons (tiers, titulaire, groupe) | aucune règle `list` |
+| AQ07 | Lire le jeton ou la demande d'autrui ; effacer le jeton de Bob sans demande ou adossé à une demande ancienne | `get` titulaire seul ; suppression liée à la création de la demande dans le lot |
+| AQ08 | Plus de 3 jetons actifs (emplacements `3`, `00`, `x`…, document parent) ; révoquer un emplacement vide | `s` ∈ {0, 1, 2} ; jeton existant |
+| AQ09 | Publication ou demande sans unité ; unité d'un autre emplacement ; quota épuisé | `unite('Q:<uid>/<s>')`, `unite('q:<uid>/<h>')` |
+| AQ10 | Ancien format (identifiant d'empreinte sans jeton, champ `ak`), jeton avec identifiant aléatoire, empreinte en majuscules, autre jeton, jeton de 23 caractères, emplacement numérique, enveloppe hors tailles | forme exacte de la demande par QR |
+| AQ11 | Demande et consommation dans deux lots ; expéditeur sans boîte ; e-mail non vérifié | tout dans le même lot ; mêmes protections que par pseudo |
+
+Client : `ContactQrTest` (format v2 sans `ak`, `TESSERA1` reconnu comme périmé, altérations, jetons de 128 bits, empreinte identique aux règles, compte à rebours).
+
+### 19.3 Déploiement
+
+- **Règles à republier** (console Firebase) : section `req` modifiée et nouvelle section « qr usage unique ».
+- **TTL** : nouveau groupe `t` (champ `exp`) dans `tools/ttl/activer-ttl.sh` et `firebase/firestore.indexes.json` ; relancer le script dans Cloud Shell (les groupes déjà actifs sont simplement redemandés). Nettoyage quotidien (`functions/src/nettoyage.js`) : groupe `t` ajouté, fonctions à redéployer (`deployer-cloud-shell.sh`).
+- **Compatibilité** : une appli antérieure ne lit pas les QR v2 (« ce n'est pas un QR Luciole ») ; une appli v2 refuse les QR v1 avec « QR périmé, demandez-en un nouveau ».
