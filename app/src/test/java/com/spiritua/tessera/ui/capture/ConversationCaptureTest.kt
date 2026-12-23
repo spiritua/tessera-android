@@ -196,7 +196,7 @@ class ConversationCaptureTest {
                     ) { composer() }
                     RetractOverlay(
                         message = messages.last(), bounds = bounds["r4"], now = now, peerName = "Léa",
-                        onReply = {}, onEmoji = {}, onRetract = {}, onKeep = {},
+                        onReply = {}, onReact = {}, onRetract = {}, onKeep = {},
                     )
                 }
             }

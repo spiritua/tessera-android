@@ -927,7 +927,7 @@ fun RetractOverlay(
     now: Long,
     peerName: String,
     onReply: () -> Unit,
-    onEmoji: () -> Unit,
+    onReact: () -> Unit,
     onRetract: () -> Unit,
     onKeep: () -> Unit,
 ) {
@@ -952,14 +952,14 @@ fun RetractOverlay(
             }
         }
         RetractSheet(
-            peerName, secondsLeft, onReply, onEmoji, onRetract, onKeep,
+            peerName, secondsLeft, onReply, onReact, onRetract, onKeep,
             Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = enter.value * size.height },
         )
     }
 }
 
 @Composable
-fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onEmoji: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReact: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
     Column(
         modifier.fillMaxWidth()
@@ -990,7 +990,7 @@ fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onEmoj
         Spacer(Modifier.height(13.dp))
         SheetAction(B1Icons.Reply, stringResource(R.string.b1_repondre), onReply)
         Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(0f to TColors.Zinc2.copy(alpha = 0f), 0.2f to TColors.Zinc2.copy(alpha = 0.14f), 0.8f to TColors.Zinc2.copy(alpha = 0.14f), 1f to TColors.Zinc2.copy(alpha = 0f))))
-        SheetAction(TIcons.Smile, stringResource(R.string.b1_ajouter_emoji), onEmoji)
+        SheetAction(TIcons.Smile, stringResource(R.string.b1_ajouter_emoji), onReact)
         Spacer(Modifier.height(13.dp))
         DangerButton(stringResource(R.string.b1_retirer_deux), Modifier.fillMaxWidth(), onClick = onRetract)
         Spacer(Modifier.height(5.dp))

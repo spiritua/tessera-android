@@ -502,7 +502,7 @@ fun ConversationScreen(
                 now = now,
                 peerName = peerName,
                 onReply = { retractId = null },
-                onEmoji = { retractId = null; showEmoji = true; showAttach = false },
+                onReact = { retractId = null; showEmoji = true; showAttach = false },
                 onRetract = { val id = retractMsg.id; retractId = null; retract(id) },
                 onKeep = { retractId = null },
             )
