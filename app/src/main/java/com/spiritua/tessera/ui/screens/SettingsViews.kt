@@ -130,7 +130,7 @@ fun SettingsView(
                     Sep()
                     fastDelivery()
                     Sep()
-                    val ab = stringResource(R.string.mode_ecriture_abrege)
+                    val ab = stringResource(R.string.ecriture_abregee)
                     LigneReglage(ab, stringResource(R.string.bnjr_espace_bonjour), trailing = { Inter(ui.shorthand, ab, onChange = a.onShorthand) })
                     Sep()
                     LigneReglage(

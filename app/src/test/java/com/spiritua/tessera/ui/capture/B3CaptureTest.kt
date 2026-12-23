@@ -15,7 +15,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import org.robolectric.RuntimeEnvironment
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.ui.auth.SetupJournalView
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.LocalSkyMoment
@@ -64,10 +66,11 @@ class B3CaptureTest {
 
     private val out = File("build/nuit-captures").apply { mkdirs() }
 
-    private fun shot(name: String, settle: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    private fun shot(name: String, motion: Boolean = false, settle: (() -> Unit)? = null, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = settle != null
+        Tr.init(RuntimeEnvironment.getApplication())
         compose.setContent {
-            CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
+            CompositionLocalProvider(LocalMotion provides motion, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
                 TesseraTheme { content() }
             }
         }
@@ -133,7 +136,7 @@ class B3CaptureTest {
     @Composable
     private fun settings() = SettingsView(
         ui = ReglagesUi(
-            name = "camille_r", subtitle = "@camille_r · Serveur Luciole (Firebase)",
+            name = "camille_r", subtitle = "@camille_r",
             readVisible = true, shorthand = false, peek = true, biometric = true, wipeOnFails = false, relayOnly = false,
             mutedCount = 1, devicesCount = 2, version = "1.0",
         ),
@@ -146,11 +149,11 @@ class B3CaptureTest {
         confirmWipe = false, onConfirmWipe = {},
     )
 
-    @Test fun n15_reglages() = shot("15-reglages") { settings() }
+    @Test fun n15_reglages() = shot("15-reglages", motion = true) { settings() }
 
     /** Réglages en entier (écran très haut) pour relire toutes les sections. */
     @Config(qualifiers = "fr-w412dp-h2600dp-xhdpi")
-    @Test fun n15b_reglages_complet() = shot("15b-reglages-complet") { settings() }
+    @Test fun n15b_reglages_complet() = shot("15b-reglages-complet", motion = true) { settings() }
 
     @Test fun n16_journal() = shot("16-journal-diagnostic") {
         Backdrop {

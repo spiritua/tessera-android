@@ -117,7 +117,7 @@ fun ShieldView(
 ) {
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.bouclier_2), style = TType.T33, modifier = Modifier.statusBarsPadding().padding(start = MargeCarte + Fib.S8, top = 21.dp))
+            Text(stringResource(R.string.bouclier), style = TType.T33, modifier = Modifier.statusBarsPadding().padding(start = MargeCarte + Fib.S8, top = 34.dp))
             Column(Modifier.padding(horizontal = MargeCarte).padding(top = Fib.S13)) {
                 ShieldHero(heroTitle, heroDetail)
                 Spacer(Modifier.height(Fib.S13))

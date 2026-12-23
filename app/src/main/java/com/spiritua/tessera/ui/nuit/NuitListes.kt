@@ -71,7 +71,7 @@ val MargeCarte = Fib.S13
 /** En-tête d'onglet : grand titre Garamond 33 et sous-titre facultatif (planches Cercles, Bouclier). */
 @Composable
 fun EnTeteOnglet(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = if (onBack != null) Fib.S8 else 21.dp)) {
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = if (onBack != null) 21.dp else 34.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             if (onBack != null) {
                 RoundIconButton(TIcons.Back, Tr.s(R.string.retour), modifier = Modifier.padding(start = 3.dp), onClick = onBack)
@@ -94,7 +94,7 @@ fun EnTeteOnglet(title: String, subtitle: String? = null, onBack: (() -> Unit)? 
 @Composable
 fun EnTeteRetour(title: String, subtitle: String? = null, onBack: (() -> Unit)?, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(top = Fib.S13, end = Fib.S8),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 34.dp, end = Fib.S8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) RoundIconButton(TIcons.Back, Tr.s(R.string.retour), modifier = Modifier.padding(start = 3.dp), onClick = onBack)

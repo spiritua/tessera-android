@@ -340,7 +340,11 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
     SettingsView(
         ui = ReglagesUi(
             name = account.handle.ifBlank { container.transport.label },
-            subtitle = if (account.handle.isNotBlank()) "@${account.handle} · ${container.transport.label}" else container.transport.label,
+            subtitle = when {
+                account.handle.isBlank() -> container.transport.label
+                container.transport.isRemote -> "@${account.handle}"
+                else -> "@${account.handle} · ${container.transport.label}"
+            },
             readVisible = account.readStatusVisible,
             shorthand = account.shorthandEnabled,
             peek = account.peekReveal,
