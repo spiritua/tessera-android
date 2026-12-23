@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Tessera — Créer la clé de modération (hors ligne)</title>
+<style>
+  :root { --bg:#0A0C0B; --card:#141716; --line:rgba(255,255,255,.08); --jade:#2ED3A0; --jade2:#5FE3B8; --or:#D8BE7A; --rouge:#FF6B6E; --txt:#F3F5F4; --txt2:#A4ABA7; --txt3:#88918C; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(900px 500px at 50% -10%, rgba(46,211,160,.10), transparent 70%), radial-gradient(900px 500px at 50% 110%, rgba(216,190,122,.07), transparent 70%), var(--bg); color:var(--txt); font: 16px/1.55 "Segoe UI", Inter, system-ui, -apple-system, sans-serif; min-height:100vh; }
+  main { max-width: 820px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 34px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 0 0 10px; }
+  .sous { color: var(--txt2); margin: 0 0 22px; }
+  .carte { background: linear-gradient(135deg, rgba(255,255,255,.055), rgba(255,255,255,0) 60%), var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 20px 22px; margin: 16px 0; box-shadow: 0 14px 28px rgba(0,0,0,.45); }
+  .num { display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:rgba(46,211,160,.14); color:var(--jade2); font-weight:700; margin-right:8px; font-size:14px; }
+  .alerte { border-color: rgba(255,107,110,.55); background: rgba(255,107,110,.08); }
+  .ok { border-color: rgba(46,211,160,.5); background: rgba(46,211,160,.07); }
+  .or { color: var(--or); }
+  .danger { color: var(--rouge); font-weight: 700; }
+  label.case { display:flex; gap:10px; align-items:flex-start; margin:8px 0; cursor:pointer; }
+  label.case input { margin-top:5px; width:18px; height:18px; accent-color: var(--jade); }
+  input[type=password], input[type=text] { width:100%; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:#0E1110; color:var(--txt); font-size:16px; margin:6px 0 10px; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 16px; padding: 12px 20px; cursor: pointer; background: linear-gradient(180deg, #5FE3B8 0%, #2ED3A0 55%); color: #04140E; box-shadow: 0 0 0 1px rgba(95,227,184,.5) inset, 0 6px 18px rgba(46,211,160,.25); }
+  button.second { background: #1C201E; color: var(--txt); box-shadow: 0 0 0 1px var(--line) inset; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .cle { font: 15px/1.4 Consolas, "Courier New", monospace; word-break: break-all; background:#0E1110; border:1px solid rgba(216,190,122,.4); border-radius:14px; padding:14px; color: var(--or); user-select: all; }
+  ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+  .petit { color: var(--txt3); font-size: 14px; }
+  .barre { height: 8px; border-radius: 6px; background:#1C201E; overflow:hidden; margin: 2px 0 8px; } .barre i { display:block; height:100%; width:0; background: var(--rouge); transition: width .3s; }
+  .cache { display: none; }
+  .ligne { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clé de modération</h1>
+  <p class="sous">Outil hors ligne de Tessera. Il crée la paire de clés qui permet de lire les signalements. Tout se passe dans ce navigateur : rien n'est envoyé nulle part.</p>
+
+  <div id="reseau" class="carte alerte">
+    <b class="danger">Internet est encore connecté.</b> Coupez-le avant de continuer : activez le <b>mode Avion</b> de Windows (ou débranchez le câble et coupez le Wi-Fi), puis revenez sur cette page.
+  </div>
+  <div id="pasCrypto" class="carte alerte cache">
+    <b class="danger">Ce navigateur ne permet pas la cryptographie nécessaire.</b> Ouvrez ce fichier avec Microsoft Edge, Google Chrome ou Firefox à jour.
+  </div>
+
+  <section class="carte">
+    <h2><span class="num">1</span>Avant de commencer</h2>
+    <label class="case"><input type="checkbox" class="pre"> <span>J'ai <b>coupé internet</b> (mode Avion).</span></label>
+    <label class="case"><input type="checkbox" class="pre"> <span>J'ai <b>deux clés USB</b> sous la main (une copie sur chacune).</span></label>
+    <label class="case"><input type="checkbox" class="pre"> <span>J'ai une <b>feuille de papier</b> et un stylo pour écrire la phrase de passe.</span></label>
+    <label class="case"><input type="checkbox" class="pre"> <span>Personne ne regarde mon écran.</span></label>
+  </section>
+
+  <section class="carte">
+    <h2><span class="num">2</span>Choisir la phrase de passe</h2>
+    <p>Elle protège la clé privée si quelqu'un trouve une clé USB. <b>Au moins 16 caractères</b> ; le mieux : <b>5 ou 6 mots sans rapport entre eux</b>, séparés par des espaces (n'utilisez pas une citation, une chanson ou une date de naissance). Écrivez-la sur le papier, rangé <b>ailleurs</b> que les clés USB.</p>
+    <p class="petit">Sans la phrase de passe, la clé est inutilisable : personne (ni Claude, ni Google) ne pourra la retrouver.</p>
+    <input id="p1" type="password" autocomplete="new-password" placeholder="Phrase de passe" spellcheck="false">
+    <div class="barre"><i id="force"></i></div>
+    <div id="forceTxt" class="petit">16 caractères au moins.</div>
+    <input id="p2" type="password" autocomplete="new-password" placeholder="Retapez la phrase de passe" spellcheck="false">
+    <label class="case"><input id="voir" type="checkbox"> <span class="petit">Afficher la phrase de passe</span></label>
+  </section>
+
+  <section class="carte">
+    <h2><span class="num">3</span>Créer la clé</h2>
+    <p class="petit">Le chiffrement prend quelques secondes.</p>
+    <div class="ligne"><button id="generer" disabled>Créer la clé de modération</button> <span id="etat" class="petit"></span></div>
+  </section>
+
+  <section id="resultat" class="carte ok cache">
+    <h2><span class="num">4</span>C'est fait</h2>
+    <p><b>Clé publique</b> (pas secrète) — à envoyer à Claude ou à coller dans <code>ModerationKey.PUBLIC_KEY_B64</code> :</p>
+    <div id="pub" class="cle"></div>
+    <div class="ligne" style="margin-top:10px"><button id="copier" class="second">Copier la clé publique</button> <span id="copie" class="petit"></span></div>
+    <p class="petit">Repère de la clé (champ « k » des signalements) : <span id="k" class="or"></span></p>
+    <p id="verif"></p>
+    <p><b>Clé privée</b> : le fichier <b id="nom"></b> vient d'être téléchargé (dossier <b>Téléchargements</b>). <button id="encore" class="second">Le télécharger encore</button></p>
+  </section>
+
+  <section id="apres" class="carte cache">
+    <h2><span class="num">5</span>À faire tout de suite</h2>
+    <ol>
+      <li>Ouvrez le dossier <b>Téléchargements</b> et <b>copiez</b> le fichier <span class="or" id="nom2"></span> sur la <b>clé USB n° 1</b>.</li>
+      <li>Copiez-le aussi sur la <b>clé USB n° 2</b>. Ouvrez la clé USB n° 2 et vérifiez que le fichier y est.</li>
+      <li><b>Supprimez</b> le fichier du dossier Téléchargements, puis <b>videz la Corbeille</b>. Attention : si votre dossier Téléchargements est synchronisé avec <b>OneDrive</b>, le fichier y est peut-être déjà parti : supprimez-le aussi dans OneDrive (et dans sa corbeille).</li>
+      <li>Rangez les deux clés USB dans <b>deux endroits différents</b> (par exemple chez vous et chez une personne de confiance), et le papier de la phrase de passe dans un troisième.</li>
+      <li>Fermez cette page, puis réactivez internet.</li>
+    </ol>
+    <p class="danger">Ne jamais :</p>
+    <ul>
+      <li>envoyer la clé privée ou la phrase de passe à qui que ce soit (ni par e-mail, ni WhatsApp, ni à Claude ou une autre IA) ;</li>
+      <li>la mettre dans un cloud (OneDrive, Google Drive, iCloud, Dropbox…) ou dans le dépôt GitHub ;</li>
+      <li>la garder sur l'ordinateur de tous les jours.</li>
+    </ul>
+    <p class="petit">Perdre les deux copies (ou la phrase de passe) = ne plus pouvoir lire les signalements déjà reçus : il faudrait créer une nouvelle clé et publier une nouvelle version de l'appli. Si la clé privée a pu être volée, faites de même au plus vite (rotation : voir docs/MODERATION.md § 3).</p>
+    <p class="petit">Pour lire un signalement plus tard : ouvrez <b>lire-signalement.html</b> (même dossier), toujours hors ligne.</p>
+  </section>
+</main>
+
+<script id="tessera-crypto">
+// <<< crypto.js (copie générée par construire.py : ne pas modifier ici)
+/*
+ * Tessera — cryptographie des outils de modération hors ligne (generer-cle.html, lire-signalement.html).
+ * SOURCE UNIQUE : ce fichier est recopié tel quel dans les deux pages par tools/moderation/web/construire.py
+ * (les pages doivent fonctionner seules, en double-cliquant, sans aucun fichier à côté ni réseau).
+ *
+ * Formats (identiques à l'appli et aux scripts Python) :
+ *  - Clé de modération : X25519 brute (32 octets). Publique en base64 → ModerationKey.PUBLIC_KEY_B64.
+ *  - Preuves « TSV1 » (moderation/EvidenceSealer.kt, tessera_preuves.py) :
+ *      "TSV1" ‖ k(8) ‖ eph(32) ‖ nonce(12) ‖ AES-256-GCM(HKDF-SHA256(X25519(eph, mod), eph ‖ mod,
+ *      "tessera/moderation/v1"), nonce, JSON ‖ 0x80 ‖ 0x00…, aad = "TSV1" ‖ k ‖ eph)
+ *  - Engagements d'expéditeur (moderation/Franking.kt, tessera_franking.py) : XEdDSA sur
+ *      "tessera/franking/v1\n" ‖ expéditeur ‖ "\n" ‖ destinataire ‖ "\n" ‖ id ‖ "\n" ‖ date ‖ "\n" ‖ HMAC(fk, empreinte)
+ *  - Fichier de clé privée « tessera-cle-moderation » v1 (tessera_cle.py) : JSON,
+ *      clé = PBKDF2-HMAC-SHA256(phrase NFC, sel 16 o, 1 000 000 itérations, 32 o)
+ *      ct  = AES-256-GCM(clé, nonce 12 o, privée brute 32 o, aad = "tessera/cle-moderation/v1\n" ‖ pub base64)
+ *    Lit aussi l'ancien format PEM PKCS#8 chiffré (PBES2) de generer_cle.py.
+ *
+ * X25519 et Ed25519 sont implémentés ici (BigInt) : pas de dépendance au support X25519 du navigateur.
+ * WebCrypto ne sert qu'aux primitives standard (SHA, HMAC, HKDF, PBKDF2, AES-GCM/CBC, aléa).
+ * Ces calculs ne sont pas à temps constant : acceptable sur un ordinateur hors ligne utilisé par une seule personne.
+ */
+"use strict";
+const TM = (() => {
+  const subtle = globalThis.crypto.subtle;
+  const te = new TextEncoder();
+  const td = new TextDecoder("utf-8", { fatal: true });
+  const P = 2n ** 255n - 19n;
+  const L = 2n ** 252n + 27742317777372353535851937790883648493n;
+  const ITERATIONS = 1000000;
+  const KEYFILE_FORMAT = "tessera-cle-moderation";
+  const KEYFILE_AAD = "tessera/cle-moderation/v1\n";
+  const MAGIC = te.encode("TSV1");
+  const INFO = te.encode("tessera/moderation/v1");
+  const OVERHEAD = 4 + 8 + 32 + 12 + 16;
+  const SIZES = [16384, 65536, 262144, 786432];
+  const FRANK_DOMAIN = "tessera/franking/v1\n";
+
+  // ---------- outils ----------
+  const concat = (...a) => {
+    const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0));
+    let o = 0;
+    for (const x of a) { out.set(x, o); o += x.length; }
+    return out;
+  };
+  const equal = (a, b) => {
+    if (a.length !== b.length) return false;
+    let d = 0;
+    for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+    return d === 0;
+  };
+  const b64 = (u8) => {
+    let s = "";
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const unb64 = (s) => {
+    const clean = String(s).replace(/[\s]/g, "").replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(clean);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  const hex = (u8) => Array.from(u8, (x) => x.toString(16).padStart(2, "0")).join("");
+  const random = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+  const mod = (a, m = P) => { const r = a % m; return r >= 0n ? r : r + m; };
+  const pow = (b, e, m = P) => {
+    let r = 1n; b = mod(b, m);
+    while (e > 0n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; e >>= 1n; }
+    return r;
+  };
+  const inv = (a) => pow(a, P - 2n);
+  const le2n = (b) => { let n = 0n; for (let i = b.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(b[i]); return n; };
+  const n2le = (n, len = 32) => { const o = new Uint8Array(len); for (let i = 0; i < len; i++) { o[i] = Number(n & 255n); n >>= 8n; } return o; };
+
+  // ---------- hachages (WebCrypto) ----------
+  const sha256 = async (d) => new Uint8Array(await subtle.digest("SHA-256", d));
+  const sha512 = async (d) => new Uint8Array(await subtle.digest("SHA-512", d));
+  const hmac256 = async (key, data) => {
+    const k = await subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return new Uint8Array(await subtle.sign("HMAC", k, data));
+  };
+  const hkdf256 = async (ikm, salt, info, len) => {
+    const k = await subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+    return new Uint8Array(await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, k, len * 8));
+  };
+  const pbkdf2 = async (pass, salt, iterations, hash = "SHA-256", len = 32) => {
+    const k = await subtle.importKey("raw", pass, "PBKDF2", false, ["deriveBits"]);
+    return new Uint8Array(await subtle.deriveBits({ name: "PBKDF2", hash, salt, iterations }, k, len * 8));
+  };
+  const gcm = async (key, nonce, data, aad, decrypt) => {
+    const k = await subtle.importKey("raw", key, "AES-GCM", false, [decrypt ? "decrypt" : "encrypt"]);
+    const p = { name: "AES-GCM", iv: nonce, additionalData: aad, tagLength: 128 };
+    return new Uint8Array(await (decrypt ? subtle.decrypt(p, k, data) : subtle.encrypt(p, k, data)));
+  };
+
+  // ---------- X25519 (RFC 7748) ----------
+  const BASE9 = n2le(9n);
+  function x25519(scalar, u) {
+    const k = Uint8Array.from(scalar);
+    k[0] &= 248; k[31] &= 127; k[31] |= 64;
+    const uu = Uint8Array.from(u); uu[31] &= 127;
+    const s = le2n(k), x1 = mod(le2n(uu));
+    let x2 = 1n, z2 = 0n, x3 = x1, z3 = 1n, swap = 0n;
+    for (let t = 254; t >= 0; t--) {
+      const kt = (s >> BigInt(t)) & 1n;
+      swap ^= kt;
+      if (swap) { [x2, x3] = [x3, x2]; [z2, z3] = [z3, z2]; }
+      swap = kt;
+      const A = mod(x2 + z2), AA = (A * A) % P, B = mod(x2 - z2), BB = (B * B) % P, E = mod(AA - BB);
+      const C = mod(x3 + z3), D = mod(x3 - z3), DA = (D * A) % P, CB = (C * B) % P;
+      x3 = mod((DA + CB) * (DA + CB));
+      z3 = mod(x1 * mod((DA - CB) * (DA - CB)));
+      x2 = (AA * BB) % P;
+      z2 = mod(E * (AA + 121665n * E));
+    }
+    if (swap) { [x2, x3] = [x3, x2]; [z2, z3] = [z3, z2]; }
+    return n2le(mod(x2 * inv(z2)));
+  }
+  const publicFromPrivate = (priv) => x25519(priv, BASE9);
+  const keyId = async (pub) => (await sha256(pub)).slice(0, 8);
+
+  // ---------- Ed25519 : vérification seule (RFC 8032) ----------
+  const Dc = mod(-121665n * inv(121666n));
+  const SQRT_M1 = pow(2n, (P - 1n) / 4n);
+  function recoverX(y, sign) {
+    if (y >= P) return null;
+    const x2 = mod((y * y - 1n) * inv(Dc * y * y + 1n));
+    if (x2 === 0n) return sign ? null : 0n;
+    let x = pow(x2, (P + 3n) / 8n);
+    if (mod(x * x - x2) !== 0n) x = (x * SQRT_M1) % P;
+    if (mod(x * x - x2) !== 0n) return null;
+    if ((x & 1n) !== BigInt(sign)) x = P - x;
+    return x;
+  }
+  const ptAdd = (p, q) => {
+    const A = mod((p[1] - p[0]) * (q[1] - q[0])), B = mod((p[1] + p[0]) * (q[1] + q[0]));
+    const C = mod(p[3] * 2n * Dc * q[3]), D = mod(p[2] * 2n * q[2]);
+    const E = B - A, F = D - C, G = D + C, H = B + A;
+    return [mod(E * F), mod(G * H), mod(F * G), mod(E * H)];
+  };
+  const ptMul = (s, p) => {
+    let q = [0n, 1n, 1n, 0n];
+    while (s > 0n) { if (s & 1n) q = ptAdd(q, p); p = ptAdd(p, p); s >>= 1n; }
+    return q;
+  };
+  const ptEncode = (p) => {
+    const zi = inv(p[2]), x = mod(p[0] * zi), y = mod(p[1] * zi);
+    const b = n2le(y); b[31] |= Number(x & 1n) << 7;
+    return b;
+  };
+  const ptDecode = (b) => {
+    if (b.length !== 32) return null;
+    const c = Uint8Array.from(b); const sign = c[31] >> 7; c[31] &= 127;
+    const y = le2n(c), x = recoverX(y, sign);
+    return x === null ? null : [x, y, 1n, mod(x * y)];
+  };
+  const By = mod(4n * inv(5n));
+  const BP = [recoverX(By, 0), By, 1n, mod(recoverX(By, 0) * By)];
+  async function ed25519Verify(pub, msg, sig) {
+    if (sig.length !== 64) return false;
+    const A = ptDecode(pub); if (!A) return false;
+    const R = sig.slice(0, 32), s = le2n(sig.slice(32));
+    if (s >= L) return false;
+    const h = mod(le2n(await sha512(concat(R, pub, msg))), L);
+    const negA = [mod(-A[0]), A[1], A[2], mod(-A[3])];
+    return equal(ptEncode(ptAdd(ptMul(s, BP), ptMul(h, negA))), R);
+  }
+  /** XEdDSA (libsignal) : clé 0x05 ‖ u (Montgomery) → Edwards, bit de signe dans l'octet 63 de la signature. */
+  async function xeddsaVerify(identityKey, message, signature) {
+    if (identityKey.length !== 33 || identityKey[0] !== 0x05 || signature.length !== 64) return false;
+    const u = mod(le2n(identityKey.slice(1)));
+    if (mod(u + 1n) === 0n) return false;
+    const y = mod((u - 1n) * inv(u + 1n));
+    const a = n2le(y);
+    a[31] = (a[31] & 0x7f) | (signature[63] & 0x80);
+    const sig = Uint8Array.from(signature); sig[63] &= 0x7f;
+    return ed25519Verify(a, message, sig);
+  }
+
+  // ---------- engagements d'expéditeur ----------
+  async function frankDigest(kind, text, media) {
+    const parts = [te.encode(kind), new Uint8Array([0])];
+    if (text != null) parts.push(te.encode(text));
+    if (media != null) parts.push(await sha256(media));
+    return sha256(concat(...parts));
+  }
+  async function frankStatement(sender, recipient, cid, at, fk, dig) {
+    const c = await hmac256(fk, dig);
+    return concat(te.encode(FRANK_DOMAIN + sender + "\n" + recipient + "\n" + cid + "\n" + at + "\n"), c);
+  }
+  /** « valide », « invalide », « invalide (contenu absent) » ou « absent » (comme tessera_franking.verifier_message). */
+  async function verifyMessage(doc, m, media) {
+    const raw = m.franking;
+    if (!raw) return "absent";
+    try {
+      const tag = JSON.parse(raw);
+      const kind = String(m.kind || "").toLowerCase();
+      let dig;
+      if (kind === "text") dig = await frankDigest("text", m.text || "", null);
+      else if (["image", "voice", "file"].includes(kind) && media) dig = await frankDigest(kind, null, media);
+      else return "invalide (contenu absent)";
+      const at = typeof tag.at === "number" ? String(Math.trunc(tag.at)) : String(BigInt(tag.at));
+      const st = await frankStatement(doc.target, doc.reporter, tag.cid, at, unb64(tag.fk), dig);
+      return (await xeddsaVerify(unb64(doc.targetIdentity || ""), st, unb64(tag.sig))) ? "valide" : "invalide";
+    } catch (e) {
+      return "invalide";
+    }
+  }
+
+  // ---------- fichier de clé privée ----------
+  const normPass = (p) => te.encode(String(p).normalize("NFC"));
+  async function generateKeyPair() {
+    const priv = random(32);
+    return { priv, pub: publicFromPrivate(priv) };
+  }
+  async function makeKeyFile(priv, passphrase, iterations = ITERATIONS) {
+    const pub = publicFromPrivate(priv);
+    const salt = random(16), nonce = random(12);
+    const key = await pbkdf2(normPass(passphrase), salt, iterations);
+    const ct = await gcm(key, nonce, priv, te.encode(KEYFILE_AAD + b64(pub)), false);
+    key.fill(0);
+    return JSON.stringify({
+      format: KEYFILE_FORMAT, v: 1,
+      avertissement: "CLÉ PRIVÉE de modération Tessera (chiffrée par phrase de passe). Ne jamais la partager, l'envoyer ni la mettre dans un cloud.",
+      pub: b64(pub), k: hex(await keyId(pub)),
+      kdf: "PBKDF2-HMAC-SHA256", iterations, salt: b64(salt), chiffrement: "AES-256-GCM", nonce: b64(nonce), ct: b64(ct),
+      creee: new Date().toISOString(),
+    }, null, 2) + "\n";
+  }
+
+  // DER minimal (PKCS#8 chiffré de l'ancien generer_cle.py)
+  function der(buf, pos = 0) {
+    const tag = buf[pos]; let len = buf[pos + 1], off = pos + 2;
+    if (len & 0x80) { const n = len & 0x7f; len = 0; for (let i = 0; i < n; i++) len = len * 256 + buf[off + i]; off += n; }
+    if (off + len > buf.length) throw new Error("DER tronqué");
+    return { tag, start: off, end: off + len, next: off + len, body: buf.subarray(off, off + len) };
+  }
+  function derChildren(buf, node) {
+    const out = []; let p = node.start;
+    while (p < node.end) { const c = der(buf, p); out.push(c); p = c.next; }
+    return out;
+  }
+  const oidHex = (n) => hex(n.body);
+  const OID = {
+    pbes2: "2a864886f70d01050d", pbkdf2: "2a864886f70d01050c", x25519: "2b656e",
+    sha1: "2a864886f70d0207", sha256: "2a864886f70d0209", sha384: "2a864886f70d020a", sha512: "2a864886f70d020b",
+    aes128: "608648016503040102", aes192: "608648016503040116", aes256: "60864801650304012a",
+  };
+  function x25519FromPkcs8(d) {
+    const top = der(d); const kids = derChildren(d, top);
+    const alg = derChildren(d, kids[1]);
+    if (oidHex(alg[0]) !== OID.x25519) throw new Error("ce n'est pas une clé X25519");
+    const inner = der(kids[2].body);
+    if (inner.tag !== 0x04 || inner.body.length !== 32) throw new Error("clé X25519 mal formée");
+    return Uint8Array.from(inner.body);
+  }
+  async function readPem(text, passphrase) {
+    const m = /-----BEGIN ([A-Z ]+)-----([\s\S]+?)-----END \1-----/.exec(text);
+    if (!m) throw new Error("fichier PEM illisible");
+    const d = unb64(m[2]);
+    if (m[1] === "PRIVATE KEY") return x25519FromPkcs8(d);
+    if (m[1] !== "ENCRYPTED PRIVATE KEY") throw new Error("type PEM inattendu : " + m[1]);
+    const top = der(d); const [algId, enc] = derChildren(d, top);
+    const [oid, params] = derChildren(d, algId);
+    if (oidHex(oid) !== OID.pbes2) throw new Error("chiffrement PEM non pris en charge (PBES2 attendu)");
+    const [kdf, cipher] = derChildren(d, params);
+    const [kdfOid, kdfParams] = derChildren(d, kdf);
+    if (oidHex(kdfOid) !== OID.pbkdf2) throw new Error("dérivation PEM non prise en charge (PBKDF2 attendu)");
+    const kp = derChildren(d, kdfParams);
+    const salt = kp[0].body; const iter = Number(le2n(Uint8Array.from(kp[1].body).reverse()));
+    let hash = "SHA-1";
+    for (const c of kp.slice(2)) if (c.tag === 0x30) {
+      const h = oidHex(derChildren(d, c)[0]);
+      hash = { [OID.sha1]: "SHA-1", [OID.sha256]: "SHA-256", [OID.sha384]: "SHA-384", [OID.sha512]: "SHA-512" }[h];
+      if (!hash) throw new Error("fonction de hachage PEM inconnue");
+    }
+    const [cOid, iv] = derChildren(d, cipher);
+    const klen = { [OID.aes128]: 16, [OID.aes192]: 24, [OID.aes256]: 32 }[oidHex(cOid)];
+    if (!klen) throw new Error("algorithme PEM non pris en charge (AES-CBC attendu)");
+    const key = await pbkdf2(normPass(passphrase), salt, iter, hash, klen);
+    const k = await subtle.importKey("raw", key, "AES-CBC", false, ["decrypt"]);
+    let plain;
+    try { plain = new Uint8Array(await subtle.decrypt({ name: "AES-CBC", iv: iv.body }, k, enc.body)); }
+    catch (e) { throw new Error("phrase de passe incorrecte"); }
+    try { return x25519FromPkcs8(plain); } catch (e) { throw new Error("phrase de passe incorrecte"); }
+  }
+  /** Ouvre un fichier de clé (JSON v1 ou PEM). Renvoie { priv, pub, k }. Erreur claire si la phrase est fausse. */
+  async function openKeyFile(text, passphrase) {
+    let priv;
+    const t = String(text).trim();
+    if (t.startsWith("{")) {
+      let j;
+      try { j = JSON.parse(t); } catch (e) { throw new Error("fichier de clé illisible"); }
+      if (j.format !== KEYFILE_FORMAT || j.v !== 1) throw new Error("ce fichier n'est pas une clé de modération Tessera");
+      if (j.kdf !== "PBKDF2-HMAC-SHA256" || !(j.iterations >= 100000)) throw new Error("paramètres de clé non pris en charge");
+      const key = await pbkdf2(normPass(passphrase), unb64(j.salt), j.iterations);
+      try { priv = await gcm(key, unb64(j.nonce), unb64(j.ct), te.encode(KEYFILE_AAD + j.pub), true); }
+      catch (e) { throw new Error("phrase de passe incorrecte (ou fichier modifié)"); }
+      finally { key.fill(0); }
+      if (priv.length !== 32 || !equal(publicFromPrivate(priv), unb64(j.pub))) throw new Error("fichier de clé incohérent");
+    } else if (t.startsWith("-----BEGIN")) {
+      priv = await readPem(t, passphrase);
+    } else {
+      throw new Error("ce fichier n'est pas une clé de modération Tessera");
+    }
+    const pub = publicFromPrivate(priv);
+    return { priv, pub, k: hex(await keyId(pub)) };
+  }
+
+  // ---------- preuves TSV1 ----------
+  async function openEvidence(priv, sealed) {
+    const pub = publicFromPrivate(priv);
+    if (sealed.length <= OVERHEAD || !equal(sealed.subarray(0, 4), MAGIC)) throw new Error("ce fichier n'est pas un signalement Tessera (format TSV1 attendu)");
+    const kid = sealed.slice(4, 12);
+    if (!equal(kid, await keyId(pub))) throw new Error("signalement scellé pour une AUTRE clé de modération (repère " + hex(kid) + ", votre clé : " + hex(await keyId(pub)) + ")");
+    const eph = sealed.slice(12, 44), nonce = sealed.slice(44, 56);
+    const shared = x25519(priv, eph);
+    if (shared.every((x) => x === 0)) throw new Error("clé éphémère invalide");
+    const key = await hkdf256(shared, concat(eph, pub), INFO, 32);
+    shared.fill(0);
+    let padded;
+    try { padded = await gcm(key, nonce, sealed.slice(56), sealed.slice(0, 44), true); }
+    catch (e) { throw new Error("signalement altéré ou illisible (échec de l'authentification AES-GCM)"); }
+    finally { key.fill(0); }
+    let i = padded.length - 1;
+    while (i >= 0 && padded[i] === 0) i--;
+    if (i < 0 || padded[i] !== 0x80) throw new Error("remplissage invalide");
+    return padded.slice(0, i);
+  }
+  /** Ouvre et analyse : document + pour chaque message, engagement et pièce jointe décodée. */
+  async function readReport(priv, sealed) {
+    const doc = JSON.parse(td.decode(await openEvidence(priv, sealed)));
+    const messages = [];
+    for (const m of doc.messages || []) {
+      const media = m.media ? unb64(m.media) : null;
+      messages.push({ ...m, media: undefined, mediaBytes: media, engagement: await verifyMessage(doc, m, media) });
+    }
+    return { doc, messages };
+  }
+  /** Seulement pour les tests : scelle comme l'appli (EvidenceSealer.seal). */
+  async function sealEvidence(modPub, plain) {
+    const target = SIZES.find((s) => s - OVERHEAD >= plain.length + 1);
+    if (!target) throw new Error("trop volumineux");
+    const padded = new Uint8Array(target - OVERHEAD); padded.set(plain); padded[plain.length] = 0x80;
+    const e = random(32), eph = publicFromPrivate(e);
+    const shared = x25519(e, modPub);
+    const header = concat(MAGIC, await keyId(modPub), eph);
+    const key = await hkdf256(shared, concat(eph, modPub), INFO, 32);
+    const nonce = random(12);
+    return concat(header, nonce, await gcm(key, nonce, padded, header, false));
+  }
+
+  return {
+    ITERATIONS, b64, unb64, hex, x25519, publicFromPrivate, keyId, ed25519Verify, xeddsaVerify, frankDigest,
+    frankStatement, verifyMessage, generateKeyPair, makeKeyFile, openKeyFile, openEvidence, readReport, sealEvidence,
+  };
+})();
+if (typeof module !== "undefined") module.exports = TM;
+// >>> crypto.js
+</script>
+<script>
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ok = !!(window.crypto && crypto.subtle && crypto.getRandomValues && window.BigInt);
+  if (!ok) $("pasCrypto").classList.remove("cache");
+  const reseau = () => $("reseau").classList.toggle("cache", !navigator.onLine);
+  addEventListener("online", reseau); addEventListener("offline", reseau); reseau();
+
+  let fichier = null, nom = "";
+  const verifier = () => {
+    const a = $("p1").value, b = $("p2").value;
+    const n = [...a].length;
+    const pct = Math.min(100, n / 30 * 100);
+    $("force").style.width = pct + "%";
+    $("force").style.background = n < 16 ? "#FF6B6E" : n < 24 ? "#D8BE7A" : "#2ED3A0";
+    $("forceTxt").textContent = n < 16 ? `Trop courte : ${n} / 16 caractères au moins.` : n < 24 ? "Correcte. Plus longue serait encore mieux." : "Très bien.";
+    const pre = [...document.querySelectorAll(".pre")].every((c) => c.checked);
+    $("generer").disabled = !(ok && pre && n >= 16 && a === b && !fichier);
+    $("etat").textContent = !pre ? "Cochez les 4 cases de l'étape 1." : n >= 16 && a !== b ? "Les deux phrases sont différentes." : "";
+  };
+  for (const el of document.querySelectorAll(".pre, #p1, #p2")) el.addEventListener("input", verifier);
+  $("voir").addEventListener("change", (e) => { $("p1").type = $("p2").type = e.target.checked ? "text" : "password"; });
+
+  const telecharger = () => {
+    const url = URL.createObjectURL(new Blob([fichier], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
+  $("generer").addEventListener("click", async () => {
+    $("generer").disabled = true;
+    $("etat").textContent = "Création et chiffrement en cours…";
+    try {
+      const phrase = $("p1").value;
+      const { priv, pub } = await TM.generateKeyPair();
+      fichier = await TM.makeKeyFile(priv, phrase);
+      // Vérification immédiate : le fichier se rouvre avec la phrase et redonne la même clé.
+      const relu = await TM.openKeyFile(fichier, phrase);
+      const pareil = TM.hex(relu.priv) === TM.hex(priv) && TM.b64(relu.pub) === TM.b64(pub);
+      priv.fill(0); relu.priv.fill(0);
+      if (!pareil) throw new Error("la vérification du fichier a échoué");
+      const k = TM.hex(await TM.keyId(pub));
+      nom = `cle-moderation-tessera-${k}.json`;
+      $("pub").textContent = TM.b64(pub);
+      $("k").textContent = k;
+      $("nom").textContent = $("nom2").textContent = nom;
+      $("verif").innerHTML = '<b style="color:#5FE3B8">Vérification : OK.</b> Le fichier se rouvre avec votre phrase de passe.';
+      $("p1").value = $("p2").value = "";
+      telecharger();
+      $("resultat").classList.remove("cache"); $("apres").classList.remove("cache");
+      $("etat").textContent = "";
+      $("resultat").scrollIntoView({ behavior: "smooth" });
+    } catch (e) {
+      fichier = null;
+      $("etat").textContent = "Erreur : " + e.message;
+      verifier();
+    }
+  });
+  $("encore").addEventListener("click", telecharger);
+  $("copier").addEventListener("click", async () => {
+    const t = $("pub").textContent;
+    try { await navigator.clipboard.writeText(t); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($("pub")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); }
+    $("copie").textContent = "Copiée.";
+  });
+  verifier();
+})();
+</script>
+</body>
+</html>

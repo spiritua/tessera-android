@@ -1,0 +1,29 @@
+# Outils hors ligne de modération : pages HTML (generer-cle.html, lire-signalement.html) et scripts Python.
+name: Outils de modération
+on:
+  push:
+    paths: ['tools/moderation/**', 'app/src/main/java/com/spiritua/tessera/moderation/**', '.github/workflows/outils-moderation.yml']
+  pull_request:
+    paths: ['tools/moderation/**', 'app/src/main/java/com/spiritua/tessera/moderation/**']
+jobs:
+  bout-en-bout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet cryptography
+      - name: Pages à jour de web/crypto.js
+        run: python -I tools/moderation/web/construire.py --verifier
+      - name: Formats Python
+        run: |
+          python -I tools/moderation/test_preuves.py
+          python -I tools/moderation/test_franking.py
+      - name: Bout en bout (page → Python → appli → page)
+        run: node tools/moderation/tests/test_pages.mjs
+        env:
+          PYTHON: python

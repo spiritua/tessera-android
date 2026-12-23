@@ -9,7 +9,7 @@ import java.util.Base64
  * Clé PUBLIQUE de modération embarquée dans l'appli (X25519 brute, 32 octets, base64).
  *
  * La clé PRIVÉE n'existe pas dans ce dépôt ni sur aucun serveur : Boris la génère HORS LIGNE et la
- * garde hors ligne (docs/MODERATION.md, tools/moderation/generer_cle.py). Tant que [PUBLIC_KEY_B64]
+ * garde hors ligne (docs/MODERATION.md ; page tools/moderation/generer-cle.html ou script generer_cle.py). Tant que [PUBLIC_KEY_B64]
  * est vide, les signalements partent SANS preuves (l'écran le dit) : on n'envoie jamais de contenu
  * pour une clé que personne ne détient.
  *
@@ -17,7 +17,7 @@ import java.util.Base64
  * 8 premiers octets de SHA-256(clé), pour savoir quelle clé privée l'ouvre.
  */
 object ModerationKey {
-    /** À remplir par Boris : sortie de tools/moderation/generer_cle.py (ligne « Clé publique »). */
+    /** À remplir par Boris : « Clé publique » affichée par tools/moderation/generer-cle.html (ou generer_cle.py). */
     const val PUBLIC_KEY_B64 = ""
 
     fun publicKey(): ByteArray? =

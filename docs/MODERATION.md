@@ -25,14 +25,30 @@ Contenu des preuves (JSON) : version, uid et pseudo du signaleur, uid, pseudo et
 
 La clé privée **n'existe nulle part** dans ce dépôt, sur GitHub, sur Firebase ou chez Claude. Tant que `ModerationKey.PUBLIC_KEY_B64` est vide, l'appli envoie les signalements **sans preuves** et le dit à l'écran.
 
-1. Sur un ordinateur **déconnecté du réseau** (idéal : système « live » sur clé USB, ex. Tails), avec Python 3 et la bibliothèque `cryptography` installée avant de couper le réseau :
-   ```
-   python3 tools/moderation/generer_cle.py /media/usb1/cle_moderation.pem
-   ```
-   Le script demande une **phrase de passe** (16 caractères ou plus) et écrit la clé privée chiffrée (PKCS#8). Il affiche la clé publique (base64, 32 octets) et son repère `k`.
-2. Copier le fichier `.pem` sur **une 2e clé USB** chiffrée, rangée ailleurs. Noter la phrase de passe sur papier, rangé à part. Perdre la clé privée = ne plus pouvoir lire les preuves déjà reçues.
-3. Copier la clé **publique** dans `app/src/main/java/com/spiritua/tessera/moderation/ModerationKey.kt` (`PUBLIC_KEY_B64`), committer, publier une version de l'appli. La clé publique n'est pas secrète.
-4. **Rotation** (clé compromise, ou tous les 2 ans) : générer une nouvelle paire, remplacer la clé publique, garder l'ancienne clé privée tant que des signalements portant son `k` existent (12 mois).
+### Méthode simple (Windows, sans Python) : `tools/moderation/generer-cle.html`
+
+Page autonome : aucune ressource externe, aucun réseau (politique de sécurité du contenu `connect-src 'none'`), fonctionne en double-cliquant le fichier (Edge, Chrome ou Firefox à jour).
+
+1. Copier `generer-cle.html` et `lire-signalement.html` sur une clé USB (depuis GitHub : bouton « Download raw file » de chaque fichier).
+2. **Couper internet** (mode Avion), double-cliquer `generer-cle.html`. La page affiche un bandeau rouge tant que le navigateur se croit en ligne.
+3. Cocher les 4 cases, choisir une **phrase de passe** de 16 caractères ou plus (idéal : 5 ou 6 mots sans rapport), l'écrire sur papier.
+4. « Créer la clé de modération » : la page génère la paire X25519, chiffre la clé privée, **rouvre le fichier pour le vérifier**, télécharge `cle-moderation-tessera-<k>.json` et affiche la **clé publique** (base64, 32 octets) avec un bouton « Copier ».
+5. Copier le fichier sur **deux clés USB** rangées à deux endroits différents ; le supprimer de Téléchargements, vider la Corbeille (et OneDrive si Téléchargements y est synchronisé). Ne jamais l'envoyer ni le mettre dans un cloud.
+6. Envoyer la **clé publique** (pas secrète) à Claude, ou la coller dans `app/src/main/java/com/spiritua/tessera/moderation/ModerationKey.kt` (`PUBLIC_KEY_B64`), committer, publier une version de l'appli.
+
+Format du fichier de clé (`tools/moderation/tessera_cle.py`, `web/crypto.js`) : JSON `tessera-cle-moderation` v1, clé de chiffrement = PBKDF2-HMAC-SHA256 (phrase normalisée NFC, sel 16 octets, **1 000 000 itérations**), clé privée brute chiffrée en **AES-256-GCM** avec, en données associées, la clé publique (une substitution est détectée).
+
+### Méthode Python (Linux / Tails)
+
+```
+python3 tools/moderation/generer_cle.py /media/usb1/cle_moderation.json
+```
+
+Même format que la page. L'ancien format PEM (PKCS#8 de `cryptography`, seulement 2 048 itérations PBKDF2) reste lisible par les deux outils, mais ne doit plus être produit.
+
+### Perte, vol, rotation
+
+Perdre la clé privée (ou la phrase) = ne plus pouvoir lire les preuves déjà reçues. **Rotation** (clé compromise, ou tous les 2 ans) : générer une nouvelle paire, remplacer la clé publique, garder l'ancienne clé privée tant que des signalements portant son `k` existent (12 mois).
 
 ## 4. Lire un signalement (client de modération)
 
@@ -40,7 +56,9 @@ Le « client modérateur » est un ensemble de scripts sur l'ordinateur de modé
 
 1. Créer un **compte de service** dédié dans Google Cloud (*IAM → Comptes de service*), avec le seul rôle **« Utilisateur Cloud Datastore »** (lecture/écriture Firestore) ; télécharger sa clé JSON sur l'ordinateur de modération, chiffrée au repos. Elle donne accès à toute la base : ne jamais la publier, la révoquer en cas de doute.
 2. Exporter : `python3 tools/moderation/purger_signalements.py --exporter signalements/` → `<rid>.json` (méta-données) et `<rid>.bin` (preuves scellées).
-3. Sur la machine hors ligne : `python3 tools/moderation/ouvrir_signalement.py cle_moderation.pem signalements/<rid>.bin sortie/` → affiche motif, commentaire, messages, et écrit les pièces jointes.
+3. Sur la machine hors ligne, au choix :
+   - **sans Python** : double-cliquer `tools/moderation/lire-signalement.html`, choisir le fichier de clé, taper la phrase de passe, puis choisir un ou plusieurs `<rid>.bin` (ou coller le champ `ev` en base64). La page affiche motif, commentaire, signaleur, personne signalée et sa clé d'identité, chaque message avec son **engagement** (valide / invalide / absent, § 6), les photos et vocaux, et propose d'enregistrer les pièces jointes. Tout le contenu du signalement est traité comme non fiable (affiché en texte, jamais interprété) ;
+   - **avec Python** : `python3 tools/moderation/ouvrir_signalement.py cle_moderation.json signalements/<rid>.bin sortie/`.
 4. Contenu illégal (pédocriminalité, terrorisme) : ne pas le conserver ni le transmettre soi-même au-delà du nécessaire ; signaler sur **PHAROS** (internet-signalement.gouv.fr) et suivre la procédure légale (`docs/legal/`).
 
 ## 5. Purge après 12 mois
@@ -54,7 +72,9 @@ python3 tools/moderation/purger_signalements.py --purger           # efface repo
 
 À lancer **au moins une fois par mois** (rappel d'agenda). Le script efface aussi les compteurs `rcap` périmés. Les exports locaux (`signalements/`) doivent suivre la même règle : les supprimer après traitement et au plus tard à 12 mois. Sur Blaze, une politique TTL sur un champ d'expiration pourrait automatiser cette purge.
 
-Formats testés : `python3 -I tools/moderation/test_preuves.py` et `python3 -I tools/moderation/test_franking.py` (Python), `EvidenceSealerTest` et `FrankingTest` (JVM, CI).
+Formats testés : `python3 -I tools/moderation/test_preuves.py` et `python3 -I tools/moderation/test_franking.py` (Python), `EvidenceSealerTest`, `FrankingTest` et `PageInteropTest` (JVM, CI), et **de bout en bout** `node tools/moderation/tests/test_pages.mjs` : clé créée par la logique embarquée dans les pages → lue par Python → preuves scellées comme l'appli avec engagements XEdDSA → ouvertes et vérifiées par la page (et l'inverse), refus des altérations, de la mauvaise phrase et d'une autre clé (workflow « Outils de modération »). Les deux pages embarquent `tools/moderation/web/crypto.js` : après toute modification, `python3 -I tools/moderation/web/construire.py`.
+
+**Limite restante** : l'export des signalements depuis Firestore (`purger_signalements.py --exporter`) exige encore Python et un compte de service, sur un ordinateur connecté. Les pages ne s'occupent que de la partie hors ligne.
 
 ## 6. Engagements d'expéditeur : preuves vérifiables (audit AUD-10)
 

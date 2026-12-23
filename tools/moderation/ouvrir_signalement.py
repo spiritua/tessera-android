@@ -2,11 +2,13 @@
 """
 Tessera — ouverture HORS LIGNE des preuves d'un signalement.
 
-    python3 ouvrir_signalement.py cle_moderation.pem preuves.bin  [dossier_de_sortie]
+    python3 ouvrir_signalement.py cle_moderation.json preuves.bin  [dossier_de_sortie]
 
 preuves.bin = octets du champ « ev » du document reports/{rid} (exporté par purger_signalements.py
 --exporter, ou copié depuis la console Firebase). Affiche le JSON (motif, commentaire, messages) et
 écrit les pièces jointes dans le dossier de sortie. À faire sur la machine hors ligne où vit la clé.
+Fichier de clé : format JSON (generer-cle.html, generer_cle.py) ou ancien PEM.
+Sans Python (Windows) : ouvrir tools/moderation/lire-signalement.html dans le navigateur.
 Chaque message reçoit « engagement » : valide / invalide / absent (voir docs/MODERATION.md § 6).
 """
 import base64
@@ -15,8 +17,8 @@ import json
 import os
 import sys
 
-from cryptography.hazmat.primitives import serialization
-
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tessera_cle import charger  # noqa: E402
 from tessera_franking import verifier_message
 from tessera_preuves import ouvrir
 
@@ -26,7 +28,7 @@ def main() -> int:
         print(__doc__)
         return 2
     with open(sys.argv[1], "rb") as f:
-        priv = serialization.load_pem_private_key(f.read(), getpass.getpass("Phrase de passe : ").encode("utf-8"))
+        priv = charger(f.read(), getpass.getpass("Phrase de passe : "))
     with open(sys.argv[2], "rb") as f:
         sealed = f.read()
     doc = json.loads(ouvrir(priv, sealed))
