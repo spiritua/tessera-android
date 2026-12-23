@@ -103,7 +103,9 @@ class DirectEmojisTest {
     }
 
     @Test fun ecranQuitteTermineLaVueUnique() {
-        onScreen = false
+        assertNotNull(m("eclair").media)
+        compose.runOnIdle { onScreen = false }
+        compose.waitForIdle() // état publié ; l'horloge étant manuelle, l'image suivante recompose
         compose.mainClock.advanceTimeBy(100)
         compose.waitForIdle()
         assertNull(m("eclair").media)
