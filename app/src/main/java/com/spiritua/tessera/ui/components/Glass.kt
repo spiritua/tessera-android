@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.components
 
+import com.spiritua.tessera.security.InputRules
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -228,11 +230,17 @@ fun TField(
     imeAction: ImeAction = ImeAction.Next,
     singleLine: Boolean = true,
     leading: String? = null,
+    /** Longueur maximale de saisie (par défaut : une ligne 256, multiligne 4 000, mot de passe 128). */
+    maxLength: Int = if (password) InputRules.PASSWORD_MAX else if (singleLine) InputRules.SINGLE_LINE_MAX else InputRules.MESSAGE_MAX,
 ) {
     val shape = RoundedCornerShape(16.dp)
     BasicTextField(
         value = value,
-        onValueChange = onValueChange,
+        // Saisie bornée ; hors mot de passe, retrait des caractères de contrôle et bidirectionnels
+        // (Trojan Source) et des sauts de ligne excessifs (security/InputRules.kt).
+        onValueChange = { v ->
+            onValueChange(if (password) InputRules.capChars(v, maxLength) else InputRules.cleanTyping(v, maxLength, multiline = !singleLine))
+        },
         singleLine = singleLine,
         textStyle = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, color = TColors.Text),
         cursorBrush = SolidColor(TColors.Jade),

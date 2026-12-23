@@ -235,7 +235,7 @@ class ShareService(
             ChatMessage(
                 id = item.id, linkId = from, fromMe = false, kind = kind, mode = ReadMode.fromKey(c.mode),
                 sentAt = item.sentAt, expiry = d.vault.newExpiry(item.sentAt), media = media,
-                remote = kind != Kind.TEXT, fileName = (inner.name ?: Tr.s(R.string.partage_avec_accord, authorName)).take(120),
+                remote = kind != Kind.TEXT, fileName = com.spiritua.tessera.security.InputRules.fileName(inner.name ?: Tr.s(R.string.partage_avec_accord, authorName)),
                 mime = inner.mime?.take(80), size = inner.size,
             ),
         )

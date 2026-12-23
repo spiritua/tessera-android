@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,7 +96,7 @@ fun RevokeSessionsCard(container: AppContainer, onClose: () -> Unit) {
                     password = ""
                     val cred = credential.getOrElse {
                         busy = false
-                        error = it.message ?: Tr.s(R.string.sessions_service_indisponible)
+                        error = FirebaseErrors.safe(it, Tr.s(R.string.sessions_service_indisponible))
                         return@launch
                     }
                     status = Tr.s(R.string.sessions_en_cours)

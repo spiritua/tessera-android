@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.security.InputRules
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.i18n.Tr
@@ -190,7 +192,7 @@ fun ConversationScreen(
         scope.launch {
             val r = container.messenger.sendMedia(linkId, kind, bytes, mime, name, mode) { done, total -> status = progressLabel(done, total) }
             bytes.fill(0)
-            status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible))
+            status = if (r.isSuccess) null else (FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible)))
             sending = false
         }
     }
@@ -215,7 +217,7 @@ fun ConversationScreen(
             sending = true
             scope.launch {
                 val r = sendVideo(container, context, linkId, uri, mode) { status = it }
-                status = if (r.isSuccess) null else (r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible))
+                status = if (r.isSuccess) null else (FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible)))
                 sending = false
             }
         }
@@ -299,7 +301,7 @@ fun ConversationScreen(
                             if (!remote) {
                                 container.vault.retract(m.id)
                             } else {
-                                scope.launch { container.messenger.retract(m.id).onFailure { status = it.message } }
+                                scope.launch { container.messenger.retract(m.id).onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.action_impossible)) } }
                             }
                         },
                     )
@@ -380,6 +382,7 @@ fun ConversationScreen(
                             },
                             if (account.shorthandEnabled) stringResource(R.string.message_abrege_bjr_espace) else stringResource(R.string.message),
                             singleLine = false,
+                            maxLength = InputRules.MESSAGE_MAX,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -389,7 +392,8 @@ fun ConversationScreen(
                     Box(
                         Modifier.size(46.dp).clip(CircleShape).background(if (ready) TColors.Jade else TColors.Line)
                             .clickable(enabled = ready) {
-                                val text = draft.trim()
+                                val text = InputRules.cleanText(draft, InputRules.MESSAGE_MAX)
+                                if (text.isEmpty()) { draft = ""; return@clickable }
                                 if (!remote) {
                                     container.vault.sendText(linkId, text, mode)
                                     draft = ""
@@ -398,7 +402,7 @@ fun ConversationScreen(
                                     status = Tr.s(R.string.scellement)
                                     scope.launch {
                                         val r = container.messenger.sendText(linkId, text, mode)
-                                        if (r.isSuccess) { draft = ""; status = null } else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
+                                        if (r.isSuccess) { draft = ""; status = null } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
                                         sending = false
                                     }
                                 }
@@ -618,11 +622,11 @@ fun OpenMessageScreen(
                         runCatching {
                             when (message.kind) {
                                 Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
-                                Kind.TEXT -> textBitmap(String(plain, Charsets.UTF_8), engineW, engineH)
+                                Kind.TEXT -> textBitmap(InputRules.displayText(String(plain, Charsets.UTF_8)), engineW, engineH)
                                 Kind.FILE -> {
                                     val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
-                                        ?: MediaPrep.fileCard(message.fileName ?: Tr.s(R.string.fichier), message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
+                                        ?: MediaPrep.fileCard(InputRules.fileName(message.fileName, Tr.s(R.string.fichier)), message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
                                 }
                                 Kind.VOICE, Kind.VIDEO -> null
                             }
@@ -736,7 +740,7 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                TField(text, { text = it }, stringResource(R.string.message_sceller), singleLine = false)
+                TField(text, { text = it }, stringResource(R.string.message_sceller), singleLine = false, maxLength = InputRules.MESSAGE_MAX)
                 SectionTitle(stringResource(R.string.duree_lecture))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReadMode.entries.forEach { rm ->
@@ -758,11 +762,11 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                     error = null
                     scope.launch {
                         if (container.transport.isRemote) {
-                            val r = container.messenger.sendText(linkId, text.trim(), mode)
+                            val r = container.messenger.sendText(linkId, InputRules.cleanText(text, InputRules.MESSAGE_MAX), mode)
                             sending = false
-                            if (r.isSuccess) onSent() else error = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
+                            if (r.isSuccess) onSent() else error = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
                         } else {
-                            withContext(Dispatchers.Default) { container.vault.sendText(linkId, text.trim(), mode) }
+                            withContext(Dispatchers.Default) { container.vault.sendText(linkId, InputRules.cleanText(text, InputRules.MESSAGE_MAX), mode) }
                             sending = false
                             onSent()
                         }

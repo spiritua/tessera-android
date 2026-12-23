@@ -169,7 +169,7 @@ class WebRtcCallEngine(
             }
             if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
             sent.onFailure { e ->
-                finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_network_unavailable)), notifyPeer = false)
+                finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_network_unavailable))), notifyPeer = false)
                 return@withContext
             }
             audio.startRingback()
@@ -179,7 +179,7 @@ class WebRtcCallEngine(
                 if (isCurrent(callId, Phase.OUTGOING)) finish(Tr.s(R.string.pas_reponse), notifyPeer = true, reason = CallSignal.TIMEOUT)
             }
         } catch (e: Exception) {
-            if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_webrtc_error)), notifyPeer = false)
+            if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_webrtc_error))), notifyPeer = false)
         }
     } }
 
@@ -266,12 +266,12 @@ class WebRtcCallEngine(
                 }
                 if (_state.value.callId != callId) return@launch
                 sent.onFailure { e ->
-                    finish(Tr.s(R.string.answer_failed_reason, e.message ?: Tr.s(R.string.reason_network_unavailable)), notifyPeer = false)
+                    finish(Tr.s(R.string.answer_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_network_unavailable))), notifyPeer = false)
                     return@launch
                 }
                 armConnectTimeout(callId)
             } catch (e: Exception) {
-                if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_webrtc_error)), notifyPeer = false)
+                if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_webrtc_error))), notifyPeer = false)
             }
         }
     }
@@ -303,7 +303,7 @@ class WebRtcCallEngine(
             updateVerification()
             armConnectTimeout(callId)
         } catch (e: Exception) {
-            finish(Tr.s(R.string.call_failed_reason, e.message ?: Tr.s(R.string.reason_answer_refused)), notifyPeer = true)
+            finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_answer_refused))), notifyPeer = true)
         }
     }
 

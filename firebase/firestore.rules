@@ -129,10 +129,14 @@ service cloud.firestore {
     }
 
     // ---------- Profil privé ----------
+    // Le pseudo du profil est toujours un texte au format d'un identifiant de handles/{h} (pas de
+    // nombre, de liste ni de « / » qui détourneraient le chemin handles/$(handle)).
+    function pseudoTexte(x) { return x is string && x.matches('^[a-z0-9_]{3,20}$'); }
     match /users/{uid} {
       allow get: if estMoi(uid);
       allow create: if estMoi(uid)
         && seulement(['handle', 'age15', 'createdAt'])
+        && pseudoTexte(nouv().handle)
         && nouv().age15 == true
         && nouv().createdAt == request.time
         && getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid
@@ -140,6 +144,7 @@ service cloud.firestore {
       allow update: if estMoi(uid)
         && seulement(['handle', 'age15', 'createdAt'])
         && changeSeulement(['handle'])
+        && pseudoTexte(nouv().handle)
         && (nouv().handle == anc().handle || (
              getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid
              && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle))))
@@ -151,11 +156,19 @@ service cloud.firestore {
     }
 
     // ---------- Pseudos uniques ----------
+    function pseudosReserves() {
+      return ['root', 'system', 'systeme', 'aide', 'help', 'contact', 'abuse', 'noreply', 'no_reply', 'postmaster', 'webmaster', 'hostmaster', 'info', 'moderation', 'modo', 'mod', 'mods', 'team', 'equipe', 'service', 'null', 'undefined', 'anonymous', 'anonyme', 'everyone', 'here', 'bot', 'robot', 'owner', 'test', 'demo', 'api', 'app', 'www', 'mail', 'signal', 'google', 'firebase', 'android', 'apple', 'police', 'gendarmerie', 'justice', 'legal', 'juridique', 'dpo', 'rgpd', 'gdpr', 'privacy', 'confidentialite', 'compte', 'account', 'settings', 'reglages', 'verified', 'verifie', 'certifie', 'sceau', 'bouclier', 'coffre', 'cercle', 'sceller', 'mosaique', 'demandes', 'moi', 'toi', 'you'];
+    }
     match /handles/{h} {
       // Lecture unitaire seulement : on cherche @pseudo exact, on n'énumère jamais.
+      // Création — charte (agent « formulaires », identique à security/InputRules.kt) : a-z, 0-9,
+      // « _ » ni au début ni à la fin ; pseudos réservés refusés (liste exacte + motif avec variantes
+      // 4/a, 3/e, 1/i/l, 0/o, 5/s, 7/t). Les pseudos réservés avant cette charte restent valides.
       allow get: if verifie();
       allow create: if verifie()
-        && h.matches('^[a-z0-9_]{3,20}$')
+        && h.matches('^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$')
+        && !(h in pseudosReserves())
+        && !h.matches('.*([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_)).*')
         && seulement(['uid']) && nouv().uid == moi()
         && getAfter(/databases/$(database)/documents/users/$(moi())).data.handle == h;
       // Libérer un pseudo seulement s'il n'est plus celui du profil (après le lot).
@@ -693,6 +706,8 @@ service cloud.firestore {
       allow create, update: if estMoi(uid) && d.matches('^[1-5]$')
         && seulement(['t', 'at'])
         && nouv().t is string && nouv().t.size() >= 32 && nouv().t.size() <= 4096
+        // Jeton FCM : alphabet base64url et « : » seulement (agent « formulaires »).
+        && nouv().t.matches('^[A-Za-z0-9_:.-]+$')
         && nouv().at == request.time
         && unite('p:' + uid + '/' + d);
       // Suppression (déconnexion, suppression du compte) : seulement un jeton existant (supprimer un

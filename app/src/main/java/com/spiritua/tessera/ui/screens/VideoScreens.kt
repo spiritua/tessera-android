@@ -2,6 +2,7 @@
 
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.i18n.Tr
@@ -210,7 +211,7 @@ fun VideoCameraScreen(container: AppContainer, linkId: String, onBack: () -> Uni
                 rawFile.value = null
             }
             busy = false
-            if (r.isSuccess) onSent() else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
+            if (r.isSuccess) onSent() else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
         }
     }
 

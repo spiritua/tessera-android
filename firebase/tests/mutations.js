@@ -187,10 +187,10 @@ const MUTATIONS = [
   ['fonctions : appareil quelconque', "allow create, update: if estMoi(uid) && d.matches('^[1-5]$')", "allow create, update: if estMoi(uid)"],
   ['fonctions : appareil à plusieurs chiffres', "d.matches('^[1-5]$')", "d.matches('^[1-5]+$')"],
   ['fonctions : champs libres', "        && seulement(['t', 'at'])\n        && nouv().t is string", "        && nouv().t is string"],
-  ['fonctions : jeton de type libre', "&& nouv().t is string && nouv().t.size() >= 32", "&& nouv().t.size() >= 32"],
+  ['fonctions : jeton de type libre', "&& nouv().t is string && nouv().t.size() >= 32 && nouv().t.size() <= 4096\n        // Jeton FCM : alphabet base64url et « : » seulement (agent « formulaires »).\n        && nouv().t.matches('^[A-Za-z0-9_:.-]+$')", "&& nouv().t.size() >= 32 && nouv().t.size() <= 4096"],
   ['fonctions : jeton trop court', "&& nouv().t.size() >= 32 && nouv().t.size() <= 4096", "&& nouv().t.size() <= 4096"],
   ['fonctions : jeton sans taille maximale', "&& nouv().t.size() >= 32 && nouv().t.size() <= 4096", "&& nouv().t.size() >= 32"],
-  ['fonctions : date du jeton libre', "&& nouv().t.size() <= 4096\n        && nouv().at == request.time\n", "&& nouv().t.size() <= 4096\n"],
+  ['fonctions : date du jeton libre', "&& nouv().t.matches('^[A-Za-z0-9_:.-]+$')\n        && nouv().at == request.time\n", "&& nouv().t.matches('^[A-Za-z0-9_:.-]+$')\n"],
   ['fonctions : jeton gratuit', "&& nouv().at == request.time\n        && unite('p:' + uid + '/' + d);", "&& nouv().at == request.time;"],
   ['fonctions : unité sans appareil', "unite('p:' + uid + '/' + d)", "unite('p:' + uid)"],
   ['fonctions : jeton supprimé par un tiers', "allow delete: if estMoi(uid) && anc().t is string;", "allow delete: if verifie() && anc().t is string;"],
@@ -198,6 +198,16 @@ const MUTATIONS = [
   // ===== attente infinie (mise en service) =====
   ['mise en service : prékey créée chez autrui', "allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk'])", "allow create: if verifie() && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk'])"],
   ['mise en service : prékey Kyber créée chez autrui', "allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk', 'sig'])", "allow create: if verifie() && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk', 'sig'])"],
+  // ===== formulaires =====
+  ['formulaires : charte du pseudo d\'origine (« _ » en bordure)', "&& h.matches('^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$')", "&& h.matches('^[a-z0-9_]{3,20}$')"],
+  ['formulaires : pseudos réservés (liste) acceptés', "\n        && !(h in pseudosReserves())", ''],
+  ['formulaires : pseudos réservés (motif) acceptés', "\n        && !h.matches('.*([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_)).*')", ''],
+  ['formulaires : variantes chiffrées non reconnues', "!h.matches('.*([l1i]_*u_*c_*[i1l]", "!h.matches('.*(l_*u_*c_*i"],
+  ['formulaires : « admin » seulement en fin', "|(^|_)[a4]_*d_*m_*[i1l]_*n|", '|'],
+  ['formulaires : « staff » seulement en début', "|[s5]_*[t7]_*[a4]_*f_*f($|_))", ')'],
+  ['formulaires : jeton FCM de format libre', "\n        && nouv().t.matches('^[A-Za-z0-9_:.-]+$')", ''],
+  ['formulaires : profil créé avec un pseudo hors charte', "&& pseudoTexte(nouv().handle)\n        && nouv().age15 == true", '&& nouv().age15 == true'],
+  ['formulaires : profil renommé hors charte', "&& changeSeulement(['handle'])\n        && pseudoTexte(nouv().handle)", "&& changeSeulement(['handle'])"],
 
 ];
 

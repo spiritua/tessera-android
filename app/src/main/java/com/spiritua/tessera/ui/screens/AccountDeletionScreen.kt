@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.security.LoginThrottle
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.i18n.Tr
@@ -89,7 +91,7 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
             status = Tr.s(R.string.effacement_ce_telephone)
             finishLocally()
         } catch (e: Exception) {
-            error = (e.message ?: Tr.s(R.string.suppression_interrompue)) +
+            error = FirebaseErrors.safe(e, Tr.s(R.string.suppression_interrompue)) +
                 Tr.s(R.string.rien_est_perdu_tu_peux)
             status = null
         } finally {
@@ -139,7 +141,7 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
                             Text(stringResource(R.string.confirme_deux_fois), style = TType.Heading)
                             Text(stringResource(R.string.ecris_supprimer_majuscules_puis_code), style = TType.Body)
                             Spacer(Modifier.height(10.dp))
-                            TField(typed, { typed = it.take(20) }, stringResource(R.string.delete_confirm_word))
+                            TField(typed, { typed = it }, stringResource(R.string.delete_confirm_word), maxLength = 20)
                             Spacer(Modifier.height(8.dp))
                             TField(
                                 pin, { v -> pin = v.filter { it.isDigit() }.take(12) }, stringResource(R.string.code_secret),
@@ -205,10 +207,14 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
                                             }
                                         }
                                     } else if (provider == EmailAuthProvider.PROVIDER_ID || provider == null) {
+                                        val wait = LoginThrottle.shared.waitMs()
                                         if (password.isEmpty()) {
                                             Result.failure(IllegalStateException(Tr.s(R.string.saisis_mot_passe)))
+                                        } else if (wait > 0) {
+                                            Result.failure(IllegalStateException(Tr.s(R.string.login_wait, ((wait + 999) / 1000).toInt())))
                                         } else {
                                             container.transport.reauthenticatePassword(password)
+                                                .onSuccess { LoginThrottle.shared.onSuccess() }.onFailure { LoginThrottle.shared.onFailure() }
                                         }
                                     } else {
                                         Result.failure(IllegalStateException(Tr.s(R.string.methode_connexion_non_prise_charge)))
@@ -217,7 +223,7 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
                                     busy = false
                                     if (auth.isFailure) {
                                         status = null
-                                        error = auth.exceptionOrNull()?.message ?: Tr.s(R.string.verification_impossible)
+                                        error = FirebaseErrors.safe(auth.exceptionOrNull(), Tr.s(R.string.verification_impossible))
                                         return@launch
                                     }
                                 }

@@ -249,7 +249,7 @@ class CircleEngine(
 
     /** Crée un Cercle avec [invited] (2 à 7 liens actifs) ; chaque invité reçoit une invitation scellée. */
     suspend fun create(name: String, invited: List<String>): Result<String> = runCatching {
-        val clean = name.trim().take(40)
+        val clean = com.spiritua.tessera.security.InputRules.singleLine(name, com.spiritua.tessera.security.InputRules.CIRCLE_NAME_MAX)
         require(clean.isNotEmpty()) { Tr.s(R.string.donne_nom_au_cercle) }
         require(CircleRules.canCreate(invited, me())) { Tr.s(R.string.cercle_reunit_3_8_personnes) }
         invited.forEach { require(d.isActiveContact(it)) { Tr.s(R.string.seuls_liens_actifs_peuvent_etre) } }
@@ -269,7 +269,7 @@ class CircleEngine(
         val roster = c.roster.values.filter { it.handle.isNotBlank() }.map { RosterEntry(it.uid, it.handle) }
         for (uid in uids) {
             d.send(uid, Kinds.CIRCLE_INVITE, Ext(cid = cid, name = c.name, roster = roster, sr = c.sr.ifBlank { null }, ss = c.ss.ifBlank { null })).onFailure {
-                store.log(Tr.s(R.string.invitation_non_remise, d.handleOf(uid)), it.message ?: Tr.s(R.string.reseau_ou_quota), 0xFFA4ABA7)
+                store.log(Tr.s(R.string.invitation_non_remise, d.handleOf(uid)), com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(it, Tr.s(R.string.reseau_ou_quota)), 0xFFA4ABA7)
             }
         }
     }
@@ -290,15 +290,15 @@ class CircleEngine(
         }
         d.vault.contact(from)?.let { roster[from] = CircleMember(from, it.handle, it.ik) }
         store.upsertCircle(
-            Circle(cid, (e.name ?: Tr.s(R.string.cercle)).take(40), sc.owner, sc.members, sc.invited, roster, System.currentTimeMillis(), Circle.INVITED, from),
+            Circle(cid, com.spiritua.tessera.security.InputRules.singleLine(e.name ?: Tr.s(R.string.cercle), com.spiritua.tessera.security.InputRules.CIRCLE_NAME_MAX).ifEmpty { Tr.s(R.string.cercle) }, sc.owner, sc.members, sc.invited, roster, System.currentTimeMillis(), Circle.INVITED, from),
         )
         // Composition signée par le responsable (AUD-03) : obligatoire, et je dois y figurer avec MA clé.
         if (!acceptRoster(cid, e.sr, e.ss) || store.circle(cid)?.let { c -> accepted(c)?.authorized?.containsKey(me()) } != true) {
             store.removeCircle(cid)
-            store.log(Tr.s(R.string.composition_refusee, (e.name ?: Tr.s(R.string.cercle)).take(40)), Tr.s(R.string.invitation_sans_composition_signee), 0xFFD8BE7A)
+            store.log(Tr.s(R.string.composition_refusee, com.spiritua.tessera.security.InputRules.singleLine(e.name ?: Tr.s(R.string.cercle), com.spiritua.tessera.security.InputRules.CIRCLE_NAME_MAX).ifEmpty { Tr.s(R.string.cercle) }), Tr.s(R.string.invitation_sans_composition_signee), 0xFFD8BE7A)
             return
         }
-        store.log(Tr.s(R.string.circle_invite_log, d.handleOf(from), (e.name ?: Tr.s(R.string.cercle)).take(40)), Tr.s(R.string.personnes_accepter_dans_demandes, sc.members.size + sc.invited.size), 0xFF9C8CE0)
+        store.log(Tr.s(R.string.circle_invite_log, d.handleOf(from), com.spiritua.tessera.security.InputRules.singleLine(e.name ?: Tr.s(R.string.cercle), com.spiritua.tessera.security.InputRules.CIRCLE_NAME_MAX).ifEmpty { Tr.s(R.string.cercle) }), Tr.s(R.string.personnes_accepter_dans_demandes, sc.members.size + sc.invited.size), 0xFF9C8CE0)
     }
 
     suspend fun accept(cid: String): Result<Unit> = runCatching {
@@ -439,7 +439,7 @@ class CircleEngine(
     }
 
     suspend fun sendText(cid: String, text: String): Result<Unit> = runCatching {
-        val t = text.trim()
+        val t = com.spiritua.tessera.security.InputRules.cleanText(text, com.spiritua.tessera.security.InputRules.MESSAGE_MAX)
         require(t.isNotEmpty() && t.length <= 4000) { Tr.s(R.string.message_vide_ou_trop_long) }
         val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t)) }
         store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid)))
@@ -525,7 +525,7 @@ class CircleEngine(
      * et les engagements de toutes les parts. Aucune part n'est stockée sur le serveur.
      */
     suspend fun createVault(cid: String, title: String, secret: String, k: Int): Result<String> = runCatching {
-        val t = title.trim().take(60)
+        val t = com.spiritua.tessera.security.InputRules.singleLine(title, com.spiritua.tessera.security.InputRules.VAULT_TITLE_MAX)
         require(t.isNotEmpty() && secret.isNotBlank()) { Tr.s(R.string.titre_contenu_requis) }
         val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
         val members = sc.members
@@ -577,8 +577,8 @@ class CircleEngine(
         val shareB64 = e.share ?: return
         val share = runCatching { Shamir.Share.decode(d.b64d.decode(shareB64)) }.getOrNull() ?: return
         if (share.x != x || !MessageDigest.isEqual(VaultCrypto.commitment(share), d.b64d.decode(commits[x - 1]))) return
-        store.upsertVault(VaultEntry(vid, cid, (e.title ?: Tr.s(R.string.coffre)).take(60), members, k, sv.version, shareB64, commits, from, System.currentTimeMillis()))
-        systemNote(cid, Tr.s(R.string.vault_created_note, store.circle(cid)?.handleOf(from) ?: Tr.s(R.string.un_membre_cap), (e.title ?: Tr.s(R.string.coffre)).take(60)))
+        store.upsertVault(VaultEntry(vid, cid, com.spiritua.tessera.security.InputRules.singleLine(e.title ?: Tr.s(R.string.coffre), com.spiritua.tessera.security.InputRules.VAULT_TITLE_MAX).ifEmpty { Tr.s(R.string.coffre) }, members, k, sv.version, shareB64, commits, from, System.currentTimeMillis()))
+        systemNote(cid, Tr.s(R.string.vault_created_note, store.circle(cid)?.handleOf(from) ?: Tr.s(R.string.un_membre_cap), com.spiritua.tessera.security.InputRules.singleLine(e.title ?: Tr.s(R.string.coffre), com.spiritua.tessera.security.InputRules.VAULT_TITLE_MAX).ifEmpty { Tr.s(R.string.coffre) }))
     }
 
     /** Je demande l'ouverture : délai de 10 min, les autres membres sont prévenus (scellé). */
@@ -589,7 +589,7 @@ class CircleEngine(
         val o = OpenRequest(vid, oid, me(), exp, given = true)
         store.upsertOpen(o)
         runCatching { fanOut(v.circleId) { d.content(Kinds.V_ASK, Ext(vid = vid, oid = oid)) } }
-            .onFailure { store.log(Tr.s(R.string.membres_non_prevenus), it.message ?: Tr.s(R.string.reseau), 0xFFA4ABA7) }
+            .onFailure { store.log(Tr.s(R.string.membres_non_prevenus), com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(it, Tr.s(R.string.reseau)), 0xFFA4ABA7) }
         o
     }
 

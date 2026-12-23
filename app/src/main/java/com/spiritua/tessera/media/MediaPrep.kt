@@ -93,7 +93,7 @@ object MediaPrep {
             if (c.moveToFirst()) {
                 val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 val si = c.getColumnIndex(OpenableColumns.SIZE)
-                if (ni >= 0) c.getString(ni)?.let { name = it }
+                if (ni >= 0) c.getString(ni)?.let { name = com.spiritua.tessera.security.InputRules.fileName(it) }
                 if (si >= 0 && !c.isNull(si)) declared = c.getLong(si)
             }
         }
