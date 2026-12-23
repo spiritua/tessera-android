@@ -105,7 +105,8 @@ class ContactPlanTest {
         }
         val log = SetupJournal.text()
         assertFalse(log, log.contains("boris_secret"))
-        assertTrue(log, log.contains("IllegalStateException"))
+        // Même masquage que la mise en service : les longs noms (classe, code) deviennent <id>, le type reste.
+        assertTrue(log, log.contains("✗ contact.demande.pseudo · OTHER"))
     }
 
     @Test fun contactFailureIsIdempotent() {
