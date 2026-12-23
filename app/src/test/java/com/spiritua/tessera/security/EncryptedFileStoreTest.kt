@@ -102,7 +102,7 @@ class EncryptedFileStoreTest {
         // Ancien format : fichier entier chiffré par la clé matérielle, AAD = usage.
         val bos = ByteArrayOutputStream()
         DataOutputStream(bos).use { o -> o.writeInt(1); o.writeInt(1); o.writeUTF("old"); o.writeInt(2); o.write(byteArrayOf(5, 6)) }
-        f.parentFile.mkdirs()
+        f.parentFile?.mkdirs()
         f.writeBytes(hw.encrypt(bos.toByteArray(), "tessera/signal".toByteArray()))
         val store = EncryptedFileStore(f, "tessera/signal", null, hw)
         assertArrayEquals(byteArrayOf(5, 6), store.get("old"))
