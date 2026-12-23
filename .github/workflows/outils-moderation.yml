@@ -27,3 +27,13 @@ jobs:
         run: node tools/moderation/tests/test_pages.mjs
         env:
           PYTHON: python
+      - name: Outils de test QR (zbar, Pillow, Playwright + Chromium)
+        run: |
+          sudo apt-get install -y --no-install-recommends libzbar0
+          python -m pip install --quiet pyzbar pillow
+          npm install --no-save --no-package-lock --prefix tools/moderation/tests playwright@1.66.1
+          npx --prefix tools/moderation/tests playwright install --with-deps chromium
+      - name: Sauvegarde de la clé par QR code (QR → décodage → clé ; capture Chrome headless)
+        run: node tools/moderation/tests/test_qr.mjs
+        env:
+          PYTHON: python

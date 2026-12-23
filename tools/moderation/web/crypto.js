@@ -1,5 +1,5 @@
 /*
- * Tessera — cryptographie des outils de modération hors ligne (generer-cle.html, lire-signalement.html).
+ * Luciole — cryptographie des outils de modération hors ligne (generer-cle.html, lire-signalement.html).
  * SOURCE UNIQUE : ce fichier est recopié tel quel dans les deux pages par tools/moderation/web/construire.py
  * (les pages doivent fonctionner seules, en double-cliquant, sans aucun fichier à côté ni réseau).
  *
@@ -221,7 +221,7 @@ const TM = (() => {
     key.fill(0);
     return JSON.stringify({
       format: KEYFILE_FORMAT, v: 1,
-      avertissement: "CLÉ PRIVÉE de modération Tessera (chiffrée par phrase de passe). Ne jamais la partager, l'envoyer ni la mettre dans un cloud.",
+      avertissement: "CLÉ PRIVÉE de modération Luciole (chiffrée par phrase de passe). Ne jamais la partager, l'envoyer ni la mettre dans un cloud.",
       pub: b64(pub), k: hex(await keyId(pub)),
       kdf: "PBKDF2-HMAC-SHA256", iterations, salt: b64(salt), chiffrement: "AES-256-GCM", nonce: b64(nonce), ct: b64(ct),
       creee: new Date().toISOString(),
@@ -291,7 +291,7 @@ const TM = (() => {
     if (t.startsWith("{")) {
       let j;
       try { j = JSON.parse(t); } catch (e) { throw new Error("fichier de clé illisible"); }
-      if (j.format !== KEYFILE_FORMAT || j.v !== 1) throw new Error("ce fichier n'est pas une clé de modération Tessera");
+      if (j.format !== KEYFILE_FORMAT || j.v !== 1) throw new Error("ce fichier n'est pas une clé de modération Luciole");
       if (j.kdf !== "PBKDF2-HMAC-SHA256" || !(j.iterations >= 100000)) throw new Error("paramètres de clé non pris en charge");
       const key = await pbkdf2(normPass(passphrase), unb64(j.salt), j.iterations);
       try { priv = await gcm(key, unb64(j.nonce), unb64(j.ct), te.encode(KEYFILE_AAD + j.pub), true); }
@@ -301,7 +301,7 @@ const TM = (() => {
     } else if (t.startsWith("-----BEGIN")) {
       priv = await readPem(t, passphrase);
     } else {
-      throw new Error("ce fichier n'est pas une clé de modération Tessera");
+      throw new Error("ce fichier n'est pas une clé de modération Luciole");
     }
     const pub = publicFromPrivate(priv);
     return { priv, pub, k: hex(await keyId(pub)) };
@@ -310,7 +310,7 @@ const TM = (() => {
   // ---------- preuves TSV1 ----------
   async function openEvidence(priv, sealed) {
     const pub = publicFromPrivate(priv);
-    if (sealed.length <= OVERHEAD || !equal(sealed.subarray(0, 4), MAGIC)) throw new Error("ce fichier n'est pas un signalement Tessera (format TSV1 attendu)");
+    if (sealed.length <= OVERHEAD || !equal(sealed.subarray(0, 4), MAGIC)) throw new Error("ce fichier n'est pas un signalement Luciole (format TSV1 attendu)");
     const kid = sealed.slice(4, 12);
     if (!equal(kid, await keyId(pub))) throw new Error("signalement scellé pour une AUTRE clé de modération (repère " + hex(kid) + ", votre clé : " + hex(await keyId(pub)) + ")");
     const eph = sealed.slice(12, 44), nonce = sealed.slice(44, 56);
