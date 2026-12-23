@@ -108,9 +108,9 @@ fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, mod
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
             MainTabs.take(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
-            // « Écrire » : rond lumière au centre, dépassant de la capsule
+            // « Écrire » : rond lumière au centre, dans la capsule
             Box(
-                Modifier.offset(y = (-13).dp).size(55.dp)
+                Modifier.offset(y = (-2).dp).size(55.dp)
                     .shadow(21.dp, CircleShape, clip = false, ambientColor = TColors.Lueur, spotColor = TColors.Lueur)
                     .clip(CircleShape)
                     .background(Brush.verticalGradient(0f to Color(0xFFE6F69A), 0.52f to TColors.Lueur, 1f to TColors.LueurSombre))
