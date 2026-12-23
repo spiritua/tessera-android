@@ -40,6 +40,7 @@ import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.components.NavCapsule
 import com.spiritua.tessera.data.Contact
 import com.spiritua.tessera.ui.navigation.AddContactRoute
+import com.spiritua.tessera.ui.navigation.AddQrRoute
 import com.spiritua.tessera.ui.navigation.CallRoute
 import com.spiritua.tessera.ui.navigation.CameraRoute
 import com.spiritua.tessera.ui.navigation.ForgotPasswordRoute
@@ -70,6 +71,7 @@ import com.spiritua.tessera.ui.navigation.VideoCameraRoute
 import com.spiritua.tessera.ui.screens.AccountDeletionScreen
 import com.spiritua.tessera.ui.screens.VideoCameraScreen
 import com.spiritua.tessera.ui.screens.AddContactScreen
+import com.spiritua.tessera.ui.screens.AddQrScreen
 import com.spiritua.tessera.ui.screens.CallOverlay
 import com.spiritua.tessera.ui.screens.CallStartScreen
 import com.spiritua.tessera.ui.screens.CameraScreen
@@ -340,7 +342,14 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<AddContactRoute> {
                 if (container.devices.isLinked) LinkedOnlyScreen(onBack = { nav.popBackStack() })
-                else AddContactScreen(container, onBack = { nav.popBackStack() }, onScan = { nav.navigate(ScanRoute(null)) })
+                else AddContactScreen(
+                    container, onBack = { nav.popBackStack() }, onScan = { nav.navigate(ScanRoute(null)) },
+                    onQr = { nav.navigate(AddQrRoute) }, onContact = { nav.navigate(ContactRoute(it)) },
+                )
+            }
+            composable<AddQrRoute> {
+                if (container.devices.isLinked) LinkedOnlyScreen(onBack = { nav.popBackStack() })
+                else AddQrScreen(container, onBack = { nav.popBackStack() }, onScan = { nav.navigate(ScanRoute(null)) })
             }
             composable<LinkDeviceRoute> { LinkDeviceScreen(container, onBack = { nav.popBackStack() }) }
             composable<ReportRoute> { entry ->
@@ -383,6 +392,6 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             )
         }
         // Appel en cours ou entrant : au-dessus de tout (sonnerie appli ouverte et déverrouillée).
-        CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) })
+        CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) }, onMessage = { uid -> nav.navigate(ConversationRoute(uid)) })
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -61,6 +62,8 @@ import com.spiritua.tessera.ui.components.CameraPreview
 import com.spiritua.tessera.ui.components.GhostButton
 import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.JadeButton
+import com.spiritua.tessera.ui.components.LField
+import com.spiritua.tessera.ui.components.LueurButton
 import com.spiritua.tessera.ui.components.PhotoTaker
 import com.spiritua.tessera.ui.components.Pill
 import com.spiritua.tessera.ui.components.QrImage
@@ -73,91 +76,132 @@ import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ============================================================ Ajouter un lien (QR en face à face ou @pseudo)
+// ============================================================ Vos proches (planche 11) : entrées QR / @pseudo, demandes, liste
 
+/**
+ * « Vos proches » : Scanner un QR (en face à face, ouvre [onQr]), Par @pseudo (panneau sur place), demandes reçues
+ * ([ContactRequestCard], logique inchangée), puis la liste avec le sceau « Vu en vrai » (vérifié en face à face).
+ */
 @Composable
-fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> Unit) {
+fun AddContactScreen(
+    container: AppContainer,
+    onBack: (() -> Unit)?,
+    onScan: () -> Unit,
+    onQr: () -> Unit = onScan,
+    onContact: (String) -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
-    var qr by remember { mutableStateOf<String?>(null) }
+    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
+    var pseudoOpen by remember { mutableStateOf(false) }
     var handle by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    LaunchedEffect(Unit) {
-        qr = withContext(Dispatchers.Default) { runCatching { container.messenger.myQrPayload() }.getOrNull() }
-    }
-    Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()) {
-            TopBar(stringResource(R.string.ajouter_lien), stringResource(R.string.face_face_ou_par_pseudo), onBack = onBack)
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                GlassCard(Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.mon_qr), style = TType.Heading)
-                    Text(stringResource(R.string.montrer_face_face_scanner_ajoute), style = TType.Small)
-                    Spacer(Modifier.height(14.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        val payload = qr
-                        if (payload != null) {
-                            QrImage(payload, Modifier.size(240.dp))
-                        } else {
-                            Box(Modifier.size(240.dp).clip(RoundedCornerShape(22.dp)).background(TColors.Line), contentAlignment = Alignment.Center) {
-                                Text(stringResource(R.string.preparation), style = TType.Small)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.il_contient_pseudo_empreinte_cle) +
-                            stringResource(R.string.si_quelqu_vu_par_erreur),
-                        style = TType.Small,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                JadeButton(stringResource(R.string.scanner_son_qr), Modifier.fillMaxWidth(), onClick = onScan)
-                SectionTitle(stringResource(R.string.par_pseudo))
-                GlassCard(Modifier.fillMaxWidth()) {
-                    TField(handle, { handle = InputRules.normalizeHandleTyping(it) }, stringResource(R.string.pseudo_exact), imeAction = ImeAction.Done, maxLength = InputRules.HANDLE_FIELD_MAX)
-                    Spacer(Modifier.height(10.dp))
-                    val failed = info?.second == false
-                    JadeButton(
-                        when {
-                            busy -> stringResource(R.string.envoi_scelle)
-                            failed -> stringResource(R.string.diag_reessayer)
-                            else -> stringResource(R.string.envoyer_demande)
-                        },
-                        Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3,
-                    ) {
-                        busy = true
-                        info = null
-                        scope.launch {
-                            try {
-                                val r = container.messenger.requestByHandle(handle)
-                                info = r.fold(
-                                    { h -> Tr.s(R.string.demande_scellee_envoyee_lien_ouvrira, h) to true },
-                                    { e -> FirebaseErrors.safe(e, Tr.s(R.string.envoi_impossible)) to false },
-                                )
-                                if (r.isSuccess) handle = ""
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.aucun_annuaire_il_faut_connaitre) +
-                            stringResource(R.string.compare_ensuite_vos_numeros_securite),
-                        style = TType.Small,
-                    )
-                }
-                info?.let { (msg, ok) ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(msg, style = TType.Small.copy(color = if (ok) TColors.JadeLight else TColors.Gold))
-                }
-                Spacer(Modifier.height(30.dp))
-            }
+    val incoming = contacts.filter { it.status == Contact.RECEIVED && !it.blocked }
+    val proches = contacts
+        .filter { (it.status == Contact.ACTIVE || it.status == Contact.SENT) && !it.blocked }
+        .sortedBy { it.handle.lowercase() }
+        .map { c ->
+            ProcheLigne(
+                uid = c.uid, name = "@${c.handle}", handle = null,
+                etat = when {
+                    c.status == Contact.SENT -> ProcheEtat.Envoyee
+                    c.verified -> ProcheEtat.VuEnVrai
+                    else -> ProcheEtat.ParPseudo
+                },
+            )
         }
+    val pseudoPanel: (@Composable ColumnScope.() -> Unit)? = if (!pseudoOpen) null else { {
+            LField(
+                handle, { handle = InputRules.normalizeHandleTyping(it) },
+                label = stringResource(R.string.b2_pseudo_label), placeholder = stringResource(R.string.pseudo_exact),
+                imeAction = ImeAction.Done, maxLength = InputRules.HANDLE_FIELD_MAX,
+            )
+            Spacer(Modifier.height(13.dp))
+            val failed = info?.second == false
+            LueurButton(
+                when {
+                    busy -> stringResource(R.string.envoi_scelle)
+                    failed -> stringResource(R.string.diag_reessayer)
+                    else -> stringResource(R.string.envoyer_demande)
+                },
+                Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3,
+            ) {
+                busy = true
+                info = null
+                scope.launch {
+                    try {
+                        val r = container.messenger.requestByHandle(handle)
+                        info = r.fold(
+                            { h -> Tr.s(R.string.b2_demande_envoyee_a, h) to true },
+                            { e -> FirebaseErrors.safe(e, Tr.s(R.string.envoi_impossible)) to false },
+                        )
+                        if (r.isSuccess) handle = ""
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.b2_pseudo_aide), style = TType.Aide)
+            info?.let { (msg, ok) ->
+                Spacer(Modifier.height(8.dp))
+                Text(msg, style = TType.T13.copy(color = if (ok) TColors.Lueur else TColors.Or))
+            }
+    } }
+    ProchesView(
+        proches = proches,
+        onScanQr = onQr,
+        onPseudo = { pseudoOpen = !pseudoOpen },
+        onProche = onContact,
+        onBack = onBack,
+        bottomSpace = 34.dp,
+        demandes = {
+            incoming.forEach { ContactRequestCard(container, it) }
+        },
+        pseudoPanel = pseudoPanel,
+    )
+}
+
+// ============================================================ Ajouter un proche par QR (planche 12)
+
+/** Durée d'affichage du QR avant masquage (secondes). */
+private const val QR_AFFICHAGE_S = 300
+
+/**
+ * Mon QR (à montrer en vrai) et accès au scanner. Le QR reste affiché [QR_AFFICHAGE_S] secondes, compte à rebours
+ * visible, puis il est masqué jusqu'à « Afficher à nouveau » (contenu relu à chaque affichage).
+ */
+@Composable
+fun AddQrScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> Unit) {
+    var generation by remember { mutableStateOf(0) }
+    var qr by remember { mutableStateOf<String?>(null) }
+    var secondsLeft by remember { mutableStateOf(QR_AFFICHAGE_S) }
+    var hidden by remember { mutableStateOf(false) }
+    val account by container.account.state.collectAsStateWithLifecycle()
+    LaunchedEffect(generation) {
+        hidden = false
+        qr = withContext(Dispatchers.Default) { runCatching { container.messenger.myQrPayload() }.getOrNull() }
+        secondsLeft = QR_AFFICHAGE_S
+        while (secondsLeft > 0) {
+            delay(1000)
+            secondsLeft -= 1
+        }
+        hidden = true
+        qr = null
     }
+    AjoutQrView(
+        handle = account.handle,
+        payload = qr,
+        secondsLeft = secondsLeft,
+        hidden = hidden,
+        onShowAgain = { generation += 1 },
+        onBack = onBack,
+        onScan = onScan,
+    )
 }
 
 // ============================================================ Scanner un QR (ajout ou vérification)
@@ -343,31 +387,11 @@ fun ContactRequestCard(container: AppContainer, c: Contact) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp), selected = true) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(c.handle, TColors.Steel, size = 40.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("@${c.handle}", style = TType.Heading)
-                Text(
-                    if (c.viaQr) stringResource(R.string.scanne_qr_veut_ouvrir_lien) else stringResource(R.string.veut_ouvrir_lien_avec_toi),
-                    style = TType.Small,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill(stringResource(R.string.pseudo_cle_verifies_par_serveur), TColors.Text2)
-            Pill(stringResource(R.string.non_verifie_face_face), TColors.Gold)
-        }
-        error?.let { Spacer(Modifier.height(6.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Après un échec : message clair et « Réessayer » ; l'acceptation a son propre délai (Messenger).
-            JadeButton(
-                if (busy) "…" else if (error != null) stringResource(R.string.diag_reessayer) else stringResource(R.string.accepter),
-                Modifier.weight(1f), enabled = !busy,
-            ) {
+    // Après un échec : message clair et « Réessayer » ; l'acceptation a son propre délai (Messenger).
+    DemandeProcheView(
+        handle = c.handle, viaQr = c.viaQr, busy = busy, error = error,
+        onAccept = {
+            if (!busy) {
                 busy = true
                 error = null
                 scope.launch {
@@ -378,9 +402,10 @@ fun ContactRequestCard(container: AppContainer, c: Contact) {
                     }
                 }
             }
-            GhostButton(stringResource(R.string.refuser), Modifier.weight(1f)) { if (!busy) container.messenger.refuseRequest(c.uid) }
-        }
-    }
+        },
+        onRefuse = { if (!busy) container.messenger.refuseRequest(c.uid) },
+        modifier = Modifier.padding(bottom = 13.dp),
+    )
 }
 
 // ============================================================ Sécurité d'un contact (numéro de sécurité, clé changée)
