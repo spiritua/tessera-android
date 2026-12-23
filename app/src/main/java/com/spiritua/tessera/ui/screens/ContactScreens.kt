@@ -75,7 +75,12 @@ import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import com.spiritua.tessera.messaging.ContactQr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,36 +173,55 @@ fun AddContactScreen(
 
 // ============================================================ Ajouter un proche par QR (planche 12)
 
-/** Durée d'affichage du QR avant masquage (secondes). */
-private const val QR_AFFICHAGE_S = 300
-
 /**
- * Mon QR (à montrer en vrai) et accès au scanner. Le QR reste affiché [QR_AFFICHAGE_S] secondes, compte à rebours
- * visible, puis il est masqué jusqu'à « Afficher à nouveau » (contenu relu à chaque affichage).
+ * Mon QR à usage unique (docs/SECURITE.md § 16) : valable une fois et 5 minutes (heure serveur). Compte à rebours
+ * réel jusqu'à l'expiration ; à l'expiration, ou dès que le jeton a servi (écoute de qrt/{moi}/t/{emplacement}),
+ * un nouveau QR est publié automatiquement (fondu sur la carte). Écran quitté : le QR affiché est révoqué.
+ * Échec de publication (réseau, quota) : carte masquée, bouton « Réessayer ».
  */
 @Composable
 fun AddQrScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> Unit) {
     var generation by remember { mutableStateOf(0) }
-    var qr by remember { mutableStateOf<String?>(null) }
-    var secondsLeft by remember { mutableStateOf(QR_AFFICHAGE_S) }
-    var hidden by remember { mutableStateOf(false) }
+    var ticket by remember { mutableStateOf<com.spiritua.tessera.messaging.Messenger.QrTicket?>(null) }
+    var secondsLeft by remember { mutableStateOf((ContactQr.VALIDITY_MS / 1000).toInt()) }
+    var failed by remember { mutableStateOf(false) }
     val account by container.account.state.collectAsStateWithLifecycle()
+    // Une fois : clé d'accès des anciens QR (version 1) retirée, en parallèle de l'affichage.
+    LaunchedEffect(Unit) { runCatching { container.messenger.retireOutdatedQrKey() } }
     LaunchedEffect(generation) {
-        hidden = false
-        qr = withContext(Dispatchers.Default) { runCatching { container.messenger.myQrPayload() }.getOrNull() }
-        secondsLeft = QR_AFFICHAGE_S
-        while (secondsLeft > 0) {
-            delay(1000)
-            secondsLeft -= 1
+        failed = false
+        val t = container.messenger.publishQr().getOrElse {
+            ticket = null
+            failed = true
+            return@LaunchedEffect
         }
-        hidden = true
-        qr = null
+        ticket = t
+        // Renouvellement : jeton consommé (document supprimé ou remplacé) ou délai écoulé, le premier des deux.
+        withTimeoutOrNull((t.expiresAtMs - System.currentTimeMillis()).coerceAtLeast(0L)) {
+            container.messenger.watchQr(t).dropWhile { !it }.first { !it }
+        }
+        generation += 1
+    }
+    LaunchedEffect(ticket) {
+        val t = ticket ?: return@LaunchedEffect
+        while (true) {
+            secondsLeft = ContactQr.secondsLeft(t.expiresAtMs, System.currentTimeMillis())
+            if (secondsLeft == 0) break
+            delay(250)
+        }
+    }
+    // Écran quitté : le QR encore valable est retiré du serveur (révocation, hors de la portée de l'écran).
+    val current by androidx.compose.runtime.rememberUpdatedState(ticket)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            current?.let { t -> CoroutineScope(Dispatchers.IO).launch { runCatching { container.messenger.revokeQr(t) } } }
+        }
     }
     AjoutQrView(
         handle = account.handle,
-        payload = qr,
+        payload = ticket?.payload,
         secondsLeft = secondsLeft,
-        hidden = hidden,
+        hidden = failed,
         onShowAgain = { generation += 1 },
         onBack = onBack,
         onScan = onScan,

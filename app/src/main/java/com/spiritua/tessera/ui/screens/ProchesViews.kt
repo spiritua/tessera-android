@@ -273,8 +273,8 @@ private fun avecValeurOr(template: String, value: String): AnnotatedString = rem
 
 /**
  * « Ajouter un proche » (planche 12) : onglets Mon QR / Scanner, QR sur carte ivoire (logo Luciole au centre),
- * pseudo, durée d'affichage restante, encart « Vu en vrai », puis le bouton lumière « Scanner le QR de mon proche ».
- * [hidden] : délai écoulé, le code est masqué jusqu'à « Afficher à nouveau ».
+ * pseudo, « valable une fois · renouvelé dans m:ss », encart « Vu en vrai », puis le bouton lumière « Scanner le QR
+ * de mon proche ». [hidden] : nouveau QR impossible (réseau, quota), le code est masqué jusqu'à « Réessayer ».
  */
 @Composable
 fun AjoutQrView(
@@ -329,7 +329,6 @@ private val QrEncre = Color(0xFF141B2A)
 @Composable
 private fun CarteQr(handle: String, payload: String?, hidden: Boolean, onShowAgain: () -> Unit) {
     val shape = RoundedCornerShape(34.dp)
-    val matrix = remember(payload) { payload?.let { runCatching { qrMatrixLogo(it) }.getOrNull() } }
     Box(
         Modifier
             .drawBehind {
@@ -346,14 +345,21 @@ private fun CarteQr(handle: String, payload: String?, hidden: Boolean, onShowAga
             .semantics { contentDescription = com.spiritua.tessera.i18n.Tr.s(R.string.b2_qr_de, "@$handle") },
         contentAlignment = Alignment.Center,
     ) {
+        // Nouveau QR (expiré ou utilisé) : fondu doux de l'ancien vers le nouveau.
+        androidx.compose.animation.Crossfade(
+            targetState = payload to hidden,
+            animationSpec = androidx.compose.animation.core.tween(700),
+            label = "qr",
+        ) { (shown, masked) ->
+        val matrix = remember(shown) { shown?.let { runCatching { qrMatrixLogo(it) }.getOrNull() } }
         Box(Modifier.size(236.dp), contentAlignment = Alignment.Center) {
             when {
-                hidden -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                masked -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     TIcon(B2Icons.ScanQr, tint = QrEncre.copy(alpha = 0.35f), size = 89.dp, stroke = 1.2f)
                     GhostButton(stringResource(R.string.b2_qr_afficher), Modifier.width(200.dp), height = 48.dp, onClick = onShowAgain)
                 }
                 matrix == null -> Text(
-                    stringResource(if (payload == null) R.string.preparation else R.string.b2_qr_indisponible),
+                    stringResource(if (shown == null) R.string.preparation else R.string.b2_qr_indisponible),
                     style = TType.T13.copy(color = QrEncre.copy(alpha = 0.6f)),
                 )
                 else -> {
@@ -371,6 +377,7 @@ private fun CarteQr(handle: String, payload: String?, hidden: Boolean, onShowAga
                     ) { LucioleLogo(66.dp, Modifier.requiredSize(66.dp)) }
                 }
             }
+        }
         }
     }
 }

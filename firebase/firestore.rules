@@ -299,11 +299,13 @@ service cloud.firestore {
     // ---------- Demandes de contact (inconnus) ----------
     // Le contenu (pseudo de l'expéditeur, sa clé d'accès de boîte) est scellé : aucun champ en clair.
     // Le destinataire authentifie l'expéditeur sur son téléphone (session Signal + keys/{uid} + handles/{h}).
+    // Deux formes : par @pseudo (rid aléatoire, champs env/at/exp) ou par QR à usage unique (rid = empreinte
+    // du jeton, champs q/s en plus, jeton consommé dans le même lot : section « qr usage unique »).
     match /req/{uid}/items/{rid} {
       allow list: if estMoi(uid) && request.query.limit <= 50;
       allow get: if estMoi(uid);
-      allow create: if verifie() && idAlea(rid) && uid != moi()
-        && seulement(['env', 'at', 'exp'])
+      allow create: if verifie() && uid != moi()
+        && ((idAlea(rid) && seulement(['env', 'at', 'exp'])) || demandeQr(uid, rid))
         && nouv().env is bytes && nouv().env.size() in [1024, 4096]
         && nouv().at == request.time && exp24(nouv().exp)
         // Destinataire réel (clés publiées) ; expéditeur complet : clés publiées (sinon la demande
@@ -715,6 +717,57 @@ service cloud.firestore {
       allow delete: if estMoi(uid) && anc().t is string;
     }
     // ===== fin fonctions =====
+
+    // ===== qr usage unique =====
+    // QR de contact valable UNE fois et 5 minutes (docs/SECURITE.md § 16). À l'affichage, le téléphone tire un
+    // jeton aléatoire de 128 bits (base64url, 22 caractères) et publie seulement son empreinte
+    // h = SHA-256(jeton) en hexadécimal minuscule dans l'un de SES 3 emplacements qrt/{uid}/t/{0|1|2}
+    // (3 jetons actifs au plus par construction ; réécrire un emplacement révoque le jeton précédent).
+    // Le QR porte le jeton en clair. La demande par QR, req/{uid}/items/{h}, porte le jeton (q) et
+    // l'emplacement (s) ; dans le MÊME lot, l'emplacement est supprimé. Deuxième demande avec le même jeton,
+    // même lancée en parallèle : refusée (l'emplacement n'existe plus avant le lot ; req/{h} existe déjà).
+    // Validité : request.time < at + 5 min (at = heure serveur) et < exp (champ du TTL, borné à 5 ± 1 min).
+    function jetonQr(uid) {
+      return get(/databases/$(database)/documents/qrt/$(uid)/t/$(nouv().s)).data;
+    }
+    function demandeQr(uid, rid) {
+      return seulement(['env', 'at', 'exp', 'q', 's'])
+        && nouv().q is string && nouv().q.matches('^[A-Za-z0-9_-]{22}$')
+        && nouv().s is string && nouv().s.matches('^[0-2]$')
+        && rid == hashing.sha256(nouv().q).toHexString().lower()
+        && exists(/databases/$(database)/documents/qrt/$(uid)/t/$(nouv().s))
+        && jetonQr(uid).h == rid
+        && request.time < jetonQr(uid).exp
+        && request.time < jetonQr(uid).at + duration.value(5, 'm')
+        && !existsAfter(/databases/$(database)/documents/qrt/$(uid)/t/$(nouv().s));
+    }
+    function empreinteJeton(x) { return x is string && x.matches('^[0-9a-f]{64}$'); }
+    function jetonPublie(uid) {
+      return seulement(['h', 'at', 'exp'])
+        && empreinteJeton(nouv().h)
+        && nouv().at == request.time
+        && nouv().exp is timestamp
+        && nouv().exp > request.time + duration.value(4, 'm')
+        && nouv().exp <= request.time + duration.value(6, 'm');
+    }
+    match /qrt/{uid}/t/{s} {
+      // Pas de list ; lecture unitaire par le titulaire seul (écoute « mon QR a servi »).
+      allow get: if estMoi(uid);
+      // Publication payante (une unité par jeton) ; emplacements 0 à 2 seulement.
+      allow create: if estMoi(uid) && s.matches('^[0-2]$') && jetonPublie(uid)
+        && unite('Q:' + uid + '/' + s);
+      // Remplacement = nouveau jeton (empreinte différente) : sinon réécrire at prolongerait l'ancien.
+      allow update: if estMoi(uid) && jetonPublie(uid) && nouv().h != anc().h
+        && unite('Q:' + uid + '/' + s);
+      // Titulaire : révocation (jeton existant seulement : supprimer un absent serait gratuit et répétable).
+      // Tiers : seulement en consommant le jeton, c'est-à-dire en créant req/{uid}/items/{h} dans ce lot
+      // (la règle de la demande vérifie la preuve SHA-256(q) == h, l'emplacement et le délai).
+      allow delete: if (estMoi(uid) && empreinteJeton(anc().h))
+        || (verifie() && moi() != uid
+            && !exists(/databases/$(database)/documents/req/$(uid)/items/$(anc().h))
+            && existsAfter(/databases/$(database)/documents/req/$(uid)/items/$(anc().h)));
+    }
+    // ===== fin qr usage unique =====
 
     // Tout le reste est fermé (refus par défaut).
   }

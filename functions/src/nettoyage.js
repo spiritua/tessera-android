@@ -26,7 +26,7 @@ const PLAFOND_SUPPRESSIONS = 5000;
 const PLAFOND_LECTURES = 15000;
 
 // Groupes de collections purgés par le TTL (tools/ttl/activer-ttl.sh) : même liste.
-const GROUPES_TTL = ['items', 'blobs', 'c', 'grants', 'msgs', 'd2', 'd3', 'd4', 'd5', 'opens', 'parts', 'links'];
+const GROUPES_TTL = ['items', 'blobs', 'c', 'grants', 'msgs', 'd2', 'd3', 'd4', 'd5', 'opens', 'parts', 'links', 't'];
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : null);
 

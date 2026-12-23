@@ -469,7 +469,7 @@
     <string name="envoyer_signalement">Send report</string>
     <string name="erreur_est_survenue_reessaie">Something went wrong. Please try again.</string>
     <string name="est_ajoute_mais_cle_pas">\@%1$s has been added, but your key couldn\'t be delivered to them (network or quota). Scan their QR again.</string>
-    <string name="est_ajoute_verifie">\@%1$s has been added and verified.</string>
+    <string name="est_ajoute_verifie">Request sent to \@%1$s: keys checked face to face. Their QR code is now used up.</string>
     <string name="est_bloque">" %1$s is blocked."</string>
     <string name="est_bloque_boite_nouvelle_cle">%1$s is blocked. Your mailbox has a new access key.</string>
     <string name="est_bloque_mais_changement_cle">%1$s is blocked, but the key change failed: try again with a network connection.</string>
@@ -1531,9 +1531,9 @@
     <string name="b2_mon_qr">My QR</string>
     <string name="b2_scanner">Scan</string>
     <string name="b2_qr_montrez">Show this code to them, in person.</string>
-    <string name="b2_qr_efface">It hides itself in %1$s: don\'t leave it in plain sight.</string>
-    <string name="b2_qr_masque">Code hidden for safety.</string>
-    <string name="b2_qr_afficher">Show again</string>
+    <string name="b2_qr_efface">valid once · renewed in %1$s</string>
+    <string name="b2_qr_masque">Can\'t make a new QR code right now (network or quota).</string>
+    <string name="b2_qr_afficher">Try again</string>
     <string name="b2_qr_sceau">Adding by QR earns the %1$s seal: your keys are checked face to face.</string>
     <string name="b2_scanner_qr_proche">Scan their QR code</string>
     <string name="b2_qr_de">QR code of %1$s</string>
@@ -1549,4 +1549,7 @@
     <string name="nav_proches">Close ones</string>
     <string name="nav_ecrire">Write a sealed message</string>
     <string name="nav_demandes_partage">Sharing requests</string>
+    <string name="qr_perime_demandez_nouveau">Outdated QR code, ask for a new one.</string>
+    <string name="qr_expire_ou_deja_utilise">This QR code has expired or was already used: ask for a new one.</string>
+    <string name="qr_indisponible_hors_ligne">Single-use QR code unavailable offline.</string>
 </resources>

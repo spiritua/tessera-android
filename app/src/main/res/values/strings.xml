@@ -469,7 +469,7 @@
     <string name="envoyer_signalement">Envoyer le signalement</string>
     <string name="erreur_est_survenue_reessaie">Une erreur est survenue. Réessayez.</string>
     <string name="est_ajoute_mais_cle_pas">\@%1$s est ajouté, mais votre clé n\'a pas pu lui être remise (réseau ou quota). Scannez à nouveau son QR.</string>
-    <string name="est_ajoute_verifie">\@%1$s est ajouté et vérifié.</string>
+    <string name="est_ajoute_verifie">Demande envoyée à \@%1$s : clés vérifiées face à face. Son QR ne servira plus.</string>
     <string name="est_bloque">" %1$s est bloqué."</string>
     <string name="est_bloque_boite_nouvelle_cle">%1$s est bloqué. Votre boîte a une nouvelle clé d\'accès.</string>
     <string name="est_bloque_mais_changement_cle">%1$s est bloqué, mais le changement de clé a échoué : réessayez avec du réseau.</string>
@@ -1545,9 +1545,9 @@
     <string name="b2_mon_qr">Mon QR</string>
     <string name="b2_scanner">Scanner</string>
     <string name="b2_qr_montrez">Montrez ce code à votre proche, en vrai.</string>
-    <string name="b2_qr_efface">Il s\'efface dans %1$s : ne le laissez pas à la vue de tous.</string>
-    <string name="b2_qr_masque">Code masqué par prudence.</string>
-    <string name="b2_qr_afficher">Afficher à nouveau</string>
+    <string name="b2_qr_efface">valable une fois · renouvelé dans %1$s</string>
+    <string name="b2_qr_masque">Nouveau QR impossible pour le moment (réseau ou quota).</string>
+    <string name="b2_qr_afficher">Réessayer</string>
     <string name="b2_qr_sceau">Un ajout par QR vaut le sceau %1$s : vos clés sont vérifiées face à face.</string>
     <string name="b2_scanner_qr_proche">Scanner le QR de mon proche</string>
     <string name="b2_qr_de">QR code de %1$s</string>
@@ -1563,4 +1563,7 @@
     <string name="nav_proches">Proches</string>
     <string name="nav_ecrire">Écrire un message scellé</string>
     <string name="nav_demandes_partage">Demandes de partage</string>
+    <string name="qr_perime_demandez_nouveau">QR périmé, demandez-en un nouveau.</string>
+    <string name="qr_expire_ou_deja_utilise">Ce QR a expiré ou a déjà servi : demandez-en un nouveau.</string>
+    <string name="qr_indisponible_hors_ligne">QR à usage unique indisponible hors ligne.</string>
 </resources>

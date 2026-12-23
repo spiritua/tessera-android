@@ -252,6 +252,17 @@
       "collectionGroup": "tok",
       "fieldPath": "t",
       "indexes": []
+    },
+    {
+      "collectionGroup": "t",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
     }
   ]
 }

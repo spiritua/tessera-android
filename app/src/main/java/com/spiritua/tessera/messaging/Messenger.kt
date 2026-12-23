@@ -20,6 +20,7 @@ import com.spiritua.tessera.transport.InboxItem
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.transport.Transport
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -68,45 +69,140 @@ class Messenger(
     private fun myAccessKey(): ByteArray =
         mailboxKeys.get(ACCESS_KEY) ?: throw IllegalStateException(Tr.s(R.string.boite_non_configuree))
 
-    // ================================================================== QR code de contact
+    // ================================================================== QR code de contact (usage unique)
 
-    /** Contenu de MON QR : uid, pseudo, clé d'identité, clé d'accès de ma boîte. */
-    fun myQrPayload(): String {
+    /** QR affiché : contenu, emplacement, empreinte du jeton, heure locale d'expiration. */
+    class QrTicket(val payload: String, val slot: Int, val tokenHash: String, val expiresAtMs: Long)
+
+    /**
+     * MON QR à usage unique (docs/SECURITE.md § 16) : jeton aléatoire de 128 bits dont seule l'empreinte est
+     * publiée (qrt/{moi}/t/{emplacement}, 5 min, une unité de quota) ; le jeton précédent de l'emplacement est
+     * révoqué. Le QR porte uid, pseudo, clé d'identité, emplacement et jeton, JAMAIS la clé d'accès de la boîte.
+     */
+    suspend fun publishQr(): Result<QrTicket> = runCatching {
         crypto.ensureIdentity()
-        return ContactQr.format(me(), myHandle(), crypto.publicBundle().identityKey, myAccessKey())
+        val token = ContactQr.newToken()
+        val hash = ContactQr.tokenHash(token)
+        val slot = transport.qrSlot()
+        val payload = ContactQr.format(me(), myHandle(), crypto.publicBundle().identityKey, slot, token)
+        // Noté AVANT la publication : une demande peut arriver dès que le QR est à l'écran.
+        rememberIssued(hash)
+        val exp = transport.publishQrToken(slot, hash).getOrThrow()
+        QrTicket(payload, slot, hash, exp)
+    }
+
+    /** Vrai tant que le QR [t] est utilisable ; faux dès qu'il a servi (jeton consommé) ou a été remplacé. */
+    fun watchQr(t: QrTicket): Flow<Boolean> = transport.watchQrToken(t.slot, t.tokenHash)
+
+    /** Écran quitté : le QR encore affiché est retiré du serveur (une photo prise après ne sert à rien). */
+    suspend fun revokeQr(t: QrTicket) {
+        transport.revokeQrToken(t.slot, t.tokenHash)
     }
 
     fun parseQr(payload: String): ContactQr.Parsed? = ContactQr.parse(payload)
 
     /**
-     * Ajout (ou vérification) en face à face : la clé du QR doit être celle publiée par le serveur.
-     * Le contact devient « vérifié » ; on lui envoie notre pseudo et notre clé d'accès pour qu'il puisse répondre.
+     * Ajout (ou vérification) en face à face : la clé du QR doit être celle publiée par le serveur. On dépose une
+     * demande scellée qui PROUVE le jeton du QR et le consomme dans le même lot (règles demandeQr) : un QR ne sert
+     * qu'une fois, pendant 5 min. Le contact devient « vérifié » (sceau « Vu en vrai ») ; il nous remettra sa clé
+     * d'accès en acceptant. QR de la version 1 : « QR périmé, demandez-en un nouveau ».
      * @return le pseudo du contact.
      */
     suspend fun addFromQr(payload: String): Result<String> = runCatching {
-        val qr = parseQr(payload) ?: throw IllegalArgumentException(Tr.s(R.string.ce_qr_est_pas_qr))
+        val qr = when (val r = ContactQr.read(payload)) {
+            is ContactQr.Reading.Valid -> r.qr
+            ContactQr.Reading.Outdated -> throw IllegalArgumentException(Tr.s(R.string.qr_perime_demandez_nouveau))
+            ContactQr.Reading.Invalid -> throw IllegalArgumentException(Tr.s(R.string.ce_qr_est_pas_qr))
+        }
         require(qr.uid != me()) { Tr.s(R.string.c_est_propre_qr) }
         val published = transport.fetchIdentityKey(qr.uid)
             ?: throw IllegalStateException(Tr.s(R.string.compte_introuvable_ou_reseau_indisponibl))
         if (!MessageDigest.isEqual(published, qr.identityKey)) {
             throw IllegalStateException(Tr.s(R.string.cle_ce_qr_ne_correspond))
         }
-        val existing = vault.contact(qr.uid)
         crypto.trustPeerIdentity(qr.uid, qr.identityKey)
-        vault.upsertContact(
-            Contact(
-                uid = qr.uid, handle = qr.handle, ik = b64.encodeToString(qr.identityKey), ak = b64.encodeToString(qr.accessKey),
-                status = Contact.ACTIVE, verified = true, keyChanged = false,
-                muted = existing?.muted ?: false, blocked = false, addedAt = existing?.addedAt ?: System.currentTimeMillis(),
-            ),
+        // Il nous avait déjà demandé par @pseudo : on accepte d'abord (nous avons sa clé d'accès).
+        if (vault.contact(qr.uid)?.status == Contact.RECEIVED) acceptRequest(qr.uid).getOrThrow()
+        val content = SealedContent(
+            Ids.random(), SealedContent.REQUEST, sentAt = System.currentTimeMillis(),
+            handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()), qrToken = qr.token,
         )
-        // Il ne connaît peut-être pas encore notre clé d'accès : on la lui remet, scellée (sans elle,
-        // il ne pourrait pas nous répondre et nos messages seraient ignorés chez lui).
-        sendControl(qr.uid, SealedContent.HELLO).onFailure {
-            throw IllegalStateException(Tr.s(R.string.est_ajoute_mais_cle_pas, qr.handle))
+        withContext(NonCancellable) {
+            val env = messages.seal(qr.uid, content, qr.identityKey, Schema.REQUEST_SIZES, refreshSession = true)
+            transport.sendQrContactRequest(qr.uid, env, qr.slot, qr.token).getOrElse { e ->
+                val f = ContactFailure.of(e)
+                // Refus des règles : jeton expiré, déjà consommé (ou remplacé par un QR plus récent).
+                throw if (f.kind == com.spiritua.tessera.ui.auth.SetupFailure.Kind.CONFIG) {
+                    IllegalStateException(Tr.s(R.string.qr_expire_ou_deja_utilise), e)
+                } else f
+            }
+            val now = vault.contact(qr.uid)
+            val ikB64 = b64.encodeToString(qr.identityKey)
+            vault.upsertContact(
+                (now ?: Contact(uid = qr.uid, handle = qr.handle, ik = ikB64, status = Contact.SENT, addedAt = System.currentTimeMillis()))
+                    .copy(
+                        handle = qr.handle, ik = ikB64, verified = true, keyChanged = false, blocked = false,
+                        status = if (now?.status == Contact.ACTIVE) Contact.ACTIVE else Contact.SENT,
+                    ),
+            )
         }
         qr.handle
     }
+
+    private val issuedLock = Any()
+    private val migrationMutex = Mutex()
+
+    /** Empreintes des derniers jetons émis par CE téléphone (coffre chiffré), pour authentifier les demandes par QR. */
+    private fun rememberIssued(hash: String) = synchronized(issuedLock) {
+        val raw = hexBytes(hash)
+        val old = mailboxKeys.get(QR_ISSUED) ?: ByteArray(0)
+        val keep = old.copyOfRange(maxOf(0, old.size - (QR_ISSUED_MAX - 1) * 32), old.size)
+        mailboxKeys.put(QR_ISSUED, keep + raw)
+    }
+
+    /** Vrai (et oublié aussitôt : une seule demande par jeton) si [hash] est un jeton émis ici. */
+    private fun consumeIssued(hash: String): Boolean = synchronized(issuedLock) {
+        val raw = runCatching { hexBytes(hash) }.getOrNull() ?: return false
+        val all = mailboxKeys.get(QR_ISSUED) ?: return false
+        val chunks = (0 until all.size / 32).map { all.copyOfRange(it * 32, it * 32 + 32) }
+        val found = chunks.any { MessageDigest.isEqual(it, raw) }
+        if (found) mailboxKeys.put(QR_ISSUED, chunks.filterNot { MessageDigest.isEqual(it, raw) }.fold(ByteArray(0)) { a, b -> a + b })
+        found
+    }
+
+    private fun hexBytes(h: String): ByteArray {
+        require(ContactQr.isTokenHash(h))
+        return ByteArray(32) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    /**
+     * Demande par QR authentique : jeton prouvé auprès du serveur (q, identifiant = son empreinte), identique au
+     * jeton SCELLÉ par l'expéditeur, et émis par ce téléphone. Seule voie vers le sceau « Vu en vrai » chez moi.
+     */
+    private fun qrProof(item: InboxItem, c: SealedContent): Boolean {
+        val q = item.qrToken ?: return false
+        return c.qrToken == q && ContactQr.proves(q, item.id) && consumeIssued(item.id)
+    }
+
+    /**
+     * Les QR de la version 1 portaient la clé d'accès PERMANENTE de ma boîte : la photo d'un ancien QR permettrait
+     * encore d'y déposer des messages. Une fois, au premier affichage d'un QR v2 sur le téléphone principal (et non à
+     * chaque démarrage de tous les comptes : deux contacts qui changeraient de clé au même instant pourraient perdre
+     * chacun la nouvelle clé de l'autre) : nouvelle clé d'accès, remise scellée aux contacts actifs, comme après un
+     * blocage. Une demande que j'ai envoyée et qui n'est pas encore acceptée se répare seule (acceptation refusée →
+     * demande neuve, ContactPlan.afterAcceptFailure).
+     */
+    suspend fun retireOutdatedQrKey(): Unit = withContext(NonCancellable) { migrationMutex.withLock {
+        if (mailboxKeys.get(QR_V2_MIGRATED) != null) return@withLock
+        if (transport.qrSlot() != 0 || mailboxKeys.get(ACCESS_KEY) == null) return@withLock
+        rotateAccessKey().onFailure { return@withLock }
+        for (c in vault.contacts.value) {
+            if (c.blocked || c.status != Contact.ACTIVE || c.ak == null) continue
+            sendControl(c.uid, SealedContent.ACCESS_KEY).onFailure { ContactSteps.log("QR v2 : clé d'accès non remise · ${ContactSteps.journalDetail(it)}") }
+        }
+        mailboxKeys.put(QR_V2_MIGRATED, byteArrayOf(1))
+        ContactSteps.log("QR v2 : clé d'accès des anciens QR retirée")
+    } }
 
     // ================================================================== Demande par @pseudo
 
@@ -191,21 +287,28 @@ class Messenger(
                 ContactSteps.log("réception : pseudo annoncé refusé")
                 continue
             }
+            val viaQr = qrProof(item, c)
+            if (item.qrToken != null && !viaQr) ContactSteps.log("réception : preuve de QR non reconnue, demande sans sceau")
             val existing = vault.contact(from)
             val pinned = existing?.ik?.let { runCatching { b64d.decode(it) }.getOrNull() }
             val decision = ContactPlan.incoming(existing?.status, existing?.blocked == true, pinned, ik)
-            ContactSteps.log("réception : demande · ${decision.name}")
+            ContactSteps.log("réception : demande${if (viaQr) " par QR" else ""} · ${decision.name}")
             when (decision) {
                 ContactPlan.Incoming.IGNORE -> Unit
                 ContactPlan.Incoming.CROSSED_ACCEPT -> {
                     // Demandes croisées : les deux le veulent, on accepte directement. La clé épinglée devient
                     // celle de CETTE demande (authentifiée contre keys/{uid}) : il a pu remplacer la sienne
                     // depuis notre demande ; sinon l'acceptation serait scellée pour l'ancienne et perdue.
-                    vault.upsertContact(existing!!.copy(handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak), status = Contact.ACTIVE))
+                    vault.upsertContact(
+                        existing!!.copy(
+                            handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak), status = Contact.ACTIVE,
+                            verified = (existing.verified && MessageDigest.isEqual(pinned, ik)) || viaQr,
+                        ),
+                    )
                     sendControl(from, SealedContent.ACCEPT).onFailure { ContactSteps.log("acceptation croisée : échec · ${ContactSteps.journalDetail(it)}") }
                 }
                 ContactPlan.Incoming.ACTIVE_REACCEPT -> {
-                    vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak)))
+                    vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak), verified = existing.verified || viaQr))
                     // Il nous redemande alors que nous sommes liés (réinstallation, demande croisée perdue) :
                     // sans réponse, il resterait « demande envoyée » pour toujours.
                     sendControl(from, SealedContent.ACCEPT).onFailure { ContactSteps.log("réacceptation : échec · ${ContactSteps.journalDetail(it)}") }
@@ -219,7 +322,7 @@ class Messenger(
                     Contact(
                         uid = from, handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak),
                         status = Contact.RECEIVED, addedAt = existing?.addedAt ?: System.currentTimeMillis(),
-                        muted = existing?.muted ?: false,
+                        muted = existing?.muted ?: false, viaQr = viaQr,
                     ),
                 )
             }
@@ -251,7 +354,10 @@ class Messenger(
                 val sent = withContext(NonCancellable) {
                     runCatching {
                         ContactSteps.run("acceptation.envoi", ContactSteps.SEND_MS) { sendControl(uid, SealedContent.ACCEPT).getOrThrow() }
-                        vault.upsertContact((vault.contact(uid) ?: c).copy(status = Contact.ACTIVE, viaQr = false, keyChanged = false))
+                        (vault.contact(uid) ?: c).let { cur ->
+                            // Demande par QR prouvé (qrProof) : sceau « Vu en vrai » de mon côté aussi.
+                            vault.upsertContact(cur.copy(status = Contact.ACTIVE, verified = cur.verified || cur.viaQr, viaQr = false, keyChanged = false))
+                        }
                     }
                 }
                 if (sent.isSuccess) {
@@ -410,7 +516,8 @@ class Messenger(
                     vault.upsertContact(
                         Contact(
                             uid = from, handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak),
-                            status = Contact.RECEIVED, addedAt = System.currentTimeMillis(), viaQr = true,
+                            // Ancien client (QR v1, sans jeton prouvé) : pas de sceau « Vu en vrai ».
+                            status = Contact.RECEIVED, addedAt = System.currentTimeMillis(), viaQr = false,
                         ),
                     )
                 } else if (existing.status == Contact.SENT) {
@@ -765,6 +872,11 @@ class Messenger(
 
     companion object {
         const val ACCESS_KEY = "accessKey"
+        /** Empreintes des derniers jetons de QR émis (32 o chacune, [QR_ISSUED_MAX] au plus). */
+        private const val QR_ISSUED = "qr.issued"
+        private const val QR_ISSUED_MAX = 16
+        /** Clé d'accès des QR version 1 retirée (une fois). */
+        private const val QR_V2_MIGRATED = "qr.v2"
         /** 64 morceaux de 256 Kio, moins l'en-tête de longueur (4 o) et l'étiquette GCM (16 o). */
         const val MAX_MEDIA_BYTES = Schema.CHUNK_SIZE * Schema.MAX_CHUNKS - 4 - 16
     }

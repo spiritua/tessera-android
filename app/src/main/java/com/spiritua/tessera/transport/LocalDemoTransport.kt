@@ -78,6 +78,13 @@ class LocalDemoTransport : Transport {
 
     override suspend fun deleteContactRequest(requestId: String): Result<Unit> = Result.success(Unit)
 
+    // QR à usage unique en démo : affiché et renouvelé localement, personne ne peut le consommer.
+    override suspend fun publishQrToken(slot: Int, tokenHash: String): Result<Long> =
+        Result.success(System.currentTimeMillis() + 5 * 60_000L)
+
+    override suspend fun sendQrContactRequest(toUid: String, envelope: ByteArray, slot: Int, token: String): Result<Unit> =
+        Result.failure(IllegalStateException(Tr.s(R.string.mode_demo_hors_ligne_ajout)))
+
     override suspend fun configureMailbox(accessKeyHash: ByteArray, readVisible: Boolean) = Result.success(Unit)
 
     override suspend fun send(toUid: String, accessKey: ByteArray, envelope: ByteArray, retractHash: ByteArray): Result<String> {
