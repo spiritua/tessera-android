@@ -77,6 +77,10 @@ import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TSwitch
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.emoji.EmojiCatalog
+import com.spiritua.tessera.ui.emoji.EmojiPicker
+import com.spiritua.tessera.ui.emoji.LucioleEmoji
+import com.spiritua.tessera.ui.emoji.emojiEnglish
+import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import com.spiritua.tessera.ui.emoji.EmojiGlyph
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
@@ -415,15 +419,23 @@ fun LexiconScreen(container: AppContainer, onBack: () -> Unit) {
 
 @Composable
 fun EmojiScreen(onBack: () -> Unit) {
-    val all = remember { EmojiCatalog.all }
+    if (!rememberEmojiCatalog()) return
+    var picked by remember { mutableStateOf<LucioleEmoji?>(null) }
+    val en = emojiEnglish()
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar(stringResource(R.string.emojis_luciole), stringResource(R.string.emojis_animes_jamais_brouilles, all.size), onBack = onBack)
-            LazyVerticalGrid(GridCells.Adaptive(56.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                items(all, key = { it.id }) { e ->
-                    Box(Modifier.padding(4.dp).size(52.dp), contentAlignment = Alignment.Center) { EmojiGlyph(e, 46.dp) }
+            TopBar(stringResource(R.string.emojis_luciole), stringResource(R.string.emojis_animes_jamais_brouilles, EmojiCatalog.all.size), onBack = onBack)
+            picked?.let { e ->
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    EmojiGlyph(e, 72.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(e.name(en), style = TType.Label)
+                        Text(e.token, style = TType.Small)
+                    }
                 }
             }
+            EmojiPicker(onPick = { picked = it }, modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).weight(1f), height = androidx.compose.ui.unit.Dp.Unspecified)
         }
     }
 }

@@ -112,8 +112,10 @@ import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TSwitch
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.components.Backdrop
-import com.spiritua.tessera.ui.emoji.EmojiCatalog
-import com.spiritua.tessera.ui.emoji.EmojiGlyph
+import com.spiritua.tessera.ui.emoji.EmojiPicker
+import com.spiritua.tessera.ui.emoji.EmojiTokens
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
@@ -190,6 +192,8 @@ fun ConversationScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val motion = motionAllowed()
     val engine by produceState<ShorthandEngine?>(null) { value = runCatching { container.shorthand.get() }.getOrNull() }
     val canSend = !remote || (contact != null && contact.status == Contact.ACTIVE && !contact.keyChanged && !contact.blocked && contact.ak != null)
@@ -423,9 +427,12 @@ fun ConversationScreen(
                 Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp))
             }
             if (showEmoji) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EmojiCatalog.quick.forEach { e -> Box(Modifier.clickable { draft += " :${e.id}: " }) { EmojiGlyph(e, 40.dp) } }
-                }
+                // Sélecteur complet (1 004 emojis maison) : l'emoji s'insère en jeton « :code: », jamais brouillé à l'affichage.
+                EmojiPicker(
+                    onPick = { e -> if (draft.length + e.token.length <= InputRules.MESSAGE_MAX) draft += e.token },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    height = if (imeBottom > 0) 230.dp else 310.dp,
+                )
             }
             if (showAttach) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -462,7 +469,14 @@ fun ConversationScreen(
                     },
                     placeholder = if (account.shorthandEnabled) stringResource(R.string.b1_message_abrege) else stringResource(R.string.b1_message_scelle),
                     onAttach = { showAttach = !showAttach; showEmoji = false },
-                    onEmoji = { showEmoji = !showEmoji; showAttach = false },
+                    onEmoji = {
+                        val open = !showEmoji
+                        showEmoji = open
+                        showAttach = false
+                        // Le panneau d'emojis prend la place du clavier.
+                        if (open) { keyboard?.hide(); focusManager.clearFocus() }
+                    },
+                    onFieldFocus = { showEmoji = false },
                     ready = draft.isNotBlank() && canSend && !sending,
                     onSend = { sendDraft() },
                     micEnabled = remote && canSend && !sending,
@@ -525,11 +539,16 @@ fun WaveBars(bars: FloatArray, progress: Float, locked: Boolean, modifier: Modif
 // ============================================================ 3 · Ouverture d'un message (reconstruction)
 
 /** Rend un texte en image (pour le reconstruire en puzzle comme une photo). */
-private fun textBitmap(text: String, w: Int, h: Int): Bitmap {
+private fun textBitmap(context: android.content.Context, raw: String, w: Int, h: Int): Bitmap {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = ACanvas(bmp)
     c.drawColor(0xFF141716.toInt())
     val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { color = 0xFFF3F5F4.toInt(); textSize = w / 13f }
+    // Emojis maison (« :code: », anciens « :N: ») dessinés à la taille du texte ; jeton inconnu = texte.
+    val text: CharSequence = runCatching {
+        com.spiritua.tessera.ui.emoji.EmojiCatalog.init(context)
+        EmojiTokens.spannable(context, raw, (paint.textSize * 1.25f).toInt())
+    }.getOrDefault(raw)
     val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, (w * 0.84f).toInt())
         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
         .setLineSpacing(0f, 1.15f)
@@ -640,7 +659,7 @@ fun OpenMessageScreen(
                         runCatching {
                             when (message.kind) {
                                 Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
-                                Kind.TEXT -> textBitmap(InputRules.displayText(String(plain, Charsets.UTF_8)), engineW, engineH)
+                                Kind.TEXT -> textBitmap(activity, InputRules.displayText(String(plain, Charsets.UTF_8)), engineW, engineH)
                                 Kind.FILE -> {
                                     val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)

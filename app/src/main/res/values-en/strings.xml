@@ -1553,4 +1553,8 @@
     <string name="qr_expire_ou_deja_utilise">This QR code has expired or was already used: ask for a new one.</string>
     <string name="qr_indisponible_hors_ligne">Single-use QR code unavailable offline.</string>
     <string name="pince_pour_agrandir_cercle">pinch to resize the circle</string>
+    <string name="emoji_lang">en</string>
+    <string name="emoji_recents">Recent</string>
+    <string name="emoji_chercher">Search emoji (English or French)</string>
+    <string name="emoji_aucun_resultat">No emoji has this name.</string>
 </resources>

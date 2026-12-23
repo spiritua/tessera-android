@@ -3,6 +3,7 @@
 package com.spiritua.tessera.ui.screens
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.isImeVisible
 import com.spiritua.tessera.ui.components.navBarBottom
@@ -796,6 +797,7 @@ fun ComposerBar(
     onMic: () -> Unit,
     modeLabel: String,
     onMode: () -> Unit,
+    onFieldFocus: () -> Unit = {},
 ) {
     // Clavier ouvert : marge basse réduite (l'inset de navigation est déjà absorbé par le clavier).
     val imeOpen = WindowInsets.isImeVisible
@@ -821,7 +823,7 @@ fun ComposerBar(
                 cursorBrush = SolidColor(TColors.Lueur),
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
+                modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) onFieldFocus() }.semantics { contentDescription = placeholder },
                 decorationBox = { inner ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color(0xCC101728)).border(1.dp, TColors.FiletChamp, shape)
