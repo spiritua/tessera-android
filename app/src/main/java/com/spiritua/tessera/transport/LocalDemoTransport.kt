@@ -32,7 +32,7 @@ class LocalDemoTransport : Transport {
 
     override suspend fun signUp(email: String, password: String): AuthOutcome {
         delay(400)
-        if (!email.contains('@')) return AuthOutcome.Failure(Tr.s(R.string.adresse_e_mail_invalide))
+        if (!com.spiritua.tessera.security.InputRules.checkEmail(email).ok) return AuthOutcome.Failure(Tr.s(R.string.adresse_e_mail_invalide))
         if (password.length < 10) return AuthOutcome.Failure(Tr.s(R.string.mot_passe_trop_court_10))
         uid = "demo" + email.hashCode().toUInt().toString(16)
         return AuthOutcome.Ok(uid!!, emailVerified = true)
@@ -42,7 +42,7 @@ class LocalDemoTransport : Transport {
 
     override suspend fun sendVerificationEmail(): Boolean = true
     override suspend fun refreshEmailVerified(): Boolean = true
-    override suspend fun sendPasswordReset(email: String): Boolean = email.contains('@')
+    override suspend fun sendPasswordReset(email: String): Boolean = com.spiritua.tessera.security.InputRules.checkEmail(email).ok
     override fun currentUid(): String? = uid
     override suspend fun signOut() { uid = null }
 

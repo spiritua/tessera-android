@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.transport.AuthOutcome
+import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.auth.AccountSetup
 import com.spiritua.tessera.ui.auth.GoogleSignIn
@@ -166,7 +167,8 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val handleOk = Schema.HANDLE_REGEX.matches(handle)
+    val handleProblem = InputRules.checkHandle(handle)
+    val handleOk = handleProblem == null
     val ready = handleOk && age15 && terms && !busy
 
     // Abandon : on ferme la session Google pour repartir proprement.
@@ -185,12 +187,8 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
                 Spacer(Modifier.height(12.dp)); Pill(email, TColors.Steel)
             }
             Spacer(Modifier.height(22.dp))
-            TField(handle, { v -> handle = v.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20) }, "@pseudo")
-            Text(
-                if (handle.isEmpty() || handleOk) stringResource(R.string.n3_20_caracteres_lettres_chiffres) else stringResource(R.string.pseudo_invalide),
-                style = TType.Small.copy(color = if (handle.isEmpty() || handleOk) TColors.Muted else TColors.Danger),
-                modifier = Modifier.padding(start = 6.dp, top = 4.dp),
-            )
+            TField(handle, { v -> handle = InputRules.normalizeHandleTyping(v) }, "@pseudo", maxLength = InputRules.HANDLE_FIELD_MAX)
+            HandleHint(handle, handleProblem)
             Spacer(Modifier.height(16.dp))
             CheckRow(age15, { age15 = it }, stringResource(R.string.j_ai_15_ans_ou))
             CheckRow(terms, { terms = it }, stringResource(R.string.j_accepte_conditions_utilisation_politiq))

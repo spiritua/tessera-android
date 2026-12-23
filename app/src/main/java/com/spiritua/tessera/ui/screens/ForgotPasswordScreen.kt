@@ -29,6 +29,8 @@ import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.JadeButton
+import com.spiritua.tessera.ui.components.InputErrors
+import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TopBar
@@ -59,14 +61,17 @@ fun ForgotPasswordScreen(container: AppContainer, onBack: () -> Unit) {
                     style = TType.Body,
                 )
                 Spacer(Modifier.height(18.dp))
-                TField(email, { email = it.trim(); error = null }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, leading = TIcons.Lock)
+                TField(email, { email = it.trim(); error = null }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, leading = TIcons.Lock, maxLength = InputRules.EMAIL_MAX)
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                 Spacer(Modifier.height(18.dp))
-                JadeButton(if (busy) stringResource(R.string.envoi) else stringResource(R.string.envoyer_lien), Modifier.fillMaxWidth(), enabled = !busy && !sent && email.contains('@') && email.contains('.')) {
+                JadeButton(if (busy) stringResource(R.string.envoi) else stringResource(R.string.envoyer_lien), Modifier.fillMaxWidth(), enabled = !busy && !sent && email.isNotBlank()) {
+                    // Format vérifié localement ; ensuite, même réponse que le compte existe ou non.
+                    val check = InputRules.checkEmail(email)
+                    if (!check.ok) { error = InputErrors.email(check.problem!!); return@JadeButton }
                     busy = true
                     error = null
                     scope.launch {
-                        val ok = container.transport.sendPasswordReset(email)
+                        val ok = container.transport.sendPasswordReset(check.address!!)
                         delay(600) // même durée perçue dans tous les cas
                         if (ok) sent = true else error = Tr.s(R.string.envoi_impossible_pour_moment_verifie)
                         busy = false

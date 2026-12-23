@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.security.InputRules
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -160,7 +162,7 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
                             scope.launch {
                                 info = container.devices.revoke(id).fold(
                                     { offerSessions = true; Tr.s(R.string.appareil_revoque_il_ete_perdu, id) },
-                                    { it.message ?: Tr.s(R.string.revocation_impossible_pour_moment) },
+                                    { FirebaseErrors.safe(it, Tr.s(R.string.revocation_impossible_pour_moment)) },
                                 )
                             }
                         }
@@ -252,10 +254,10 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                 phase = LinkPhase.Qr(offer)
                 phase = container.devices.awaitResponse(offer).fold(
                     { LinkPhase.Code(offer, it) },
-                    { LinkPhase.Failed(it.message ?: Tr.s(R.string.liaison_impossible)) },
+                    { LinkPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible)) },
                 )
             },
-            { phase = LinkPhase.Failed(it.message ?: Tr.s(R.string.liaison_impossible)) },
+            { phase = LinkPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible)) },
         )
     }
     fun leave() {
@@ -298,7 +300,7 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                                                 container.devices.cancelLink()
                                                 phase = LinkPhase.Failed(Tr.s(R.string.n3_codes_faux_liaison_annulee))
                                             } else {
-                                                error = e.message ?: Tr.s(R.string.code_incorrect)
+                                                error = FirebaseErrors.safe(e, Tr.s(R.string.code_incorrect))
                                             }
                                         },
                                     )
@@ -406,7 +408,7 @@ fun PendingDeviceScreen(container: AppContainer) {
                                     scope.launch {
                                         phase = container.devices.join(text).fold(
                                             { JoinPhase.ShowCode(it) },
-                                            { JoinPhase.Failed(it.message ?: Tr.s(R.string.qr_refuse)) },
+                                            { JoinPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.qr_refuse)) },
                                         )
                                         busy = false
                                     }
@@ -419,7 +421,7 @@ fun PendingDeviceScreen(container: AppContainer) {
                 }
                 is JoinPhase.ShowCode -> {
                     LaunchedEffect(p.state) {
-                        container.devices.awaitAnswer(p.state).onFailure { phase = JoinPhase.Failed(it.message ?: Tr.s(R.string.liaison_impossible)) }
+                        container.devices.awaitAnswer(p.state).onFailure { phase = JoinPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible)) }
                         // Succès : le rôle passe à « lié » et l'appli s'ouvre d'elle-même.
                     }
                     GlassCard(Modifier.fillMaxWidth(), selected = true) {
@@ -448,7 +450,7 @@ fun PendingDeviceScreen(container: AppContainer) {
                                 scope.launch {
                                     val st = container.account.state.value
                                     AccountSetup.finish(container, st.uid, st.handle, st.email, claimHandle = false, asPrimary = true)
-                                        .onFailure { phase = JoinPhase.Failed(it.message ?: Tr.s(R.string.mise_service_impossible_reessaie)) }
+                                        .onFailure { phase = JoinPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.mise_service_impossible_reessaie)) }
                                     busy = false
                                 }
                             }
@@ -536,7 +538,7 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                         Kind.TEXT -> stringResource(R.string.texte)
                         Kind.IMAGE -> stringResource(R.string.photo)
                         Kind.VOICE -> stringResource(R.string.vocal)
-                        Kind.FILE -> m.fileName?.let { stringResource(R.string.file_named, it.take(30)) } ?: stringResource(R.string.file_label)
+                        Kind.FILE -> m.fileName?.let { stringResource(R.string.file_named, InputRules.capChars(InputRules.fileName(it), 30)) } ?: stringResource(R.string.file_label)
                         Kind.VIDEO -> stringResource(R.string.video)
                     }
                     CheckRow(m.id in selected, { on ->
@@ -546,7 +548,7 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                 SectionTitle(stringResource(R.string.motif))
                 Schema.REPORT_REASONS.forEach { r -> CheckRow(reason == r, { reason = r }, reasonLabels[r] ?: r) }
                 Spacer(Modifier.height(8.dp))
-                TField(comment, { comment = it.take(ReportService.MAX_COMMENT) }, stringResource(R.string.precisions_facultatif), singleLine = false)
+                TField(comment, { comment = it }, stringResource(R.string.precisions_facultatif), singleLine = false, maxLength = ReportService.MAX_COMMENT)
                 Spacer(Modifier.height(8.dp))
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow(
@@ -575,7 +577,7 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                                         if (o.blocked) append(Tr.s(R.string.est_bloque, name))
                                     } to true
                                 },
-                                { (it.message ?: Tr.s(R.string.signalement_impossible_pour_moment)) to false },
+                                { FirebaseErrors.safe(it, Tr.s(R.string.signalement_impossible_pour_moment)) to false },
                             )
                             busy = false
                         }

@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.security.InputRules
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,7 +117,7 @@ fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> 
                 JadeButton(stringResource(R.string.scanner_son_qr), Modifier.fillMaxWidth(), onClick = onScan)
                 SectionTitle(stringResource(R.string.par_pseudo))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    TField(handle, { handle = it.trim().lowercase().take(21) }, stringResource(R.string.pseudo_exact), imeAction = ImeAction.Done)
+                    TField(handle, { handle = InputRules.normalizeHandleTyping(it) }, stringResource(R.string.pseudo_exact), imeAction = ImeAction.Done, maxLength = InputRules.HANDLE_FIELD_MAX)
                     Spacer(Modifier.height(10.dp))
                     JadeButton(if (busy) stringResource(R.string.envoi_scelle) else stringResource(R.string.envoyer_demande), Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3) {
                         busy = true
@@ -124,7 +126,7 @@ fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> 
                             val r = container.messenger.requestByHandle(handle)
                             info = r.fold(
                                 { h -> Tr.s(R.string.demande_scellee_envoyee_lien_ouvrira, h) to true },
-                                { e -> (e.message ?: Tr.s(R.string.envoi_impossible)) to false },
+                                { e -> FirebaseErrors.safe(e, Tr.s(R.string.envoi_impossible)) to false },
                             )
                             if (r.isSuccess) handle = ""
                             busy = false
@@ -193,7 +195,7 @@ fun ScanScreen(container: AppContainer, linkId: String?, onBack: () -> Unit, onD
                                 } else {
                                     container.messenger.addFromQr(text).fold(
                                         { h -> (if (expected != null) Tr.s(R.string.est_verifie_vos_cles_correspondent, h) else Tr.s(R.string.est_ajoute_verifie, h)) to true },
-                                        { e -> (e.message ?: Tr.s(R.string.qr_refuse)) to false },
+                                        { e -> FirebaseErrors.safe(e, Tr.s(R.string.qr_refuse)) to false },
                                     )
                                 }
                             }
@@ -290,7 +292,7 @@ fun CameraScreen(container: AppContainer, linkId: String, onBack: () -> Unit, on
                                     }
                                     jpeg.fill(0)
                                     busy = false
-                                    if (r.isSuccess) onSent() else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible)
+                                    if (r.isSuccess) onSent() else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
                                 }
                             }
                         },
@@ -353,7 +355,7 @@ fun ContactRequestCard(container: AppContainer, c: Contact) {
             JadeButton(if (busy) "…" else stringResource(R.string.accepter), Modifier.weight(1f), enabled = !busy) {
                 busy = true
                 scope.launch {
-                    container.messenger.acceptRequest(c.uid).onFailure { error = it.message ?: Tr.s(R.string.acceptation_impossible) }
+                    container.messenger.acceptRequest(c.uid).onFailure { error = FirebaseErrors.safe(it, Tr.s(R.string.acceptation_impossible)) }
                     busy = false
                 }
             }
@@ -407,7 +409,7 @@ fun KeyChangedBanner(container: AppContainer, uid: String, onVerify: () -> Unit)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton(stringResource(R.string.verifier_2), Modifier.weight(1f), onClick = onVerify)
             GhostButton(stringResource(R.string.accepter_cle), Modifier.weight(1f), color = TColors.Gold) {
-                scope.launch { container.messenger.acceptNewIdentity(uid).onFailure { error = it.message } }
+                scope.launch { container.messenger.acceptNewIdentity(uid).onFailure { error = FirebaseErrors.safe(it, Tr.s(R.string.action_impossible)) } }
             }
         }
     }

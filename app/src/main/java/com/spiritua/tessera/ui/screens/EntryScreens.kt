@@ -60,6 +60,10 @@ import com.spiritua.tessera.puzzle.PuzzleGeometry
 import com.spiritua.tessera.security.BiometricGate
 import com.spiritua.tessera.security.PinLockout
 import com.spiritua.tessera.security.PinManager
+import com.spiritua.tessera.security.InputRules
+import com.spiritua.tessera.security.LoginThrottle
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
+import com.spiritua.tessera.ui.components.InputErrors
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.auth.AccountSetup
@@ -164,9 +168,9 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
                 Spacer(Modifier.height(10.dp)); Pill(stringResource(R.string.mode_demo_hors_ligne_rien), TColors.Gold)
             }
             Spacer(Modifier.height(26.dp))
-            TField(email, { email = it.trim() }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email)
+            TField(email, { email = it.trim(); error = null }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, maxLength = InputRules.EMAIL_MAX)
             Spacer(Modifier.height(12.dp))
-            TField(password, { password = it }, stringResource(R.string.mot_passe), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
+            TField(password, { password = it; error = null }, stringResource(R.string.mot_passe), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
             Text(
                 stringResource(R.string.mot_passe_oublie),
                 style = TType.Small.copy(color = TColors.Jade),
@@ -175,17 +179,25 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
             )
             error?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(22.dp))
-            JadeButton(if (busy) stringResource(R.string.connexion) else stringResource(R.string.se_connecter), Modifier.fillMaxWidth(), enabled = !busy && email.contains('@') && password.isNotEmpty()) {
+            JadeButton(if (busy) stringResource(R.string.connexion) else stringResource(R.string.se_connecter), Modifier.fillMaxWidth(), enabled = !busy && email.isNotBlank() && password.isNotEmpty()) {
+                // Format vérifié localement (aucun appel réseau pour une adresse impossible) ; échecs
+                // d'identifiants : un seul message, que le compte existe ou non (FirebaseErrors).
+                val check = InputRules.checkEmail(email)
+                if (!check.ok) { error = InputErrors.email(check.problem!!); return@JadeButton }
+                val wait = LoginThrottle.shared.waitMs()
+                if (wait > 0) { error = Tr.s(R.string.login_wait, ((wait + 999) / 1000).toInt()); return@JadeButton }
+                val address = check.address!!
                 busy = true; error = null
                 scope.launch {
-                    when (val r = container.transport.signIn(email, password)) {
-                        is AuthOutcome.Failure -> error = r.message
-                        is AuthOutcome.Ok -> if (!r.emailVerified) onNeedVerify() else {
+                    when (val r = container.transport.signIn(address, password)) {
+                        is AuthOutcome.Failure -> { LoginThrottle.shared.onFailure(); error = r.message }
+                        is AuthOutcome.Ok -> if (!r.emailVerified) { LoginThrottle.shared.onSuccess(); onNeedVerify() } else {
+                            LoginThrottle.shared.onSuccess()
                             val handle = container.account.state.value.handle.ifBlank {
                                 container.transport.myHandle().getOrNull()
-                                    ?: email.substringBefore('@').lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20)
+                                    ?: address.substringBefore('@').lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(20)
                             }
-                            AccountSetup.finish(container, r.uid, handle, email, claimHandle = false).onFailure { error = Tr.s(R.string.connexion_reussie_mais_mise_service) }
+                            AccountSetup.finish(container, r.uid, handle, address, claimHandle = false).onFailure { error = Tr.s(R.string.connexion_reussie_mais_mise_service) }
                         }
                     }
                     password = ""
@@ -212,23 +224,30 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    var tried by remember { mutableStateOf(false) }
     val score = AccountSetup.passwordScore(password)
-    val handleOk = Schema.HANDLE_REGEX.matches(handle)
-    val ready = handleOk && email.contains('@') && password.length >= 10 && score >= 2 && age15 && terms && !busy
+    val handleProblem = InputRules.checkHandle(handle)
+    val emailCheck = remember(email) { InputRules.checkEmail(email, forSignup = true) }
+    val passwordProblem = InputRules.checkPassword(password, handle, email)
+    val ready = handle.isNotEmpty() && email.isNotBlank() && password.isNotEmpty() && age15 && terms && !busy
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Spacer(Modifier.height(18.dp))
             Text(stringResource(R.string.cree_coffre), style = TType.Display)
             Text(stringResource(R.string.pas_numero_telephone_pas_carnet), style = TType.Body)
             Spacer(Modifier.height(22.dp))
-            TField(handle, { v -> handle = v.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20) }, "@pseudo")
-            Text(if (handle.isEmpty() || handleOk) stringResource(R.string.n3_20_caracteres_lettres_chiffres) else stringResource(R.string.pseudo_invalide), style = TType.Small.copy(color = if (handle.isEmpty() || handleOk) TColors.Muted else TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+            TField(handle, { v -> handle = InputRules.normalizeHandleTyping(v) }, "@pseudo", maxLength = InputRules.HANDLE_FIELD_MAX)
+            HandleHint(handle, handleProblem)
             Spacer(Modifier.height(12.dp))
-            TField(email, { email = it.trim() }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email)
+            TField(email, { email = it.trim() }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, maxLength = InputRules.EMAIL_MAX)
+            EmailHint(emailCheck, show = tried && email.isNotBlank()) { email = it }
             Spacer(Modifier.height(12.dp))
             TField(password, { password = it }, stringResource(R.string.mot_passe_10_caracteres_minimum), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
             Spacer(Modifier.height(8.dp))
             PasswordGauge(score)
+            if ((tried || password.length >= InputRules.PASSWORD_MIN) && password.isNotEmpty() && passwordProblem != null) {
+                Text(InputErrors.password(passwordProblem), style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+            }
             Spacer(Modifier.height(16.dp))
             CheckRow(age15, { age15 = it }, stringResource(R.string.j_ai_15_ans_ou))
             CheckRow(terms, { terms = it }, stringResource(R.string.j_accepte_conditions_utilisation_politiq))
@@ -239,16 +258,23 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
             error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(18.dp))
             JadeButton(if (busy) stringResource(R.string.creation) else stringResource(R.string.creer_mon_compte), Modifier.fillMaxWidth(), enabled = ready) {
+                tried = true
+                // Toutes les vérifications locales d'abord (même charte que les règles Firestore pour le pseudo).
+                val firstProblem = handleProblem?.let { InputErrors.handle(it) }
+                    ?: emailCheck.problem?.let { InputErrors.email(it) }
+                    ?: passwordProblem?.let { InputErrors.password(it) }
+                if (firstProblem != null) { error = firstProblem; return@JadeButton }
+                val address = emailCheck.address!!
                 busy = true; error = null
                 scope.launch {
                     val taken = container.transport.isRemote && container.transport.lookupHandle(handle) != null
                     if (taken) { error = Tr.s(R.string.ce_pseudo_est_deja_pris); busy = false; return@launch }
-                    when (val r = container.transport.signUp(email, password)) {
+                    when (val r = container.transport.signUp(address, password)) {
                         is AuthOutcome.Failure -> error = r.message
                         is AuthOutcome.Ok -> {
-                            container.account.update { it.copy(handle = handle, email = email, uid = r.uid) }
+                            container.account.update { it.copy(handle = handle, email = address, uid = r.uid) }
                             if (!r.emailVerified) onNeedVerify(handle)
-                            else AccountSetup.finish(container, r.uid, handle, email, claimHandle = true).onFailure { error = it.message ?: Tr.s(R.string.echec_mise_service) }
+                            else AccountSetup.finish(container, r.uid, handle, address, claimHandle = true).onFailure { error = FirebaseErrors.safe(it, Tr.s(R.string.echec_mise_service)) }
                         }
                     }
                     password = ""
@@ -260,6 +286,32 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
             Spacer(Modifier.height(18.dp))
             GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
+    }
+}
+
+/** Aide sous le champ « @pseudo » : charte, ou problème précis (homoglyphes, réservé…). */
+@Composable
+fun HandleHint(handle: String, problem: InputRules.HandleProblem?) {
+    val bad = handle.isNotEmpty() && problem != null
+    Text(
+        if (bad) InputErrors.handle(problem!!) else stringResource(R.string.n3_20_caracteres_lettres_chiffres),
+        style = TType.Small.copy(color = if (bad) TColors.Danger else TColors.Muted),
+        modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+    )
+}
+
+/** Aide sous le champ e-mail : problème précis, ou suggestion de faute de frappe (touche pour corriger). */
+@Composable
+fun EmailHint(check: InputRules.EmailCheck, show: Boolean, onFix: (String) -> Unit) {
+    val problem = check.problem
+    val suggestion = check.suggestion
+    when {
+        show && problem != null -> Text(InputErrors.email(problem), style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+        suggestion != null -> Text(
+            stringResource(R.string.email_suggest, suggestion),
+            style = TType.Small.copy(color = TColors.Gold),
+            modifier = Modifier.padding(start = 6.dp, top = 4.dp).clickable { onFix(suggestion) },
+        )
     }
 }
 
@@ -311,7 +363,7 @@ fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Uni
                         val st = container.account.state.value
                         val uid = container.transport.currentUid() ?: st.uid
                         AccountSetup.finish(container, uid, handle.ifBlank { st.handle }, st.email, claimHandle = true)
-                            .onFailure { msg = Tr.s(R.string.mise_service_impossible, it.message ?: "erreur") }
+                            .onFailure { msg = Tr.s(R.string.mise_service_impossible, FirebaseErrors.safe(it, Tr.s(R.string.erreur_est_survenue_reessaie))) }
                     } else {
                         msg = Tr.s(R.string.pas_encore_confirme_regarde_aussi)
                     }

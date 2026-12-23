@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -148,7 +149,7 @@ fun CirclesRequestsSection(container: AppContainer) {
         busy = true
         scope.launch {
             val r = block()
-            status = if (r.isSuccess) ok else (r.exceptionOrNull()?.message ?: Tr.s(R.string.action_impossible))
+            status = if (r.isSuccess) ok else (FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.action_impossible)))
             busy = false
         }
     }
@@ -335,7 +336,7 @@ fun ShareAskScreen(container: AppContainer, messageId: String, onBack: () -> Uni
                     scope.launch {
                         val r = container.circles.shares.ask(m.id, to)
                         busy = false
-                        if (r.isSuccess) onDone() else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.demande_impossible)
+                        if (r.isSuccess) onDone() else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.demande_impossible))
                     }
                 }
                 status?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }

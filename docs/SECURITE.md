@@ -583,3 +583,18 @@ Cloud Shell, détails et coûts dans `functions/README.md`.
   ne peut rien déchiffrer : un appel entrant s'affiche comme « Nouveau message scellé » et ne sonne
   qu'après déverrouillage (dans les 50 s de l'offre).
 
+
+## 18. Validation des entrées (branche `feat/formulaires`)
+
+Tout est dans `app/.../security/InputRules.kt` (Kotlin pur, testé par `InputRulesTest`) ; les écrans traduisent les problèmes en messages fr/en non techniques (`ui/components/InputErrors.kt`).
+
+| Champ | Appli | Serveur |
+|---|---|---|
+| E-mail (inscription, connexion, mot de passe oublié) | exactement un « @ », pas d'espace ni d'invisible, partie locale `A-Za-z0-9._%+'-` ≤ 64 sans point en bordure ni « .. », domaine en minuscules et en punycode, labels `a-z0-9-` ≤ 63 sans tiret en bordure, extension ≥ 2 lettres, total ≤ 254 ; refus des IP littérales, guillemets et commentaires ; adresses jetables refusées à l'inscription seulement ; suggestion des fautes de frappe (« gmial.com ») | Firebase Auth |
+| Mot de passe | 10 à 128 caractères, pas de contrôle ni d'invisible, refus des ~2 000 plus courants (même entourés de chiffres/symboles), du pseudo, de l'e-mail ou de sa partie locale, score ≥ 2 | Firebase Auth (longueur minimale à régler dans la console) |
+| Pseudo | NFKC + minuscules, charte `^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$`, refus des invisibles, homoglyphes (cyrillique, grec, marques combinantes), mélanges d'alphabets, pseudos réservés (liste exacte + motif avec variantes 4/a, 3/e, 1/i/l, 0/o, 5/s, 7/t) | `handles/{h}` : même charte, même liste, même motif ; `users.handle` texte au format d'un identifiant |
+| Textes libres (messages, Cercles, coffres, signalements, recherche) | longueur bornée dans chaque `TField`, retrait des contrôles, des caractères bidirectionnels Trojan Source (U+202A-202E, U+2066-2069), lignes vides limitées à 2 et 200 lignes ; textes et noms REÇUS nettoyés à l'affichage | chiffrés de bout en bout, tailles fixes (le serveur ne les voit pas) |
+| Noms de fichiers joints | dernier segment seulement, sans contrôle ni bidi, caractères réservés de Windows remplacés par « _ », 120 caractères (extension gardée) ; à l'envoi et à la réception | chiffrés |
+| Jeton FCM | — | `^[A-Za-z0-9_:.-]+$`, 32 à 4 096 caractères |
+
+Erreurs : jamais le texte brut d'une exception Firebase ou système (`FirebaseErrors.safe`) ; connexion et mot de passe oublié répondent pareil que le compte existe ou non. Délai progressif après 3 échecs de mot de passe (2 s, 4 s, 8 s… 5 min), en plus des limites de Firebase Auth. Tests serveur : `firebase/tests/attaques-entrees.test.js` (+ mutations « formulaires : »).

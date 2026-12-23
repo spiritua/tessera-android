@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -111,7 +112,7 @@ fun ChallengesScreen(container: AppContainer, linkId: String, onBack: () -> Unit
             }
             val r = engine.challenges.send(linkId, jpeg, pieces) { done, total -> status = Tr.s(R.string.chiffrement_envoi, done, total) }
             jpeg.fill(0)
-            status = if (r.isSuccess) Tr.s(R.string.defi_scelle_envoye, name) else (r.exceptionOrNull()?.message ?: Tr.s(R.string.envoi_impossible))
+            status = if (r.isSuccess) Tr.s(R.string.defi_scelle_envoye, name) else (FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible)))
             sending = false
         }
     }

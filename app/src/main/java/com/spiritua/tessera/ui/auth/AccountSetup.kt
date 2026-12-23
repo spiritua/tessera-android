@@ -58,13 +58,5 @@ object AccountSetup {
     const val KEY_ACCESS = "accessKey"
 
     /** Force du mot de passe sur 4 (jauge de l'inscription). */
-    fun passwordScore(pw: String): Int {
-        if (pw.isEmpty()) return 0
-        var score = 0
-        if (pw.length >= 10) score++
-        if (pw.length >= 14) score++
-        if (pw.any { it.isUpperCase() } && pw.any { it.isLowerCase() }) score++
-        if (pw.any { it.isDigit() } && pw.any { !it.isLetterOrDigit() }) score++
-        return score.coerceIn(if (pw.length >= 6) 1 else 0, 4)
-    }
+    fun passwordScore(pw: String): Int = com.spiritua.tessera.security.InputRules.passwordScore(pw)
 }

@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.i18n.Tr
@@ -419,7 +420,7 @@ fun LexiconScreen(container: AppContainer, onBack: () -> Unit) {
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             TopBar(stringResource(R.string.ecriture_abregee), engine?.let { stringResource(R.string.raccourcis_consultation_seulement, it.size) } ?: stringResource(R.string.chargement), onBack = onBack)
-            Box(Modifier.padding(horizontal = 20.dp)) { TField(query, { query = it }, stringResource(R.string.chercher_raccourci_ou_mot), leading = TIcons.Search) }
+            Box(Modifier.padding(horizontal = 20.dp)) { TField(query, { query = it }, stringResource(R.string.chercher_raccourci_ou_mot), leading = TIcons.Search, maxLength = InputRules.SEARCH_MAX) }
             Spacer(Modifier.height(10.dp))
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                 items(results, key = { it.shortcut }) { e ->

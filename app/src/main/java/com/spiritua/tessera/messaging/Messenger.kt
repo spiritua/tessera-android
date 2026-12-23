@@ -338,7 +338,7 @@ class Messenger(
                 id = id, linkId = from, fromMe = false, kind = kind, mode = ReadMode.fromKey(c.mode),
                 sentAt = item.sentAt, expiry = vault.newExpiry(item.sentAt),
                 media = media, serverId = item.id,
-                remote = kind != Kind.TEXT, fileName = c.name?.take(120), mime = c.mime?.take(80), size = c.size,
+                remote = kind != Kind.TEXT, fileName = c.name?.let { com.spiritua.tessera.security.InputRules.fileName(it) }, mime = c.mime?.take(80), size = c.size,
                 franking = if (kind == Kind.TEXT) frankingTag(from, c, ByteArray(0), kind) else frankingTagMedia(c),
             ),
         )
@@ -392,6 +392,7 @@ class Messenger(
     }
 
     suspend fun sendText(uid: String, text: String, mode: ReadMode): Result<Unit> = runCatching {
+        require(text.isNotBlank() && text.length <= com.spiritua.tessera.security.InputRules.MESSAGE_MAX) { Tr.s(R.string.message_vide_ou_trop_long) }
         val (c, ak) = ready(uid)
         val content = frank(uid, SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis()), null)
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()

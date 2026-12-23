@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.security.InputRules
+import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -143,7 +145,7 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             TopBar(stringResource(R.string.nouveau_cercle), stringResource(R.string.n3_8_personnes_toi_compris), onBack = onBack)
             Column(Modifier.padding(20.dp)) {
-                TField(name, { name = it.take(40) }, stringResource(R.string.nom_cercle_vu_seulement_par), imeAction = ImeAction.Done)
+                TField(name, { name = it }, stringResource(R.string.nom_cercle_vu_seulement_par), imeAction = ImeAction.Done, maxLength = InputRules.CIRCLE_NAME_MAX)
                 Spacer(Modifier.height(14.dp))
                 SectionTitle(stringResource(R.string.invite_count, total, CircleRules.MAX))
                 ContactPicker(options, selected, CircleRules.MAX - 1)
@@ -159,7 +161,7 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
                     scope.launch {
                         val r = container.circles.create(name, selected.toList())
                         busy = false
-                        r.onSuccess(onCreated).onFailure { status = it.message ?: Tr.s(R.string.creation_impossible) }
+                        r.onSuccess(onCreated).onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.creation_impossible)) }
                     }
                 }
                 status?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
@@ -194,7 +196,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
         scope.launch {
             val r = block()
             busy = false
-            if (r.isSuccess) { status = ok; after() } else status = r.exceptionOrNull()?.message ?: Tr.s(R.string.action_impossible)
+            if (r.isSuccess) { status = ok; after() } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.action_impossible))
         }
     }
 
@@ -311,7 +313,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                 if (msgs.isEmpty()) Text(stringResource(R.string.aucun_message_chaque_message_est), style = TType.Small)
                 msgs.forEach { m -> CircleMessageRow(c, m, me) }
                 Spacer(Modifier.height(4.dp))
-                TField(draft, { draft = it.take(4000) }, stringResource(R.string.message_au_cercle), singleLine = false, imeAction = ImeAction.Default)
+                TField(draft, { draft = it }, stringResource(R.string.message_au_cercle), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.MESSAGE_MAX)
                 JadeButton(if (busy) stringResource(R.string.scellement) else pluralStringResource(R.plurals.seal_for_members, c.members.size - 1, c.members.size - 1), Modifier.fillMaxWidth(), enabled = draft.isNotBlank() && !busy) {
                     val t = draft
                     act({ engine.sendText(c.id, t) }, null) { draft = "" }
@@ -357,13 +359,13 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
     }
     val scope = rememberCoroutineScope()
     if (m.system) {
-        val text = remember(m.id) { runCatching { String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8) }.getOrDefault("") }
+        val text = remember(m.id) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrDefault("") }
         Text(text, style = TType.Small.copy(color = TColors.Muted), modifier = Modifier.padding(vertical = 2.dp))
         return
     }
     GlassCard(Modifier.fillMaxWidth(), onClick = {
         if (shown == null) scope.launch {
-            shown = withContext(Dispatchers.Default) { runCatching { String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8) }.getOrNull() }
+            shown = withContext(Dispatchers.Default) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull() }
         } else shown = null
     }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -394,9 +396,9 @@ fun VaultNewScreen(container: AppContainer, circleId: String, onBack: () -> Unit
             TopBar(stringResource(R.string.nouveau_coffre), c?.name ?: "", onBack = onBack)
             Column(Modifier.padding(20.dp)) {
                 if (c == null || n < 3) { Text(stringResource(R.string.il_faut_cercle_au_moins), style = TType.Body); return@Column }
-                TField(title, { title = it.take(60) }, stringResource(R.string.titre_ex_code_portail))
+                TField(title, { title = it }, stringResource(R.string.titre_ex_code_portail), maxLength = InputRules.VAULT_TITLE_MAX)
                 Spacer(Modifier.height(10.dp))
-                TField(secret, { secret = it.take(3000) }, stringResource(R.string.contenu_secret), singleLine = false, imeAction = ImeAction.Default)
+                TField(secret, { secret = it }, stringResource(R.string.contenu_secret), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.VAULT_SECRET_MAX)
                 Spacer(Modifier.height(14.dp))
                 SectionTitle(stringResource(R.string.cles_necessaires_sur, k, n))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -412,7 +414,7 @@ fun VaultNewScreen(container: AppContainer, circleId: String, onBack: () -> Unit
                     scope.launch {
                         val r = container.circles.createVault(circleId, title, secret, k)
                         busy = false
-                        r.onSuccess { secret = ""; onCreated(it) }.onFailure { status = it.message ?: Tr.s(R.string.creation_impossible) }
+                        r.onSuccess { secret = ""; onCreated(it) }.onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.creation_impossible)) }
                     }
                 }
                 status?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
@@ -484,11 +486,11 @@ fun VaultScreen(container: AppContainer, vaultId: String, onBack: () -> Unit) {
                             scope.launch {
                                 val req = engine.requestOpen(v.id)
                                 val r = req.getOrNull()
-                                if (r == null) { waiting = false; status = req.exceptionOrNull()?.message; return@launch }
+                                if (r == null) { waiting = false; status = FirebaseErrors.safe(req.exceptionOrNull(), Tr.s(R.string.ouverture_impossible)); return@launch }
                                 val res = engine.awaitOpening(r.openId) { got, _, note -> keys = got; if (note != null) status = note }
                                 waiting = false
                                 res.onSuccess { opened = it; status = Tr.s(R.string.ouvert_grace_cles, keys) }
-                                    .onFailure { status = it.message ?: Tr.s(R.string.ouverture_impossible) }
+                                    .onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.ouverture_impossible)) }
                             }
                         })
                     }
@@ -514,7 +516,7 @@ fun VaultScreen(container: AppContainer, vaultId: String, onBack: () -> Unit) {
                 status?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                 Spacer(Modifier.height(10.dp))
                 GhostButton(stringResource(R.string.supprimer_ce_coffre_pour_tous), Modifier.fillMaxWidth(), color = TColors.Text2) {
-                    scope.launch { engine.deleteVault(v.id).onSuccess { onBack() }.onFailure { status = it.message } }
+                    scope.launch { engine.deleteVault(v.id).onSuccess { onBack() }.onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.action_impossible)) } }
                 }
             }
         }
