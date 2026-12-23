@@ -18,7 +18,7 @@ import java.util.Base64
  */
 object ModerationKey {
     /** À remplir par Boris : « Clé publique » affichée par tools/moderation/generer-cle.html (ou generer_cle.py). */
-    const val PUBLIC_KEY_B64 = ""
+    const val PUBLIC_KEY_B64 = "FvuogReY6Kh/bFRZiw0bG+7Cyr9OP+OCyNdzh3RC/0A="
 
     fun publicKey(): ByteArray? =
         runCatching { Base64.getDecoder().decode(PUBLIC_KEY_B64) }.getOrNull()?.takeIf { it.size == 32 }
