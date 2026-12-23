@@ -88,6 +88,9 @@ class WebRtcCallEngine(
     override val missed: StateFlow<List<MissedCall>> = _missed.asStateFlow()
     override val isAvailable: Boolean get() = transport.isRemote
 
+    /** Réglage « toujours relayer » (AUD-17) : seuls les candidats TURN sont utilisés, l'IP reste cachée. Branché par AppContainer. */
+    @Volatile var relayOnly: () -> Boolean = { false }
+
     private val audio = CallAudio(app)
 
     // ---- WebRTC (fabrique créée au premier appel, gardée ensuite) ----
@@ -457,6 +460,8 @@ class WebRtcCallEngine(
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
             keyType = PeerConnection.KeyType.ECDSA
+            // Ni candidat « host » ni « srflx » : l'adresse IP n'est jamais transmise au correspondant.
+            if (relayOnly() && CallConfig.hasTurn) iceTransportsType = PeerConnection.IceTransportsType.RELAY
         }
         gathering.value = PeerConnection.IceGatheringState.NEW
         val p = f.createPeerConnection(config, peerObserver(callId)) ?: throw IllegalStateException(Tr.s(R.string.webrtc_indisponible))

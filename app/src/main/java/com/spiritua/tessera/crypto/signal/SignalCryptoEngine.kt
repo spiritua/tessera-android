@@ -93,6 +93,14 @@ class SignalCryptoEngine(
         val pq = ArrayList<Triple<Int, ByteArray, ByteArray>>(count)
         var next = store.nextOneTimeId()
         repeat(count.coerceIn(0, 1000)) {
+            // AUD-21 : on ne réutilise jamais l'identifiant d'une prékey encore en attente (non consommée) ;
+            // sinon un message d'ouverture déjà en route viserait une clé remplacée.
+            var guard = 0
+            while ((store.containsPreKey(next) || store.containsKyberPreKey(next)) && guard <= ONE_TIME_MAX_ID) {
+                next = (next + 1) % (ONE_TIME_MAX_ID + 1)
+                guard++
+            }
+            if (guard > ONE_TIME_MAX_ID) return@repeat // les 1000 identifiants sont occupés : rien à remplacer
             val id = next
             next = (next + 1) % (ONE_TIME_MAX_ID + 1)
             val pair = ECKeyPair.generate()
