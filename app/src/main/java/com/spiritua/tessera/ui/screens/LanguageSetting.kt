@@ -15,6 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,30 +37,40 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Réglages → « Langue : Système / Français / English ». Le changement recrée l'écran. */
+/** Réglages → « Langue » : valeur actuelle à droite ; un toucher déplie Système / Français / English. Le changement recrée l'écran. */
 @Composable
 fun LanguageSetting() {
     val context = LocalContext.current
     val current = remember { AppLocale.current(context) }
-    SettingRow(stringResource(R.string.settings_language), stringResource(R.string.settings_language_detail))
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(
-            AppLocale.SYSTEM to stringResource(R.string.settings_language_system),
-            AppLocale.FR to "Français",
-            AppLocale.EN to "English",
-        ).forEach { (tag, label) ->
-            val on = tag == current
-            Box(
-                Modifier.clip(RoundedCornerShape(50)).background(if (on) TColors.CardSelected else TColors.Card)
-                    .border(1.dp, if (on) TColors.Jade else TColors.Line, RoundedCornerShape(50))
-                    .clickable(enabled = !on) { context.findActivity()?.let { AppLocale.set(it, tag) } }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                Text(label, style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted))
+    var open by remember { mutableStateOf(false) }
+    val options = listOf(
+        AppLocale.SYSTEM to stringResource(R.string.settings_language_system),
+        AppLocale.FR to "Français",
+        AppLocale.EN to "English",
+    )
+    com.spiritua.tessera.ui.nuit.LigneReglage(
+        stringResource(R.string.settings_language),
+        if (open) stringResource(R.string.settings_language_detail) else null,
+        value = options.firstOrNull { it.first == current }?.second,
+        onClick = { open = !open },
+    )
+    if (open) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEach { (tag, label) ->
+                val on = tag == current
+                Box(
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(if (on) TColors.Lueur.copy(alpha = 0.14f) else TColors.Nuit2)
+                        .border(1.dp, if (on) TColors.Lueur.copy(alpha = 0.5f) else TColors.FiletVerre, RoundedCornerShape(50))
+                        .clickable(enabled = !on) { context.findActivity()?.let { AppLocale.set(it, tag) } }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = TType.T13.copy(color = if (on) TColors.Ivoire else TColors.Texte2))
+                }
             }
         }
     }

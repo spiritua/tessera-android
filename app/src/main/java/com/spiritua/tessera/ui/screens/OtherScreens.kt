@@ -65,6 +65,7 @@ import com.spiritua.tessera.ui.components.DangerButton
 import com.spiritua.tessera.ui.components.GhostButton
 import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.JadeButton
+import com.spiritua.tessera.ui.components.LuciolePoint
 import com.spiritua.tessera.ui.components.Pill
 import com.spiritua.tessera.ui.components.Rosette
 import com.spiritua.tessera.ui.components.SectionTitle
@@ -87,14 +88,17 @@ import kotlin.math.sin
 
 @Composable
 fun CircleScreen(onBack: () -> Unit, onVault: () -> Unit) {
-    val members = listOf(stringResource(R.string.toi) to TColors.Jade, "Léa" to TColors.Gold, "Marc" to TColors.JadeLight, "Sami" to TColors.Steel, "Inès" to TColors.Lilac)
+    val members = listOf(stringResource(R.string.toi), "Léa", "Marc", "Sami", "Inès").map { MembreUi(it, teinteCercle(it)) }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar(stringResource(R.string.demo_circle_name), stringResource(R.string.cercle_5_membres_acceptes_par), onBack = onBack)
-            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
-                members.forEach { (n, c) -> Avatar(n, c, size = 44.dp) }
+            com.spiritua.tessera.ui.nuit.EnTeteRetour(stringResource(R.string.demo_circle_name), stringResource(R.string.cercle_5_membres_acceptes_par), onBack = onBack)
+            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 13.dp).padding(top = 13.dp), reflet = true, padding = 21.dp, onClick = onVault) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Constellation(members)
+                    com.spiritua.tessera.ui.nuit.ClesCoffre(3, 5, stringResource(R.string.b3_coffre_cles, 3, 5), Modifier.padding(top = 13.dp))
+                }
             }
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text("Léa", style = TType.Label)
                     Text("Qa7 mK2r zP9 tVx4 L0w Hn3", style = TType.Body.copy(fontFamily = FontFamily.Monospace, color = TColors.JadeLight))
@@ -134,7 +138,7 @@ fun CircleScreen(onBack: () -> Unit, onVault: () -> Unit) {
 @Composable
 fun MultiKeyScreen(onBack: () -> Unit) {
     val names = listOf(stringResource(R.string.toi), "Léa", "Marc", "Sami", "Inès")
-    val colors = listOf(TColors.Jade, TColors.Gold, TColors.JadeLight, TColors.Steel, TColors.Lilac)
+    val colors = names.map { TColors.Or }
     // Vrai partage de Shamir : la clé du coffre (AES-256) est découpée en 5 parts, seuil 3.
     val secret = remember { MediaCipher.newKey() }
     val shares = remember { Shamir.split(secret, 5, 3) }
@@ -143,15 +147,14 @@ fun MultiKeyScreen(onBack: () -> Unit) {
     val count = present.count { it }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar(stringResource(R.string.coffre_sami), stringResource(R.string.coffre_plusieurs_cles), onBack = onBack)
+            com.spiritua.tessera.ui.nuit.EnTeteRetour(stringResource(R.string.coffre_sami), stringResource(R.string.coffre_plusieurs_cles), onBack = onBack)
             Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                Rosette(Modifier.size(260.dp), alpha = 0.16f, rings = 4)
+                Rosette(Modifier.size(260.dp), color = TColors.Or, alpha = 0.10f, rings = 4)
                 Canvas(Modifier.size(224.dp)) {
-                    drawCircle(TColors.Line, style = Stroke(1.5f))
+                    drawCircle(TColors.Or.copy(alpha = 0.28f), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 7.dp.toPx()))))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$count / 3", style = TType.Display.copy(color = if (count >= 3) TColors.Jade else TColors.Gold))
-                    Text(stringResource(R.string.cles_2), style = TType.Small)
+                    LuciolePoint(breathe = true, gold = count >= 3)
                 }
                 for (i in 0 until 5) {
                     val a = -Math.PI / 2 + i * 2 * Math.PI / 5
@@ -161,14 +164,18 @@ fun MultiKeyScreen(onBack: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
-                            Modifier.size(52.dp).clip(CircleShape).background(if (on) colors[i] else TColors.Bg).border(1.5.dp, if (on) colors[i] else TColors.Line, CircleShape),
+                            Modifier.size(52.dp).clip(CircleShape).background(if (on) colors[i].copy(alpha = 0.18f) else TColors.Nuit0).border(1.dp, if (on) colors[i].copy(alpha = 0.6f) else TColors.Zinc2.copy(alpha = 0.3f), CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { TIcon(TIcons.Key, tint = if (on) TColors.Bg else TColors.Dim) }
+                        ) { TIcon(com.spiritua.tessera.ui.nuit.CLE, tint = if (on) TColors.Or else TColors.Zinc, size = 22.dp, stroke = 2f) }
                         Text(names[i], style = TType.Small.copy(color = if (on) TColors.Text else TColors.Muted))
                     }
                 }
             }
-            Column(Modifier.padding(20.dp)) {
+            Column(Modifier.padding(horizontal = 13.dp)) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    com.spiritua.tessera.ui.nuit.ClesCoffre(count, 5, stringResource(R.string.b3_cles_presentes, count, 3))
+                }
+                Spacer(Modifier.height(13.dp))
                 Text(if (count >= 3) stringResource(R.string.coffre_peut_ouvrir, names.filterIndexed { i, _ -> present[i] }.joinToString(", ")) else stringResource(R.string.touche_membres_presents_il_manque, 3 - count), style = TType.Body.copy(color = TColors.Text))
                 Spacer(Modifier.height(12.dp))
                 GlassCard(Modifier.fillMaxWidth()) {
@@ -319,100 +326,59 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 // ============================================================ Réglages
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null) {
     val account by container.account.state.collectAsStateWithLifecycle()
+    val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var confirmWipe by remember { mutableStateOf(false) }
     var diagnostic by remember { mutableStateOf(false) }
     if (diagnostic) com.spiritua.tessera.ui.auth.SetupJournalDialog(onClose = { diagnostic = false })
-    Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar(stringResource(R.string.reglages), if (account.handle.isNotBlank()) "@${account.handle} · ${container.transport.label}" else container.transport.label, onBack = onBack)
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                SectionTitle(stringResource(R.string.notifications))
-                GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow(stringResource(R.string.apercu_messages), stringResource(R.string.nouveau_message_scelle_rien_plus), stringResource(R.string.jamais), TColors.Gold)
-                    SettingRow(stringResource(R.string.sourdine_2), stringResource(R.string.par_lien_ou_par_cercle), stringResource(R.string.sourdine_3, container.vault.links.value.count { it.muted }))
-                    FastDeliverySetting(container)
-                }
-                SectionTitle(stringResource(R.string.np_ambiance))
-                AmbianceSettings()
-                SectionTitle(stringResource(R.string.confidentialite))
-                GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow(
-                        stringResource(R.string.statut_lu),
-                        stringResource(R.string.montrer_quand_j_ai_lu),
-                        trailing = {
-                            TSwitch(account.readStatusVisible, { v ->
-                                container.account.update { it.copy(readStatusVisible = v) }
-                                scope.launch {
-                                    val ak = container.mailboxKeys.get(AccountSetup.KEY_ACCESS)
-                                    if (ak != null) container.transport.configureMailbox(com.spiritua.tessera.domain.sha256(ak), v)
-                                }
-                            })
-                        },
-                    )
-                    SettingRow(stringResource(R.string.ma_note_verrouillage), stringResource(R.string.entendue_sur_mes_vocaux_scelles), stringResource(R.string.bruit_brouille))
-                    SettingRow(stringResource(R.string.revelation_sous_doigt), stringResource(R.string.images_textes_image_apparait_sous), trailing = {
-                        TSwitch(account.peekReveal, { v -> container.account.update { it.copy(peekReveal = v) } })
-                    })
-                    SettingRow(stringResource(R.string.mode_ecriture_abrege), stringResource(R.string.bnjr_espace_bonjour), trailing = {
-                        TSwitch(account.shorthandEnabled, { v -> container.account.update { it.copy(shorthandEnabled = v) } })
-                    })
-                    SettingRow(stringResource(R.string.dictionnaire_raccourcis), stringResource(R.string.consultable_seulement_20_094_raccourcis), stringResource(R.string.ouvrir), TColors.Jade, onClick = onLexicon)
-                    SettingRow(stringResource(R.string.biometrie), stringResource(R.string.empreinte_ou_visage_plus_code), trailing = {
-                        TSwitch(account.biometricEnabled, { v -> container.account.update { it.copy(biometricEnabled = v) } })
-                    })
-                    SettingRow(stringResource(R.string.effacement_apres_echecs), stringResource(R.string.effacement_apres_echecs_detail), trailing = {
-                        TSwitch(account.wipeOnFails, { v -> container.account.update { it.copy(wipeOnFails = v) } })
-                    })
-                    if (com.spiritua.tessera.calls.CallConfig.hasTurn) {
-                        SettingRow(stringResource(R.string.appels_toujours_relayer), stringResource(R.string.appels_toujours_relayer_detail), trailing = {
-                            TSwitch(account.relayOnly, { v -> container.account.update { it.copy(relayOnly = v) } })
-                        })
-                    }
-                }
-                SectionTitle(stringResource(R.string.anti_capture_toujours_actif))
-                GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow(stringResource(R.string.captures_enregistrement_ecran), stringResource(R.string.bloques_dans_toute_appli), stringResource(R.string.bloque), TColors.Gold)
-                    SettingRow(stringResource(R.string.capture_son), stringResource(R.string.vocaux_appels_proteges_autres_applis), stringResource(R.string.bloque), TColors.Gold)
-                }
-                SectionTitle(stringResource(R.string.appareils_fichiers))
-                GlassCard(Modifier.fillMaxWidth()) {
-                    SettingRow(
-                        stringResource(R.string.appareils_lies),
-                        stringResource(R.string.tablette_ou_2e_telephone_par),
-                        "${1 + (container.deviceStore.mine.collectAsStateWithLifecycle().value?.devices?.size ?: 0)}",
-                    )
-                    SettingRow(stringResource(R.string.fichiers_pdf_documents), stringResource(R.string.memes_regles_lecture_limitee_24), stringResource(R.string.actives), TColors.JadeLight)
-                }
-                SectionTitle(stringResource(R.string.compte))
-                GlassCard(Modifier.fillMaxWidth()) {
-                    LanguageSetting()
-                    SettingRow(stringResource(R.string.diag_reglage), stringResource(R.string.diag_reglage_detail), stringResource(R.string.diag_ouvrir), TColors.Jade, onClick = { diagnostic = true })
-                    SettingRow(stringResource(R.string.informations_legales), stringResource(R.string.conditions_confidentialite_suppression_c), stringResource(R.string.ouvrir), TColors.Jade, onClick = onLegal)
-                    SettingRow(stringResource(R.string.supprimer_mon_compte), stringResource(R.string.serveur_telephone_double_confirmation_co), stringResource(R.string.supprimer), TColors.Danger, onClick = onDeleteAccount)
-                }
-                Spacer(Modifier.height(12.dp))
-                if (!confirmWipe) {
-                    DangerButton(stringResource(R.string.se_deconnecter_tout_effacer_ce), Modifier.fillMaxWidth()) { confirmWipe = true }
-                } else {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.tout_effacer), style = TType.Heading)
-                        Text(stringResource(R.string.cles_code_messages_tout_sera), style = TType.Body)
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton(stringResource(R.string.annuler), Modifier.weight(1f)) { confirmWipe = false }
-                            DangerButton(stringResource(R.string.effacer), Modifier.weight(1f)) {
-                                scope.launch { wipeThisDevice(container) }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(30.dp))
-            }
-        }
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()?.substringBefore('-') ?: ""
     }
+    SettingsView(
+        ui = ReglagesUi(
+            name = account.handle.ifBlank { container.transport.label },
+            subtitle = if (account.handle.isNotBlank()) "@${account.handle} · ${container.transport.label}" else container.transport.label,
+            readVisible = account.readStatusVisible,
+            shorthand = account.shorthandEnabled,
+            peek = account.peekReveal,
+            biometric = account.biometricEnabled,
+            wipeOnFails = account.wipeOnFails,
+            relayOnly = if (com.spiritua.tessera.calls.CallConfig.hasTurn) account.relayOnly else null,
+            mutedCount = container.vault.links.value.count { it.muted },
+            devicesCount = 1 + (mine?.devices?.size ?: 0),
+            version = version,
+            canShowQr = onQr != null,
+        ),
+        a = ReglagesActions(
+            onBack = onBack,
+            onQr = { onQr?.invoke() },
+            onReadVisible = { v ->
+                container.account.update { it.copy(readStatusVisible = v) }
+                scope.launch {
+                    val ak = container.mailboxKeys.get(AccountSetup.KEY_ACCESS)
+                    if (ak != null) container.transport.configureMailbox(com.spiritua.tessera.domain.sha256(ak), v)
+                }
+            },
+            onShorthand = { v -> container.account.update { it.copy(shorthandEnabled = v) } },
+            onPeek = { v -> container.account.update { it.copy(peekReveal = v) } },
+            onBiometric = { v -> container.account.update { it.copy(biometricEnabled = v) } },
+            onWipeOnFails = { v -> container.account.update { it.copy(wipeOnFails = v) } },
+            onRelayOnly = { v -> container.account.update { it.copy(relayOnly = v) } },
+            onLexicon = onLexicon,
+            onDiagnostic = { diagnostic = true },
+            onLegal = onLegal,
+            onDeleteAccount = onDeleteAccount,
+            onWipe = { scope.launch { wipeThisDevice(container) } },
+        ),
+        ambiance = { AmbianceSettings() },
+        language = { LanguageSetting() },
+        fastDelivery = { FastDeliverySetting(container) },
+        confirmWipe = confirmWipe,
+        onConfirmWipe = { confirmWipe = it },
+    )
 }
 
 // ============================================================ Dictionnaire (consultation seulement)
@@ -457,23 +423,31 @@ fun EmojiScreen(onBack: () -> Unit) {
     }
 }
 
-/** Réglages « Ambiance » : ciel vivant, parallaxe, vibrations (préférences d'affichage locales). */
+/** Réglages « Ambiance » : ciel vivant, parallaxe, vibrations (préférences d'affichage locales) ; « Réduire les animations » suit Android. */
 @Composable
 fun AmbianceSettings() {
     val living by com.spiritua.tessera.ui.theme.ambianceState(com.spiritua.tessera.ui.theme.Ambiance.livingSky)
     val parallax by com.spiritua.tessera.ui.theme.ambianceState(com.spiritua.tessera.ui.theme.Ambiance.parallax)
     val haptics by com.spiritua.tessera.ui.theme.ambianceState(com.spiritua.tessera.ui.theme.Ambiance.haptics)
     val motion = com.spiritua.tessera.ui.theme.motionAllowed()
-    GlassCard(Modifier.fillMaxWidth()) {
-        SettingRow(stringResource(R.string.np_ciel_vivant), stringResource(R.string.np_ciel_vivant_detail), trailing = {
+    com.spiritua.tessera.ui.nuit.CarteListe {
+        com.spiritua.tessera.ui.nuit.LigneReglage(stringResource(R.string.np_ciel_vivant), stringResource(R.string.np_ciel_vivant_detail), trailing = {
             TSwitch(living, { com.spiritua.tessera.ui.theme.Ambiance.setLivingSky(it) }, enabled = motion, description = stringResource(R.string.np_ciel_vivant))
         })
-        SettingRow(stringResource(R.string.np_parallaxe), stringResource(R.string.np_parallaxe_detail), trailing = {
+        com.spiritua.tessera.ui.nuit.Sep()
+        com.spiritua.tessera.ui.nuit.LigneReglage(stringResource(R.string.np_parallaxe), stringResource(R.string.np_parallaxe_detail), trailing = {
             TSwitch(parallax, { com.spiritua.tessera.ui.theme.Ambiance.setParallax(it) }, enabled = motion && living, description = stringResource(R.string.np_parallaxe))
         })
-        SettingRow(stringResource(R.string.np_vibrations), stringResource(R.string.np_vibrations_detail), trailing = {
+        com.spiritua.tessera.ui.nuit.Sep()
+        com.spiritua.tessera.ui.nuit.LigneReglage(stringResource(R.string.np_vibrations), trailing = {
             TSwitch(haptics, { com.spiritua.tessera.ui.theme.Ambiance.setHaptics(it) }, description = stringResource(R.string.np_vibrations))
         })
-        if (!motion) Text(stringResource(R.string.np_animations_systeme), style = TType.Small, modifier = Modifier.padding(top = 5.dp))
+        com.spiritua.tessera.ui.nuit.Sep()
+        // Lecture seule : l'interrupteur reflète « Supprimer les animations » d'Android.
+        com.spiritua.tessera.ui.nuit.LigneReglage(
+            stringResource(R.string.b3_reduire_animations),
+            if (motion) stringResource(R.string.b3_reduire_animations_detail) else stringResource(R.string.np_animations_systeme),
+            trailing = { TSwitch(!motion, {}, enabled = false, description = stringResource(R.string.b3_reduire_animations)) },
+        )
     }
 }

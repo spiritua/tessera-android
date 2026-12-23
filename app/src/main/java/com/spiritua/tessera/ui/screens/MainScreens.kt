@@ -53,6 +53,10 @@ import com.spiritua.tessera.ui.components.Rosette
 import com.spiritua.tessera.ui.components.SectionTitle
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
+import com.spiritua.tessera.ui.nuit.CarteListe
+import com.spiritua.tessera.ui.nuit.Sep
+import com.spiritua.tessera.ui.nuit.TitreSection
+import com.spiritua.tessera.ui.theme.Fib
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
@@ -350,7 +354,7 @@ fun RequestsScreen(container: AppContainer) {
     }
 }
 
-// ============================================================ 7 · Bouclier (sécurité)
+// ============================================================ 7 · Bouclier (sécurité) — planche « Bouclier »
 
 @Composable
 fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () -> Unit, onEmoji: () -> Unit, onLinkDevice: () -> Unit = {}) {
@@ -358,84 +362,69 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
     var running by remember { mutableStateOf(false) }
     var fingerprint by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    TabColumn {
-        Text("BOUCLIER", style = TType.Caps, modifier = Modifier.padding(top = 14.dp))
-        Text(stringResource(R.string.bouclier_2), style = TType.Display)
-        Spacer(Modifier.height(14.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Rosette(Modifier.size(190.dp), alpha = 0.2f, rings = 4)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("92", style = TType.Display.copy(fontSize = 64.sp, color = TColors.Gold))
-                    Text(stringResource(R.string.out_of_100), style = TType.Small)
-                }
-            }
-            Text(stringResource(R.string.coffre_est_solide), style = TType.Heading)
-            Text(stringResource(R.string.n2_gestes_pour_atteindre_100), style = TType.Body)
-        }
-        SectionTitle(stringResource(R.string.faire))
-        TodoRow(stringResource(R.string.verifier_empreinte_sami_face_face), "+5")
-        TodoRow(stringResource(R.string.activer_sauvegarde_chiffree), "+3")
-        SectionTitle(stringResource(R.string.actif))
-        listOf(
-            stringResource(R.string.biometrie_forte_code) to stringResource(R.string.exiges_chaque_ouverture),
-            stringResource(R.string.cle_neuve_chaque_message) to stringResource(R.string.double_ratchet_protocole_signal_pqxdh),
-            "Anti-capture" to stringResource(R.string.captures_enregistrement_bloques),
-            stringResource(R.string.cle_materielle) to if (KeystoreVault.isStrongBoxBacked) stringResource(R.string.puce_strongbox) else stringResource(R.string.android_keystore_tee),
-            stringResource(R.string.appareils_signes) to if (container.devices.isLinked) stringResource(R.string.appareil_lie_2, container.deviceStore.deviceId()) else stringResource(R.string.ce_telephone_principal_2),
-        ).forEach { (t, d) ->
-            Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(TColors.Jade.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { TIcon(TIcons.Check, tint = TColors.Jade, size = 16.dp) }
-                Spacer(Modifier.width(12.dp))
-                Column { Text(t, style = TType.Label); Text(d, style = TType.Small) }
-            }
-        }
-        DevicesCard(container, onLink = onLinkDevice)
-        SectionTitle(stringResource(R.string.verifications))
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.mon_empreinte_securite), style = TType.Label)
-            Text(fingerprint ?: stringResource(R.string.comparer_face_face_avec_contacts), style = TType.Body.copy(color = if (fingerprint != null) TColors.Jade else TColors.Text2))
-            Spacer(Modifier.height(10.dp))
-            GhostButton(stringResource(R.string.afficher_mon_empreinte), Modifier.fillMaxWidth()) {
-                scope.launch {
-                    fingerprint = withContext(Dispatchers.Default) {
-                        runCatching { container.crypto.ensureIdentity(); container.crypto.fingerprint() }.getOrElse { Tr.s(R.string.indisponible) }
+    val account by container.account.state.collectAsStateWithLifecycle()
+    val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
+    val checkedAt = mine?.checkedAt ?: 0L
+    val nothing = stringResource(R.string.b3_rien_a_faire)
+    val heroDetail = if (checkedAt > 0L) {
+        val ago = android.text.format.DateUtils.getRelativeTimeSpanString(checkedAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
+        stringResource(R.string.b3_dernier_controle, ago) + " " + nothing
+    } else nothing
+    ShieldView(
+        heroTitle = stringResource(R.string.b3_tout_est_scelle),
+        heroDetail = heroDetail,
+        checks = listOf(
+            ConstatUi(stringResource(R.string.b3_chiffrement_bout_en_bout), "Signal"),
+            ConstatUi(stringResource(R.string.captures_enregistrement_bloques)),
+            ConstatUi(stringResource(R.string.b3_verrouillage_sortie)),
+            ConstatUi(if (account.biometricEnabled) stringResource(R.string.b3_code_empreinte) else stringResource(R.string.b3_code_seul)),
+            ConstatUi(stringResource(R.string.cle_materielle), if (KeystoreVault.isStrongBoxBacked) "StrongBox" else "TEE"),
+            ConstatUi(stringResource(R.string.b3_efface_24h), stringResource(R.string.b3_partout), clock = true),
+        ),
+        devices = { DevicesCard(container, onLink = onLinkDevice) },
+        extra = {
+            TitreSection(stringResource(R.string.verifications))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.mon_empreinte_securite), style = TType.T15)
+                Text(
+                    fingerprint ?: stringResource(R.string.comparer_face_face_avec_contacts),
+                    style = TType.T13.copy(color = if (fingerprint != null) TColors.Lueur else TColors.Texte2),
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+                Spacer(Modifier.height(Fib.S13))
+                GhostButton(stringResource(R.string.afficher_mon_empreinte), Modifier.fillMaxWidth(), height = 48.dp) {
+                    scope.launch {
+                        fingerprint = withContext(Dispatchers.Default) {
+                            runCatching { container.crypto.ensureIdentity(); container.crypto.fingerprint() }.getOrElse { Tr.s(R.string.indisponible) }
+                        }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.auto_test_chiffrement), style = TType.Label)
-            Text(stringResource(R.string.session_pqxdh_double_ratchet_aes), style = TType.Small)
-            report?.let { r ->
-                Spacer(Modifier.height(8.dp))
-                r.lines.forEach { Text("• $it", style = TType.Small.copy(color = if (r.ok) TColors.JadeLight else TColors.Danger)) }
-            }
-            Spacer(Modifier.height(10.dp))
-            JadeButton(if (running) stringResource(R.string.test_cours) else stringResource(R.string.lancer_auto_test), Modifier.fillMaxWidth(), enabled = !running) {
-                running = true
-                scope.launch {
-                    report = withContext(Dispatchers.Default) { ProtocolSelfTest.run() }
-                    running = false
+            Spacer(Modifier.height(Fib.S13))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.auto_test_chiffrement), style = TType.T15)
+                Text(stringResource(R.string.session_pqxdh_double_ratchet_aes), style = TType.T13, modifier = Modifier.padding(top = 3.dp))
+                report?.let { r ->
+                    Spacer(Modifier.height(Fib.S8))
+                    r.lines.forEach { Text("• $it", style = TType.Aide.copy(color = if (r.ok) TColors.Lueur else TColors.DangerVif)) }
+                }
+                Spacer(Modifier.height(Fib.S13))
+                GhostButton(if (running) stringResource(R.string.test_cours) else stringResource(R.string.lancer_auto_test), Modifier.fillMaxWidth(), enabled = !running, height = 48.dp) {
+                    running = true
+                    scope.launch {
+                        report = withContext(Dispatchers.Default) { ProtocolSelfTest.run() }
+                        running = false
+                    }
                 }
             }
-        }
-        SectionTitle(stringResource(R.string.outils))
-        GhostButton(stringResource(R.string.dictionnaire_ecriture_abregee), Modifier.fillMaxWidth(), onClick = onLexicon)
-        Spacer(Modifier.height(8.dp))
-        GhostButton(stringResource(R.string.emojis_luciole), Modifier.fillMaxWidth(), onClick = onEmoji)
-        Spacer(Modifier.height(8.dp))
-        GhostButton(stringResource(R.string.reglages), Modifier.fillMaxWidth(), onClick = onSettings)
-    }
-}
-
-@Composable
-private fun TodoRow(text: String, gain: String) {
-    GlassCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), radius = 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = TType.Label, modifier = Modifier.weight(1f))
-            Pill(gain, TColors.Gold)
-        }
-    }
+            TitreSection(stringResource(R.string.outils))
+            CarteListe {
+                OutilLigne(stringResource(R.string.dictionnaire_ecriture_abregee), onLexicon)
+                Sep()
+                OutilLigne(stringResource(R.string.emojis_luciole), onEmoji)
+                Sep()
+                OutilLigne(stringResource(R.string.reglages), onSettings)
+            }
+        },
+    )
 }
