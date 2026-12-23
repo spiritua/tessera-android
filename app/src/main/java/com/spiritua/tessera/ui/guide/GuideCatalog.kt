@@ -230,8 +230,8 @@ object GuideCatalog {
 
     // ------------------------------------------------------------------------------------------- 6. Emojis
     // Sélecteur d'emojis (300 dp au-dessus du composeur) : trois emojis de la première ligne de la grille.
-    private val EMOJIS_T6 = listOf(pt(38f, 660f), pt(86f, 660f), pt(134f, 660f))
-    private val ZONE_EMOJIS = zone(8f, 488f, 396f, 314f)
+    private val EMOJIS_T6 = listOf(pt(42f, 643f), pt(98f, 643f), pt(152f, 643f))
+    private val ZONE_EMOJIS = zone(8f, 482f, 396f, 324f)
     private val emojis = Tutoriel(
         "emojis", R.string.guide_t6_titre, R.string.guide_t6_resume, R.drawable.guide_couv_06,
         listOf(
@@ -240,10 +240,7 @@ object GuideCatalog {
                 R.string.guide_t6_e1, 4_500, Geste.Toucher(pt(318f, 868f), 1_000f), zone(290f, 845f, 58f, 46f),
             ),
             Etape(
-                Ecran("conv6") { t ->
-                    val n = EMOJIS_T6.indices.count { t.after(900f + it * 1_300f) }
-                    EcranConversation(messagesLea(), maintenant3, Bas.Composeur(draft = jetonsEmojis(n), emojis = true))
-                },
+                Ecran("conv6") { _ -> EcranConversation(messagesLea(), maintenant3, Bas.Composeur(emojis = true)) },
                 R.string.guide_t6_e2, 5_500, Geste.Taper(EMOJIS_T6, 900f, 1_300f), ZONE_EMOJIS,
             ),
             Etape(

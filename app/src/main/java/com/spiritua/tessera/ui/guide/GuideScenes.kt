@@ -50,9 +50,7 @@ import com.spiritua.tessera.ui.components.JadeButton
 import com.spiritua.tessera.ui.components.LucioleFlightLayer
 import com.spiritua.tessera.ui.components.NavCapsule
 import com.spiritua.tessera.ui.components.TopBar
-import com.spiritua.tessera.ui.emoji.EmojiCatalog
 import com.spiritua.tessera.ui.emoji.EmojiPicker
-import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import com.spiritua.tessera.ui.screens.AttachAction
 import com.spiritua.tessera.ui.screens.ComposerBar
 import com.spiritua.tessera.ui.screens.ConvRowUi
@@ -417,7 +415,3 @@ private fun piece(w: Float, h: Float): Path = Path().apply {
 }
 
 
-/** Jetons des [n] premiers emojis rapides (brouillon de la démonstration). */
-@Composable
-fun jetonsEmojis(n: Int): String =
-    if (n <= 0 || !rememberEmojiCatalog()) "" else EmojiCatalog.quick.take(n).joinToString(" ") { it.token }
