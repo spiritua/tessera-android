@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================================
-//  Luciole — règles Firestore (serveur aveugle, forfait Spark, sans Cloud Functions)
+//  Luciole — règles Firestore (serveur aveugle, forfait Blaze (budget 1 €, coupure automatique), avec Cloud Functions)
 //  Le serveur ne stocke que des enveloppes chiffrées de bout en bout.
 //  Toute la logique serveur tient ici : identité, quotas, délais, retrait, partage.
 //  Voir docs/SECURITE.md et docs/ATTAQUES.md.
