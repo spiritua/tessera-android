@@ -1,5 +1,8 @@
 package com.spiritua.tessera.ui.components
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.annotation.StringRes
 import com.spiritua.tessera.R
 import com.spiritua.tessera.i18n.Tr
@@ -60,22 +63,39 @@ fun Rosette(modifier: Modifier = Modifier, color: Color = TColors.Jade, alpha: F
     }
 }
 
-data class NavTab(val key: String, @StringRes val labelRes: Int, val icon: String) {
+data class NavTab(val key: String, @StringRes val labelRes: Int, val icon: String, val dash: FloatArray? = null) {
     val label: String get() = Tr.s(labelRes)
 }
 
+/** Icônes à contours suggérés de la planche « Système » (traits fins de 1,6 interrompus : le regard referme la forme). */
+private object NavIcons {
+    const val Messages = "M5 19.5c.9-.6 1.3-1.6 1.3-2.7V9.5A4.5 4.5 0 0 1 10.8 5h6.7A2.5 2.5 0 0 1 20 7.5v7a3 3 0 0 1-3 3H8"
+    const val Cercles = "M12 9.6a3.3 3.3 0 1 0-.01 0M6.6 18.6a3.3 3.3 0 1 0-.01 0M17.4 18.6a3.3 3.3 0 1 0-.01 0"
+    const val Proches = "M12 4.9a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2zM5 20a7 7 0 0 1 14 0"
+    const val Bouclier = "M12 3.5 19 6v5.6c0 4.2-2.9 7.6-7 8.9-4.1-1.3-7-4.7-7-8.9V6l7-2.5Z"
+    const val Ecrire = "M5 19 15.5 8.5M14 5l5 5M5 19l1.2-4.4L16.6 4.2a2.1 2.1 0 0 1 3 3L9.4 17.6Z"
+}
+
+/**
+ * Onglets de la maquette (planches 06, 07, 16) : Messages · Cercles · [Écrire] · Proches · Bouclier.
+ * Mosaïque et Demandes de partage restent ouvertes depuis l'accueil (voir HomeScreen) et par les liens existants.
+ */
 val MainTabs = listOf(
-    NavTab("coffre", R.string.coffre, TIcons.Vault),
-    NavTab("mosaique", R.string.mosaique, TIcons.Mosaic),
-    NavTab("demandes", R.string.demandes, TIcons.Requests),
-    NavTab("bouclier", R.string.bouclier, TIcons.Shield),
+    NavTab("messages", R.string.nav_messages, NavIcons.Messages, floatArrayOf(9f, 2.2f)),
+    NavTab("cercles", R.string.nav_cercles, NavIcons.Cercles, floatArrayOf(15f, 5.5f)),
+    NavTab("proches", R.string.nav_proches, NavIcons.Proches, floatArrayOf(17f, 5.6f)),
+    NavTab("bouclier", R.string.bouclier, NavIcons.Bouclier, floatArrayOf(13f, 3f)),
 )
 
-/** Barre d'onglets « Nuit de Paris » : capsule de verre flottante, 4 onglets + bouton lumière central (loi de Hick, Fitts). */
+/**
+ * Barre d'onglets « Nuit de Paris » : capsule de verre flottante (68 dp, rayon 34) sous le pouce, 4 onglets et le
+ * rond lumière « Écrire » au centre (lois de Hick et de Fitts). [current] : clé de l'onglet actif (vide : aucun).
+ */
 @Composable
 fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(34.dp)
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 13.dp, end = 13.dp, bottom = 13.dp, top = 16.dp), contentAlignment = Alignment.Center) {
+    val write = Tr.s(R.string.nav_ecrire)
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 13.dp, end = 13.dp, bottom = 21.dp, top = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.fillMaxWidth().height(68.dp)
                 .shadow(13.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
@@ -88,30 +108,34 @@ fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, mod
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
             MainTabs.take(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
-            Box(Modifier.size(55.dp))
+            // « Écrire » : rond lumière au centre, dépassant de la capsule
+            Box(
+                Modifier.offset(y = (-13).dp).size(55.dp)
+                    .shadow(21.dp, CircleShape, clip = false, ambientColor = TColors.Lueur, spotColor = TColors.Lueur)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(0f to Color(0xFFE6F69A), 0.52f to TColors.Lueur, 1f to TColors.LueurSombre))
+                    .background(Brush.radialGradient(listOf(Color(0xBFFFFBE6), Color(0x00FFFBE6)), center = androidx.compose.ui.geometry.Offset(82f, -20f), radius = 120f))
+                    .border(1.dp, Color(0x8CFFFBE6), CircleShape)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onSeal)
+                    .semantics { contentDescription = write },
+                contentAlignment = Alignment.Center,
+            ) { TIcon(NavIcons.Ecrire, tint = TColors.Encre, size = 24.dp, stroke = 1.8f) }
             MainTabs.drop(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
         }
-        Box(
-            Modifier.offset(y = (-21).dp).size(55.dp)
-                .shadow(21.dp, CircleShape, clip = false, ambientColor = TColors.Lueur, spotColor = TColors.Lueur)
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(0f to Color(0xFFE6F69A), 0.52f to TColors.Lueur, 1f to TColors.LueurSombre))
-                .background(Brush.radialGradient(listOf(Color(0xBFFFFBE6), Color(0x00FFFBE6)), center = androidx.compose.ui.geometry.Offset(82f, -20f), radius = 120f))
-                .border(1.dp, Color(0x8CFFFBE6), CircleShape)
-                .clickable(onClick = onSeal),
-            contentAlignment = Alignment.Center,
-        ) { TIcon(TIcons.Piece, tint = TColors.Encre, size = 26.dp, stroke = 1.8f) }
     }
 }
 
 @Composable
 private fun TabItem(tab: NavTab, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.defaultMinSize(minWidth = 55.dp, minHeight = 55.dp).clip(RoundedCornerShape(21.dp)).clickable(onClick = onClick).padding(horizontal = 5.dp),
+        Modifier.defaultMinSize(minWidth = 55.dp, minHeight = 55.dp).clip(RoundedCornerShape(21.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        TIcon(tab.icon, tint = if (selected) TColors.Ivoire else TColors.Texte3, size = 22.dp, stroke = 1.4f, glow = selected)
-        Text(tab.label, style = TType.Small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Ivoire else TColors.Texte3))
+        TIcon(tab.icon, tint = if (selected) TColors.Ivoire else TColors.Texte3, size = 24.dp, stroke = 1.6f, dash = tab.dash, glow = selected)
+        Text(tab.label, style = TType.Small.copy(fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Ivoire else TColors.Texte3))
     }
 }

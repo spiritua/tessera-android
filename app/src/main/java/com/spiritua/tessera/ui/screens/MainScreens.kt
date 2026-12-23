@@ -177,6 +177,12 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
                     }
                 }
             }
+            // Espaces sortis de la barre d'onglets (Mosaïque, Demandes de partage) : toujours ouverts d'ici.
+            Spacer(Modifier.height(13.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GhostButton(stringResource(R.string.mosaique), Modifier.weight(1f), color = TColors.Texte2, height = 44.dp, onClick = onMosaic)
+                GhostButton(stringResource(R.string.nav_demandes_partage), Modifier.weight(1f), color = TColors.Texte2, height = 44.dp, onClick = onRequests)
+            }
         },
     )
 }

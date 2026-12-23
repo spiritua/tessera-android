@@ -108,7 +108,7 @@ class ConversationCaptureTest {
                 endLine = "C'est tout pour ce soir. Chaque message s'efface après 24 h.",
                 swarm = SwarmUi("Léa", 5),
             )
-            NavCapsule(current = "coffre", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+            NavCapsule(current = "messages", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 

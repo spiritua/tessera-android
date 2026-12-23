@@ -1542,4 +1542,11 @@
         <item quantity="one">%d person</item>
         <item quantity="other">%d people</item>
     </plurals>
+
+    <!-- ===== Nuit de Paris: tab bar ===== -->
+    <string name="nav_messages">Messages</string>
+    <string name="nav_cercles">Circles</string>
+    <string name="nav_proches">Close ones</string>
+    <string name="nav_ecrire">Write a sealed message</string>
+    <string name="nav_demandes_partage">Sharing requests</string>
 </resources>

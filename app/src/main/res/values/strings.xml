@@ -1556,4 +1556,11 @@
         <item quantity="one">%d proche</item>
         <item quantity="other">%d proches</item>
     </plurals>
+
+    <!-- ===== Nuit de Paris : barre d'onglets ===== -->
+    <string name="nav_messages">Messages</string>
+    <string name="nav_cercles">Cercles</string>
+    <string name="nav_proches">Proches</string>
+    <string name="nav_ecrire">Écrire un message scellé</string>
+    <string name="nav_demandes_partage">Demandes de partage</string>
 </resources>

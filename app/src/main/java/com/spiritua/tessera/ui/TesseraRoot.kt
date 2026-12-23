@@ -190,6 +190,8 @@ private fun NavHostController.goTab(key: String) {
         "mosaique" -> MosaicRoute
         "demandes" -> RequestsRoute
         "bouclier" -> ShieldRoute
+        "cercles" -> CircleRoute
+        "proches" -> AddContactRoute
         else -> HomeRoute
     }
     navigate(route) {
@@ -205,10 +207,13 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     val backStack by nav.currentBackStackEntryAsState()
     val dest = backStack?.destination?.route.orEmpty()
     val tab = when {
-        dest.contains("MosaicRoute") -> "mosaique"
-        dest.contains("RequestsRoute") -> "demandes"
+        // Mosaïque et Demandes : la capsule reste, sans onglet allumé (elles s'ouvrent depuis l'accueil).
+        dest.contains("MosaicRoute") -> ""
+        dest.contains("RequestsRoute") -> ""
         dest.contains("ShieldRoute") -> "bouclier"
-        dest.contains("HomeRoute") -> "coffre"
+        dest.contains("HomeRoute") -> "messages"
+        dest.endsWith("CircleRoute") -> "cercles"
+        dest.endsWith("AddContactRoute") -> "proches"
         else -> null
     }
 
