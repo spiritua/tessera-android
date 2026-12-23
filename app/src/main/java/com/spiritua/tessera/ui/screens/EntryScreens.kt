@@ -81,27 +81,9 @@ import kotlinx.coroutines.withContext
 
 // ============================================================ Animation d'ouverture
 
-/** Les pièces arrivent de partout, tournent, s'emboîtent et forment le logo ; puis le nom apparaît. */
+/** Ouverture : la luciole trace le logo Luciole (voir LucioleOpening.kt). Un toucher la passe. */
 @Composable
-fun OpeningScreen(onDone: () -> Unit) {
-    val progress = remember { Animatable(0f) }
-    val wordmark = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(1900, easing = LinearEasing))
-        wordmark.animateTo(1f, tween(500))
-        delay(450)
-        onDone()
-    }
-    Backdrop {
-        Rosette(Modifier.size(320.dp).align(Alignment.Center), alpha = 0.10f * progress.value)
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            TesseraLogo(size = 150.dp, progress = progress.value)
-            Spacer(Modifier.height(18.dp))
-            Text("Tessera", style = TType.Display.copy(fontSize = 40.sp, color = TColors.Text.copy(alpha = wordmark.value)))
-            Text(stringResource(R.string.messages_pieces), style = TType.Body.copy(color = TColors.Muted.copy(alpha = wordmark.value)))
-        }
-    }
-}
+fun OpeningScreen(onDone: () -> Unit) = LucioleOpening(onDone)
 
 // ============================================================ Accueil (3 étapes)
 
