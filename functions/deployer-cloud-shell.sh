@@ -75,7 +75,7 @@ printf 'IMPOSER_APP_CHECK=%s\n' "$IMPOSER_APP_CHECK" > "$ICI/src/.env.$PROJET"
 echo "  IMPOSER_APP_CHECK=$IMPOSER_APP_CHECK"
 
 etape "Déploiement des fonctions (codebase tessera : revoquerSessions, reveilBoite, reveilAppareil, reveilDemande, nettoyageQuotidien)"
-deployer() { (cd "$ICI" && firebase deploy --only functions:tessera --project "$PROJET" --non-interactive); }
+deployer() { (cd "$ICI" && firebase deploy --only functions:tessera --project "$PROJET" --non-interactive --force); }
 if ! deployer; then
   # Premier déploiement de déclencheurs Firestore : les droits d'Eventarc mettent parfois quelques
   # minutes à se propager. Une seconde tentative suffit en général.
