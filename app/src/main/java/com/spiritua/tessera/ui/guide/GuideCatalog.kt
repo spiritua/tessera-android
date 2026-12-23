@@ -287,7 +287,7 @@ object GuideCatalog {
             Etape(Ecran("lier") { _ -> EcranLier() }, R.string.guide_t9_e3, 5_000, Geste.Aucun, zone(78f, 198f, 256f, 258f)),
             Etape(Ecran("lier") { _ -> EcranLier() }, R.string.guide_t9_e4, 4_500, Geste.Aucun, zone(13f, 514f, 386f, 94f)),
             Etape(
-                Ecran("bouclier-retrait") { t -> EcranBouclier(confirmer = t.after(900f) && !t.after(2_700f), retire = t.after(2_700f)) },
+                Ecran("bouclier-retrait") { t -> EcranBouclier(confirmer = t.after(900f) && !t.after(3_400f), retire = t.after(3_400f)) },
                 R.string.guide_t9_e5, 5_000, Geste.Taper(listOf(pt(357f, 644f), pt(357f, 644f)), 900f, 1_800f), zone(13f, 605f, 386f, 74f),
             ),
             Etape(Ecran("journal") { _ -> EcranJournal() }, R.string.guide_t9_e6, 5_000, Geste.Aucun, zone(21f, 262f, 370f, 392f)),
@@ -323,15 +323,15 @@ object GuideCatalog {
             ),
             Etape(
                 Ecran("signalement") { t -> EcranSignalement(coches = 0, motif = if (t.after(2_200f)) 1 else -1, bloquer = true, defile = 330f * t.between(300f, 1_300f)) },
-                R.string.guide_t11_e2, 5_000, Geste.Toucher(pt(33f, 226f), 2_200f),
+                R.string.guide_t11_e2, 5_000, Geste.Toucher(pt(33f, 245f), 2_200f),
             ),
             Etape(
                 Ecran("signalement") { t -> EcranSignalement(coches = listOf(1_400f, 2_600f).count { t.after(it) }, motif = 1, bloquer = true, defile = 330f - 170f * t.between(0f, 900f)) },
-                R.string.guide_t11_e3, 5_000, Geste.Taper(listOf(pt(33f, 168f), pt(33f, 212f)), 1_400f, 1_200f),
+                R.string.guide_t11_e3, 5_000, Geste.Taper(listOf(pt(33f, 181f), pt(33f, 229f)), 1_400f, 1_200f),
             ),
             Etape(
                 Ecran("signalement") { t -> EcranSignalement(coches = 2, motif = 1, bloquer = true, defile = 160f + 400f * t.between(0f, 1_000f)) },
-                R.string.guide_t11_e4, 5_000, Geste.Toucher(pt(206f, 358f), 2_600f), zone(13f, 205f, 386f, 185f),
+                R.string.guide_t11_e4, 5_000, Geste.Toucher(pt(206f, 385f), 2_600f), zone(13f, 196f, 386f, 206f),
             ),
         ),
     )
@@ -342,7 +342,7 @@ object GuideCatalog {
         listOf(
             Etape(
                 Ecran("reglages-bas") { t -> EcranReglages(defile = 1_300f * t.between(200f, 2_000f)) },
-                R.string.guide_t12_e1, 5_000, Geste.Toucher(pt(110f, 386f), 3_000f), zone(13f, 360f, 386f, 52f),
+                R.string.guide_t12_e1, 5_000, Geste.Toucher(pt(110f, 414f), 3_000f), zone(13f, 390f, 386f, 48f),
             ),
             Etape(Ecran("suppr1") { _ -> EcranSuppression1() }, R.string.guide_t12_e2, 5_000, Geste.Toucher(pt(206f, 856f), 3_800f), zone(13f, 95f, 386f, 655f)),
             Etape(
