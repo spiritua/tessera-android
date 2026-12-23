@@ -203,7 +203,7 @@ fun GuidePlayer(
             }
             // Sous-titre (toujours présent), annoncé par TalkBack à chaque étape.
             val sousTitre = stringResource(repere.etape.texte)
-            Box(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 21.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 21.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
                 val apparition = if (mouvement) ((lecture.position - repere.debut) / 280f).coerceIn(0f, 1f) else 1f
                 Text(
                     sousTitre,

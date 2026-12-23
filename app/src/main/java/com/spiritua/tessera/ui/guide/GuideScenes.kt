@@ -271,8 +271,9 @@ fun EcranConversation(
         }
         if (scellage != null && volMs != null) {
             val b = bornes[scellage]
+            // Image figée à volMs : un identifiant par instant (LucioleFlightLayer mémorise le temps par vol).
             LucioleFlightLayer(
-                b?.let { Flight(7L, Offset(it.left + it.width * 0.15f, it.top + 4f * density), golden = false) },
+                b?.let { Flight(1_000L + volMs.toLong(), Offset(it.left + it.width * 0.15f, it.top + 4f * density), golden = false) },
                 onDone = {}, frameMs = volMs, modifier = Modifier.fillMaxSize(),
             )
         }
