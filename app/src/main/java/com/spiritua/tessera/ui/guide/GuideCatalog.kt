@@ -1,0 +1,357 @@
+package com.spiritua.tessera.ui.guide
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.stringResource
+import com.spiritua.tessera.R
+import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.ui.screens.EmojiScreen
+import com.spiritua.tessera.ui.screens.MessageUi
+
+// =====================================================================================================
+// Les douze tutoriels. Chaque étape : écran, texte, durée, geste, zone en lumière. Positions en dp dans le
+// repère du téléphone (412 × 915), relevées sur les captures des écrans réels (app/build/nuit-captures).
+// Pour mettre à jour un tutoriel après un changement d'écran : corriger ici la position ou l'écran de l'étape.
+// =====================================================================================================
+
+/** Glissé linéaire adouci entre [from] et [to] pendant [a]..[b] ms (temps local). */
+private fun glisse(from: Offset, to: Offset, t: StepTime, a: Float, b: Float): Offset = from + (to - from) * t.between(a, b)
+
+object GuideCatalog {
+
+    // ------------------------------------------------------------------------------------------- 1. Compte
+    private val compte = Tutoriel(
+        "compte", R.string.guide_t1_titre, R.string.guide_t1_resume, R.drawable.guide_couv_01,
+        listOf(
+            Etape(
+                Ecran("inscription") { t -> EcranInscription("", saisie("camille.roux@gmail.com", t, 1000f, 60f), "", false) },
+                R.string.guide_t1_e1, 5_000, Geste.Toucher(pt(200f, 378f), 800f), zone(21f, 350f, 370f, 56f),
+            ),
+            Etape(
+                Ecran("inscription") { t -> EcranInscription(saisie("camille_r", t, 800f, 90f), "camille.roux@gmail.com", "", false) },
+                R.string.guide_t1_e2, 4_500, Geste.Toucher(pt(200f, 255f), 600f), zone(21f, 228f, 370f, 56f),
+            ),
+            Etape(
+                Ecran("inscription") { t -> EcranInscription("camille_r", "camille.roux@gmail.com", saisie("Seine-nuit-2026", t, 700f, 70f), t.after(2_700f)) },
+                R.string.guide_t1_e3, 5_500, Geste.Taper(listOf(pt(200f, 553f), pt(34f, 651f)), 500f, 2_200f), zone(13f, 500f, 386f, 195f),
+            ),
+            Etape(
+                Ecran("code") { t -> EcranCode(saisis = if (t.ms < 700f) 0 else (((t.ms - 700f) / 420f).toInt() + 1).coerceAtMost(6), bio = false) },
+                R.string.guide_t1_e4, 5_500,
+                Geste.Taper("250817".map { ClavierCode.touche(it) }, 700f, 420f), zone(21f, 128f, 370f, 50f),
+            ),
+            Etape(
+                Ecran("code") { t -> EcranCode(saisis = 6, bio = t.after(1_000f)) },
+                R.string.guide_t1_e5, 4_500, Geste.Toucher(pt(356f, 238f), 1_000f), zone(21f, 205f, 370f, 68f),
+            ),
+            Etape(
+                Ecran("deverrouillage") { _ -> EcranCode(saisis = 0, bio = true, setup = false) },
+                R.string.guide_t1_e6, 4_500, Geste.Toucher(ClavierCode.touche('b'), 1_400f),
+            ),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 2. Proche
+    private val proche = Tutoriel(
+        "proche", R.string.guide_t2_titre, R.string.guide_t2_resume, R.drawable.guide_couv_02,
+        listOf(
+            Etape(Ecran("proches") { _ -> EcranProches() }, R.string.guide_t2_e1, 4_500, Geste.Toucher(pt(105f, 195f), 3_300f), zone(13f, 385f, 386f, 285f)),
+            Etape(
+                Ecran("monqr") { t -> EcranMonQr((261 - (t.ms / 1000f).toInt()).coerceAtLeast(0)) },
+                R.string.guide_t2_e2, 5_000, Geste.Montrer(pt(300f, 553f)), zone(60f, 185f, 292f, 290f),
+            ),
+            Etape(
+                Ecran("monqr") { t -> EcranMonQr((256 - (t.ms / 1000f).toInt()).coerceAtLeast(0)) },
+                R.string.guide_t2_e3, 4_500, Geste.Montrer(pt(320f, 612f)), zone(21f, 582f, 370f, 64f),
+            ),
+            Etape(
+                Ecran("proches-pseudo") { t -> EcranProches(pseudo = if (t.after(700f)) saisie("nora.b", t, 1_300f, 110f) else null) },
+                R.string.guide_t2_e4, 5_000, Geste.Toucher(pt(305f, 195f), 700f),
+            ),
+            Etape(
+                Ecran("proches-demande") { _ -> EcranProches(demande = true) },
+                R.string.guide_t2_e5, 4_500, Geste.Toucher(pt(358f, 302f), 2_400f), zone(13f, 265f, 386f, 78f),
+            ),
+            Etape(Ecran("proches-fin") { _ -> EcranProches(ajoutee = true) }, R.string.guide_t2_e6, 4_500, Geste.Montrer(pt(350f, 420f)), zone(13f, 385f, 386f, 72f)),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 3. Message scellé
+    private const val TEXTE_EX = "On se retrouve au marché d'Aligre samedi ?"
+    private val maintenant3 = Demo.at(22, 49, 30)
+    private fun envoye() = MessageUi("m6", true, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 49), cipher = Demo.chiffre(6, 60))
+
+    private val message = Tutoriel(
+        "message", R.string.guide_t3_titre, R.string.guide_t3_resume, R.drawable.guide_couv_03,
+        listOf(
+            Etape(Ecran("liste") { _ -> EcranConversations() }, R.string.guide_t3_e1, 4_500, Geste.Toucher(pt(200f, 296f), 2_600f), zone(13f, 260f, 386f, 72f)),
+            Etape(
+                Ecran("conv") { t -> EcranConversation(messagesLea(), maintenant3, Bas.Composeur(saisie(TEXTE_EX, t, 900f, 55f))) },
+                R.string.guide_t3_e2, 5_000, Geste.Toucher(pt(180f, 868f), 700f), zone(60f, 842f, 296f, 54f),
+            ),
+            Etape(
+                Ecran("conv") { t ->
+                    val n = listOf(900f, 2_000f, 3_100f).count { t.after(it) }
+                    EcranConversation(messagesLea(), maintenant3, Bas.Composeur(TEXTE_EX, ReadMode.entries[n % 3]))
+                },
+                R.string.guide_t3_e3, 5_500, Geste.Taper(List(3) { pt(136f, 821f) }, 900f, 1_100f), zone(66f, 806f, 150f, 30f),
+            ),
+            Etape(
+                Ecran("conv") { t ->
+                    if (!t.after(800f)) EcranConversation(messagesLea(), maintenant3, Bas.Composeur(TEXTE_EX))
+                    else EcranConversation(messagesLea() + envoye(), maintenant3, scellage = "m6", volMs = t.ms - 800f)
+                },
+                R.string.guide_t3_e4, 4_500, Geste.Toucher(pt(378f, 868f), 800f),
+            ),
+            Etape(
+                Ecran("conv-lea") { _ ->
+                    EcranConversation(
+                        listOf(MessageUi("r6", false, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 49), cipher = Demo.chiffre(6, 60), canOpen = true)),
+                        maintenant3, titre = "Camille Roux", couleur = Demo.HUGO,
+                    )
+                },
+                R.string.guide_t3_e5, 4_500, Geste.Toucher(pt(110f, 128f), 2_000f), zone(8f, 100f, 260f, 80f),
+            ),
+            Etape(
+                Ecran("conv-lea") { _ ->
+                    EcranConversation(
+                        listOf(MessageUi("r6", false, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 49), cipher = Demo.chiffre(6, 60), canOpen = true)),
+                        maintenant3, titre = "Camille Roux", couleur = Demo.HUGO,
+                    )
+                },
+                R.string.guide_t3_e6, 4_500, Geste.Montrer(pt(206f, 80f)), zone(30f, 64f, 352f, 30f),
+            ),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 4. Médias
+    private val maintenant4 = Demo.at(22, 46)
+    private fun recusMedias(video: Boolean = false) = listOf(
+        MessageUi("p1", false, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 40), cipher = Demo.chiffre(21, 90), canOpen = true),
+        MessageUi("p2", false, Kind.IMAGE, ReadMode.ECLAIR, Demo.at(22, 44), cipher = Demo.chiffre(22, 400), canOpen = true),
+    ) + if (video) listOf(MessageUi("p3", false, Kind.VIDEO, ReadMode.MURMURE, Demo.at(22, 45), cipher = Demo.chiffre(23, 400), canOpen = true)) else emptyList()
+
+    private val DOIGT_A = pt(120f, 300f)
+    private val DOIGT_B = pt(290f, 430f)
+
+    private val medias = Tutoriel(
+        "medias", R.string.guide_t4_titre, R.string.guide_t4_resume, R.drawable.guide_couv_04,
+        listOf(
+            Etape(
+                Ecran("conv4") { t -> EcranConversation(recusMedias(), maintenant4, Bas.Composeur(pieces = t.after(700f))) },
+                R.string.guide_t4_e1, 5_000, Geste.Toucher(pt(34f, 868f), 700f), zone(8f, 718f, 396f, 88f),
+            ),
+            Etape(
+                Ecran("conv4") { _ -> EcranConversation(recusMedias(), maintenant4) },
+                R.string.guide_t4_e2, 4_500, Geste.Toucher(pt(120f, 280f), 2_600f), zone(8f, 178f, 250f, 215f),
+            ),
+            Etape(
+                Ecran("ouverture") { t -> EcranOuverture(assemblage = t.between(1_000f, 3_600f), doigt = null, sousLeDoigt = false, secondes = 30, total = 30) },
+                R.string.guide_t4_e3, 5_000, Geste.Toucher(pt(206f, 652f), 900f),
+            ),
+            Etape(
+                Ecran("ouverture") { t ->
+                    val actif = t.after(900f) && !t.after(3_800f)
+                    EcranOuverture(1f, if (actif) glisse(DOIGT_A, DOIGT_B, t, 900f, 3_800f) else null, sousLeDoigt = true, secondes = 27 - (t.ms / 1000f).toInt(), total = 30)
+                },
+                R.string.guide_t4_e4, 5_000, Geste.Glisser(DOIGT_A, DOIGT_B, 900f, 3_800f),
+            ),
+            Etape(
+                Ecran("ouverture") { t ->
+                    val s = (4 - (t.ms / 1000f).toInt()).coerceAtLeast(0)
+                    EcranOuverture(1f, null, sousLeDoigt = false, secondes = s, total = 30, rebrouille = t.after(4_300f))
+                },
+                R.string.guide_t4_e5, 5_500, Geste.Montrer(pt(370f, 42f)), zone(340f, 12f, 66f, 64f),
+            ),
+            Etape(
+                Ecran("conv4-vocal") { t ->
+                    when {
+                        !t.after(700f) -> EcranConversation(recusMedias(), maintenant4)
+                        !t.after(3_800f) -> EcranConversation(recusMedias(), maintenant4, Bas.Enregistrement(((t.ms - 700f) / 1000f).toInt(), 0.5f + 0.5f * kotlin.math.sin(t.ms / 130f)))
+                        else -> EcranConversation(
+                            recusMedias() + MessageUi("v1", true, Kind.VOICE, ReadMode.MURMURE, Demo.at(22, 46), cipher = Demo.chiffre(31, 600), size = 3 * 32_000L),
+                            maintenant4,
+                        )
+                    }
+                },
+                R.string.guide_t4_e6, 6_000, Geste.Taper(listOf(pt(378f, 868f), pt(378f, 868f)), 700f, 3_100f),
+            ),
+            Etape(
+                Ecran("conv4-video") { t -> EcranConversation(recusMedias(video = true), maintenant4, Bas.Composeur(pieces = true)) },
+                R.string.guide_t4_e7, 5_000, Geste.Toucher(pt(288f, 762f), 1_400f), zone(248f, 722f, 80f, 84f),
+            ),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 5. Retirer
+    private val maintenant5 = Demo.at(22, 48, 48)
+    private fun aRetirer(retire: Boolean = false) = MessageUi("r4", true, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 47), cipher = Demo.chiffre(14, 110), retracted = retire)
+    private fun conv5(retire: Boolean = false) = messagesLea() + aRetirer(retire)
+
+    private val retrait = Tutoriel(
+        "retrait", R.string.guide_t5_titre, R.string.guide_t5_resume, R.drawable.guide_couv_05,
+        listOf(
+            Etape(Ecran("conv5") { _ -> EcranConversation(conv5(), maintenant5) }, R.string.guide_t5_e1, 4_500, Geste.Montrer(pt(300f, 400f)), zone(180f, 330f, 226f, 92f)),
+            Etape(
+                Ecran("conv5") { t -> EcranConversation(conv5(), maintenant5 + t.ms.toLong(), retrait = if (t.after(900f)) aRetirer() else null) },
+                R.string.guide_t5_e2, 5_000, Geste.Toucher(pt(320f, 362f), 900f),
+            ),
+            Etape(
+                Ecran("conv5") { t -> EcranConversation(conv5(), maintenant5 + 5_000L + t.ms.toLong(), retrait = if (t.after(1_900f)) null else aRetirer()) },
+                R.string.guide_t5_e3, 4_500, Geste.Toucher(pt(206f, 800f), 1_600f), zone(16f, 770f, 380f, 60f),
+            ),
+            Etape(
+                Ecran("conv5-lea") { _ ->
+                    EcranConversation(
+                        listOf(MessageUi("x4", false, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 47), retracted = true)),
+                        maintenant5, titre = "Camille Roux", couleur = Demo.HUGO,
+                    )
+                },
+                R.string.guide_t5_e4, 4_500, Geste.Montrer(pt(140f, 130f)), zone(8f, 100f, 260f, 80f),
+            ),
+            Etape(
+                Ecran("conv5-masque") { _ -> EcranConversation(conv5(), maintenant5, luVisible = false) },
+                R.string.guide_t5_e5, 5_000, Geste.Montrer(pt(300f, 400f)), zone(120f, 330f, 286f, 92f),
+            ),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 6. Emojis
+    private val emojis = Tutoriel(
+        "emojis", R.string.guide_t6_titre, R.string.guide_t6_resume, R.drawable.guide_couv_06,
+        listOf(
+            Etape(
+                Ecran("conv6") { t -> EcranConversation(messagesLea(), maintenant3, Bas.Composeur(emojis = t.after(1_000f))) },
+                R.string.guide_t6_e1, 4_500, Geste.Toucher(pt(318f, 868f), 1_000f), zone(290f, 845f, 58f, 46f),
+            ),
+            Etape(
+                Ecran("conv6") { _ -> EcranConversation(messagesLea(), maintenant3, Bas.Composeur(emojis = true)) },
+                R.string.guide_t6_e2, 5_500, Geste.Taper(listOf(pt(36f, 780f), pt(132f, 780f), pt(228f, 780f)), 900f, 1_300f), zone(8f, 752f, 396f, 56f),
+            ),
+            Etape(
+                Ecran("conv6-reagir") { _ -> EcranConversation(conv5(), maintenant5, retrait = aRetirer()) },
+                R.string.guide_t6_e3, 5_000, Geste.Toucher(pt(110f, 732f), 2_000f), zone(16f, 704f, 380f, 56f),
+            ),
+            Etape(Ecran("emojis") { _ -> EmojiScreen(onBack = {}) }, R.string.guide_t6_e4, 5_000, Geste.Montrer(pt(206f, 300f))),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 7. Appels
+    private val appels = Tutoriel(
+        "appels", R.string.guide_t7_titre, R.string.guide_t7_resume, R.drawable.guide_couv_07,
+        listOf(
+            Etape(
+                Ecran("conv7") { _ -> EcranConversation(messagesLea(), maintenant3) },
+                R.string.guide_t7_e1, 5_000, Geste.Taper(listOf(pt(324f, 32f), pt(378f, 32f)), 1_000f, 1_500f), zone(296f, 6f, 112f, 54f),
+            ),
+            Etape(Ecran("appel") { _ -> EcranAppel(mots = false, statut = stringResource(R.string.connexion_chiffree)) }, R.string.guide_t7_e2, 4_500, Geste.Aucun, zone(13f, 400f, 386f, 120f)),
+            Etape(Ecran("appel-mots") { t -> EcranAppel(mots = true, statut = minSec(7_000 + t.ms.toInt())) }, R.string.guide_t7_e3, 6_000, Geste.Montrer(pt(206f, 511f)), zone(13f, 400f, 386f, 150f)),
+            Etape(
+                Ecran("appel-mots") { t -> EcranAppel(mots = true, statut = minSec(13_000 + t.ms.toInt()), muet = t.after(1_500f)) },
+                R.string.guide_t7_e4, 5_000, Geste.Toucher(pt(65f, 698f), 1_500f), zone(13f, 660f, 386f, 200f),
+            ),
+            Etape(Ecran("entrant") { _ -> EcranAppelEntrant() }, R.string.guide_t7_e5, 5_000, Geste.Toucher(pt(318f, 795f), 2_600f), zone(13f, 680f, 386f, 190f)),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 8. Cercles
+    private val cercles = Tutoriel(
+        "cercles", R.string.guide_t8_titre, R.string.guide_t8_resume, R.drawable.guide_couv_08,
+        listOf(
+            Etape(Ecran("cercles") { _ -> EcranCercles() }, R.string.guide_t8_e1, 5_000, Geste.Montrer(pt(206f, 250f)), zone(13f, 112f, 386f, 336f)),
+            Etape(Ecran("cercles") { _ -> EcranCercles() }, R.string.guide_t8_e2, 4_500, Geste.Toucher(pt(206f, 647f), 2_200f), zone(13f, 618f, 386f, 58f)),
+            Etape(Ecran("coffre") { _ -> EcranCoffre(parts = 0) }, R.string.guide_t8_e3, 5_000, Geste.Aucun, zone(13f, 112f, 386f, 400f)),
+            Etape(Ecran("coffre") { t -> EcranCoffre(parts = listOf(900f, 2_100f, 3_300f).count { t.after(it) }) }, R.string.guide_t8_e4, 6_000, Geste.Aucun, zone(13f, 112f, 386f, 400f)),
+            Etape(Ecran("coffre-serveur") { _ -> EcranCoffre(parts = 3, serveur = true) }, R.string.guide_t8_e5, 5_000, Geste.Aucun, zone(13f, 520f, 386f, 110f)),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 9. Bouclier
+    private val bouclier = Tutoriel(
+        "bouclier", R.string.guide_t9_titre, R.string.guide_t9_resume, R.drawable.guide_couv_09,
+        listOf(
+            Etape(Ecran("bouclier") { _ -> EcranBouclier() }, R.string.guide_t9_e1, 4_500, Geste.Aucun, zone(13f, 88f, 386f, 160f)),
+            Etape(Ecran("bouclier") { _ -> EcranBouclier() }, R.string.guide_t9_e2, 5_000, Geste.Toucher(pt(206f, 750f), 3_800f), zone(13f, 560f, 386f, 170f)),
+            Etape(Ecran("lier") { _ -> EcranLier() }, R.string.guide_t9_e3, 5_000, Geste.Aucun, zone(75f, 236f, 262f, 262f)),
+            Etape(Ecran("lier") { _ -> EcranLier() }, R.string.guide_t9_e4, 4_500, Geste.Aucun, zone(13f, 590f, 386f, 100f)),
+            Etape(
+                Ecran("bouclier-retrait") { t -> EcranBouclier(confirmer = t.after(900f) && !t.after(2_700f), retire = t.after(2_700f)) },
+                R.string.guide_t9_e5, 5_000, Geste.Taper(listOf(pt(356f, 688f), pt(356f, 688f)), 900f, 1_800f), zone(13f, 650f, 386f, 76f),
+            ),
+            Etape(Ecran("journal") { _ -> EcranJournal() }, R.string.guide_t9_e6, 5_000, Geste.Aucun, zone(21f, 262f, 370f, 392f)),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 10. Ambiance
+    private const val Y_AMB = 70f // décalage de la ligne « Guide » ajoutée sous la carte de profil
+    private val ambiance = Tutoriel(
+        "ambiance", R.string.guide_t10_titre, R.string.guide_t10_resume, R.drawable.guide_couv_10,
+        listOf(
+            Etape(Ecran("reglages") { _ -> EcranReglages() }, R.string.guide_t10_e1, 4_500, Geste.Aucun, zone(13f, 222f + Y_AMB, 386f, 224f)),
+            Etape(Ecran("ciel") { t -> EcranCiel(heure = (17.5f + 14.25f * t.between(400f, 5_600f)) % 24f, lune = 4.5f) }, R.string.guide_t10_e2, 6_000, Geste.Aucun),
+            Etape(
+                Ecran("reglages") { t -> EcranReglages(parallaxe = !(t.after(900f) && !t.after(2_500f))) },
+                R.string.guide_t10_e3, 5_000, Geste.Taper(listOf(pt(357f, 307f + Y_AMB), pt(357f, 307f + Y_AMB)), 900f, 1_600f), zone(13f, 280f + Y_AMB, 386f, 56f),
+            ),
+            Etape(
+                Ecran("reglages") { t -> EcranReglages(vibrations = !t.after(1_200f)) },
+                R.string.guide_t10_e4, 4_500, Geste.Toucher(pt(357f, 360f + Y_AMB), 1_200f), zone(13f, 336f + Y_AMB, 386f, 48f),
+            ),
+            Etape(Ecran("reglages") { _ -> EcranReglages() }, R.string.guide_t10_e5, 5_000, Geste.Montrer(pt(357f, 412f + Y_AMB)), zone(13f, 386f + Y_AMB, 386f, 58f)),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 11. Signaler
+    private val signaler = Tutoriel(
+        "signaler", R.string.guide_t11_titre, R.string.guide_t11_resume, R.drawable.guide_couv_11,
+        listOf(
+            Etape(
+                Ecran("conv11") { _ -> EcranConversation(messagesLea(), maintenant3, titre = "Théo Garnier", couleur = Demo.THEO) },
+                R.string.guide_t11_e1, 5_000, Geste.Toucher(pt(150f, 32f), 1_800f), zone(56f, 6f, 236f, 54f),
+            ),
+            Etape(
+                Ecran("signalement") { t -> EcranSignalement(coches = 0, motif = if (t.after(2_200f)) 1 else -1, bloquer = true, defile = 330f * t.between(300f, 1_300f)) },
+                R.string.guide_t11_e2, 5_000, Geste.Toucher(pt(40f, 312f), 2_200f),
+            ),
+            Etape(
+                Ecran("signalement") { t -> EcranSignalement(coches = listOf(1_400f, 2_600f).count { t.after(it) }, motif = 1, bloquer = true, defile = 330f - 170f * t.between(0f, 900f)) },
+                R.string.guide_t11_e3, 5_000, Geste.Taper(listOf(pt(32f, 245f), pt(32f, 293f)), 1_400f, 1_200f),
+            ),
+            Etape(
+                Ecran("signalement") { t -> EcranSignalement(coches = 2, motif = 1, bloquer = true, defile = 160f + 400f * t.between(0f, 1_000f)) },
+                R.string.guide_t11_e4, 5_000, Geste.Toucher(pt(206f, 443f), 2_600f), zone(13f, 296f, 386f, 186f),
+            ),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 12. Supprimer
+    private val supprimer = Tutoriel(
+        "supprimer", R.string.guide_t12_titre, R.string.guide_t12_resume, R.drawable.guide_couv_12,
+        listOf(
+            Etape(
+                Ecran("reglages-bas") { t -> EcranReglages(defile = 1_300f * t.between(200f, 2_000f)) },
+                R.string.guide_t12_e1, 5_000, Geste.Toucher(pt(110f, 450f), 3_000f), zone(13f, 425f, 386f, 52f),
+            ),
+            Etape(Ecran("suppr1") { _ -> EcranSuppression1() }, R.string.guide_t12_e2, 5_000, Geste.Toucher(pt(206f, 856f), 3_800f), zone(13f, 95f, 386f, 655f)),
+            Etape(
+                Ecran("suppr2") { t ->
+                    EcranSuppression2(saisie(stringResource(R.string.delete_confirm_word), t, 700f, 110f), saisie("250817", t, 2_400f, 160f))
+                },
+                R.string.guide_t12_e3, 5_500, Geste.Aucun, zone(13f, 95f, 386f, 240f),
+            ),
+            Etape(
+                Ecran("suppr3") { t -> EcranSuppression3(saisie("Seine-nuit-2026", t, 500f, 60f)) },
+                R.string.guide_t12_e4, 5_000, Geste.Toucher(pt(206f, 372f), 3_000f),
+            ),
+        ),
+    )
+
+    val tous: List<Tutoriel> = listOf(compte, proche, message, medias, retrait, emojis, appels, cercles, bouclier, ambiance, signaler, supprimer)
+
+    /** Parcours « Premiers pas » : l'essentiel enchaîné (environ 2 minutes). */
+    val premiersPas: List<String> = listOf("proche", "message", "medias", "appels")
+
+    const val PARCOURS = "premiers-pas"
+
+    fun parId(id: String): Tutoriel? = tous.firstOrNull { it.id == id }
+}

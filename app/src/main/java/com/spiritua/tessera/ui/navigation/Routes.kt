@@ -51,3 +51,6 @@ import kotlinx.serialization.Serializable
 
 /** Ajouter un proche par QR (Nuit de Paris B2). */
 @Serializable data object AddQrRoute
+
+/** Guide « Apprendre Luciole » : [start] null = bibliothèque, "premiers-pas" = parcours, sinon l'id d'un tutoriel. */
+@Serializable data class GuideRoute(val start: String? = null)

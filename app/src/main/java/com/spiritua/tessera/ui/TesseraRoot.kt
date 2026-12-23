@@ -372,7 +372,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<CameraRoute>()
                 CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }) }
+            composable<com.spiritua.tessera.ui.navigation.GuideRoute> { e -> com.spiritua.tessera.ui.guide.GuideScreen(e.toRoute<com.spiritua.tessera.ui.navigation.GuideRoute>().start, onBack = { nav.popBackStack() }) }
             composable<DeleteAccountRoute> { AccountDeletionScreen(container, onBack = { nav.popBackStack() }, onLegal = { nav.navigate(LegalRoute(LegalDoc.DELETION.name)) }) }
             composable<VideoCameraRoute> { entry ->
                 val r = entry.toRoute<VideoCameraRoute>()
@@ -398,6 +399,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        com.spiritua.tessera.ui.guide.GuideWelcome(onStart = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute(com.spiritua.tessera.ui.guide.GuideCatalog.PARCOURS)) })
         // Appel en cours ou entrant : au-dessus de tout (sonnerie appli ouverte et déverrouillée).
         CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) }, onMessage = { uid -> nav.navigate(ConversationRoute(uid)) })
     }

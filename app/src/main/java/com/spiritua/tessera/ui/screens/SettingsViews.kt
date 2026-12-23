@@ -74,6 +74,7 @@ class ReglagesActions(
     val onLegal: () -> Unit,
     val onDeleteAccount: () -> Unit,
     val onWipe: () -> Unit,
+    val onGuide: () -> Unit = {},
 )
 
 /** Carte de profil : avatar 55, nom en Garamond, pseudo, bouton « Mon QR ». */
@@ -115,6 +116,7 @@ fun SettingsView(
             EnTeteRetour(stringResource(R.string.reglages), onBack = a.onBack)
             Column(Modifier.padding(horizontal = MargeCarte).padding(top = Fib.S13, bottom = 21.dp)) {
                 ProfilCarte(ui.name, ui.subtitle, ui.canShowQr, a.onQr)
+                CarteListe(Modifier.padding(top = Fib.S13)) { LigneReglage(stringResource(R.string.guide_reglage), stringResource(R.string.guide_reglage_detail), onClick = a.onGuide, trailing = { TIcon(TIcons.Chevron, tint = TColors.Texte3, size = 18.dp) }) }
 
                 TitreSection(stringResource(R.string.np_ambiance))
                 ambiance()

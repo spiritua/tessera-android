@@ -327,7 +327,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 // ============================================================ Réglages
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -377,6 +377,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onLegal = onLegal,
             onDeleteAccount = onDeleteAccount,
             onWipe = { scope.launch { wipeThisDevice(container) } },
+            onGuide = onGuide,
         ),
         ambiance = { AmbianceSettings() },
         language = { LanguageSetting() },
