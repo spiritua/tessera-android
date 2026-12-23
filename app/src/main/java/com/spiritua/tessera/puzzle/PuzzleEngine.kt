@@ -44,7 +44,10 @@ class PuzzleEngine(
     private var peekOn = false
     private var peekX = 0f
     private var peekY = 0f
-    private val peekRadius = min(width, height) * 0.18f
+    /** Diamètre du cercle de révélation, en fraction de la petite dimension (0,30 à 0,90 ; 0,55 par défaut). */
+    var peekFraction: Float = PeekLensMath.DEFAULT
+        set(v) { field = PeekLensMath.clamp(v) }
+    private val peekRadius: Float get() = min(width, height) * peekFraction / 2f
 
     var watermark: String? = null
 
@@ -81,9 +84,10 @@ class PuzzleEngine(
     private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f
-        color = Color.argb(140, 255, 255, 255)
+        strokeWidth = 1.5f
+        color = Color.argb(46, 255, 255, 255)
     }
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(34, 255, 255, 255)
         textSize = max(12f, width / 26f)
@@ -128,9 +132,10 @@ class PuzzleEngine(
      */
     fun reveal(image: Bitmap, nowMs: Long, durationMs: Long = 2300L) {
         source?.recycle()
-        source = image
+        val img = fitted(image)
+        source = img
         recycleAtlas(realAtlas)
-        realAtlas = buildAtlas(image, smooth = true)
+        realAtlas = buildAtlas(img, smooth = true)
         val set = SETTLE_MS
         for (i in 0 until n) {
             sx[i] = x[i]; sy[i] = y[i]; sr[i] = r[i]
@@ -192,8 +197,30 @@ class PuzzleEngine(
         return true
     }
 
-    fun peekStart(px: Float, py: Float) { peekOn = true; peekX = px; peekY = py - peekRadius * 0.6f }
-    fun peekMove(px: Float, py: Float) { if (peekOn) { peekX = px; peekY = py - peekRadius * 0.6f } }
+    fun peekStart(px: Float, py: Float) { peekOn = true; fingerX = px; fingerY = py; place() }
+    fun peekMove(px: Float, py: Float) { if (peekOn) { fingerX = px; fingerY = py; place() } }
+    /** Pincement : multiplie le diamètre (borné), le cercle reste au-dessus du doigt. */
+    fun peekScale(factor: Float) { peekFraction *= factor; place() }
+    private var fingerX = 0f
+    private var fingerY = 0f
+    private fun place() { peekX = fingerX; peekY = fingerY - peekRadius * 0.45f }
+
+    /**
+     * Image posée « contenue » (proportions gardées, bandes de fond) dans W×H : plus d'étirement.
+     * L'original est recyclé si une copie a été faite.
+     */
+    private fun fitted(img: Bitmap): Bitmap {
+        if (img.width == width && img.height == height) return img
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(BG)
+        val k = min(width / img.width.toFloat(), height / img.height.toFloat())
+        val w = img.width * k
+        val h = img.height * k
+        c.drawBitmap(img, null, RectF((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+        img.recycle()
+        return out
+    }
     fun peekEnd() { peekOn = false }
     val isPeeking: Boolean get() = peekOn
 
@@ -208,13 +235,16 @@ class PuzzleEngine(
                     assembleNoise()
                     drawPieces(canvas, noiseAtlas)
                     if (peekOn) {
-                        canvas.save()
+                        // Bord adouci : l'image est dessinée dans un calque puis masquée par un dégradé radial.
+                        val rad = peekRadius
+                        val layer = canvas.saveLayer(peekX - rad, peekY - rad, peekX + rad, peekY + rad, null)
                         peekPath.reset()
-                        peekPath.addCircle(peekX, peekY, peekRadius, Path.Direction.CW)
+                        peekPath.addCircle(peekX, peekY, rad, Path.Direction.CW)
                         canvas.clipPath(peekPath)
                         drawImage(canvas, src, 255)
-                        canvas.restore()
-                        canvas.drawCircle(peekX, peekY, peekRadius, ringPaint)
+                        PeekLensMath.softMask(canvas, peekX, peekY, rad, maskPaint)
+                        canvas.restoreToCount(layer)
+                        canvas.drawCircle(peekX, peekY, rad, ringPaint)
                         drawWatermark(canvas)
                     }
                 } else {

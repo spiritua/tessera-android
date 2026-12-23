@@ -1566,4 +1566,5 @@
     <string name="qr_perime_demandez_nouveau">QR périmé, demandez-en un nouveau.</string>
     <string name="qr_expire_ou_deja_utilise">Ce QR a expiré ou a déjà servi : demandez-en un nouveau.</string>
     <string name="qr_indisponible_hors_ligne">QR à usage unique indisponible hors ligne.</string>
+    <string name="pince_pour_agrandir_cercle">pincez pour agrandir le cercle</string>
 </resources>

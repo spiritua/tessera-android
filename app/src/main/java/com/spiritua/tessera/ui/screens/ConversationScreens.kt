@@ -40,6 +40,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.spiritua.tessera.ui.components.PeekPrefs
+import com.spiritua.tessera.ui.components.RoundIconButton
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -552,15 +557,20 @@ fun OpenMessageScreen(
     var voiceProgress by remember { mutableFloatStateOf(0f) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    val ctx = LocalContext.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val viewW = with(density) { (maxWidth - 40.dp).toPx() }.toInt().coerceIn(200, 2000)
         val engineW = minOf(viewW, 640)
-        val engineH = (engineW * 1.25f).toInt()
+        // Photo : moteur aux proportions de l'écran, affichée en plein écran une fois ouverte.
+        val isImage = message.kind == Kind.IMAGE
+        val screenRatio = if (maxWidth.value > 0f) (maxHeight / maxWidth).coerceIn(1.25f, 2.4f) else 1.25f
+        val engineH = (engineW * (if (isImage) screenRatio else 1.25f)).toInt()
         val engine = remember(messageId) {
             PuzzleEngine(engineW, engineH, if (message.kind == Kind.TEXT) 160 else 400).also {
                 it.prepare(media.ciphertext)
                 it.peekMode = account.peekReveal
+                it.peekFraction = PeekPrefs.load(ctx)
                 it.watermark = "@${account.handle.ifBlank { Tr.s(R.string.watermark_me) }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}"
             }
         }
@@ -637,6 +647,7 @@ fun OpenMessageScreen(
             else go()
         }
 
+        val fullScreen = isImage && (phase == 1 || phase == 2)
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
@@ -654,8 +665,13 @@ fun OpenMessageScreen(
                                 scope.launch { VoicePlayer.play(VoicePlayer.scrambledNoise(media.ciphertext, 3f)) }
                             }
                         }
+                    } else if (isImage) {
+                        Box(Modifier.fillMaxWidth().background(TColors.Deep), contentAlignment = Alignment.Center) {
+                            if (!fullScreen) PuzzleCanvas(engine, animKey, Modifier.heightIn(max = 440.dp).aspectRatio(engineW / engineH.toFloat())) { phase = 2 }
+                            else Spacer(Modifier.height(440.dp))
+                        }
                     } else {
-                        PuzzleCanvas(engine, animKey, Modifier.fillMaxWidth().aspectRatio(engineW / engineH.toFloat())) { phase = 2 }
+                        PuzzleCanvas(engine, animKey, Modifier.fillMaxWidth().aspectRatio(engineW / engineH.toFloat()), onPeekFraction = { PeekPrefs.save(ctx, it) }) { phase = 2 }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -686,6 +702,44 @@ fun OpenMessageScreen(
                         GhostButton(stringResource(R.string.signaler_ce_message), Modifier.fillMaxWidth(), color = TColors.Danger) { onReport(message.linkId, message.id) }
                     }
                     Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+        if (fullScreen) {
+            // Photo en plein écran : bruit partout, image seulement dans le cercle sous le doigt (si activé).
+            Box(Modifier.fillMaxSize().background(Color(0xFF070908))) {
+                PuzzleCanvas(
+                    engine, animKey,
+                    Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(engineW / engineH.toFloat()),
+                    onPeekFraction = { PeekPrefs.save(ctx, it) },
+                ) { phase = 2 }
+                Row(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
+                        .statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RoundIconButton(TIcons.Back, stringResource(R.string.retour), onClick = onBack)
+                    Spacer(Modifier.weight(1f))
+                    if (phase == 2) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
+                }
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                        .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        if (phase == 1) stringResource(R.string.pieces_se_posent)
+                        else if (engine.peekMode) stringResource(R.string.pose_doigt_pour_reveler_rebrouillage, secondsLeft) + " · " + stringResource(R.string.pince_pour_agrandir_cercle)
+                        else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft),
+                        style = TType.Small,
+                    )
+                    if (phase == 2) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
+                            GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
+                        }
+                    }
                 }
             }
         }
