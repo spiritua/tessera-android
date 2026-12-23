@@ -2,6 +2,8 @@ package com.spiritua.tessera.ui.screens
 
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.pluralStringResource
 import com.spiritua.tessera.i18n.Tr
 import android.Manifest
 import android.content.pm.PackageManager
@@ -394,6 +396,12 @@ fun KeyChangedBanner(container: AppContainer, uid: String, onVerify: () -> Unit)
                 stringResource(R.string.envoi_est_bloque_verifiez_ensemble),
             style = TType.Small,
         )
+        // Quarantaine (AUD-08) : ce que la nouvelle clé a envoyé reste masqué jusqu'à l'acceptation.
+        val held = container.messenger.quarantine.counts.collectAsStateWithLifecycle().value[uid] ?: 0
+        if (held > 0) {
+            Spacer(Modifier.height(4.dp))
+            Text(pluralStringResource(R.plurals.messages_en_quarantaine, held, held), style = TType.Small.copy(color = TColors.Gold))
+        }
         error?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

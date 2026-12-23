@@ -33,6 +33,11 @@ import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.security.PinManager
 import com.spiritua.tessera.security.SessionLock
+import com.spiritua.tessera.security.KeystoreVault
+import com.spiritua.tessera.security.VaultKeys
+import com.spiritua.tessera.messaging.Quarantine
+import android.os.SystemClock
+import android.provider.Settings
 import com.spiritua.tessera.transport.LocalDemoTransport
 import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
@@ -48,12 +53,52 @@ class AppContainer(context: Context) {
 
     private fun store(name: String) = EncryptedFileStore(File(secureDir, "$name.bin"), "tessera/$name")
 
+    // ----- Coffre local à deux couches (AUD-04, docs/SECURITE.md § 6) -----
+    private val pinStore: EncryptedFileStore by lazy { store("pin") }
+    /** Clé du coffre local (ouverte par le code ou la biométrie, CryptoObject). */
+    val vaultKeys: VaultKeys by lazy { VaultKeys(pinStore) { KeystoreVault.pepper(app, it) } }
+    /** Magasin sensible : couche 1 (Keystore) + couche 2 (clé du coffre, illisible sans le code). Une instance par fichier. */
+    private fun sealedStore(name: String) = EncryptedFileStore(File(secureDir, "$name.bin"), "tessera/$name", vaultKeys)
+    private val signalStore by lazy { sealedStore("signal") }
+    private val vaultStore by lazy { sealedStore("vault") }
+    private val circlesStore by lazy { sealedStore("circles") }
+    private val quarantineStore by lazy { sealedStore("quarantine") }
+
     val account: AccountStore by lazy { AccountStore(store("account")) }
-    val pin: PinManager by lazy { PinManager(store("pin")) }
+    val pin: PinManager by lazy {
+        PinManager(
+            pinStore, vaultKeys,
+            elapsed = { SystemClock.elapsedRealtime() },
+            bootId = { runCatching { Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT).toString() }.getOrDefault("?") },
+        ).also { p ->
+            p.migrate = {
+                // Réécriture en couche 2 de chaque magasin sensible (les fichiers absents sont ignorés).
+                listOf(signalStore, vaultStore, circlesStore, mailboxKeys, quarantineStore).forEach { it.rewrite() }
+            }
+        }
+    }
     val notifications: NotificationMemory by lazy { NotificationMemory(store("notif")) }
     /** Clé d'accès de MA boîte (remise aux contacts, chiffrée de bout en bout ; seule son empreinte est publiée). */
-    val mailboxKeys: EncryptedFileStore by lazy { store("mailbox") }
+    val mailboxKeys: EncryptedFileStore by lazy { sealedStore("mailbox") }
+    /** Messages d'un contact dont la clé a changé, retenus jusqu'à acceptation de la nouvelle clé (AUD-08). */
+    val quarantine: Quarantine by lazy {
+        Quarantine(load = { quarantineStore.getString("q") }, save = { quarantineStore.putString("q", it) })
+    }
     val sessionLock = SessionLock()
+
+    /**
+     * Les magasins sensibles sont-ils lisibles maintenant ? (coffre local ouvert, ou installation pas
+     * encore migrée). Faux après un redémarrage de l'appli tant que le code n'a pas été saisi : les
+     * tâches de fond ne touchent alors qu'aux magasins de couche 1 (notifications, purge serveur).
+     */
+    val sensitiveReadable: Boolean get() = vaultKeys.isUnlocked || vaultKeys.legacyAllowed()
+
+    /** Coffre local ouvert (code ou biométrie) : relit ce qui n'avait pas pu l'être verrouillé. */
+    fun onVaultUnlocked() {
+        runCatching { vault.ensureLoaded() }
+        if (circlesLazy.isInitialized()) runCatching { circles.store.ensureLoaded() }
+        runCatching { quarantine.purge(System.currentTimeMillis()) }
+    }
 
     /** Firebase n'est utilisé que si l'appli a été compilée avec google-services.json. */
     val firebaseEnabled: Boolean by lazy {
@@ -72,7 +117,7 @@ class AppContainer(context: Context) {
     val transport: Transport by lazy { if (firebaseEnabled) FirebaseTransport(purgeLedger) { deviceStore.deviceId() } else LocalDemoTransport() }
 
     val crypto: CryptoEngine by lazy {
-        SignalCryptoEngine(TesseraProtocolStore(FileBackend(store("signal"))), { account.state.value.uid }, { deviceStore.deviceId() })
+        SignalCryptoEngine(TesseraProtocolStore(FileBackend(signalStore)), { account.state.value.uid }, { deviceStore.deviceId() })
     }
 
     val messages: MessageService by lazy {
@@ -85,10 +130,10 @@ class AppContainer(context: Context) {
             // Signalisation adressée à l'appareil principal seulement : un appareil lié ne sonnerait pas
             // et ne recevrait pas la réponse (docs/SECURITE.md § 13.5).
             if (devices.isLinked) Tr.s(R.string.appareil_lie_appels_passent_par) else null
-        } else UnavailableCallEngine()
+        }.also { e -> e.relayOnly = { account.state.value.relayOnly } } else UnavailableCallEngine()
     }
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
-    val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) store("vault") else null) }
+    val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) vaultStore else null) }
 
     /**
      * Effacement local total (suppression du compte) : clés Signal, code, boîte, coffre, registre de
@@ -102,6 +147,8 @@ class AppContainer(context: Context) {
         runCatching { mailboxKeys.wipe() }
         runCatching { vault.wipe() }
         runCatching { circles.wipe() }
+        runCatching { quarantine.clear() }
+        runCatching { quarantineStore.wipe() }
         runCatching { pin.clear() }
         runCatching { store("purge").wipe() }
         runCatching { store("notif").wipe() }
@@ -111,7 +158,7 @@ class AppContainer(context: Context) {
     }
 
     val messenger: Messenger by lazy {
-        Messenger(crypto, transport, messages, vault, account, mailboxKeys) { AccountSetup.rotateAccessKey(this) }
+        Messenger(crypto, transport, messages, vault, account, mailboxKeys, quarantine) { AccountSetup.rotateAccessKey(this) }
             .also { m ->
                 m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) }
                 m.extension = { item, from, content -> circles.onDirect(item, from, content) }
@@ -119,17 +166,18 @@ class AppContainer(context: Context) {
     }
 
     /** Cercles, coffres de Cercle, défis puzzle, partage avec consentement (mode serveur). */
-    val circles: CircleEngine by lazy {
+    private val circlesLazy: Lazy<CircleEngine> = lazy {
         CircleEngine(
             Direct(crypto, messages, { messenger }, vault, account).also { d ->
                 // Cercles, défis et partages ne sont adressés qu'à l'appareil principal (docs/SECURITE.md § 13.5).
                 d.blocked = { if (devices.isLinked) Tr.s(R.string.appareil_lie_cercles_defis_partages) else null }
             },
-            CircleStore(if (firebaseEnabled) store("circles") else null),
+            CircleStore(if (firebaseEnabled) circlesStore else null),
             transport,
             (transport as? FirebaseTransport)?.let { FirebaseCircleBackend(it) },
         )
     }
+    val circles: CircleEngine by circlesLazy
 
     // ----- Appareils liés, signalements avec preuves, livraison rapide (agent « appareils ») -----
     private val deviceTransport: DeviceTransport by lazy {

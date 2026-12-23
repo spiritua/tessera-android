@@ -15,6 +15,10 @@ data class AccountState(
     val readStatusVisible: Boolean = false,
     val peekReveal: Boolean = true,
     val biometricEnabled: Boolean = true,
+    /** Effacement local total après [PinLockout.WIPE_THRESHOLD] codes faux d'affilée (désactivé par défaut). */
+    val wipeOnFails: Boolean = false,
+    /** Appels : toujours passer par le relais (l'adresse IP n'est jamais révélée au correspondant, AUD-17). */
+    val relayOnly: Boolean = false,
 )
 
 class AccountStore(private val store: EncryptedFileStore) {
@@ -32,6 +36,8 @@ class AccountStore(private val store: EncryptedFileStore) {
             readStatusVisible = store.getString("readStatus") == "1",
             peekReveal = store.getString("peek") != "0",
             biometricEnabled = store.getString("biometric") != "0",
+            wipeOnFails = store.getString("wipeFails") == "1",
+            relayOnly = store.getString("relayOnly") == "1",
         )
     }.getOrDefault(AccountState())
 
@@ -46,6 +52,8 @@ class AccountStore(private val store: EncryptedFileStore) {
         store.putString("readStatus", if (next.readStatusVisible) "1" else "0")
         store.putString("peek", if (next.peekReveal) "1" else "0")
         store.putString("biometric", if (next.biometricEnabled) "1" else "0")
+        store.putString("wipeFails", if (next.wipeOnFails) "1" else "0")
+        store.putString("relayOnly", if (next.relayOnly) "1" else "0")
         _state.value = next
     }
 

@@ -1204,4 +1204,33 @@
         <item quantity="one">%1$s sealed message · hold to open</item>
         <item quantity="other">%1$s sealed messages · hold to open</item>
     </plurals>
+    <string name="effacement_apres_echecs">Wipe after 15 wrong codes</string>
+    <string name="effacement_apres_echecs_detail">Everything is erased from this phone (keys, messages, Circles) after 15 wrong codes in a row.</string>
+    <string name="trop_codes_faux_tout_efface">Too many wrong codes: everything has been erased from this phone.</string>
+    <string name="nouvelle_empreinte_code_puis_bio">A fingerprint or face was added on this phone: enter your code, then confirm your biometrics to re-enable it.</string>
+    <string name="biometrie_non_concordante">Biometrics did not unlock the right key: try again.</string>
+    <string name="confirme_biometrie_pour_ouvrir">Code correct. Confirm your biometrics to open Tessera.</string>
+    <string name="appels_toujours_relayer">Calls: always relay</string>
+    <string name="appels_toujours_relayer_detail">Your IP address is never sent to the other person (quality may be lower).</string>
+    <plurals name="messages_en_quarantaine">
+        <item quantity="one">%d message held until you accept the new key (not shown).</item>
+        <item quantity="other">%d messages held until you accept the new key (not shown).</item>
+    </plurals>
+    <string name="auteur_non_verifie_cle_serveur">Unverified author: their key comes from the server (compare your safety numbers).</string>
+    <string name="composition_refusee">Circle “%1$s” membership refused</string>
+    <string name="composition_ma_cle_fausse">The owner signed a key for you that is not yours.</string>
+    <string name="composition_ancienne_rejouee">Old membership replayed (lower version): ignored.</string>
+    <string name="composition_signature_invalide">Owner signature missing or invalid: membership ignored.</string>
+    <string name="cle_membre_changee_signee">%1$s\'s key changed (signed by the owner). Verify this member.</string>
+    <string name="membre_non_signe_titre">Circle “%1$s”: unsigned member</string>
+    <string name="membre_non_signe_detail">%1$s is listed by the server without the owner\'s signature: no message is encrypted for them.</string>
+    <string name="invitation_sans_composition_signee">Invitation without a valid owner-signed membership: refused.</string>
+    <string name="attente_composition_signee">Waiting for the membership signed by the Circle owner.</string>
+    <string name="membre_non_verifie">unverified</string>
+    <string name="membre_verifie">verified</string>
+    <string name="verifier_ce_membre">Verify this member</string>
+    <string name="verifier_membre_explication">Compare this number in person or over a secure channel. If it is identical for both of you, the key is right.</string>
+    <string name="numeros_correspondent">The numbers match</string>
+    <string name="composition_non_signee_banniere">Membership not yet signed by the owner: sending is not possible for now.</string>
+    <string name="membres_non_signes_banniere">Not signed by the owner (receive nothing): %1$s</string>
 </resources>

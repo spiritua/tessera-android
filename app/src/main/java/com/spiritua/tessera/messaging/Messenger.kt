@@ -40,6 +40,8 @@ class Messenger(
     private val vault: VaultRepository,
     private val account: AccountStore,
     private val mailboxKeys: EncryptedFileStore,
+    /** Messages retenus d'un contact dont la clé a changé (AUD-08). */
+    val quarantine: Quarantine,
     private val rotateAccessKey: suspend () -> Result<Unit>,
 ) {
     private val b64 = Base64.getEncoder()
@@ -203,6 +205,7 @@ class Messenger(
 
     /** Traite ma boîte (écouteur Firestore) : nouveaux messages, contrôle, demandes de retrait. */
     suspend fun processInbox(items: List<InboxItem>) = inboxMutex.withLock {
+        runCatching { quarantine.purge(System.currentTimeMillis()) }
         for (item in items.sortedBy { it.sentAt }) {
             when (item.state) {
                 Schema.State.SEALED, Schema.State.OPENED -> if (!vault.isProcessed(item.id)) receive(item)
@@ -230,19 +233,35 @@ class Messenger(
         }
         val c = opened.content
         val contact = vault.contact(from)
-        // Clé changée (acceptée par libsignal car identique à celle publiée) : alerte, sceau retiré.
-        if (contact != null && opened.senderIdentity != null &&
-            !MessageDigest.isEqual(opened.senderIdentity, b64d.decode(contact.ik))
-        ) {
+        val senderIk = opened.senderIdentity
+        // Clé changée (acceptée par libsignal car identique à celle publiée) : alerte, sceau retiré, et
+        // QUARANTAINE (AUD-08) : rien de ce que la nouvelle clé a signé n'est affiché ni traité avant que
+        // l'utilisateur l'accepte. Les signaux d'appel, éphémères, sont simplement ignorés.
+        if (contact != null && senderIk != null && !MessageDigest.isEqual(senderIk, b64d.decode(contact.ik))) {
             vault.updateContact(from) { it.copy(keyChanged = true, verified = false) }
+            if (c.kind != SealedContent.CALL && !contact.blocked) {
+                runCatching {
+                    quarantine.add(
+                        Quarantine.Entry(from, b64.encodeToString(senderIk), item.id, item.sentAt, b64.encodeToString(messages.encodeContent(c))),
+                    )
+                }
+            }
+            transport.deleteFromInbox(item.id)
+            return
         }
+        dispatch(item, from, c, senderIk, contact)
+    }
+
+    /** Traitement d'un contenu authentifié (réception directe, ou sortie de quarantaine après acceptation de la clé). */
+    private suspend fun dispatch(item: InboxItem, from: String, c: SealedContent, senderIk: ByteArray?, contact: Contact?, replay: Boolean = false) {
         when (c.kind) {
             SealedContent.ACCEPT, SealedContent.HELLO, SealedContent.ACCESS_KEY -> {
-                handleControl(from, c, opened.senderIdentity)
-                transport.deleteFromInbox(item.id)
+                handleControl(from, c, senderIk)
+                if (!replay) transport.deleteFromInbox(item.id)
             }
             SealedContent.CALL -> {
                 // Signal éphémère : jamais stocké, effacé du serveur dès sa lecture.
+                if (replay) return
                 transport.deleteFromInbox(item.id)
                 val now = vault.contact(from)
                 if (now != null && now.status == Contact.ACTIVE && !now.blocked && !now.keyChanged) {
@@ -251,7 +270,7 @@ class Messenger(
             }
             in SealedContent.MESSAGE_KINDS -> {
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) {
-                    transport.deleteFromInbox(item.id)
+                    if (!replay) transport.deleteFromInbox(item.id)
                     return
                 }
                 storeReceived(item, c, from)
@@ -259,7 +278,7 @@ class Messenger(
             else -> {
                 // Défis, invitations de Cercle, partage avec consentement (module circles).
                 extension?.let { ext -> runCatching { ext(item, from, c) } }
-                transport.deleteFromInbox(item.id)
+                if (!replay) transport.deleteFromInbox(item.id)
             }
         }
     }
@@ -563,11 +582,24 @@ class Messenger(
     }
 
     /** L'utilisateur prend acte du changement de clé : nouvelle clé épinglée, NON vérifiée. */
-    suspend fun acceptNewIdentity(uid: String): Result<Unit> = runCatching {
+    suspend fun acceptNewIdentity(uid: String): Result<Int> = runCatching {
         val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible))
         crypto.trustPeerIdentity(uid, published)
         vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false) }
+        // Sortie de quarantaine : seuls les éléments signés par LA clé acceptée sont rejoués, dans l'ordre.
+        val released = quarantine.release(uid, b64.encodeToString(published))
+        inboxMutex.withLock {
+            for (e in released) {
+                val c = runCatching { messages.decodeContent(b64d.decode(e.content)) }.getOrNull() ?: continue
+                val item = InboxItem(e.id, ByteArray(0), e.sentAt, Schema.State.SEALED)
+                runCatching { dispatch(item, uid, c, published, vault.contact(uid), replay = true) }
+            }
+        }
+        released.size
     }
+
+    /** Messages retenus pour [uid] (clé changée, non acceptée). */
+    fun quarantined(uid: String): Int = runCatching { quarantine.count(uid) }.getOrDefault(0)
 
     /**
      * Bloquer : nouvelle clé d'accès pour MA boîte, remise (scellée) à tous les autres contacts.
@@ -575,6 +607,7 @@ class Messenger(
      */
     suspend fun block(uid: String): Result<Int> = runCatching {
         vault.updateContact(uid) { it.copy(blocked = true) }
+        runCatching { quarantine.drop(uid) }
         rotateAccessKey().getOrThrow()
         var told = 0
         for (c in vault.contacts.value) {

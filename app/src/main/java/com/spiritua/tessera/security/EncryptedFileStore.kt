@@ -12,7 +12,12 @@ import java.io.File
  *
  * Utilisé pour le magasin de clés Signal, l'empreinte du code secret et l'état du compte.
  */
-class EncryptedFileStore(private val file: File, private val purpose: String) {
+class EncryptedFileStore(
+    private val file: File,
+    private val purpose: String,
+    /** Seconde couche (clé du coffre local, AUD-04) pour les magasins sensibles ; null = couche 1 seule. */
+    private val layer: SecondLayer? = null,
+) {
     private val lock = Any()
     private var cache: MutableMap<String, ByteArray>? = null
 
@@ -20,7 +25,8 @@ class EncryptedFileStore(private val file: File, private val purpose: String) {
         cache?.let { return it }
         val map = LinkedHashMap<String, ByteArray>()
         if (file.exists()) {
-            val plain = KeystoreVault.decrypt(file.readBytes(), purpose.toByteArray())
+            val outer = KeystoreVault.decrypt(file.readBytes(), purpose.toByteArray())
+            val plain = unwrapInner(outer)
             DataInputStream(ByteArrayInputStream(plain)).use { input ->
                 val version = input.readInt()
                 require(version == VERSION) { "version de magasin inconnue : $version" }
@@ -51,14 +57,61 @@ class EncryptedFileStore(private val file: File, private val purpose: String) {
             }
         }
         val plain = bos.toByteArray()
-        val blob = KeystoreVault.encrypt(plain, purpose.toByteArray())
+        val inner = wrapInner(plain)
         plain.fill(0)
+        val blob = KeystoreVault.encrypt(inner, purpose.toByteArray())
+        inner.fill(0)
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeBytes(blob)
         if (!tmp.renameTo(file)) {
             file.delete()
             tmp.renameTo(file)
+        }
+    }
+
+    /**
+     * Couche 2 : MAGIC ‖ AES-256-GCM(DK, contenu, AAD = usage). Sans couche 2 (ou ancien fichier
+     * pendant la migration) : contenu tel quel.
+     */
+    private fun unwrapInner(outer: ByteArray): ByteArray {
+        val l = layer ?: return outer
+        if (outer.size >= MAGIC.size && outer.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+            val dk = l.key() ?: throw VaultLockedException()
+            val plain = VaultKeys.open(dk, outer.copyOfRange(MAGIC.size, outer.size), aad2())
+            outer.fill(0)
+            return plain
+        }
+        // Ancien format (avant la couche 2) : accepté seulement tant que la migration n'est pas faite.
+        if (!l.legacyAllowed()) throw SecurityException("ancien format refusé (retour arrière)")
+        return outer
+    }
+
+    private fun wrapInner(plain: ByteArray): ByteArray {
+        val l = layer ?: return plain.copyOf()
+        val dk = l.key()
+        if (dk == null) {
+            if (l.legacyAllowed()) return plain.copyOf() // avant la création du code (inscription)
+            throw VaultLockedException()
+        }
+        return MAGIC + VaultKeys.seal(dk, plain, aad2())
+    }
+
+    private fun aad2(): ByteArray = ("tessera/couche2/" + purpose).toByteArray()
+
+    /** Migration : réécrit le fichier au format actuel (couche 2 si la clé du coffre est ouverte). */
+    fun rewrite() {
+        synchronized(lock) {
+            if (!file.exists()) return
+            flush(loaded())
+        }
+    }
+
+    /** Oublie le contenu en mémoire (relu depuis le disque au prochain accès). */
+    fun dropCache() {
+        synchronized(lock) {
+            cache?.values?.forEach { it.fill(0) }
+            cache = null
         }
     }
 
@@ -112,5 +165,7 @@ class EncryptedFileStore(private val file: File, private val purpose: String) {
 
     private companion object {
         const val VERSION = 1
+        /** En-tête de la couche 2 (ne peut pas commencer un ancien fichier : 00 00 00 01). */
+        val MAGIC = byteArrayOf(0x54, 0x53, 0x4C, 0x32) // « TSL2 »
     }
 }

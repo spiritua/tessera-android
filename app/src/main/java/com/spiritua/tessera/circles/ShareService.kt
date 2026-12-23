@@ -196,7 +196,11 @@ class ShareService(
         }
         val grant = g.toGrant()
         if (!MessageDigest.isEqual(server.fp, grant.contentHash)) return reject(Tr.s(R.string.empreinte_differente_celle_autorisee))
-        val authorIk = d.vault.contact(g.a)?.ik?.let { d.b64d.decode(it) } ?: transport.fetchIdentityKey(g.a) ?: return reject(Tr.s(R.string.cle_auteur_indisponible))
+        // Auteur vérifié seulement si c'est un contact à la clé épinglée et inchangée ; sinon sa clé vient
+        // du serveur et l'affichage le dit (AUD-08 : jamais « signature vérifiée » sur la foi du serveur).
+        val authorContact = d.vault.contact(g.a)?.takeIf { !it.keyChanged }
+        val authorVerified = authorContact != null
+        val authorIk = authorContact?.ik?.let { d.b64d.decode(it) } ?: transport.fetchIdentityKey(g.a) ?: return reject(Tr.s(R.string.cle_auteur_indisponible))
         if (!verifier.verify(authorIk, grant.signedBytes(), grant.signature)) return reject(Tr.s(R.string.signature_auteur_invalide))
         val fp = if (kind == Kind.TEXT) ShareFingerprint.of(mid, Kind.TEXT.name, inner.text)
         else ShareFingerprint.of(mid, kind.name, inner.blobId, inner.mediaKey, inner.mediaNonce)
@@ -204,7 +208,7 @@ class ShareService(
         if (item.sentAt < grant.issuedAt - 120_000L || item.sentAt > grant.expiresAt + 120_000L) return reject(Tr.s(R.string.transfert_hors_fenetre_10_min))
         val authorName = e.authorHandle?.takeIf { transport.lookupHandle(it) == g.a }?.let { "@$it" } ?: Tr.s(R.string.son_auteur)
         val payload = if (kind == Kind.TEXT) {
-            (Tr.s(R.string.shared_with_consent_header, authorName) + "\n\n" + (inner.text ?: "")).toByteArray()
+            (Tr.s(R.string.shared_with_consent_header, authorName) + (if (authorVerified) "" else "\n" + Tr.s(R.string.auteur_non_verifie_cle_serveur)) + "\n\n" + (inner.text ?: "")).toByteArray()
         } else {
             d.messages.encodeContent(inner)
         }
@@ -221,7 +225,11 @@ class ShareService(
                 mime = inner.mime?.take(80), size = inner.size,
             ),
         )
-        store.log(Tr.s(R.string.transfere_message, d.handleOf(from), authorName), Tr.s(R.string.accord_auteur_verifie_signature_empreint), 0xFF5FE3B8)
+        store.log(
+            Tr.s(R.string.transfere_message, d.handleOf(from), authorName),
+            if (authorVerified) Tr.s(R.string.accord_auteur_verifie_signature_empreint) else Tr.s(R.string.auteur_non_verifie_cle_serveur),
+            if (authorVerified) 0xFF5FE3B8 else 0xFFD8BE7A,
+        )
     }
 
     private fun GrantWire.toGrant() = ShareGrant(id, a, b, c, d.b64d.decode(fp), issuedAt, expiresAt, d.b64d.decode(sig))

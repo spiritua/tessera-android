@@ -24,7 +24,8 @@ class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as TesseraApp).container
-        container.vault.purgeExpired()
+        // Coffre local verrouillé (appli redémarrée, code pas encore saisi) : contenus illisibles, purgés au déverrouillage.
+        if (container.sensitiveReadable) runCatching { container.vault.purgeExpired() }
         val transport = container.transport
         if (!transport.isRemote || transport.currentUid() == null) return Result.success()
         // Purge physique des documents expirés (sans TTL serveur) : au plus toutes les 6 h ici.

@@ -42,7 +42,16 @@ class SessionLock {
         copy.forEach { runCatching { it() } }
     }
 
+    private val unlockListeners = mutableListOf<() -> Unit>()
+
+    /** Écouteurs appelés au déverrouillage (relecture des magasins du coffre local, AUD-04). */
+    fun onUnlock(listener: () -> Unit) {
+        synchronized(unlockListeners) { unlockListeners += listener }
+    }
+
     fun unlock() {
         _locked.value = false
+        val copy = synchronized(unlockListeners) { unlockListeners.toList() }
+        copy.forEach { runCatching { it() } }
     }
 }

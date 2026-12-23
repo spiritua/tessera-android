@@ -206,14 +206,31 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
 
     private var seeded = false
 
+    /**
+     * Vrai une fois le magasin lu. Faux si le coffre local était verrouillé (couche 2 sans clé, AUD-04) :
+     * rien n'est alors affiché ni purgé, et [ensureLoaded] relit tout au déverrouillage.
+     */
+    @Volatile private var loadedOk = false
+
     init {
         if (store != null) load()
+    }
+
+    /** Relit le magasin s'il n'a pas pu l'être (appelé au déverrouillage du coffre local). */
+    fun ensureLoaded() {
+        if (store != null && !loadedOk) synchronized(lock) { if (!loadedOk) load() }
     }
 
     // ================================================================== Persistance (mode réel)
 
     private fun load() {
         val s = store ?: return
+        try {
+            s.keys(K_CONTACT)
+        } catch (e: com.spiritua.tessera.security.VaultLockedException) {
+            return // coffre verrouillé : relu par ensureLoaded()
+        }
+        loadedOk = true
         runCatching {
             _contacts.value = s.keys(K_CONTACT).mapNotNull { k ->
                 s.getString(k)?.let { runCatching { json.decodeFromString(Contact.serializer(), it) }.getOrNull() }
@@ -442,6 +459,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
 
     /** Efface du téléphone tout contenu de plus de 24 h (horloge monotone, voir LocalExpiry). */
     fun purgeExpired() {
+        if (store != null && !loadedOk) return // coffre verrouillé : purge au déverrouillage (ensureLoaded)
         val nowElapsed = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
         val gone: List<ChatMessage>
