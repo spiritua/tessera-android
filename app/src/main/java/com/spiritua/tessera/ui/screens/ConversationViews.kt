@@ -2,6 +2,12 @@
 
 package com.spiritua.tessera.ui.screens
 
+import androidx.compose.ui.text.input.TextFieldValue
+import com.spiritua.tessera.ui.emoji.EmojiDraft
+import com.spiritua.tessera.ui.emoji.EmojiOnlyView
+import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
+import com.spiritua.tessera.ui.emoji.EmojiTextField
+import com.spiritua.tessera.ui.emoji.LucioleEmoji
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.onFocusChanged
@@ -181,12 +187,16 @@ class MessageUi(
     val cipher: ByteArray = ByteArray(0),
     val size: Long = 0L,
     val canOpen: Boolean = false,
+    /** Message fait uniquement d'emojis : dessinés directement (null : message scellé ordinaire). */
+    val emojis: List<LucioleEmoji>? = null,
 )
 
-fun ChatMessage.toUi(): MessageUi = MessageUi(
+/** [emojis] : emojis à montrer directement (déjà filtrés par EmojiOnly.visible), ou null. */
+fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null): MessageUi = MessageUi(
     id, fromMe, kind, mode, sentAt, opened, openedByPeer, retracted, retractState,
     cipher = media?.ciphertext ?: ByteArray(0), size = size,
-    canOpen = !fromMe && !retracted && media != null && !(opened && mode.singleView),
+    canOpen = emojis == null && !fromMe && !retracted && media != null && !(opened && mode.singleView),
+    emojis = emojis,
 )
 
 /** Ce que montre l'aperçu d'une conversation. */
@@ -660,6 +670,7 @@ private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, click
         m.retracted -> Bulle(moi, Modifier.widthIn(max = 280.dp)) {
             Text(stringResource(R.string.message_retire), style = BulleTexte.copy(color = TColors.Texte3, fontStyle = FontStyle.Italic))
         }
+        m.emojis != null -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) { EmojiOnlyView(m.emojis) }
         m.kind == Kind.IMAGE || m.kind == Kind.VIDEO -> {
             val what = if (m.kind == Kind.IMAGE) R.string.b1_photo_mode else R.string.b1_video_mode
             val label = stringResource(what, m.mode.b1Label)
@@ -720,6 +731,11 @@ private fun MessageMeta(m: MessageUi, now: Long, verdict: RetractionRule.Verdict
             if (retractable) RetractMiniRing(RetractionRule.secondsLeft(m.sentAt, now))
             Text(text, style = MetaStyle.copy(color = color), textAlign = TextAlign.End)
         }
+        return
+    }
+    if (m.emojis != null) {
+        // Rien à révéler ; en Éclair, l'unique vue est en cours.
+        Text(if (m.mode.singleView) "$time · ${m.mode.b1Label}" else time, style = MetaStyle, modifier = pad)
         return
     }
     val annotated = buildAnnotatedString {
@@ -792,14 +808,37 @@ private fun VerreRond(size: Dp, description: String, onClick: () -> Unit, conten
     ) { content() }
 }
 
+/** Composeur sans état de curseur (écrans de démonstration et captures) : [draft] avec ses jetons « :code: ». */
+@Composable
+fun ComposerBar(
+    draft: String,
+    onDraft: (String) -> Unit,
+    placeholder: String,
+    onAttach: () -> Unit,
+    onEmoji: () -> Unit,
+    ready: Boolean,
+    onSend: () -> Unit,
+    micEnabled: Boolean,
+    onMic: () -> Unit,
+    modeLabel: String,
+    onMode: () -> Unit,
+    onFieldFocus: () -> Unit = {},
+) {
+    rememberEmojiCatalog()
+    ComposerBar(
+        TextFieldValue(EmojiDraft.decode(draft)), { onDraft(EmojiDraft.encode(it.text)) }, placeholder, onAttach, onEmoji,
+        ready, onSend, micEnabled, onMic, modeLabel, onMode, onFieldFocus,
+    )
+}
+
 /**
  * Composeur de la planche 07 : « + » (pièces jointes), champ « Message scellé… » avec emoji, rond lumière
  * (micro quand le champ est vide, envoi sinon). Au-dessus : la durée de lecture choisie (Murmure, Souffle, Éclair).
  */
 @Composable
 fun ComposerBar(
-    draft: String,
-    onDraft: (String) -> Unit,
+    draft: TextFieldValue,
+    onDraft: (TextFieldValue) -> Unit,
     placeholder: String,
     onAttach: () -> Unit,
     onEmoji: () -> Unit,
@@ -828,11 +867,11 @@ fun ComposerBar(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VerreRond(52.dp, stringResource(R.string.b1_joindre), onAttach) { TIcon(TIcons.Plus, tint = TColors.Or2, size = 22.dp, stroke = 1.7f) }
             val shape = RoundedCornerShape(26.dp)
-            BasicTextField(
+            EmojiTextField(
                 value = draft,
-                onValueChange = { onDraft(InputRules.cleanTyping(it, InputRules.MESSAGE_MAX, multiline = true)) },
+                onValueChange = onDraft,
                 textStyle = TType.T16.copy(color = TColors.Texte),
-                cursorBrush = SolidColor(TColors.Lueur),
+                maxLength = InputRules.MESSAGE_MAX,
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) onFieldFocus() }.semantics { contentDescription = placeholder },
@@ -843,14 +882,14 @@ fun ComposerBar(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                            if (draft.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (draft.text.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
                         RoundIconButton(TIcons.Smile, stringResource(R.string.b1_emojis), tint = TColors.Texte3, iconSize = 20.dp, modifier = Modifier.size(40.dp), onClick = onEmoji)
                     }
                 },
             )
-            if (draft.isNotBlank()) {
+            if (draft.text.isNotBlank()) {
                 LueurRond(52.dp, stringResource(R.string.b1_envoyer), enabled = ready, onClick = onSend) { TIcon(TIcons.Send, tint = TColors.Encre, size = 21.dp, stroke = 1.8f) }
             } else {
                 LueurRond(52.dp, stringResource(R.string.b1_vocal_enregistrer), enabled = micEnabled, onClick = onMic) { TIcon(B1Icons.Mic, tint = TColors.Encre, size = 22.dp, stroke = 1.8f) }
@@ -879,7 +918,7 @@ private val Decelere = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /**
  * Retrait d'un message : voile sur la conversation floutée, la bulle choisie en avant (à sa place), et la feuille :
- * anneau du temps restant, règle, effet, Répondre, Réagir, bouton danger, « Garder le message ».
+ * anneau du temps restant, règle, effet, Répondre, Ajouter un emoji (au brouillon), bouton danger, « Garder le message ».
  */
 @Composable
 fun RetractOverlay(
@@ -888,7 +927,7 @@ fun RetractOverlay(
     now: Long,
     peerName: String,
     onReply: () -> Unit,
-    onReact: () -> Unit,
+    onEmoji: () -> Unit,
     onRetract: () -> Unit,
     onKeep: () -> Unit,
 ) {
@@ -913,14 +952,14 @@ fun RetractOverlay(
             }
         }
         RetractSheet(
-            peerName, secondsLeft, onReply, onReact, onRetract, onKeep,
+            peerName, secondsLeft, onReply, onEmoji, onRetract, onKeep,
             Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = enter.value * size.height },
         )
     }
 }
 
 @Composable
-fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReact: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onEmoji: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
     Column(
         modifier.fillMaxWidth()
@@ -951,7 +990,7 @@ fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReac
         Spacer(Modifier.height(13.dp))
         SheetAction(B1Icons.Reply, stringResource(R.string.b1_repondre), onReply)
         Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(0f to TColors.Zinc2.copy(alpha = 0f), 0.2f to TColors.Zinc2.copy(alpha = 0.14f), 0.8f to TColors.Zinc2.copy(alpha = 0.14f), 1f to TColors.Zinc2.copy(alpha = 0f))))
-        SheetAction(TIcons.Smile, stringResource(R.string.b1_reagir), onReact)
+        SheetAction(TIcons.Smile, stringResource(R.string.b1_ajouter_emoji), onEmoji)
         Spacer(Modifier.height(13.dp))
         DangerButton(stringResource(R.string.b1_retirer_deux), Modifier.fillMaxWidth(), onClick = onRetract)
         Spacer(Modifier.height(5.dp))

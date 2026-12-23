@@ -562,6 +562,8 @@ fun LField(
     maxLength: Int = if (password) InputRules.PASSWORD_MAX else if (singleLine) InputRules.SINGLE_LINE_MAX else InputRules.MESSAGE_MAX,
     showPasswordLabel: String = "",
     hidePasswordLabel: String = "",
+    /** Texte de message : les jetons « :code: » de [value] sont montrés comme des emojis dessinés. */
+    emojis: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -580,63 +582,69 @@ fun LField(
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Fib.S8)) {
         if (label != null) Text(label, style = TType.Libelle)
-        BasicTextField(
+        val style = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 22.sp, color = TColors.Texte)
+        val options = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction, autoCorrectEnabled = !password && keyboardType == KeyboardType.Text)
+        val decoration: @Composable (@Composable () -> Unit) -> Unit = { inner ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .drawBehind {
+                        if (ring.alpha > 0f) {
+                            val g = 3.dp.toPx()
+                            drawRoundRect(ring, Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(Rayons.R13.toPx() + g))
+                            if (focused && etat != ChampEtat.Erreur) {
+                                drawRoundRect(
+                                    Brush.radialGradient(listOf(TColors.Lueur.copy(alpha = 0.10f), Color.Transparent), center, size.width * 0.6f),
+                                    Offset(-21.dp.toPx(), -21.dp.toPx()), Size(size.width + 42.dp.toPx(), size.height + 42.dp.toPx()), CornerRadius(34.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
+                    .defaultMinSize(minHeight = 55.dp)
+                    .clip(shape)
+                    .background(TColors.Champ)
+                    .drawWithContent {
+                        drawContent()
+                        // Ombre intérieure en haut (inset 0 1px 3px rgba(0,0,0,.5))
+                        drawRect(Brush.verticalGradient(listOf(Color(0x80000000), Color.Transparent), endY = 3.dp.toPx()), size = Size(size.width, 3.dp.toPx()))
+                    }
+                    .border(1.dp, border, shape)
+                    .padding(start = 18.dp, end = if (password || trailing != null) 5.dp else 13.dp, top = if (singleLine) 0.dp else 15.dp, bottom = if (singleLine) 0.dp else 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Fib.S13),
+            ) {
+                if (leading != null) TIcon(leading, tint = TColors.Zinc2, size = 20.dp, stroke = 1.6f)
+                if (prefix != null) Text(prefix, style = TType.T16.copy(color = TColors.Texte3))
+                Box(Modifier.weight(1f).padding(vertical = if (singleLine) 16.dp else 0.dp)) {
+                    if (value.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1)
+                    inner()
+                }
+                trailing?.invoke(this)
+                if (password) {
+                    RoundIconButton(
+                        if (visible) TIcons.EyeOff else TIcons.Eye,
+                        if (visible) hidePasswordLabel else showPasswordLabel,
+                        tint = TColors.Zinc2, iconSize = 20.dp, modifier = Modifier.size(44.dp),
+                    ) { visible = !visible }
+                }
+            }
+        }
+        if (emojis) com.spiritua.tessera.ui.emoji.EmojiTokenField(
+            value = value, onValueChange = onValueChange, textStyle = style, maxLength = maxLength, multiline = !singleLine,
+            modifier = Modifier.fillMaxWidth(), interactionSource = source, keyboardOptions = options, keyboardActions = keyboardActions, decorationBox = decoration,
+        ) else BasicTextField(
             value = value,
             onValueChange = { v ->
                 onValueChange(if (password) InputRules.capChars(v, maxLength) else InputRules.cleanTyping(v, maxLength, multiline = !singleLine))
             },
             singleLine = singleLine,
             interactionSource = source,
-            textStyle = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 22.sp, color = TColors.Texte),
+            textStyle = style,
             cursorBrush = SolidColor(TColors.Lueur),
             visualTransformation = if (password && !visible) PasswordVisualTransformation('•') else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction, autoCorrectEnabled = !password && keyboardType == KeyboardType.Text),
+            keyboardOptions = options,
             keyboardActions = keyboardActions,
             modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .drawBehind {
-                            if (ring.alpha > 0f) {
-                                val g = 3.dp.toPx()
-                                drawRoundRect(ring, Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(Rayons.R13.toPx() + g))
-                                if (focused && etat != ChampEtat.Erreur) {
-                                    drawRoundRect(
-                                        Brush.radialGradient(listOf(TColors.Lueur.copy(alpha = 0.10f), Color.Transparent), center, size.width * 0.6f),
-                                        Offset(-21.dp.toPx(), -21.dp.toPx()), Size(size.width + 42.dp.toPx(), size.height + 42.dp.toPx()), CornerRadius(34.dp.toPx()),
-                                    )
-                                }
-                            }
-                        }
-                        .defaultMinSize(minHeight = 55.dp)
-                        .clip(shape)
-                        .background(TColors.Champ)
-                        .drawWithContent {
-                            drawContent()
-                            // Ombre intérieure en haut (inset 0 1px 3px rgba(0,0,0,.5))
-                            drawRect(Brush.verticalGradient(listOf(Color(0x80000000), Color.Transparent), endY = 3.dp.toPx()), size = Size(size.width, 3.dp.toPx()))
-                        }
-                        .border(1.dp, border, shape)
-                        .padding(start = 18.dp, end = if (password || trailing != null) 5.dp else 13.dp, top = if (singleLine) 0.dp else 15.dp, bottom = if (singleLine) 0.dp else 15.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Fib.S13),
-                ) {
-                    if (leading != null) TIcon(leading, tint = TColors.Zinc2, size = 20.dp, stroke = 1.6f)
-                    if (prefix != null) Text(prefix, style = TType.T16.copy(color = TColors.Texte3))
-                    Box(Modifier.weight(1f).padding(vertical = if (singleLine) 16.dp else 0.dp)) {
-                        if (value.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1)
-                        inner()
-                    }
-                    trailing?.invoke(this)
-                    if (password) {
-                        RoundIconButton(
-                            if (visible) TIcons.EyeOff else TIcons.Eye,
-                            if (visible) hidePasswordLabel else showPasswordLabel,
-                            tint = TColors.Zinc2, iconSize = 20.dp, modifier = Modifier.size(44.dp),
-                        ) { visible = !visible }
-                    }
-                }
-            },
+            decorationBox = decoration,
         )
         if (help != null) Aide(help, etat)
     }
@@ -667,11 +675,13 @@ fun TField(
     leading: String? = null,
     /** Longueur maximale de saisie (par défaut : une ligne 256, multiligne 4 000, mot de passe 128). */
     maxLength: Int = if (password) InputRules.PASSWORD_MAX else if (singleLine) InputRules.SINGLE_LINE_MAX else InputRules.MESSAGE_MAX,
+    emojis: Boolean = false,
 ) = LField(
     value, onValueChange, modifier, placeholder = placeholder, leading = leading, password = password, keyboardType = keyboardType,
     imeAction = imeAction, singleLine = singleLine, maxLength = maxLength,
     showPasswordLabel = com.spiritua.tessera.i18n.Tr.s(com.spiritua.tessera.R.string.np_afficher_mdp),
     hidePasswordLabel = com.spiritua.tessera.i18n.Tr.s(com.spiritua.tessera.R.string.np_masquer_mdp),
+    emojis = emojis,
 )
 
 /** Ligne de réglage : libellé, détail, valeur à droite (cible ≥ 48 dp). */

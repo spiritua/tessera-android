@@ -293,14 +293,3 @@ private fun EmojiSearchField(value: String, onChange: (String) -> Unit, modifier
         },
     )
 }
-
-/** Rangée des réactions rapides (mêmes emojis que la démo), toujours en clair. */
-@Composable
-fun QuickReactions(onPick: (LucioleEmoji) -> Unit, modifier: Modifier = Modifier) {
-    if (!rememberEmojiCatalog()) return
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(EmojiCatalog.quick, key = { _, e -> e.code }) { _, e ->
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).clickable(role = Role.Button) { onPick(e) }, contentAlignment = Alignment.Center) { EmojiGlyph(e, 38.dp) }
-        }
-    }
-}
