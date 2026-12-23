@@ -94,7 +94,7 @@ val MainTabs = listOf(
 @Composable
 fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(34.dp)
-    val write = Tr.s(R.string.nav_ecrire)
+    val write = androidx.compose.ui.res.stringResource(R.string.nav_ecrire)
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 13.dp, end = 13.dp, bottom = 21.dp, top = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.fillMaxWidth().height(68.dp)
@@ -136,6 +136,6 @@ private fun TabItem(tab: NavTab, selected: Boolean, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
         TIcon(tab.icon, tint = if (selected) TColors.Ivoire else TColors.Texte3, size = 24.dp, stroke = 1.6f, dash = tab.dash, glow = selected)
-        Text(tab.label, style = TType.Small.copy(fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Ivoire else TColors.Texte3))
+        Text(androidx.compose.ui.res.stringResource(tab.labelRes), style = TType.Small.copy(fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Ivoire else TColors.Texte3))
     }
 }
