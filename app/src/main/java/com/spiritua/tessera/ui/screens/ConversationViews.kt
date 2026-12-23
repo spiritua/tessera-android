@@ -3,6 +3,7 @@
 package com.spiritua.tessera.ui.screens
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.isImeVisible
@@ -502,6 +503,17 @@ fun ConversationView(
     hiddenId: String? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
+    // Clavier qui s'ouvre : la liste rétrécit (imePadding de la racine) ; la dernière bulle reste juste
+    // au-dessus du composeur, et pendant l'animation du clavier on reste collé en bas si on y était.
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(imeBottom > 0) {
+        if (imeBottom > 0 && messages.isNotEmpty()) listState.scrollToItem(messages.size)
+    }
+    LaunchedEffect(imeBottom) {
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()
+        if (imeBottom > 0 && messages.isNotEmpty() && last != null && last.index >= info.totalItemsCount - 2) listState.scrollToItem(messages.size)
+    }
     Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
         header()
         banner?.let { b -> Column(Modifier.padding(horizontal = 13.dp)) { b(this) } }

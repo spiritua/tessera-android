@@ -114,6 +114,7 @@ import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.emoji.EmojiPicker
 import com.spiritua.tessera.ui.emoji.EmojiTokens
+import com.spiritua.tessera.ui.emoji.EmojiText
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalFocusManager
 import com.spiritua.tessera.ui.theme.TColors
@@ -229,17 +230,8 @@ fun ConversationScreen(
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) { if (motion) listState.animateScrollToItem(messages.size) else listState.scrollToItem(messages.size) }
     }
-    // Clavier qui s'ouvre (ou panneau d'emojis) : la liste rétrécit, la dernière bulle reste juste au-dessus du composeur.
+    // Clavier : la liste reste collée en bas (voir ConversationView) ; hauteur utile pour le panneau d'emojis.
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(imeBottom > 0) {
-        if (messages.isNotEmpty()) listState.scrollToItem(messages.size)
-    }
-    LaunchedEffect(imeBottom) {
-        val info = listState.layoutInfo
-        val last = info.visibleItemsInfo.lastOrNull()
-        // Pendant l'animation du clavier : on reste collé en bas si on y était.
-        if (imeBottom > 0 && messages.isNotEmpty() && last != null && last.index >= info.totalItemsCount - 2) listState.scrollToItem(messages.size)
-    }
     LaunchedEffect(sealingId) {
         val id = sealingId ?: return@LaunchedEffect
         Ambiance.tick(view)
@@ -425,6 +417,10 @@ fun ConversationScreen(
         ) {
             status?.let {
                 Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp))
+            }
+            if (EmojiTokens.containsEmoji(draft)) {
+                // Aperçu du brouillon avec ses emojis dessinés (le champ montre les jetons « :code: »).
+                EmojiText(draft, TType.T13.copy(color = TColors.Texte2), Modifier.padding(horizontal = 21.dp, vertical = 2.dp), emojiSize = 20.dp)
             }
             if (showEmoji) {
                 // Sélecteur complet (1 004 emojis maison) : l'emoji s'insère en jeton « :code: », jamais brouillé à l'affichage.
