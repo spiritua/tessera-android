@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -116,7 +117,7 @@ fun ShieldView(
     extra: @Composable () -> Unit = {},
 ) {
     Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navBarBottom()) {
             Text(stringResource(R.string.bouclier), style = TType.T33, modifier = Modifier.statusBarsPadding().padding(start = MargeCarte + Fib.S8, top = 34.dp))
             Column(Modifier.padding(horizontal = MargeCarte).padding(top = Fib.S13)) {
                 ShieldHero(heroTitle, heroDetail)

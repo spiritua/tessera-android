@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.defaultMinSize
@@ -139,3 +141,24 @@ private fun TabItem(tab: NavTab, selected: Boolean, onClick: () -> Unit) {
         Text(androidx.compose.ui.res.stringResource(tab.labelRes), style = TType.Small.copy(fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Ivoire else TColors.Texte3))
     }
 }
+
+/** Vrai sur les écrans où la barre d'onglets flotte en bas (fourni par TesseraRoot). */
+val LocalNavBarShown = androidx.compose.runtime.compositionLocalOf { false }
+
+/** Hauteur occupée par la barre (8 + 68 + 21 dp, comme NavCapsule) et l'inset de navigation. */
+val NAV_BAR_HEIGHT = 97.dp
+
+/**
+ * Marge basse à laisser sous un contenu défilant pour que rien ne passe sous la barre d'onglets :
+ * hauteur de la barre + inset de navigation quand elle est affichée, 0 sinon.
+ */
+@Composable
+fun navBarInset(): androidx.compose.ui.unit.Dp =
+    if (!LocalNavBarShown.current) 0.dp
+    else NAV_BAR_HEIGHT + androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
+/** Modificateur à placer APRÈS verticalScroll : le contenu se termine au-dessus de la barre d'onglets. */
+@Composable
+fun Modifier.navBarBottom(): Modifier = this.padding(bottom = navBarInset())
+

@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,7 +121,7 @@ fun CirclesListView(
     onNew: () -> Unit,
 ) {
     Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().navBarBottom()) {
             EnTeteOnglet(stringResource(R.string.cercles), subtitle, onBack = onBack)
             Column(Modifier.padding(horizontal = MargeCarte).padding(top = 21.dp, bottom = 34.dp), verticalArrangement = Arrangement.spacedBy(Fib.S13)) {
                 if (invitedCount > 0) {

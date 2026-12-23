@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -230,7 +231,7 @@ fun ConversationListView(
     empty: (@Composable ColumnScope.() -> Unit)? = null,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxSize().then(modifier).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 13.dp).padding(bottom = 120.dp)) {
+    Column(Modifier.fillMaxSize().then(modifier).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 13.dp).padding(bottom = 21.dp).navBarBottom()) {
         // En-tête : salutation, date et Lune, profil (à gauche de la Lune du ciel)
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 21.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {

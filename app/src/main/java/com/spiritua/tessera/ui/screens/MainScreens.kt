@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.navBarBottom
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,7 +78,7 @@ private val PALETTE = listOf(TColors.Jade, TColors.JadeLight, TColors.Steel, TCo
 @Composable
 fun TabColumn(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 120.dp),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 21.dp).navBarBottom(),
     ) { content() }
 }
 

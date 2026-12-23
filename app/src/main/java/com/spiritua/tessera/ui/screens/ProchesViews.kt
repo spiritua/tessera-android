@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +107,7 @@ fun ProchesView(
 ) {
     Backdrop(toits = Toits.Bas, lune = false) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navBarBottom()
                 .padding(start = 13.dp, end = 13.dp, top = margeHaute(42.dp, 21.dp)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

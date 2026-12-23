@@ -258,6 +258,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: Tr.s(R.string.contact)
 
     Box(Modifier.fillMaxSize()) {
+        androidx.compose.runtime.CompositionLocalProvider(com.spiritua.tessera.ui.components.LocalNavBarShown provides (tab != null)) {
         NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {
             composable<HomeRoute> {
                 HomeScreen(
@@ -380,6 +381,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }
             composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
             composable<EmojiRoute> { EmojiScreen(onBack = { nav.popBackStack() }) }
+        }
         }
         if (tab != null) {
             NavCapsule(

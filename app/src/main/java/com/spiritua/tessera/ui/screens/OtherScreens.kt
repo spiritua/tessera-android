@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.navBarBottom
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
@@ -90,7 +91,7 @@ import kotlin.math.sin
 fun CircleScreen(onBack: () -> Unit, onVault: () -> Unit) {
     val members = listOf(stringResource(R.string.toi), "Léa", "Marc", "Sami", "Inès").map { MembreUi(it, teinteCercle(it)) }
     Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().navBarBottom()) {
             com.spiritua.tessera.ui.nuit.EnTeteRetour(stringResource(R.string.demo_circle_name), stringResource(R.string.cercle_5_membres_acceptes_par), onBack = onBack)
             GlassCard(Modifier.fillMaxWidth().padding(horizontal = 13.dp).padding(top = 13.dp), reflet = true, padding = 21.dp, onClick = onVault) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
