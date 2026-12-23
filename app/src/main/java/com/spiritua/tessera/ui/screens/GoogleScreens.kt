@@ -77,22 +77,16 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
     val scope = rememberCoroutineScope()
 
     Column(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(1.dp).background(TColors.Line))
-            Text("ou", style = TType.Small, modifier = Modifier.padding(horizontal = 12.dp))
-            Box(Modifier.weight(1f).height(1.dp).background(TColors.Line))
-        }
-        Spacer(Modifier.height(14.dp))
         val label = when {
             !available -> stringResource(R.string.google_bientot_disponible)
             busy -> stringResource(R.string.connexion_google)
             else -> stringResource(R.string.continuer_avec_google)
         }
-        GoogleButtonFace(label, enabled = available && !busy) {
+        GoogleButtonView(label, enabled = available && !busy, onClick = click@{
             val activity = GoogleSignIn.findActivity(context)
             if (activity == null || clientId == null) {
                 error = Tr.s(R.string.connexion_google_indisponible)
-                return@GoogleButtonFace
+                return@click
             }
             busy = true; error = null; setupFailed = false
             scope.launch {
@@ -125,7 +119,7 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                     busy = false
                 }
             }
-        }
+        })
         if (!available) {
             Spacer(Modifier.height(6.dp))
             Text(
@@ -133,7 +127,7 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                 style = TType.Small, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             )
         }
-        error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
+        error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
         if (busy || setupFailed) SetupStatus(busy, error, onRetry = if (setupFailed) ({
             busy = true; error = null
             scope.launch {
@@ -142,29 +136,6 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
             }
             Unit
         }) else null)
-    }
-}
-
-/** Verre plat, pastille « G » claire, libellé en Manrope (charte) ; atténué quand inactif. */
-@Composable
-private fun GoogleButtonFace(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().height(50.dp).clip(shape)
-            .background(TColors.Card)
-            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.12f else 0.06f), shape)
-            .clickable(enabled = enabled, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.size(24.dp).clip(CircleShape).background(if (enabled) TColors.Text else TColors.Line),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("G", style = TType.Button.copy(fontSize = 14.sp, color = TColors.Bg))
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = TType.Label.copy(color = if (enabled) TColors.Text else TColors.Muted, fontWeight = FontWeight.Bold))
     }
 }
 
@@ -190,6 +161,7 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
     }
     BackHandler(enabled = !busy, onBack = cancel)
 
+    com.spiritua.tessera.ui.auth.SetupOverlayHost(name = handle) {
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Spacer(Modifier.height(18.dp))
@@ -233,5 +205,6 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
             Spacer(Modifier.height(10.dp))
             GhostButton(stringResource(R.string.annuler), Modifier.fillMaxWidth(), color = TColors.Muted, onClick = { if (!busy) cancel() })
         }
+    }
     }
 }

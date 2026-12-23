@@ -158,6 +158,15 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Captures des écrans refaits (Robolectric + Roborazzi, tests de capture JVM).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Luciole-captures
+          path: app/build/nuit-captures/
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Publier les APK sur la branche apk
         if: success() && github.ref == 'refs/heads/main'
         run: |

@@ -119,6 +119,8 @@ import com.spiritua.tessera.ui.screens.VaultScreen
 @Composable
 fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
     var opening by rememberSaveable { mutableStateOf(true) }
+    // Fin de l'ouverture → la connexion reprend le logo à sa place (transition partagée, 610 ms).
+    var fromOpening by remember { mutableStateOf(false) }
     val account by container.account.state.collectAsStateWithLifecycle()
     val locked by container.sessionLock.locked.collectAsStateWithLifecycle()
     // Recalculé à chaque connexion : après un effacement total, le code n'existe plus.
@@ -126,11 +128,11 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
     val deviceRole by container.deviceStore.role.collectAsStateWithLifecycle()
 
     if (opening) {
-        OpeningScreen(onDone = { opening = false })
+        OpeningScreen(onDone = { opening = false; fromOpening = true })
         return
     }
     when {
-        !account.signedIn -> AuthFlow(container)
+        !account.signedIn -> AuthFlow(container, fromOpening)
         !pinSet -> PinScreen(container, activity, setup = true) { pinSet = true }
         locked -> PinScreen(container, activity, setup = false) {}
         deviceRole == DeviceRole.PENDING -> PendingDeviceScreen(container)
@@ -139,10 +141,12 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
 }
 
 @Composable
-private fun AuthFlow(container: AppContainer) {
+private fun AuthFlow(container: AppContainer, fromOpening: Boolean = false) {
     val nav = rememberNavController()
     var pendingHandle by rememberSaveable { mutableStateOf("") }
-    NavHost(nav, startDestination = OnboardingRoute) {
+    // Nuit de Paris : on entre directement sur la connexion (planche 01), dans la continuité de l'ouverture.
+    var introPlayed by rememberSaveable { mutableStateOf(false) }
+    NavHost(nav, startDestination = LoginRoute) {
         composable<OnboardingRoute> {
             OnboardingScreen(onLogin = { nav.navigate(LoginRoute) }, onSignup = { nav.navigate(SignupRoute) })
         }
@@ -153,16 +157,20 @@ private fun AuthFlow(container: AppContainer) {
                 onNeedVerify = { nav.navigate(VerifyEmailRoute) },
                 onGoogleProfile = { nav.navigate(GoogleProfileRoute(it)) },
                 onForgot = { nav.navigate(ForgotPasswordRoute) },
+                fromOpening = fromOpening && !introPlayed,
             )
+            LaunchedEffect(Unit) { introPlayed = true }
         }
         composable<ForgotPasswordRoute> {
             ForgotPasswordScreen(container, onBack = { nav.popBackStack() })
         }
         composable<SignupRoute> {
             SignupScreen(
-                container, onLogin = { nav.navigate(LoginRoute) }, onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) },
+                container, onLogin = { if (!nav.popBackStack(LoginRoute, inclusive = false)) nav.navigate(LoginRoute) },
+                onNeedVerify = { h -> pendingHandle = h; nav.navigate(VerifyEmailRoute) },
                 onGoogleProfile = { nav.navigate(GoogleProfileRoute(it)) },
                 onLegal = { nav.navigate(LegalRoute(it)) },
+                onBack = { if (!nav.popBackStack()) nav.navigate(LoginRoute) },
             )
         }
         composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -69,45 +71,47 @@ val MainTabs = listOf(
     NavTab("bouclier", R.string.bouclier, TIcons.Shield),
 )
 
-/** Capsule de navigation en verre dépoli, flottante : 4 onglets + bouton central jade « Sceller ». */
+/** Barre d'onglets « Nuit de Paris » : capsule de verre flottante, 4 onglets + bouton lumière central (loi de Hick, Fitts). */
 @Composable
 fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(30.dp)
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(34.dp)
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 13.dp, end = 13.dp, bottom = 13.dp, top = 16.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.fillMaxWidth().height(68.dp)
-                .shadow(22.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))
+                .shadow(13.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
                 .clip(shape)
                 .background(TColors.Capsule)
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.01f))))
+                .border(1.dp, Color(0x1AD6E0F0), shape)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.SpaceAround,
         ) {
             MainTabs.take(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
-            Box(Modifier.size(56.dp))
+            Box(Modifier.size(55.dp))
             MainTabs.drop(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
         }
         Box(
-            Modifier.size(58.dp)
-                .shadow(18.dp, CircleShape, clip = false, ambientColor = TColors.Jade, spotColor = TColors.Jade)
+            Modifier.offset(y = (-21).dp).size(55.dp)
+                .shadow(21.dp, CircleShape, clip = false, ambientColor = TColors.Lueur, spotColor = TColors.Lueur)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(TColors.JadeLight, TColors.Jade)))
-                .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                .background(Brush.verticalGradient(0f to Color(0xFFE6F69A), 0.52f to TColors.Lueur, 1f to TColors.LueurSombre))
+                .background(Brush.radialGradient(listOf(Color(0xBFFFFBE6), Color(0x00FFFBE6)), center = androidx.compose.ui.geometry.Offset(82f, -20f), radius = 120f))
+                .border(1.dp, Color(0x8CFFFBE6), CircleShape)
                 .clickable(onClick = onSeal),
             contentAlignment = Alignment.Center,
-        ) { TIcon(TIcons.Piece, tint = TColors.Bg, size = 26.dp, stroke = 2f) }
+        ) { TIcon(TIcons.Piece, tint = TColors.Encre, size = 26.dp, stroke = 1.8f) }
     }
 }
 
 @Composable
 private fun TabItem(tab: NavTab, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.defaultMinSize(minWidth = 55.dp, minHeight = 55.dp).clip(RoundedCornerShape(21.dp)).clickable(onClick = onClick).padding(horizontal = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        TIcon(tab.icon, tint = if (selected) TColors.Jade else TColors.Muted, size = 22.dp)
-        Text(tab.label, style = TType.Small.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Text else TColors.Muted))
+        TIcon(tab.icon, tint = if (selected) TColors.Ivoire else TColors.Texte3, size = 22.dp, stroke = 1.4f, glow = selected)
+        Text(tab.label, style = TType.Small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) TColors.Ivoire else TColors.Texte3))
     }
 }

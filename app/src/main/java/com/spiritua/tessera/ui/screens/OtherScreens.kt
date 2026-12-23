@@ -335,6 +335,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                     SettingRow(stringResource(R.string.sourdine_2), stringResource(R.string.par_lien_ou_par_cercle), stringResource(R.string.sourdine_3, container.vault.links.value.count { it.muted }))
                     FastDeliverySetting(container)
                 }
+                SectionTitle(stringResource(R.string.np_ambiance))
+                AmbianceSettings()
                 SectionTitle(stringResource(R.string.confidentialite))
                 GlassCard(Modifier.fillMaxWidth()) {
                     SettingRow(
@@ -452,5 +454,26 @@ fun EmojiScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Réglages « Ambiance » : ciel vivant, parallaxe, vibrations (préférences d'affichage locales). */
+@Composable
+fun AmbianceSettings() {
+    val living by com.spiritua.tessera.ui.theme.ambianceState(com.spiritua.tessera.ui.theme.Ambiance.livingSky)
+    val parallax by com.spiritua.tessera.ui.theme.ambianceState(com.spiritua.tessera.ui.theme.Ambiance.parallax)
+    val haptics by com.spiritua.tessera.ui.theme.ambianceState(com.spiritua.tessera.ui.theme.Ambiance.haptics)
+    val motion = com.spiritua.tessera.ui.theme.motionAllowed()
+    GlassCard(Modifier.fillMaxWidth()) {
+        SettingRow(stringResource(R.string.np_ciel_vivant), stringResource(R.string.np_ciel_vivant_detail), trailing = {
+            TSwitch(living, { com.spiritua.tessera.ui.theme.Ambiance.setLivingSky(it) }, enabled = motion, description = stringResource(R.string.np_ciel_vivant))
+        })
+        SettingRow(stringResource(R.string.np_parallaxe), stringResource(R.string.np_parallaxe_detail), trailing = {
+            TSwitch(parallax, { com.spiritua.tessera.ui.theme.Ambiance.setParallax(it) }, enabled = motion && living, description = stringResource(R.string.np_parallaxe))
+        })
+        SettingRow(stringResource(R.string.np_vibrations), stringResource(R.string.np_vibrations_detail), trailing = {
+            TSwitch(haptics, { com.spiritua.tessera.ui.theme.Ambiance.setHaptics(it) }, description = stringResource(R.string.np_vibrations))
+        })
+        if (!motion) Text(stringResource(R.string.np_animations_systeme), style = TType.Small, modifier = Modifier.padding(top = 5.dp))
     }
 }

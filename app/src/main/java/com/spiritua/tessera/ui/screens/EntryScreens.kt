@@ -19,6 +19,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.spiritua.tessera.ui.auth.SetupOverlayHost
+import com.spiritua.tessera.ui.components.Aide
+import com.spiritua.tessera.ui.components.ChampEtat
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -150,87 +157,96 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
     }
 }
 
-// ============================================================ Connexion
+// ============================================================ Connexion (planche 01)
 
 @Composable
-fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () -> Unit, onGoogleProfile: (email: String) -> Unit = {}, onForgot: () -> Unit = {}) {
+fun LoginScreen(
+    container: AppContainer,
+    onSignup: () -> Unit,
+    onNeedVerify: () -> Unit,
+    onGoogleProfile: (email: String) -> Unit = {},
+    onForgot: () -> Unit = {},
+    fromOpening: Boolean = false,
+) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var setupFailed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Backdrop {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
-            Spacer(Modifier.height(30.dp))
-            LucioleLogo(72.dp)
-            Spacer(Modifier.height(24.dp))
-            Text(stringResource(R.string.bon_retour), style = TType.Display)
-            Text(stringResource(R.string.connecte_toi_pour_retrouver_coffre), style = TType.Body)
-            if (!container.transport.isRemote) {
-                Spacer(Modifier.height(10.dp)); Pill(stringResource(R.string.mode_demo_hors_ligne_rien), TColors.Gold)
-            }
-            Spacer(Modifier.height(26.dp))
-            TField(email, { email = it.trim(); error = null }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, maxLength = InputRules.EMAIL_MAX)
-            Spacer(Modifier.height(12.dp))
-            TField(password, { password = it; error = null }, stringResource(R.string.mot_passe), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
-            Text(
-                stringResource(R.string.mot_passe_oublie),
-                style = TType.Small.copy(color = TColors.Jade),
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clickable(onClick = onForgot),
-                textAlign = TextAlign.End,
-            )
-            error?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
-            Spacer(Modifier.height(22.dp))
-            JadeButton(if (busy) stringResource(R.string.connexion) else stringResource(R.string.se_connecter), Modifier.fillMaxWidth(), enabled = !busy && email.isNotBlank() && password.isNotEmpty()) {
-                // Format vérifié localement (aucun appel réseau pour une adresse impossible) ; échecs
-                // d'identifiants : un seul message, que le compte existe ou non (FirebaseErrors).
-                val check = InputRules.checkEmail(email)
-                if (!check.ok) { error = InputErrors.email(check.problem!!); return@JadeButton }
-                val wait = LoginThrottle.shared.waitMs()
-                if (wait > 0) { error = Tr.s(R.string.login_wait, ((wait + 999) / 1000).toInt()); return@JadeButton }
-                val address = check.address!!
-                busy = true; error = null; setupFailed = false
-                scope.launch {
-                    try {
-                        when (val r = container.transport.signIn(address, password)) {
-                            is AuthOutcome.Failure -> { LoginThrottle.shared.onFailure(); error = r.message }
-                            is AuthOutcome.Ok -> if (!r.emailVerified) { LoginThrottle.shared.onSuccess(); onNeedVerify() } else {
-                                LoginThrottle.shared.onSuccess()
-                                val handle = container.account.state.value.handle.ifBlank {
-                                    container.transport.myHandle().getOrNull()
-                                        ?: address.substringBefore('@').lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(20)
-                                }
-                                AccountSetup.finish(container, r.uid, handle, address, claimHandle = false)
-                                    .onFailure { error = AccountSetup.userMessage(it); setupFailed = true }
-                            }
+    val account by container.account.state.collectAsState()
+    val clock = rememberIntro(fromOpening)
+    val emailValid = remember(email) { email.isNotBlank() && InputRules.checkEmail(email).ok }
+
+    fun submit() {
+        // Format vérifié localement (aucun appel réseau pour une adresse impossible) ; échecs
+        // d'identifiants : un seul message, que le compte existe ou non (FirebaseErrors).
+        val check = InputRules.checkEmail(email)
+        if (!check.ok) { error = InputErrors.email(check.problem!!); return }
+        val wait = LoginThrottle.shared.waitMs()
+        if (wait > 0) { error = Tr.s(R.string.login_wait, ((wait + 999) / 1000).toInt()); return }
+        val address = check.address!!
+        busy = true; error = null; setupFailed = false
+        scope.launch {
+            try {
+                when (val r = container.transport.signIn(address, password)) {
+                    is AuthOutcome.Failure -> { LoginThrottle.shared.onFailure(); error = r.message }
+                    is AuthOutcome.Ok -> if (!r.emailVerified) { LoginThrottle.shared.onSuccess(); onNeedVerify() } else {
+                        LoginThrottle.shared.onSuccess()
+                        val handle = container.account.state.value.handle.ifBlank {
+                            container.transport.myHandle().getOrNull()
+                                ?: address.substringBefore('@').lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(20)
                         }
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
-                        password = ""
-                        busy = false
+                        AccountSetup.finish(container, r.uid, handle, address, claimHandle = false)
+                            .onFailure { error = AccountSetup.userMessage(it); setupFailed = true }
                     }
                 }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
+                password = ""
+                busy = false
             }
-            SetupStatus(busy, error, onRetry = if (setupFailed) ({
-                busy = true; error = null
-                scope.launch {
-                    try { AccountSetup.resume(container, claimHandle = false).onFailure { error = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
-                    finally { busy = false }
-                }
-                Unit
-            }) else null)
-            Spacer(Modifier.height(10.dp))
-            GhostButton(stringResource(R.string.creer_compte), Modifier.fillMaxWidth(), onClick = onSignup)
-            Spacer(Modifier.height(18.dp))
-            GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
+    }
+
+    SetupOverlayHost(name = account.handle) {
+        LoginView(
+            email = email, onEmail = { email = it.trim(); error = null },
+            password = password, onPassword = { password = it; error = null },
+            emailValid = emailValid,
+            busy = busy,
+            canSubmit = !busy && email.isNotBlank() && password.isNotEmpty(),
+            error = error,
+            demo = !container.transport.isRemote,
+            onSubmit = { submit() },
+            onForgot = onForgot,
+            onSignup = onSignup,
+            clock = clock,
+            google = { GoogleSignInButton(container, onNeedProfile = onGoogleProfile) },
+            below = {
+                SetupStatus(busy, error, onRetry = if (setupFailed) ({
+                    busy = true; error = null
+                    scope.launch {
+                        try { AccountSetup.resume(container, claimHandle = false).onFailure { error = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
+                        finally { busy = false }
+                    }
+                    Unit
+                }) else null)
+            },
+        )
     }
 }
 
-// ============================================================ Inscription
+// ============================================================ Inscription (planche 02)
 
 @Composable
-fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (handle: String) -> Unit, onGoogleProfile: (email: String) -> Unit = {}, onLegal: (doc: String) -> Unit = {}) {
+fun SignupScreen(
+    container: AppContainer,
+    onLogin: () -> Unit,
+    onNeedVerify: (handle: String) -> Unit,
+    onGoogleProfile: (email: String) -> Unit = {},
+    onLegal: (doc: String) -> Unit = {},
+    onBack: () -> Unit = onLogin,
+) {
     var handle by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -245,66 +261,83 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
     val emailCheck = remember(email) { InputRules.checkEmail(email, forSignup = true) }
     val passwordProblem = InputRules.checkPassword(password, handle, email)
     val ready = handle.isNotEmpty() && email.isNotBlank() && password.isNotEmpty() && age15 && terms && !busy
-    Backdrop {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
-            Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.cree_coffre), style = TType.Display)
-            Text(stringResource(R.string.pas_numero_telephone_pas_carnet), style = TType.Body)
-            Spacer(Modifier.height(22.dp))
-            TField(handle, { v -> handle = InputRules.normalizeHandleTyping(v) }, "@pseudo", maxLength = InputRules.HANDLE_FIELD_MAX)
-            HandleHint(handle, handleProblem)
-            Spacer(Modifier.height(12.dp))
-            TField(email, { email = it.trim() }, stringResource(R.string.adresse_e_mail), keyboardType = KeyboardType.Email, maxLength = InputRules.EMAIL_MAX)
-            EmailHint(emailCheck, show = tried && email.isNotBlank()) { email = it }
-            Spacer(Modifier.height(12.dp))
-            TField(password, { password = it }, stringResource(R.string.mot_passe_10_caracteres_minimum), password = true, imeAction = ImeAction.Done, leading = TIcons.Lock)
-            Spacer(Modifier.height(8.dp))
-            PasswordGauge(score)
-            if ((tried || password.length >= InputRules.PASSWORD_MIN) && password.isNotEmpty() && passwordProblem != null) {
-                Text(InputErrors.password(passwordProblem), style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
-            }
-            Spacer(Modifier.height(16.dp))
-            CheckRow(age15, { age15 = it }, stringResource(R.string.j_ai_15_ans_ou))
-            CheckRow(terms, { terms = it }, stringResource(R.string.j_accepte_conditions_utilisation_politiq))
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.lire_conditions), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { onLegal(LegalDoc.TERMS.name) })
-                Text(stringResource(R.string.lire_politique_confidentialite), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { onLegal(LegalDoc.PRIVACY.name) })
-            }
-            error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
-            Spacer(Modifier.height(18.dp))
-            JadeButton(if (busy) stringResource(R.string.creation) else stringResource(R.string.creer_mon_compte), Modifier.fillMaxWidth(), enabled = ready) {
-                tried = true
-                // Toutes les vérifications locales d'abord (même charte que les règles Firestore pour le pseudo).
-                val firstProblem = handleProblem?.let { InputErrors.handle(it) }
-                    ?: emailCheck.problem?.let { InputErrors.email(it) }
-                    ?: passwordProblem?.let { InputErrors.password(it) }
-                if (firstProblem != null) { error = firstProblem; return@JadeButton }
-                val address = emailCheck.address!!
-                busy = true; error = null
-                scope.launch {
-                    try {
-                        val taken = container.transport.isRemote && container.transport.lookupHandle(handle) != null
-                        if (taken) { error = Tr.s(R.string.ce_pseudo_est_deja_pris); return@launch }
-                        when (val r = container.transport.signUp(address, password)) {
-                            is AuthOutcome.Failure -> { error = r.message }
-                            is AuthOutcome.Ok -> {
-                                container.account.update { it.copy(handle = handle, email = address, uid = r.uid) }
-                                if (!r.emailVerified) onNeedVerify(handle)
-                                else AccountSetup.finish(container, r.uid, handle, address, claimHandle = true).onFailure { error = AccountSetup.userMessage(it) }
-                            }
-                        }
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
-                        password = ""
-                        busy = false
+
+    fun submit() {
+        tried = true
+        // Toutes les vérifications locales d'abord (même charte que les règles Firestore pour le pseudo).
+        val firstProblem = handleProblem?.let { InputErrors.handle(it) }
+            ?: emailCheck.problem?.let { InputErrors.email(it) }
+            ?: passwordProblem?.let { InputErrors.password(it) }
+        if (firstProblem != null) { error = firstProblem; return }
+        val address = emailCheck.address!!
+        busy = true; error = null
+        scope.launch {
+            try {
+                val taken = container.transport.isRemote && container.transport.lookupHandle(handle) != null
+                if (taken) { error = Tr.s(R.string.ce_pseudo_est_deja_pris); return@launch }
+                when (val r = container.transport.signUp(address, password)) {
+                    is AuthOutcome.Failure -> { error = r.message }
+                    is AuthOutcome.Ok -> {
+                        container.account.update { it.copy(handle = handle, email = address, uid = r.uid) }
+                        if (!r.emailVerified) onNeedVerify(handle)
+                        else AccountSetup.finish(container, r.uid, handle, address, claimHandle = true).onFailure { error = AccountSetup.userMessage(it) }
                     }
                 }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
+                password = ""
+                busy = false
             }
-            SetupStatus(busy, error, onRetry = null)
-            Spacer(Modifier.height(10.dp))
-            GhostButton(stringResource(R.string.j_ai_deja_compte), Modifier.fillMaxWidth(), onClick = onLogin)
-            Spacer(Modifier.height(18.dp))
-            GoogleSignInButton(container, onNeedProfile = onGoogleProfile)
         }
+    }
+
+    // Présentation (planche 02) : états des champs et phrase « ce qui manque » au-dessus du bouton.
+    val handleEtat = when { handle.isEmpty() -> ChampEtat.Repos; handleProblem != null -> ChampEtat.Erreur; else -> ChampEtat.Ok }
+    val handleHelp = when (handleEtat) {
+        ChampEtat.Erreur -> InputErrors.handle(handleProblem!!)
+        ChampEtat.Ok -> stringResource(R.string.np_pseudo_valide)
+        else -> stringResource(R.string.n3_20_caracteres_lettres_chiffres)
+    }
+    val emailShowError = tried && email.isNotBlank() && emailCheck.problem != null
+    val emailEtat = when { emailShowError -> ChampEtat.Erreur; email.isNotBlank() && emailCheck.ok -> ChampEtat.Ok; else -> ChampEtat.Repos }
+    val scoreLabels = listOf("", stringResource(R.string.faible), stringResource(R.string.moyen), stringResource(R.string.solide), stringResource(R.string.excellent))
+    val showPwError = (tried || password.length >= InputRules.PASSWORD_MIN) && password.isNotEmpty() && passwordProblem != null
+    val passwordHelp = when {
+        password.isEmpty() -> null
+        showPwError -> InputErrors.password(passwordProblem!!)
+        else -> stringResource(R.string.np_mdp_force, scoreLabels[score.coerceIn(0, 4)].ifBlank { scoreLabels[1] }, password.length)
+    }
+    val touched = tried || handle.isNotEmpty() || email.isNotEmpty() || password.isNotEmpty()
+    val blocker = when {
+        busy || ready || !touched -> null
+        handle.isEmpty() || handleProblem != null -> stringResource(R.string.np_corriger_pseudo)
+        email.isBlank() || emailShowError -> stringResource(R.string.np_corriger_email)
+        password.isEmpty() -> stringResource(R.string.np_choisir_mdp)
+        !(age15 && terms) -> stringResource(R.string.np_cocher_consentement)
+        else -> null
+    }
+
+    SetupOverlayHost(name = handle) {
+        SignupView(
+            handle = handle, onHandle = { v -> handle = InputRules.normalizeHandleTyping(v) },
+            handleEtat = handleEtat, handleHelp = handleHelp,
+            email = email, onEmail = { email = it.trim() },
+            emailEtat = emailEtat, emailHelp = if (emailShowError) InputErrors.email(emailCheck.problem!!) else null,
+            suggestionDomain = emailCheck.suggestion?.let { it.substringAfter('@', it) },
+            onSuggestion = { emailCheck.suggestion?.let { email = it } },
+            password = password, onPassword = { password = it },
+            score = score, passwordHelp = passwordHelp, passwordError = showPwError,
+            // Une seule case pour la déclaration d'âge et l'acceptation des conditions (les deux restent exigées).
+            consent = age15 && terms, onConsent = { age15 = it; terms = it },
+            onTerms = { onLegal(LegalDoc.TERMS.name) }, onPrivacy = { onLegal(LegalDoc.PRIVACY.name) },
+            blocker = blocker,
+            error = error,
+            busy = busy,
+            ready = ready,
+            onSubmit = { submit() },
+            onBack = onBack,
+            onLogin = onLogin,
+            below = { SetupStatus(busy, error, onRetry = null) },
+        )
     }
 }
 
@@ -312,10 +345,10 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
 @Composable
 fun HandleHint(handle: String, problem: InputRules.HandleProblem?) {
     val bad = handle.isNotEmpty() && problem != null
-    Text(
+    Aide(
         if (bad) InputErrors.handle(problem!!) else stringResource(R.string.n3_20_caracteres_lettres_chiffres),
-        style = TType.Small.copy(color = if (bad) TColors.Danger else TColors.Muted),
-        modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+        if (bad) ChampEtat.Erreur else ChampEtat.Repos,
+        Modifier.padding(start = 6.dp, top = 5.dp),
     )
 }
 
@@ -325,42 +358,29 @@ fun EmailHint(check: InputRules.EmailCheck, show: Boolean, onFix: (String) -> Un
     val problem = check.problem
     val suggestion = check.suggestion
     when {
-        show && problem != null -> Text(InputErrors.email(problem), style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+        show && problem != null -> Aide(InputErrors.email(problem), ChampEtat.Erreur, Modifier.padding(start = 6.dp, top = 5.dp))
         suggestion != null -> Text(
             stringResource(R.string.email_suggest, suggestion),
-            style = TType.Small.copy(color = TColors.Gold),
-            modifier = Modifier.padding(start = 6.dp, top = 4.dp).clickable { onFix(suggestion) },
+            style = TType.Aide.copy(color = TColors.LueurClaire),
+            modifier = Modifier.padding(start = 6.dp, top = 5.dp).clickable { onFix(suggestion) },
         )
     }
 }
 
 @Composable
-private fun PasswordGauge(score: Int) {
-    val labels = listOf("", stringResource(R.string.faible), stringResource(R.string.moyen), stringResource(R.string.solide), stringResource(R.string.excellent))
-    val colors = listOf(TColors.Line, TColors.Danger, TColors.Gold, TColors.JadeLight, TColors.Jade)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (i in 1..4) Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)).background(if (i <= score) colors[score] else TColors.Line))
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(labels[score], style = TType.Small.copy(color = colors[score], fontWeight = FontWeight.SemiBold))
-    }
-}
-
-@Composable
 fun CheckRow(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onChange(!checked) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(if (checked) TColors.Jade else TColors.Card)
-                .border(1.dp, if (checked) TColors.Jade else TColors.Line, RoundedCornerShape(7.dp)),
+            Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (checked) TColors.Lueur.copy(alpha = 0.2f) else TColors.Champ)
+                .border(1.dp, if (checked) TColors.Lueur.copy(alpha = 0.6f) else TColors.FiletChamp, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
-        ) { if (checked) TIcon(TIcons.Check, tint = TColors.Bg, size = 16.dp, stroke = 2.4f) }
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = TType.Body.copy(color = TColors.Text))
+        ) { if (checked) TIcon(TIcons.CheckFine, tint = TColors.LueurClaire, size = 16.dp, stroke = 2.4f) }
+        Spacer(Modifier.width(13.dp))
+        Text(label, style = TType.T13.copy(fontSize = 14.sp))
     }
 }
 
-// ============================================================ Vérification de l'e-mail
+// ============================================================ Vérification de l'e-mail (planche 03)
 
 @Composable
 fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Unit) {
@@ -368,50 +388,84 @@ fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Uni
     var setupFailed by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Backdrop {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-            TIcon(TIcons.Check, tint = TColors.Jade, size = 48.dp)
-            Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.verifie_e_mail), style = TType.Display)
-            Text(stringResource(R.string.nous_avons_envoye_lien_confirmation), style = TType.Body)
-            msg?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
-            Spacer(Modifier.height(24.dp))
-            JadeButton(if (busy) stringResource(R.string.verification_2) else stringResource(R.string.j_ai_confirme_mon_e), Modifier.fillMaxWidth(), enabled = !busy) {
-                busy = true; setupFailed = false
-                scope.launch {
-                    try {
-                        if (container.transport.refreshEmailVerified()) {
-                            val st = container.account.state.value
-                            val uid = container.transport.currentUid() ?: st.uid
-                            AccountSetup.finish(container, uid, handle.ifBlank { st.handle }, st.email, claimHandle = true)
-                                .onFailure { msg = AccountSetup.userMessage(it); setupFailed = true }
-                        } else {
-                            msg = Tr.s(R.string.pas_encore_confirme_regarde_aussi)
-                        }
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = AccountSetup.userMessage(e) } finally {
-                        busy = false
-                    }
+    val context = LocalContext.current
+    val account by container.account.state.collectAsState()
+    // Renvoi : compte à rebours de 60 s entre deux envois (le premier lien vient de partir).
+    var resendRound by remember { mutableIntStateOf(0) }
+    var resendLeft by remember { mutableIntStateOf(60) }
+    LaunchedEffect(resendRound) {
+        resendLeft = 60
+        while (resendLeft > 0) { delay(1000); resendLeft-- }
+    }
+
+    fun check() {
+        if (busy) return
+        busy = true; setupFailed = false
+        scope.launch {
+            try {
+                if (container.transport.refreshEmailVerified()) {
+                    val st = container.account.state.value
+                    val uid = container.transport.currentUid() ?: st.uid
+                    AccountSetup.finish(container, uid, handle.ifBlank { st.handle }, st.email, claimHandle = true)
+                        .onFailure { msg = AccountSetup.userMessage(it); setupFailed = true }
+                } else {
+                    msg = Tr.s(R.string.pas_encore_confirme_regarde_aussi)
                 }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = AccountSetup.userMessage(e) } finally {
+                busy = false
             }
-            SetupStatus(busy, msg, onRetry = if (setupFailed) ({
-                busy = true; msg = null
-                scope.launch {
-                    try { AccountSetup.resume(container, claimHandle = true).onFailure { msg = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
-                    finally { busy = false }
-                }
-                Unit
-            }) else null)
-            Spacer(Modifier.height(10.dp))
-            GhostButton(stringResource(R.string.renvoyer_lien), Modifier.fillMaxWidth()) {
-                scope.launch { msg = if (container.transport.sendVerificationEmail()) Tr.s(R.string.lien_renvoye) else Tr.s(R.string.envoi_impossible_pour_moment) }
-            }
-            Spacer(Modifier.height(10.dp))
-            GhostButton(stringResource(R.string.retour), Modifier.fillMaxWidth(), color = TColors.Muted, onClick = onBack)
         }
+    }
+
+    // « Luciole le remarque toute seule » : au retour dans l'appli (après avoir ouvert le lien), même
+    // vérification que le bouton « J'ai cliqué sur le lien ».
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var left = false
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> left = true
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (left) { left = false; if (!setupFailed) check() }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+
+    SetupOverlayHost(name = handle.ifBlank { account.handle }) {
+        VerifyEmailView(
+            email = account.email,
+            busy = busy,
+            message = msg,
+            resendSeconds = resendLeft,
+            onOpenMail = {
+                val intent = android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_EMAIL)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { context.startActivity(intent) } catch (e: android.content.ActivityNotFoundException) { msg = Tr.s(R.string.np_aucune_messagerie) }
+            },
+            onClicked = { check() },
+            onResend = {
+                resendRound++
+                scope.launch { msg = if (container.transport.sendVerificationEmail()) Tr.s(R.string.lien_renvoye) else Tr.s(R.string.envoi_impossible_pour_moment) }
+            },
+            onChangeAddress = onBack,
+            onBack = onBack,
+            below = {
+                SetupStatus(busy, msg, onRetry = if (setupFailed) ({
+                    busy = true; msg = null
+                    scope.launch {
+                        try { AccountSetup.resume(container, claimHandle = true).onFailure { msg = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
+                        finally { busy = false }
+                    }
+                    Unit
+                }) else null)
+            },
+        )
     }
 }
 
-// ============================================================ Code secret + biométrie
+// ============================================================ Code secret + biométrie (planche 05)
 
 /**
  * [setup] = création du code (deux saisies) ; sinon déverrouillage : biométrie forte d'abord (si active
@@ -427,6 +481,8 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
     val scope = rememberCoroutineScope()
     val bioAvailable = remember { BiometricGate.isAvailable(activity) }
     val wantsBio = container.account.state.value.biometricEnabled && bioAvailable
+    // Création : « Empreinte en plus du code » (planche 05), activée par défaut comme avant.
+    var bioWanted by rememberSaveable { mutableStateOf(true) }
 
     // Biométrie liée à une clé (CryptoObject, AUD-16) : la réussite n'est prise en compte que si la
     // clé matérielle a réellement déchiffré la clé du coffre local.
@@ -448,15 +504,15 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
     }
 
     val title = when {
-        setup && first == null -> stringResource(R.string.choisis_code_secret)
-        setup -> stringResource(R.string.confirme_code)
-        else -> stringResource(R.string.coffre_est_scelle)
+        setup && first == null -> stringResource(R.string.np_code_titre)
+        setup -> stringResource(R.string.np_code_confirmer)
+        else -> stringResource(R.string.np_coffre_scelle)
     }
     val subtitle = when {
-        setup -> stringResource(R.string.n6_chiffres_minimum_il_ne)
-        wantsBio && bioPassed -> stringResource(R.string.empreinte_verifiee_etape_2_sur)
-        wantsBio -> stringResource(R.string.etape_1_sur_2_empreinte)
-        else -> stringResource(R.string.saisis_code_pour_ouvrir_luciole)
+        setup -> stringResource(R.string.np_code_sous_titre)
+        wantsBio && bioPassed -> stringResource(R.string.np_empreinte_verifiee)
+        wantsBio -> stringResource(R.string.np_etape1_empreinte)
+        else -> stringResource(R.string.np_saisir_code)
     }
 
     fun submit(code: String) {
@@ -477,7 +533,7 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
                         busy = false
                         onDone()
                         // Inscription de la clé biométrique (coffre ouvert) : exige une vraie authentification.
-                        if (bioAvailable) BiometricGate.prompt(activity) { ok -> container.account.update { s -> s.copy(biometricEnabled = ok) } }
+                        if (bioAvailable && bioWanted) BiometricGate.prompt(activity) { ok -> container.account.update { s -> s.copy(biometricEnabled = ok) } }
                     }
                 }
             }
@@ -514,51 +570,23 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
         }
     }
 
-    Backdrop {
-        Rosette(Modifier.size(360.dp).align(Alignment.TopCenter).padding(top = 20.dp), alpha = 0.12f)
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(40.dp))
-            LucioleLogo(64.dp)
-            Spacer(Modifier.height(18.dp))
-            Text(title, style = TType.Title, textAlign = TextAlign.Center)
-            Text(subtitle, style = TType.Body, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(22.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val shown = maxOf(6, entry.length)
-                for (i in 0 until shown) {
-                    Box(Modifier.size(14.dp).clip(CircleShape).background(if (i < entry.length) TColors.Jade else Color.Transparent).border(1.5.dp, if (i < entry.length) TColors.Jade else TColors.Line, CircleShape))
-                }
-            }
-            message?.let { Spacer(Modifier.height(12.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold), textAlign = TextAlign.Center) }
-            Spacer(Modifier.weight(1f))
-            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del")
-            for (row in keys.chunked(3)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (k in row) {
-                        Box(
-                            Modifier.size(74.dp).clip(CircleShape)
-                                .background(if (k == "bio" || k == "del") Color.Transparent else TColors.Card)
-                                .border(1.dp, if (k == "bio" || k == "del") Color.Transparent else Color.White.copy(alpha = 0.07f), CircleShape)
-                                .clickable {
-                                    when (k) {
-                                        "del" -> entry = entry.dropLast(1)
-                                        "bio" -> if (!setup && wantsBio && BiometricGate.canPrompt(activity)) askBio { ok -> bioPassed = ok }
-                                        else -> if (entry.length < 12) entry += k
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when (k) {
-                                "del" -> TIcon(TIcons.Back, tint = TColors.Text2)
-                                "bio" -> if (!setup && wantsBio) TIcon(TIcons.Fingerprint, tint = if (bioPassed) TColors.Jade else TColors.Text2, size = 28.dp)
-                                else -> Text(k, style = TType.Title)
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            JadeButton(if (setup && first == null) stringResource(R.string.continuer) else stringResource(R.string.valider), Modifier.fillMaxWidth(), enabled = entry.length >= PinManager.MIN_LENGTH && !busy) { submit(entry) }
-        }
-    }
+    PinView(
+        title = title,
+        subtitle = subtitle,
+        stepLabel = setup,
+        entryLength = entry.length,
+        message = message,
+        hint = if (setup && first == null) stringResource(R.string.np_code_conseil) else null,
+        showBioToggle = setup && bioAvailable,
+        bioToggle = bioWanted,
+        onBioToggle = { bioWanted = it },
+        bioKey = !setup && wantsBio,
+        bioPassed = bioPassed,
+        onDigit = { k -> if (entry.length < 12) entry += k },
+        onDelete = { entry = entry.dropLast(1) },
+        onBio = { if (!setup && wantsBio && BiometricGate.canPrompt(activity)) askBio { ok -> bioPassed = ok } },
+        canSubmit = entry.length >= PinManager.MIN_LENGTH && !busy,
+        submitLabel = if (setup && first == null) stringResource(R.string.continuer) else stringResource(R.string.valider),
+        onSubmit = { submit(entry) },
+    )
 }

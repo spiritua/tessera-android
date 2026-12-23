@@ -91,6 +91,17 @@ android {
     }
     // La vérification lint « vitale » ne doit pas bloquer l'APK release (les avertissements restent visibles
     // en lançant ./gradlew lint).
+    // Tests de capture (Robolectric + Roborazzi, src/test/.../ui/capture) : ressources Android (polices, chaînes)
+    // visibles des tests JVM ; les captures sont écrites dans app/build/nuit-captures (artefact CI).
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("roborazzi.test.record", "true")
+                it.maxHeapSize = "2g"
+            }
+        }
+    }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -177,6 +188,11 @@ dependencies {
     implementation(libs.webrtc.android)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 // AUD-13 : refuser toute tâche release (APK ou bundle) sans keystore de signature (TS_KEYSTORE_FILE).

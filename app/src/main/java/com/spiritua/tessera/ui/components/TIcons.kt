@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -57,16 +58,66 @@ object TIcons {
     const val Alert = "M12 4l9 16H3zM12 10v4.5M12 17.5h.01"
     const val Camera = "M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4zM12 10.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z"
     const val Stop = "M7 7h10v10H7z"
+    // ---- Nuit de Paris (traits fins de la planche)
+    /** Cadenas du sceau « Scellé ». */
+    const val Lock2 = "M8 10h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3zM8 10V7.5a4 4 0 0 1 8 0V10"
+    const val Info = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5.5M12 7.6v.3"
+    const val AlertCircle = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7.5v5.5M12 16.2v.3"
+    const val Mail = "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM4 7l8 6l8-6"
+    const val CheckFine = "M5 12.5l4.2 4L19 7"
+    const val Wifi = "M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.4a3 3 0 0 1 4 0M12 19.2v.1"
+    const val Backspace = "M8.5 5.5H20v13H8.5L3 12zM11.5 9.5l5 5M16.5 9.5l-5 5"
+    const val FingerprintFine = "M12 3.5a8.5 8.5 0 0 1 8.5 8.5M5 6.6A8.5 8.5 0 0 0 3.5 12M8 20a8.5 8.5 0 0 1-1.7-2M8.5 12a3.5 3.5 0 0 1 7 0c0 2.3-.4 4.4-1.4 6.3M12 12c0 3-.8 5.6-2.4 7.6M17 15.3c-.2 1.3-.6 2.6-1.1 3.7M6.5 15.4c.4-1 .5-2.1.5-3.4a5 5 0 0 1 8.4-3.7"
+    /** Icônes à contours suggérés (Kanizsa) : bulle, cercles, proche, bouclier. */
+    const val Bulle = "M5 19.5c.9-.6 1.3-1.6 1.3-2.7V9.5A4.5 4.5 0 0 1 10.8 5h6.7A2.5 2.5 0 0 1 20 7.5v7a3 3 0 0 1-3 3H8"
+    const val Proche = "M12 4.9a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2zM5 20a7 7 0 0 1 14 0"
+    const val BouclierFin = "M12 3.5L19 6v5.6c0 4.2-2.9 7.6-7 8.9c-4.1-1.3-7-4.7-7-8.9V6z"
     const val Smile = "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM8.5 14.5c1.8 2 5.2 2 7 0M9 10h.01M15 10h.01"
 }
 
+/**
+ * Icône à traits fins. [dash] : trait interrompu (contours suggérés de Kanizsa : le cerveau referme la forme) ;
+ * [glow] : halo de lueur de l'icône active.
+ */
 @Composable
-fun TIcon(path: String, modifier: Modifier = Modifier, tint: Color = Color.White, size: Dp = 22.dp, stroke: Float = 1.7f, filled: Boolean = false) {
+fun TIcon(
+    path: String,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    size: Dp = 22.dp,
+    stroke: Float = 1.7f,
+    filled: Boolean = false,
+    dash: FloatArray? = null,
+    glow: Boolean = false,
+) {
     val p: Path = remember(path) { parseSvgPath(path) }
     Canvas(modifier.size(size)) {
-        scale(this.size.width / 24f, pivot = Offset.Zero) {
+        val k = this.size.width / 24f
+        if (glow) drawCircle(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0x40D0EC68), Color(0x00D0EC68)), center, this.size.width * 0.75f),
+            this.size.width * 0.75f,
+        )
+        scale(k, pivot = Offset.Zero) {
             if (filled) drawPath(p, tint, style = Fill)
-            else drawPath(p, tint, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            else drawPath(p, tint, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash?.let { PathEffect.dashPathEffect(it) }))
+        }
+    }
+}
+
+/** Le « G » de Google, quatre couleurs adoucies (comme sur la maquette). */
+@Composable
+fun GoogleG(modifier: Modifier = Modifier, size: Dp = 20.dp, enabled: Boolean = true) {
+    val parts = remember {
+        listOf(
+            parseSvgPath("M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z") to Color(0xFF8FB4F0),
+            parseSvgPath("M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1a6 6 0 0 1-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z") to Color(0xFF9BD3A5),
+            parseSvgPath("M6.4 14a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9.1L6.4 14z") to Color(0xFFF2D38A),
+            parseSvgPath("M12 6c1.5 0 2.9.5 4 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5L6.4 10A6 6 0 0 1 12 6z") to Color(0xFFF29A8E),
+        )
+    }
+    Canvas(modifier.size(size)) {
+        scale(this.size.width / 24f, pivot = Offset.Zero) {
+            for ((p, c) in parts) drawPath(p, if (enabled) c else Color(0xFF5E6E85), style = Fill)
         }
     }
 }
