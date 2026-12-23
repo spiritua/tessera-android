@@ -657,6 +657,7 @@ service cloud.firestore {
         && nouv().by == moi() && nouv().at == request.time
         && nouv().exp is timestamp
         && nouv().exp > request.time + duration.value(9, 'm')
+        && nouv().exp <= request.time + duration.value(10, 'm')
         && unite('w:' + vid + '/' + oid);
       allow delete: if verifie() && (anc().by == moi()
         || (moi() in coffreDe(vid).m && request.time >= anc().exp));
