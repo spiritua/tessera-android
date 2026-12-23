@@ -12,6 +12,7 @@ import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.domain.Expiry
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.domain.RetractionRule
+import com.spiritua.tessera.moderation.Franking
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.transport.Ids
@@ -338,11 +339,39 @@ class Messenger(
                 sentAt = item.sentAt, expiry = vault.newExpiry(item.sentAt),
                 media = media, serverId = item.id,
                 remote = kind != Kind.TEXT, fileName = c.name?.take(120), mime = c.mime?.take(80), size = c.size,
+                franking = if (kind == Kind.TEXT) frankingTag(from, c, ByteArray(0), kind) else frankingTagMedia(c),
             ),
         )
     }
 
     // ================================================================== Envoi
+
+    /** Engagement d'expéditeur (AUD-10) : le destinataire pourra prouver aux modérateurs que J'AI écrit ce contenu. */
+    private fun frank(to: String, content: SealedContent, mediaSha256: ByteArray?): SealedContent = runCatching {
+        val digest = Franking.digest(content.kind, if (mediaSha256 == null) content.text else null, mediaSha256)
+        val (fk, sig) = Franking.create(me(), to, content.id, content.sentAt, digest) { crypto.sign(it) }
+        content.copy(fk = b64.encodeToString(fk), fs = b64.encodeToString(sig))
+    }.getOrDefault(content)
+
+    /** Engagement reçu : vérifié avec la clé épinglée de l'expéditeur, gardé seulement s'il est valide. */
+    private fun frankingTag(from: String, c: SealedContent, payload: ByteArray, kind: Kind): String? = runCatching {
+        val fkS = c.fk ?: return null
+        val fsS = c.fs ?: return null
+        val fk = b64d.decode(fkS)
+        val sig = b64d.decode(fsS)
+        val ik = b64d.decode(vault.contact(from)?.ik ?: return null)
+        val digest = if (kind == Kind.TEXT) Franking.digest(c.kind, c.text ?: "", null) else return null // pièce jointe : vérifiée au signalement
+        if (!Franking.verify(from, me(), c.id, c.sentAt, digest, fk, sig, ik) { k, m, s -> crypto.verify(k, m, s) }) return null
+        frankJson.encodeToString(Franking.Tag.serializer(), Franking.Tag(c.id, c.sentAt, fkS, fsS))
+    }.getOrNull()
+
+    private fun frankingTagMedia(c: SealedContent): String? {
+        val fk = c.fk ?: return null
+        val fs = c.fs ?: return null
+        return frankJson.encodeToString(Franking.Tag.serializer(), Franking.Tag(c.id, c.sentAt, fk, fs))
+    }
+
+    private val frankJson = kotlinx.serialization.json.Json { encodeDefaults = true }
 
     /** Vérifie que la clé publiée est toujours celle épinglée ; sinon alerte et blocage de l'envoi. */
     suspend fun checkIdentity(uid: String): Boolean {
@@ -364,7 +393,7 @@ class Messenger(
 
     suspend fun sendText(uid: String, text: String, mode: ReadMode): Result<Unit> = runCatching {
         val (c, ak) = ready(uid)
-        val content = SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis())
+        val content = frank(uid, SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis()), null)
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
         val bytes = text.toByteArray()
         val media = try {
@@ -411,6 +440,7 @@ class Messenger(
         }
         var content = SealedContent(Ids.random(), k, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120))
         content = messages.attachMedia(content, bytes, onProgress)
+        content = frank(uid, content, Franking.sha256(bytes))
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
         val descriptor = messages.encodeContent(content)
         val media = try {
@@ -616,6 +646,10 @@ class Messenger(
         }
         told
     }
+
+    /** Vérification XEdDSA (signalement : engagements d'expéditeur). */
+    fun verifySignature(identityKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean =
+        runCatching { crypto.verify(identityKey, message, signature) }.getOrDefault(false)
 
     fun displayName(uid: String): String = vault.contact(uid)?.handle?.let { "@$it" } ?: Tr.s(R.string.contact)
 

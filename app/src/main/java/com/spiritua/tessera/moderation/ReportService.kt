@@ -29,6 +29,13 @@ data class EvidenceMessage(
     /** Pièce jointe en base64, si elle tient dans la taille maximale ; sinon [note] explique pourquoi. */
     val media: String? = null,
     val note: String? = null,
+    /**
+     * Engagement d'expéditeur (AUD-10, [Franking]) : JSON {cid, at, fk, sig}. Les modérateurs vérifient
+     * la signature avec [Evidence.targetIdentity] : sans lui, le message n'est qu'une déclaration du signaleur.
+     */
+    val franking: String? = null,
+    /** Vérifié sur le téléphone du signaleur (indicatif : les modérateurs revérifient). */
+    val frankingChecked: Boolean = false,
 )
 
 /** Contenu rescellé pour la modération (lisible uniquement avec la clé privée hors ligne). */
@@ -45,6 +52,8 @@ data class Evidence(
     val comment: String,
     val createdAt: Long,
     val messages: List<EvidenceMessage>,
+    /** v2 : procédure de vérification des engagements d'expéditeur (docs/MODERATION.md). */
+    val franking: String = "tessera/franking/v1",
 )
 
 /**
@@ -121,12 +130,17 @@ class ReportService(
                         }
                     }
                 }
+                val byId = chosen.associateBy { it.id }
+                val franked = items.map { em ->
+                    val m = byId[em.id] ?: return@map em
+                    em.copy(franking = m.franking, frankingChecked = m.franking != null && checkFranking(targetUid, m, em))
+                }
                 val contact = vault.contact(targetUid)
                 val st = account.state.value
                 val doc = Evidence(
                     reporter = st.uid, reporterHandle = st.handle, target = targetUid, targetHandle = contact?.handle.orEmpty(),
                     targetIdentity = contact?.ik.orEmpty(), reason = reason, comment = comment.take(MAX_COMMENT),
-                    createdAt = System.currentTimeMillis(), messages = items,
+                    createdAt = System.currentTimeMillis(), messages = franked,
                 )
                 val plain = json.encodeToString(Evidence.serializer(), doc).toByteArray()
                 try {
@@ -148,6 +162,24 @@ class ReportService(
             Outcome(evidence != null, blocked, skipped)
         }
     }
+
+    /** Revérifie l'engagement d'un message joint (texte, ou pièce jointe jointe en clair). */
+    private fun checkFranking(targetUid: String, m: ChatMessage, em: EvidenceMessage): Boolean = runCatching {
+        val tag = Json { ignoreUnknownKeys = true }.decodeFromString(Franking.Tag.serializer(), m.franking ?: return false)
+        val ik = Base64.getDecoder().decode(vault.contact(targetUid)?.ik ?: return false)
+        val kindName = when (m.kind) {
+            Kind.TEXT -> "text"; Kind.IMAGE -> "image"; Kind.VOICE -> "voice"; Kind.FILE -> "file"; else -> return false
+        }
+        val digest = when {
+            m.kind == Kind.TEXT -> Franking.digest(kindName, em.text ?: return false, null)
+            em.media != null -> Franking.digest(kindName, null, Franking.sha256(Base64.getDecoder().decode(em.media)))
+            else -> return false
+        }
+        Franking.verify(
+            targetUid, account.state.value.uid, tag.cid, tag.at, digest,
+            Base64.getDecoder().decode(tag.fk), Base64.getDecoder().decode(tag.sig), ik,
+        ) { k, msg, sig -> messenger.verifySignature(k, msg, sig) }
+    }.getOrDefault(false)
 
     companion object {
         const val MAX_MESSAGES = 10
