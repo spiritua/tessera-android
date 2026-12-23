@@ -34,7 +34,7 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [30], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@Config(sdk = [30], qualifiers = "fr-w412dp-h915dp-xhdpi", application = Application::class)
 class EntryCaptureTest {
 
     @get:Rule val compose = createComposeRule()

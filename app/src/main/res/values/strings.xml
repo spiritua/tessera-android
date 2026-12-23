@@ -1344,9 +1344,9 @@
     <string name="np_pseudo_valide">Format valide · 3 à 20 lettres, chiffres ou _</string>
     <string name="np_vouliez_vous_dire">Vouliez-vous dire %1$s ?</string>
     <string name="np_mdp_force">%1$s · %2$d caractères.</string>
-    <string name="np_consent_debut">J\'ai 15 ans ou plus et j\'accepte les </string>
+    <string name="np_consent_debut">"J\'ai 15 ans ou plus et j\'accepte les "</string>
     <string name="np_consent_conditions">conditions</string>
-    <string name="np_consent_et"> et la </string>
+    <string name="np_consent_et">" et la "</string>
     <string name="np_consent_politique">politique de confidentialité</string>
     <string name="np_consent_fin">.</string>
     <string name="np_corriger_pseudo">Choisissez un @pseudo valide pour continuer.</string>

@@ -1330,9 +1330,9 @@
     <string name="np_pseudo_valide">Valid format · 3 to 20 letters, digits or _</string>
     <string name="np_vouliez_vous_dire">Did you mean %1$s?</string>
     <string name="np_mdp_force">%1$s · %2$d characters.</string>
-    <string name="np_consent_debut">I am 15 or older and I accept the </string>
+    <string name="np_consent_debut">"I am 15 or older and I accept the "</string>
     <string name="np_consent_conditions">terms</string>
-    <string name="np_consent_et"> and the </string>
+    <string name="np_consent_et">" and the "</string>
     <string name="np_consent_politique">privacy policy</string>
     <string name="np_consent_fin">.</string>
     <string name="np_corriger_pseudo">Choose a valid @handle to continue.</string>
