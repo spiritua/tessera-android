@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.emoji.EmojiOnly
+import com.spiritua.tessera.ui.emoji.EmojiOnlyView
+import com.spiritua.tessera.ui.emoji.EmojiText
+import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
@@ -315,7 +319,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                 if (msgs.isEmpty()) Text(stringResource(R.string.aucun_message_chaque_message_est), style = TType.Small)
                 msgs.forEach { m -> CircleMessageRow(c, m, me) }
                 Spacer(Modifier.height(4.dp))
-                TField(draft, { draft = it }, stringResource(R.string.message_au_cercle), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.MESSAGE_MAX)
+                TField(draft, { draft = it }, stringResource(R.string.message_au_cercle), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.MESSAGE_MAX, emojis = true)
                 JadeButton(if (busy) stringResource(R.string.scellement) else pluralStringResource(R.plurals.seal_for_members, c.members.size - 1, c.members.size - 1), Modifier.fillMaxWidth(), enabled = draft.isNotBlank() && !busy) {
                     val t = draft
                     act({ engine.sendText(c.id, t) }, null) { draft = "" }
@@ -365,6 +369,20 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
         Text(text, style = TType.Small.copy(color = TColors.Muted), modifier = Modifier.padding(vertical = 2.dp))
         return
     }
+    // Uniquement des emojis : dessinés directement après déchiffrement local, jamais brouillés.
+    val catalog = rememberEmojiCatalog()
+    val emojis = remember(m.id, catalog) { EmojiOnly.of(m.media) }
+    if (emojis != null) {
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (m.from == me) stringResource(R.string.toi) else c.handleOf(m.from), style = TType.Label, modifier = Modifier.weight(1f))
+                Text(circleTime(m.sentAt), style = TType.Small)
+            }
+            Spacer(Modifier.height(4.dp))
+            EmojiOnlyView(emojis)
+        }
+        return
+    }
     GlassCard(Modifier.fillMaxWidth(), onClick = {
         if (shown == null) scope.launch {
             shown = withContext(Dispatchers.Default) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull() }
@@ -376,7 +394,7 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
         }
         Spacer(Modifier.height(4.dp))
         val s = shown
-        if (s != null) Text(s, style = TType.Body.copy(color = TColors.Text))
+        if (s != null) EmojiText(s, TType.Body.copy(color = TColors.Text))
         else Text(stringResource(R.string.texte_scelle_touche_pour_ouvrir), style = TType.Small.copy(color = TColors.JadeLight))
     }
 }

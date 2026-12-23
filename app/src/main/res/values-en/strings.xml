@@ -1452,7 +1452,7 @@
     <string name="b1_retirer_regle">Possible for 5 min after sending, as long as %1$s hasn\'t opened it.</string>
     <string name="b1_retirer_effet">The key is destroyed and the pieces erased on both phones. %1$s will only see “Message withdrawn”.</string>
     <string name="b1_repondre">Reply</string>
-    <string name="b1_reagir">React</string>
+    <string name="b1_ajouter_emoji">Add an emoji to my message</string>
     <string name="b1_retirer_deux">Withdraw for both of us</string>
     <string name="b1_garder">Keep the message</string>
     <string name="b1_encore">%1$s left to withdraw</string>

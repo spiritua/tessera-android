@@ -1466,7 +1466,7 @@
     <string name="b1_retirer_regle">Possible 5 min après l\'envoi, tant que %1$s ne l\'a pas ouvert.</string>
     <string name="b1_retirer_effet">La clé est détruite et les pièces effacées sur les deux téléphones. %1$s verra seulement « Message retiré ».</string>
     <string name="b1_repondre">Répondre</string>
-    <string name="b1_reagir">Réagir</string>
+    <string name="b1_ajouter_emoji">Ajouter un emoji à mon message</string>
     <string name="b1_retirer_deux">Retirer pour nous deux</string>
     <string name="b1_garder">Garder le message</string>
     <string name="b1_encore">Encore %1$s pour retirer</string>

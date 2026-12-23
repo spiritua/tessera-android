@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
@@ -114,7 +115,14 @@ import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.emoji.EmojiPicker
 import com.spiritua.tessera.ui.emoji.EmojiTokens
-import com.spiritua.tessera.ui.emoji.EmojiText
+import com.spiritua.tessera.ui.emoji.EmojiDraft
+import com.spiritua.tessera.ui.emoji.EmojiOnly
+import com.spiritua.tessera.ui.emoji.LucioleEmoji
+import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalFocusManager
 import com.spiritua.tessera.ui.theme.TColors
@@ -180,7 +188,8 @@ fun ConversationScreen(
     val contact = contacts.firstOrNull { it.uid == linkId }
     val messages = all.filter { it.linkId == linkId }
     var mode by remember { mutableStateOf(ReadMode.MURMURE) }
-    var draft by remember { mutableStateOf("") }
+    // Brouillon : un caractère par emoji (EmojiDraft) ; converti en jetons à l'envoi seulement.
+    var draft by remember { mutableStateOf(TextFieldValue()) }
     var showEmoji by remember { mutableStateOf(false) }
     var showAttach by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -210,7 +219,13 @@ fun ConversationScreen(
 
     LaunchedEffect(Unit) {
         if (!remote) withContext(Dispatchers.Default) { container.vault.seedDemo() }
-        while (true) { delay(1000); now = System.currentTimeMillis() }
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis()
+            // Des emojis peuvent être visibles sans être rouverts : effacés à 24 h même si l'écran reste ouvert.
+            val elapsed = SystemClock.elapsedRealtime()
+            if (container.vault.messages.value.any { it.linkId == linkId && it.expiry.isExpiredAfterReboot(elapsed, now) }) container.vault.purgeExpired()
+        }
     }
     if (remote) {
         // Clé publiée toujours identique à la clé épinglée ? (sinon : alerte, envoi bloqué)
@@ -338,19 +353,19 @@ fun ConversationScreen(
         }
     }
     fun sendDraft() {
-        val text = InputRules.cleanText(draft, InputRules.MESSAGE_MAX)
-        if (text.isEmpty()) { draft = ""; return }
+        val text = InputRules.cleanText(EmojiDraft.encode(draft.text), InputRules.MESSAGE_MAX)
+        if (text.isEmpty()) { draft = TextFieldValue(); return }
         val before = mineIds()
         if (!remote) {
             container.vault.sendText(linkId, text, mode)
-            draft = ""
+            draft = TextFieldValue()
             celebrate(before)
         } else {
             sending = true
             status = Tr.s(R.string.scellement)
             scope.launch {
                 val r = container.messenger.sendText(linkId, text, mode)
-                if (r.isSuccess) { draft = ""; status = null } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
+                if (r.isSuccess) { draft = TextFieldValue(); status = null } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
                 sending = false
                 if (r.isSuccess) celebrate(before)
             }
@@ -364,7 +379,8 @@ fun ConversationScreen(
         }
     }
 
-    val ui = messages.map { it.toUi() }
+    val direct = rememberDirectEmojis(container.vault, linkId, listState) { if (remote) container.messenger.markOpened(it) }
+    val ui = messages.map { it.toUi(direct(it)) }
     val title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien)
     val peerName = link?.name ?: stringResource(R.string.contact)
     // Feuille de retrait : se ferme d'elle-même si le retrait n'est plus possible (ouvert, délai passé).
@@ -418,14 +434,10 @@ fun ConversationScreen(
             status?.let {
                 Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp))
             }
-            if (EmojiTokens.containsEmoji(draft)) {
-                // Aperçu du brouillon avec ses emojis dessinés (le champ montre les jetons « :code: »).
-                EmojiText(draft, TType.T13.copy(color = TColors.Texte2), Modifier.padding(horizontal = 21.dp, vertical = 2.dp), emojiSize = 20.dp)
-            }
             if (showEmoji) {
-                // Sélecteur complet (1 004 emojis maison) : l'emoji s'insère en jeton « :code: », jamais brouillé à l'affichage.
+                // Sélecteur complet (1 004 emojis maison) : l'emoji s'insère dessiné, à l'endroit du curseur.
                 EmojiPicker(
-                    onPick = { e -> if (draft.length + e.token.length <= InputRules.MESSAGE_MAX) draft += e.token },
+                    onPick = { e -> draft = EmojiDraft.insert(draft, e, InputRules.MESSAGE_MAX) },
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     height = if (imeBottom > 0) 230.dp else 310.dp,
                 )
@@ -461,7 +473,8 @@ fun ConversationScreen(
                     draft = draft,
                     onDraft = { new ->
                         val e = engine
-                        draft = if (account.shorthandEnabled && e != null) e.onTextChanged(draft, new) ?: new else new
+                        val expanded = if (account.shorthandEnabled && e != null) e.onTextChanged(draft.text, new.text) else null
+                        draft = if (expanded != null) TextFieldValue(expanded, TextRange(expanded.length)) else new
                     },
                     placeholder = if (account.shorthandEnabled) stringResource(R.string.b1_message_abrege) else stringResource(R.string.b1_message_scelle),
                     onAttach = { showAttach = !showAttach; showEmoji = false },
@@ -473,7 +486,7 @@ fun ConversationScreen(
                         if (open) { keyboard?.hide(); focusManager.clearFocus() }
                     },
                     onFieldFocus = { showEmoji = false },
-                    ready = draft.isNotBlank() && canSend && !sending,
+                    ready = draft.text.isNotBlank() && canSend && !sending,
                     onSend = { sendDraft() },
                     micEnabled = remote && canSend && !sending,
                     onMic = { recordVoice() },
@@ -496,6 +509,53 @@ fun ConversationScreen(
             )
         }
     }
+}
+
+/**
+ * Messages faits uniquement d'emojis : règle d'AFFICHAGE, rien ne change sur le serveur (toujours chiffrés).
+ * Déchiffrés sur ce téléphone, ils sont dessinés sans puzzle. Être visible à l'écran vaut ouverture :
+ *  - « lu » : noté localement puis publié par Messenger.markOpened, qui respecte le réglage du statut ;
+ *    un retrait demandé ensuite est donc refusé, comme après l'ouverture de n'importe quel message ;
+ *  - Murmure et Souffle : rien à rebrouiller, les emojis restent visibles jusqu'à l'effacement à 24 h ;
+ *  - Éclair : une seule vue, de la durée habituelle ; puis (ou en quittant l'écran) la clé est détruite.
+ * Un message mixte reste scellé jusqu'à son ouverture.
+ */
+@Composable
+internal fun rememberDirectEmojis(vault: VaultRepository, linkId: String, listState: LazyListState, publishOpened: suspend (ChatMessage) -> Unit): (ChatMessage) -> List<LucioleEmoji>? {
+    val catalog = rememberEmojiCatalog()
+    val cache = remember(linkId, catalog) { HashMap<String, List<LucioleEmoji>?>() }
+    val flashing = remember(linkId) { mutableStateMapOf<String, Boolean>() }
+    val direct: (ChatMessage) -> List<LucioleEmoji>? = { m ->
+        if (m.kind != Kind.TEXT || m.retracted || m.media == null) null
+        else (if (m.id in cache) cache[m.id] else EmojiOnly.of(m.media).also { cache[m.id] = it })
+            ?.takeIf { EmojiOnly.visible(m.fromMe, m.mode, m.opened, m.id in flashing) }
+    }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(linkId, catalog) {
+        // Éléments réellement à l'écran seulement (LazyColumn en compose d'autres à l'avance).
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { keys ->
+            for (key in keys) {
+                val m = (key as? String)?.let { vault.message(it) } ?: continue
+                if (m.fromMe || m.opened || direct(m) == null) continue
+                if (m.mode.singleView) {
+                    flashing[m.id] = true
+                    scope.launch {
+                        delay(m.mode.windowMs)
+                        vault.consumeSingleView(m.id)
+                        flashing.remove(m.id)
+                        cache.remove(m.id)
+                    }
+                }
+                vault.markOpened(m.id) // tout de suite ; la publication du « lu » suit
+                scope.launch { publishOpened(m) }
+            }
+        }
+    }
+    DisposableEffect(linkId) {
+        // Écran quitté ou appli verrouillée pendant l'unique vue : elle est terminée.
+        onDispose { flashing.keys.toList().forEach { runCatching { vault.consumeSingleView(it) } } }
+    }
+    return direct
 }
 
 @Composable
@@ -817,7 +877,7 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                TField(text, { text = it }, stringResource(R.string.message_sceller), singleLine = false, maxLength = InputRules.MESSAGE_MAX)
+                TField(text, { text = it }, stringResource(R.string.message_sceller), singleLine = false, maxLength = InputRules.MESSAGE_MAX, emojis = true)
                 SectionTitle(stringResource(R.string.duree_lecture))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReadMode.entries.forEach { rm ->

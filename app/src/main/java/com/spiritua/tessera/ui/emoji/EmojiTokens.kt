@@ -34,11 +34,18 @@ object EmojiTokens {
     fun parse(text: String): List<Segment> {
         val out = ArrayList<Segment>()
         var last = 0
-        for (m in TOKEN.findAll(text)) {
-            val e = resolve(text, m.groupValues[1], m.range.first, m.range.last + 1) ?: continue
+        var m = TOKEN.find(text)
+        while (m != null) {
+            val e = resolve(text, m.groupValues[1], m.range.first, m.range.last + 1)
+            if (e == null) {
+                // Pas un emoji : on repart du deux-points final, qui peut ouvrir le vrai jeton (« 19:30:sourire: »).
+                m = TOKEN.find(text, m.range.last)
+                continue
+            }
             if (m.range.first > last) out += Segment.Text(text.substring(last, m.range.first))
             out += Segment.Emoji(e, m.value)
             last = m.range.last + 1
+            m = TOKEN.find(text, last)
         }
         if (last < text.length) out += Segment.Text(text.substring(last))
         return out

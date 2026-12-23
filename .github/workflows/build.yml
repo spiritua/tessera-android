@@ -169,7 +169,7 @@ jobs:
 
       # Branches feat/nuit-paris* : captures aussi poussées sur une branche dédiée (lisibles sans télécharger d'artefact).
       - name: Publier les captures (branche captures/…)
-        if: always() && (startsWith(github.ref, 'refs/heads/feat/nuit-paris') || github.ref == 'refs/heads/fix/emojis-clavier')
+        if: always() && (startsWith(github.ref, 'refs/heads/feat/nuit-paris') || startsWith(github.ref, 'refs/heads/fix/emojis-'))
         run: |
           ls -la app/build/nuit-captures || exit 0
           S="${GITHUB_REF_NAME#feat/}"; B="captures/${S//\//-}"
