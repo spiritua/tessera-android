@@ -10,7 +10,7 @@
  *     (requête ds < maintenant − 25 h) : les comptes actifs ne coûtent aucune lecture.
  *  2) Signalements de plus de 12 mois (reports/{rid}.at), durée annoncée dans les pages légales.
  *  3) Jetons de notification non renouvelés depuis 60 jours (push/{uid}/tok/{d}.at) : l'appli les
- *     republie au moins tous les 30 jours ; au-delà, le téléphone n'utilise plus Tessera.
+ *     republie au moins tous les 30 jours ; au-delà, le téléphone n'utilise plus Luciole.
  *  4) Filet de sécurité du TTL : documents dont exp est dépassé depuis plus d'une heure (le TTL de
  *     Firestore supprime en général sous 24 h, sans garantie). Requêtes de groupe sur exp : index
  *     « groupe de collections » déclarés dans firebase/firestore.indexes.json.

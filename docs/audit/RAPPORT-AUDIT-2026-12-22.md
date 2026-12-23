@@ -1,4 +1,4 @@
-# Tessera (Android) : rapport d'audit de sécurité indépendant
+# Luciole (Android) : rapport d'audit de sécurité indépendant
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@
 
 ## 1. Résumé
 
-Tessera repose sur de bonnes bases cryptographiques :
+Luciole repose sur de bonnes bases cryptographiques :
 - libsignal avec PQXDH obligatoire et Double Ratchet ;
 - une enveloppe externe HPKE scellée vers la clé épinglée ;
 - un remplissage à tailles fixes ;
@@ -126,7 +126,7 @@ Or les quotas gratuits sont **communs à tout le projet** : 1 Gio stocké, 50 00
 - **X05** : 70 changements de pseudo gratuits.
 - **X06** : prékeys lues une à une par `get` sans limite (la limite de `list` à 1 ne sert à rien).
 
-**Scénario.** Eve crée un compte Google, publie un blob de 16 Mio puis le relit en boucle. La sortie mensuelle du projet est épuisée et Tessera est hors service pour tous jusqu'au mois suivant. Variante en une heure : boucle de mises à jour sur `devs/{eve}` jusqu'à 20 000 écritures, plus aucun message ne part ce jour-là. Les comptes multiples (Google ou e-mail jetable) multiplient l'effet.
+**Scénario.** Eve crée un compte Google, publie un blob de 16 Mio puis le relit en boucle. La sortie mensuelle du projet est épuisée et Luciole est hors service pour tous jusqu'au mois suivant. Variante en une heure : boucle de mises à jour sur `devs/{eve}` jusqu'à 20 000 écritures, plus aucun message ne part ce jour-là. Les comptes multiples (Google ou e-mail jetable) multiplient l'effet.
 
 **Recommandations :**
 1. **Activer et imposer App Check** (Play Integrity) sur Firestore. C'est un préalable, mais insuffisant contre un vrai téléphone instrumenté. Son activation n'est pas vérifiable depuis le dépôt.
@@ -352,7 +352,7 @@ La confidentialité reste assurée (AES-GCM avec une clé reconstituée par Sham
 | **Quarkslab**, **Synacktiv** (FR) | Android (rétro-ingénierie, stockage, Keystore), francophones, habitués aux évaluations ANSSI (CSPN) | Pentest mobile et cloud : 15 000 à 50 000 € et plus |
 | **Symbolic Software** ([symbolic.software](https://www.symbolic.software/chat)) | Revue cryptographique ciblée (Shamir, HPKE, chiffrement par segments) | Sur devis, périmètre court |
 | **7ASecurity**, **Radically Open Security** | Mobile et cloud ; ROS est à but non lucratif | Le guide 7ASecurity 2026 indique 15 000 à 30 000 € pour un pentest manuel standard, plus de 50 000 € pour une appli mobile complexe avec cloud ([7ASecurity](https://7asecurity.com/blog/2026/04/the-2026-guide-to-penetration-testing-pricing-and-scoping/)) |
-| **OTF Security Lab** (ex Red Team Lab) ([Open Technology Fund](https://docs.opentech.fund/otf-application-guidebook/our-labs/security-lab)), **NLnet / NGI**, **OSTIF** | Audits **financés** (Cure53, ROS, Trail of Bits…) pour les logiciels libres de protection de la vie privée. Tessera est sous AGPL, donc potentiellement éligible | Gratuit pour le projet, sur candidature |
+| **OTF Security Lab** (ex Red Team Lab) ([Open Technology Fund](https://docs.opentech.fund/otf-application-guidebook/our-labs/security-lab)), **NLnet / NGI**, **OSTIF** | Audits **financés** (Cure53, ROS, Trail of Bits…) pour les logiciels libres de protection de la vie privée. Luciole est sous AGPL, donc potentiellement éligible | Gratuit pour le projet, sur candidature |
 | **YesWeHack** (FR), **Intigriti** (BE), **HackerOne** | Programme de *bug bounty*, à lancer **après** correction des constats Critique et Élevée, d'abord en privé | Abonnement à la plateforme plus primes (budget initial de quelques milliers d'euros) |
 | **CSPN (ANSSI)** | Certification française (comme Olvid) | Plusieurs dizaines de milliers d'euros plus délai ; à envisager plus tard |
 

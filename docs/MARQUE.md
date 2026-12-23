@@ -4,7 +4,7 @@
 
 **Luciole**, le même nom en français et en anglais. On l'écrit toujours avec une majuscule, sans article dans le logo (« Luciole », pas « La Luciole ») et sans traduction (pas de « Firefly »).
 
-> Le renommage des textes de l'appli (« Tessera » → « Luciole ») sera fait plus tard. Ce document ne couvre que la marque : logo, icône, splash et animation d'ouverture.
+> Les textes de l'appli, la documentation et les textes légaux portent désormais le nom Luciole (anciennement Tessera) ; les identifiants techniques gardent l'ancien nom (voir `docs/NOM.md`). Ce document couvre la marque : logo, icône, splash et animation d'ouverture.
 
 ## Sens
 

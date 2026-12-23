@@ -46,7 +46,7 @@ class CircleEngine(
 
     private fun be(): CircleBackend {
         d.guard()
-        return backend ?: throw IllegalStateException(Tr.s(R.string.disponible_avec_compte_tessera_mode))
+        return backend ?: throw IllegalStateException(Tr.s(R.string.disponible_avec_compte_luciole_mode))
     }
     private fun me() = d.me()
 

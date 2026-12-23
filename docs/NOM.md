@@ -1,6 +1,16 @@
-# Nom définitif de l'application
+# Nom définitif de l'application : Luciole
 
-> Recherche faite le 22 décembre 2026. **Aucun nom n'a été changé dans le code** (« Tessera » reste le nom de travail, package `com.spiritua.tessera`).
+> **Choix final (23 décembre 2026) : Luciole**, le même nom en français et en anglais, sans sous-titre (anciennement Tessera). Identité visuelle : `docs/MARQUE.md`.
+> La recherche ci-dessous (22 décembre 2026) a précédé ce choix ; elle est gardée pour mémoire.
+
+## Choix final : Luciole
+
+- **Pourquoi Luciole** : une luciole émet un code lumineux que seul son partenaire sait lire ; Luciole fait la même chose avec les messages (voir `docs/MARQUE.md`). Le mot se dit et s'écrit de la même façon pour un public francophone et anglophone, et il ne garde rien du vocabulaire « crypto » de Tessera.
+- **Pourquoi pas JustUs** : ce nom, un temps envisagé, a été écarté car il est **déjà pris par une messagerie**.
+- **Pourquoi pas Tessera** : marque déjà déposée aux États-Unis (voir « Pourquoi changer » ci-dessous).
+- **Ce qui a changé** : tout ce que voit l'utilisateur (nom de l'appli, écrans, notifications, textes légaux, documentation, APK publié `Luciole.apk`).
+- **Ce qui garde l'ancien nom, volontairement** : les identifiants techniques — identifiant d'application et package `com.spiritua.tessera`, projet Firebase `tessera-7188f`, dépôt GitHub `tessera-android`, étiquettes et préfixes cryptographiques (« tessera/… », `TESSERA1`, `TESSERA-LIEN1`), alias du Keystore, noms de fichiers du coffre, noms de tâches et d'identifiants de canaux de notification, noms de classes internes (`TesseraApp`…). Les changer casserait les mises à jour, les données déjà chiffrées et la compatibilité entre téléphones.
+- **À faire avant tout dépôt** : recherche d'antériorité officielle « Luciole » à l'INPI (data.inpi.fr) et à l'EUIPO (TMview) en classes 9, 38 et 42 (question posée dans `docs/legal/DOSSIER-JURISTE.md`). Aucune vérification de marque n'a encore été faite pour ce nom.
 
 ## Pourquoi changer
 

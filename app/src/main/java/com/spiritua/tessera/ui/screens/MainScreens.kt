@@ -83,7 +83,7 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("COFFRE", style = TType.Caps)
-                Text("Tessera", style = TType.Display)
+                Text("Luciole", style = TType.Display)
             }
             Pill(stringResource(R.string.shield_score, 92), TColors.Gold)
             Spacer(Modifier.width(10.dp))
@@ -320,7 +320,7 @@ fun RequestsScreen(container: AppContainer) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill(stringResource(R.string.valable_10_min), TColors.Gold); Pill(stringResource(R.string.dans_tessera_uniquement), TColors.Jade)
+                    Pill(stringResource(R.string.valable_10_min), TColors.Gold); Pill(stringResource(R.string.dans_luciole_uniquement), TColors.Jade)
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -424,7 +424,7 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
         SectionTitle(stringResource(R.string.outils))
         GhostButton(stringResource(R.string.dictionnaire_ecriture_abregee), Modifier.fillMaxWidth(), onClick = onLexicon)
         Spacer(Modifier.height(8.dp))
-        GhostButton(stringResource(R.string.emojis_tessera), Modifier.fillMaxWidth(), onClick = onEmoji)
+        GhostButton(stringResource(R.string.emojis_luciole), Modifier.fillMaxWidth(), onClick = onEmoji)
         Spacer(Modifier.height(8.dp))
         GhostButton(stringResource(R.string.reglages), Modifier.fillMaxWidth(), onClick = onSettings)
     }

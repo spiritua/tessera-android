@@ -1,4 +1,4 @@
-# Tessera — signalements et modération
+# Luciole — signalements et modération
 
 > Code : `app/…/moderation/` (EvidenceSealer, ModerationKey, ReportService), écran `ReportScreen`
 > (`ui/screens/DeviceScreens.kt`), règles `reports` et `rcap` (section « appareils » de
@@ -6,7 +6,7 @@
 
 ## 1. Principe
 
-Tessera ne peut lire aucun message. Pour qu'un signalement serve à quelque chose, **c'est la personne qui signale qui choisit** 1 à 10 messages reçus de la personne signalée (depuis un message ouvert : « Signaler ce message », ou depuis la fiche du contact : « Signaler »).
+Luciole ne peut lire aucun message. Pour qu'un signalement serve à quelque chose, **c'est la personne qui signale qui choisit** 1 à 10 messages reçus de la personne signalée (depuis un message ouvert : « Signaler ce message », ou depuis la fiche du contact : « Signaler »).
 
 1. Les messages choisis sont déchiffrés **sur son téléphone** (pièces jointes téléchargées et déchiffrées si elles tiennent dans 768 Kio au total ; sinon nom, type et taille seulement).
 2. Ils sont **rescellés** pour la **clé publique de modération** embarquée dans l'appli (X25519 → HKDF-SHA256 → AES-256-GCM, format « TSV1 » détaillé dans `EvidenceSealer.kt`), remplis à une taille fixe (16, 64, 256 ou 768 Kio).
@@ -19,7 +19,7 @@ Contenu des preuves (JSON) : version, uid et pseudo du signaleur, uid, pseudo et
 
 - **Plafond** : 10 signalements par 24 h et par compte (`rcap/{uid}`, vérifié par les règles dans le même lot que le signalement, impossible à remettre à zéro : supprimable seulement une fois sa fenêtre de 24 h échue, lors de la suppression du compte) **en plus** de l'unité de quota générale.
 - Signaler au nom d'autrui, se signaler soi-même, inventer un motif, joindre des preuves de taille libre ou un champ en clair : refusé (attaques AD08 à AD10, `firebase/tests/attaques-appareils.test.js`).
-- **Limite honnête** : les preuves sont *déclaratives*. Le serveur ne peut pas prouver qu'un message a vraiment été envoyé par la personne signalée (pas de « franking » à la Facebook : il faudrait un serveur qui contresigne chaque message). Un signaleur pourrait fabriquer de faux messages. La modération doit donc croiser : plusieurs signalements indépendants, cohérence des dates, clé d'identité de la personne signalée.
+- **Authenticité** : le serveur, aveugle, ne peut pas attester qui a envoyé quoi. Depuis l'audit (AUD-10), chaque message porte un **engagement signé par son expéditeur** (§ 6) : un message joint sans engagement valide reste une simple déclaration du signaleur. La modération croise en plus : plusieurs signalements indépendants, cohérence des dates, clé d'identité de la personne signalée.
 
 ## 3. Clé de modération : génération HORS LIGNE par Boris
 

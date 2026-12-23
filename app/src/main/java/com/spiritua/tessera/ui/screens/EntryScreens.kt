@@ -71,7 +71,7 @@ import com.spiritua.tessera.ui.components.Rosette
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
-import com.spiritua.tessera.ui.components.TesseraLogo
+import com.spiritua.tessera.ui.components.LucioleLogo
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +92,7 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
     val steps = listOf(
         Triple(stringResource(R.string.messages_arrivent_pieces), stringResource(R.string.chaque_photo_video_texte_ou), stringResource(R.string.suivant)),
         Triple(stringResource(R.string.toi_seul_rassembles), stringResource(R.string.avec_empreinte_code_pieces_se), stringResource(R.string.suivant)),
-        Triple(stringResource(R.string.rien_ne_sort_tessera), stringResource(R.string.pas_capture_pas_enregistrement_pas), stringResource(R.string.commencer)),
+        Triple(stringResource(R.string.rien_ne_sort_luciole), stringResource(R.string.pas_capture_pas_enregistrement_pas), stringResource(R.string.commencer)),
     )
     var step by rememberSaveable { mutableIntStateOf(0) }
     val anim = remember { Animatable(0f) }
@@ -103,7 +103,7 @@ fun OnboardingScreen(onLogin: () -> Unit, onSignup: () -> Unit) {
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.bienvenue_sur_tessera), style = TType.Caps, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.bienvenue_sur_luciole), style = TType.Caps, modifier = Modifier.weight(1f))
                 Text(stringResource(R.string.passer), style = TType.Label.copy(color = TColors.Muted), modifier = Modifier.clickable { onSignup() })
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -156,7 +156,7 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Spacer(Modifier.height(30.dp))
-            TesseraLogo(72.dp)
+            LucioleLogo(72.dp)
             Spacer(Modifier.height(24.dp))
             Text(stringResource(R.string.bon_retour), style = TType.Display)
             Text(stringResource(R.string.connecte_toi_pour_retrouver_coffre), style = TType.Body)
@@ -373,7 +373,7 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
         setup -> stringResource(R.string.n6_chiffres_minimum_il_ne)
         wantsBio && bioPassed -> stringResource(R.string.empreinte_verifiee_etape_2_sur)
         wantsBio -> stringResource(R.string.etape_1_sur_2_empreinte)
-        else -> stringResource(R.string.saisis_code_pour_ouvrir_tessera)
+        else -> stringResource(R.string.saisis_code_pour_ouvrir_luciole)
     }
 
     fun submit(code: String) {
@@ -435,7 +435,7 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
         Rosette(Modifier.size(360.dp).align(Alignment.TopCenter).padding(top = 20.dp), alpha = 0.12f)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(40.dp))
-            TesseraLogo(64.dp)
+            LucioleLogo(64.dp)
             Spacer(Modifier.height(18.dp))
             Text(title, style = TType.Title, textAlign = TextAlign.Center)
             Text(subtitle, style = TType.Body, textAlign = TextAlign.Center)

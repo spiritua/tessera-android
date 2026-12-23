@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — attaques contre les règles des Cercles (groupes), de l'ouverture des coffres de Cercle
+ * Luciole — attaques contre les règles des Cercles (groupes), de l'ouverture des coffres de Cercle
  * (parts Shamir) et du partage avec consentement entre contacts réels.
  *   « LCxx » : usage légitime, DOIT passer.   « ACxx » : attaque, DOIT échouer.
  * Mêmes moteurs que tests/attaques.test.js (local par défaut, émulateurs officiels en CI).

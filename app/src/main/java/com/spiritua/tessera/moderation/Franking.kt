@@ -9,7 +9,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Engagement d'expéditeur (« franking » sans serveur), AUD-10. Code pur (tests JVM : FrankingTest).
  *
- * Le serveur de Tessera est aveugle (expéditeur scellé) : il ne peut pas attester qui a envoyé quoi,
+ * Le serveur de Luciole est aveugle (expéditeur scellé) : il ne peut pas attester qui a envoyé quoi,
  * comme le fait le franking de Facebook. À la place, l'EXPÉDITEUR s'engage lui-même :
  *   fk  = 32 octets aléatoires (clé d'engagement, propre au message)
  *   c   = HMAC-SHA256(fk, empreinte du contenu)               empreinte = SHA-256(type ‖ 0 ‖ texte | SHA-256(pièce jointe))

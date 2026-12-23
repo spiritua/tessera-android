@@ -1,11 +1,11 @@
-# Tessera Privacy Policy
+# Luciole Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.3, 23 December 2026 (content-free notification wake-ups, daily automatic clean-up). "Tessera" is a working name. The French version prevails in case of discrepancy.
+> Version 0.4, 23 December 2026 (name Luciole, formerly Tessera; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
-- **We cannot read your messages.** Text, images, voice notes, files and calls are end-to-end encrypted on your phone (Signal protocol). Only you and your recipients have the keys.
+- **We cannot read your messages.** Text, images, voice notes, files and calls are end-to-end encrypted on your phone (Signal protocol). Only you and your recipients have the keys. The only exception: messages that a recipient chooses to attach to a report (section 3.5).
 - **We collect the minimum**: your e-mail address, your @handle, your public keys and technical metadata (who writes to which mailbox, when, approximate size).
 - **No phone number, no address book, no location, no advertising, no analytics.**
 - **All content disappears within 24 hours at most.**
@@ -13,7 +13,7 @@
 
 ## 2. Controller
 
-Boris Arnaud TABWE ESSOME, private individual, publisher of the Tessera app.
+Boris Arnaud TABWE ESSOME, private individual, publisher of the Luciole app.
 Contact for any question about your data: **borisessome16@gmail.com**.
 
 ## 3. Data we process
@@ -47,13 +47,16 @@ Your public identity key, public pre-keys and their signatures, your registratio
 ### 3.5 Abuse prevention
 
 - a per-account usage counter (number of actions over 10 minutes and 24 hours, volume of attachments sent over 24 hours, and a technical label naming the last object created, e.g. the destination mailbox of the last message);
-- reports: reporter's identifier, reported account's identifier, reason and date. **Message content is not sent.**
+- reports: reporter's identifier, reported account's identifier, reason and date, and a counter limiting each account to 10 reports per 24 hours;
+- **evidence attached to a report, if the reporter chooses to**: 1 to 10 messages they received from the reported person, decrypted on their phone then **encrypted again for the Publisher's moderation key only**, which is kept offline. It may contain the text and attachments of those messages (768 KiB at most in total), the @handles and identifiers of both people, the reported person's public identity key, a comment from the reporter and each message's sender commitment. Neither Google nor any other user can read it; the Publisher opens it only to handle the report;
+- **sender commitments**: every message (text, photo, voice note, file) carries, inside the encryption, a signature by its sender over a hash of the content, the sender, the recipient, the message identifier and its date. It lets moderation check that a message attached to a report was really sent by the reported person. Consequence: **a message signed this way cannot be denied** towards its recipient, who can prove to a third party (in particular to moderation) that its sender wrote it.
 
 ### 3.6 Technical data processed by Google
 
 - **Connection metadata**: on every request Google sees your device's IP address, your account identifier, the time and volume of traffic;
 - **Firebase App Check / Play Integrity**: a token proving the app is genuine, valid for 7 days at most (30 days at most with replay protection);
 - **Firebase Cloud Messaging**: one notification token per device, stored on the server and readable only by your account and by the server function that sends wake-ups. A wake-up contains nothing (no content, no name, no sender, no message type): your phone then fetches its encrypted messages itself. At most one wake-up every 10 seconds per device.
+- **Calls**: to set up a call, your phone queries public STUN servers (Google and Cloudflare) to discover its public IP address; these servers see your IP address and the time, never the sound, the picture or who you are calling. The call then goes directly from one phone to the other (peer-to-peer), end-to-end encrypted: the person you call therefore sees your IP address. No relay server (TURN) is used at present.
 
 ### 3.7 What stays only on your phone
 
@@ -63,39 +66,40 @@ The camera is used to scan QR codes and to take photos or record videos you choo
 
 ### 3.8 What we do not collect
 
-Phone number, address book, location, advertising ID, usage statistics, crash reports, the content of your messages.
+Phone number, address book, location, advertising ID, usage statistics, crash reports, the content of your messages (except evidence that a recipient attaches to a report, section 3.5).
 
 ## 4. Purposes and legal bases
 
 - **Providing the Service** (account, @handle, keys, message delivery, attachments, Circles, 24-hour deletion): performance of the contract formed by the Terms of Use (Article 6(1)(b) GDPR).
-- **Securing the Service and fighting abuse** (e-mail verification, App Check, quotas, handling reports, suspending accounts): legitimate interest of the Publisher and users in a safe service (Article 6(1)(f) GDPR).
+- **Securing the Service and fighting abuse** (e-mail verification, App Check, quotas, handling reports and reviewing attached evidence, sender commitments, suspending accounts): legitimate interest of the Publisher and users in a safe service (Article 6(1)(f) GDPR).
 - **Complying with legal obligations and requests from authorities**: legal obligation (Article 6(1)(c) GDPR).
 
 We do no profiling, no advertising and no automated decision-making with legal effects.
 
 ## 5. Who receives your data
 
-- **Google**, the Publisher's processor for hosting (Firebase), under the "Firebase Data Processing and Security Terms". Google's sub-processors: firebase.google.com/terms/subprocessors.
+- **Google**, the Publisher's processor for hosting (Firebase: Authentication, Cloud Firestore, Cloud Messaging, App Check) and for the **server functions** (Google Cloud Functions, region europe-west1, Belgium) that send notification wake-ups, sign out all your sessions at your request and run the daily clean-up; these functions receive no content in clear. Framework: "Firebase Data Processing and Security Terms" and Google Cloud terms. Google's sub-processors: firebase.google.com/terms/subprocessors.
+- **Cloudflare** and **Google**, for the public STUN servers used by calls (`stun.cloudflare.com`, `stun.l.google.com`): they only receive your phone's IP address when a call is set up (section 3.6).
 - **Other users**: your @handle and public keys; your contacts receive what you send them; your "read" status if you keep it visible; Circle members see the member list.
-- **Authorities** with legal power, on a lawful request. The Publisher can only disclose what it holds: it does not hold the decrypted content of your messages.
+- **Authorities** with legal power, on a lawful request. The Publisher can only disclose what it holds: it does not hold the decrypted content of your messages, apart from evidence attached to a report.
 
 Your data is never sold or rented.
 
 ## 6. Where your data is
 
 - The Cloud Firestore database is hosted in the European multi-region "eur3".
-- Firebase Authentication processes account data **exclusively in the United States**. Firebase Cloud Messaging and App Check are global services.
+- Firebase Authentication processes account data **exclusively in the United States**. Firebase Cloud Messaging and App Check are global services. The server functions (Cloud Functions) run in the European Union (europe-west1, Belgium). Google's and Cloudflare's STUN servers are global.
 - These transfers outside the EU rely on Google LLC's certification under the **EU–US Data Privacy Framework** and, failing that, on the European Commission's **Standard Contractual Clauses** included in Firebase's terms. The validity of the framework is being challenged before the Court of Justice of the EU; this section will be updated if its status changes.
 
 ## 7. How long
 
-- **Messages, requests, attachments**: unreadable 24 hours after sending (the server refuses to serve them), then physically deleted by their owner's app. Limitation: Firebase's free tier does not allow automatic server-side deletion, so expired content — still encrypted and unreadable — may remain stored until its recipient opens the app again.
-- **Sharing authorisations**: valid 10 minutes, then deleted by the app.
+- **Messages, requests, attachments**: unreadable 24 hours after sending (the server refuses to serve them), then physically deleted by their owner's app and, on the server, by Cloud Firestore's **automatic deletion** (TTL) at each item's deadline, backed up by a daily clean-up task. This automatic deletion usually happens within 24 hours of the deadline, so expired content — still encrypted and unreadable — may remain stored for about one more day.
+- **Sharing authorisations**: valid 10 minutes, then deleted by the app and by the server's automatic deletion.
 - **Account, profile, @handle, public keys, settings**: as long as your account exists; deleted immediately when you delete your account in the app (Settings → "Delete my account"), or within 30 days of an e-mail request. Google then erases its backups within 180 days at most.
 - **Abuse counter**: deleted with the account if it has not been used for 24 hours. Otherwise, so that an account cannot reset its counter by deleting it, it is kept (numbers and dates only, not linked to any profile or address) and erased automatically by a daily task as soon as all its windows have expired, at the latest 3 days after the account is deleted.
 - **Notification token**: as long as the device is signed in; deleted on sign-out, on account deletion, or automatically if it has not been renewed for 60 days (the app renews it at least every 30 days).
 - **Google's sign-in logs (IP address)**: a few weeks, according to Google.
-- **Reports**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims; they are deleted automatically 12 months after they are filed.
+- **Reports and attached evidence**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims; they are deleted automatically 12 months after they are filed.
 - **On your phone**: messages are erased at the latest 24 hours after sending; everything else until you delete the app or use "Sign out and erase everything from this phone".
 
 ## 8. Security
@@ -112,7 +116,7 @@ You have the rights of access, rectification, erasure, restriction, objection (f
 
 - To exercise them, write to **borisessome16@gmail.com** from your account's e-mail address, stating your @handle. You will get an answer within one month (extendable by two months for complex requests, with prior notice).
 - Rectification of your e-mail address or @handle can be requested at the same address; account deletion is described on the "Account and data deletion" page.
-- Since the Publisher never holds your messages in readable form, it cannot provide their content.
+- Since the Publisher never holds your messages in readable form (apart from evidence attached to a report), it cannot provide their content.
 
 If you believe your rights are not respected, you can lodge a complaint with the **CNIL** (French data protection authority): www.cnil.fr, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07, France — or with the authority of your EU country of residence.
 

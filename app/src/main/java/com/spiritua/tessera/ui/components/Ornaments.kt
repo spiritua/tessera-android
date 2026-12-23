@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,17 +27,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.spiritua.tessera.puzzle.PuzzleGeometry
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlin.math.cos
@@ -61,39 +53,6 @@ fun Rosette(modifier: Modifier = Modifier, color: Color = TColors.Jade, alpha: F
                     center = Offset(c.x + cos(a) * r * 0.55f, c.y + sin(a) * r * 0.55f),
                     style = Stroke(width = 0.8f),
                 )
-            }
-        }
-    }
-}
-
-/** Logo Tessera : quatre pièces emboîtées (jade, or, acier, jade clair). [progress] 0 → dispersé, 1 → assemblé. */
-@Composable
-fun TesseraLogo(size: Dp, modifier: Modifier = Modifier, progress: Float = 1f) {
-    val geo = remember { PuzzleGeometry(100f, 100f, 4, seed = 7L, forcedCols = 2, forcedRows = 2, regular = true) }
-    val paths = remember(geo) { geo.paths.map { it.asComposePath() } }
-    val colors = listOf(TColors.Jade, TColors.Gold, TColors.Steel, TColors.JadeLight)
-    // Point de départ de chaque pièce (dispersée) et rotation initiale.
-    val starts = listOf(Offset(-120f, -90f), Offset(130f, -70f), Offset(-110f, 120f), Offset(140f, 110f))
-    val rots = listOf(-140f, 110f, 160f, -95f)
-    Canvas(modifier.size(size)) {
-        val k = this.size.width / 160f
-        scale(k, pivot = Offset.Zero) {
-            translate(30f, 30f) {
-                for (i in paths.indices) {
-                    val local = ((progress * 1.4f) - i * 0.12f).coerceIn(0f, 1f)
-                    val e = local * local * local * (local * (local * 6 - 15) + 10)
-                    val dx = starts[i].x * (1 - e)
-                    val dy = starts[i].y * (1 - e)
-                    val cx = geo.homeX(i) - 1f + geo.slotW / 2f - geo.slotW / 2f
-                    val cy = geo.homeY(i)
-                    translate(dx, dy) {
-                        rotate(rots[i] * (1 - e), pivot = Offset(cx, cy)) {
-                            drawPath(paths[i], colors[i], style = Fill)
-                            drawPath(paths[i], Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent), start = Offset(cx - 30f, cy - 30f), end = Offset(cx + 10f, cy + 10f)))
-                            drawPath(paths[i], TColors.Bg.copy(alpha = 0.9f), style = Stroke(width = 1.6f))
-                        }
-                    }
-                }
             }
         }
     }

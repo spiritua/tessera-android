@@ -82,6 +82,7 @@ jobs:
             echo "Signature : vraie clé (secrets)."
           else
             # Clé de TEST uniquement (mot de passe public, jamais pour le Play Store, jamais committée).
+            # « tessera-test » et le CN gardent l'ancien nom : la clé est en cache et ses empreintes sont déclarées dans Firebase.
             mkdir -p "$TS_TEST_KEYSTORE_DIR"
             KS="$TS_TEST_KEYSTORE_DIR/test.jks"
             if [ ! -f "$KS" ]; then
@@ -137,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Tessera-apk
+          name: Luciole-apk
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
@@ -152,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Tessera-tests
+          name: Luciole-tests
           path: app/build/reports/tests/
           retention-days: 14
           if-no-files-found: ignore
@@ -162,17 +163,19 @@ jobs:
         run: |
           rm -f app/google-services.json
           mkdir -p /tmp/out
-          cp app/build/outputs/apk/release/*.apk /tmp/out/Tessera.apk
-          cp app/build/outputs/apk/debug/*.apk /tmp/out/Tessera-debug.apk
+          cp app/build/outputs/apk/release/*.apk /tmp/out/Luciole.apk
+          cp app/build/outputs/apk/debug/*.apk /tmp/out/Luciole-debug.apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan apk
           git rm -rf --cached . > /dev/null
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp /tmp/out/Tessera.apk .
-          FILES="Tessera.apk"
-          if [ "$(stat -c %s /tmp/out/Tessera-debug.apk)" -lt 99614720 ]; then
-            cp /tmp/out/Tessera-debug.apk . && FILES="$FILES Tessera-debug.apk"
+          cp /tmp/out/Luciole.apk .
+          # Transition (ancien nom Tessera) : même APK release sous l'ancien nom, pour que les anciens liens marchent.
+          cp /tmp/out/Luciole.apk Tessera.apk
+          FILES="Luciole.apk Tessera.apk"
+          if [ "$(stat -c %s /tmp/out/Luciole-debug.apk)" -lt 99614720 ]; then
+            cp /tmp/out/Luciole-debug.apk . && FILES="$FILES Luciole-debug.apk"
           else
             echo "APK debug trop gros pour la branche : artefact seulement."
           fi

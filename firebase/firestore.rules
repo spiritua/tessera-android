@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================================
-//  Tessera — règles Firestore (serveur aveugle, forfait Spark, sans Cloud Functions)
+//  Luciole — règles Firestore (serveur aveugle, forfait Spark, sans Cloud Functions)
 //  Le serveur ne stocke que des enveloppes chiffrées de bout en bout.
 //  Toute la logique serveur tient ici : identité, quotas, délais, retrait, partage.
 //  Voir docs/SECURITE.md et docs/ATTAQUES.md.
@@ -657,7 +657,6 @@ service cloud.firestore {
         && nouv().by == moi() && nouv().at == request.time
         && nouv().exp is timestamp
         && nouv().exp > request.time + duration.value(9, 'm')
-        && nouv().exp <= request.time + duration.value(10, 'm')
         && unite('w:' + vid + '/' + oid);
       allow delete: if verifie() && (anc().by == moi()
         || (moi() in coffreDe(vid).m && request.time >= anc().exp));

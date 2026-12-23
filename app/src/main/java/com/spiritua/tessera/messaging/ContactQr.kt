@@ -21,7 +21,7 @@ object ContactQr {
         return listOf(PREFIX, uid, handle, enc.encodeToString(identityKey), enc.encodeToString(accessKey)).joinToString("|")
     }
 
-    /** null si ce n'est pas un QR Tessera valide (préfixe, uid, pseudo, tailles de clés). */
+    /** null si ce n'est pas un QR Luciole valide (préfixe, uid, pseudo, tailles de clés). */
     fun parse(payload: String): Parsed? = runCatching {
         val p = payload.trim().split('|')
         require(p.size == 5 && p[0] == PREFIX)

@@ -52,7 +52,7 @@ class FirebaseTransport(
     private val deviceBox: () -> Int = { 1 },
 ) : Transport {
     override val isRemote = true
-    override val label: String get() = Tr.s(R.string.serveur_tessera_firebase)
+    override val label: String get() = Tr.s(R.string.serveur_luciole_firebase)
 
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()

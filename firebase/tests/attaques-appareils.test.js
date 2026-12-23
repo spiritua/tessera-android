@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — batterie de l'agent « appareils et modération » (section « ===== appareils ===== »
+ * Luciole — batterie de l'agent « appareils et modération » (section « ===== appareils ===== »
  * de firestore.rules) : appareils liés (devs, keys/{uid}/dev, dmail, links) et signalements
  * avec preuves (reports, rcap).
  *   Lxx-D… : usages légitimes, DOIVENT passer.   AD… : attaques, DOIVENT être refusées.

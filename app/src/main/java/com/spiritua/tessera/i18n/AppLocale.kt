@@ -13,7 +13,7 @@ import java.util.Locale
  * Langue de l'appli : « Système » (par défaut), Français ou English.
  *
  * - Android 13+ (API 33) : préférence par appli native (LocaleManager). Android recrée l'activité et
- *   la langue choisie apparaît aussi dans Réglages Android → Applis → Tessera → Langue.
+ *   la langue choisie apparaît aussi dans Réglages Android → Applis → Luciole → Langue.
  * - Android 8 à 12 : préférence gardée dans les SharedPreferences (non sensible : « fr » ou « en »),
  *   appliquée par [wrap] dans MainActivity.attachBaseContext, puis l'activité est recréée.
  *

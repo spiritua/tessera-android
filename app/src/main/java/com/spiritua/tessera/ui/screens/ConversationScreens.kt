@@ -748,7 +748,7 @@ fun SealScreen(container: AppContainer, linkId: String, onBack: () -> Unit, onSe
                 }
                 Spacer(Modifier.height(14.dp))
                 GlassCard(Modifier.fillMaxWidth()) {
-                    ToggleLine(stringResource(R.string.partage_sur_demande), stringResource(R.string.vers_autre_lien_tessera_avec), shareOnRequest) { shareOnRequest = it }
+                    ToggleLine(stringResource(R.string.partage_sur_demande), stringResource(R.string.vers_autre_lien_luciole_avec), shareOnRequest) { shareOnRequest = it }
                     ToggleLine(stringResource(R.string.filigrane_au_nom, name), stringResource(R.string.visible_pendant_lecture), watermark) { watermark = it }
                     ToggleLine(stringResource(R.string.disparait_apres_24_h), stringResource(R.string.efface_deux_telephones_jamais_exportable), true, enabled = false) {}
                 }

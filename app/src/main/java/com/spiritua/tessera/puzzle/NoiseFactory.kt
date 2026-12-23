@@ -9,7 +9,7 @@ import kotlin.math.min
  * Image basse résolution (1/3), agrandie sans lissage pour un grain « mosaïque ».
  */
 object NoiseFactory {
-    // Rampe Tessera : nuit verte → acier → jade → or ancien.
+    // Rampe de couleurs : nuit verte → acier → jade → or ancien.
     private val RAMP = arrayOf(
         intArrayOf(0x10, 0x16, 0x14),
         intArrayOf(0x1F, 0x4C, 0x6E),

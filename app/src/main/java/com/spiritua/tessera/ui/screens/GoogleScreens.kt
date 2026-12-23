@@ -179,7 +179,7 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.bienvenue_sur_tessera), style = TType.Display)
+            Text(stringResource(R.string.bienvenue_sur_luciole), style = TType.Display)
             Text(stringResource(R.string.compte_google_est_relie_choisis), style = TType.Body)
             if (email.isNotBlank()) {
                 Spacer(Modifier.height(12.dp)); Pill(email, TColors.Steel)

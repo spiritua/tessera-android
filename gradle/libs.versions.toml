@@ -1,6 +1,6 @@
-# Catalogue de versions de Tessera.
+# Catalogue de versions de Luciole.
 # Socle (AGP, Kotlin, Compose, AndroidX) : repris À L'IDENTIQUE de WorldGreen, qui compile déjà sur GitHub Actions.
-# Ajouts propres à Tessera : sources de vérification indiquées à droite (vérifiées le 22/12/2026).
+# Ajouts propres à Luciole : sources de vérification indiquées à droite (vérifiées le 22/12/2026).
 [versions]
 agp = "9.5.0"                      # = WorldGreen (AGP 9 compile le Kotlin lui-même : pas de plugin kotlin-android)
 kotlin = "2.4.10"                  # = WorldGreen (plugins compose + serialization)
@@ -12,7 +12,7 @@ kotlinxSerialization = "1.13.0"    # = WorldGreen
 coreKtx = "1.17.0"                 # = WorldGreen
 coroutines = "1.10.2"              # = WorldGreen ; coroutines-play-services 1.10.2 utilisé aussi par Signal-Android
 junit = "4.13.2"                   # = WorldGreen
-# --- Ajouts Tessera ---
+# --- Ajouts Luciole ---
 libsignal = "0.109.2"              # utilisé par Signal-Android (gradle/libs.versions.toml) ; dépôt build-artifacts.signal.org
 firebaseBom = "35.3.0"             # notes de version Firebase Android (9 déc. 2026)
 googleServices = "4.6.0"           # notes de version Firebase Android (dernier plugin google-services)

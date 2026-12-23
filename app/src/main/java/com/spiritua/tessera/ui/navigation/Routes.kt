@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
 
 // Contacts et médias réels (mode serveur)
 @Serializable data object AddContactRoute
-/** Scan d'un QR Tessera : ajout d'un contact, ou vérification d'un contact existant ([linkId]). */
+/** Scan d'un QR Luciole : ajout d'un contact, ou vérification d'un contact existant ([linkId]). */
 @Serializable data class ScanRoute(val linkId: String? = null)
 @Serializable data class CameraRoute(val linkId: String)
 @Serializable data object ForgotPasswordRoute

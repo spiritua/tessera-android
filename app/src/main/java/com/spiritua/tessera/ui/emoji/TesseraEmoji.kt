@@ -32,7 +32,7 @@ import com.spiritua.tessera.ui.components.parseSvgPath
 import kotlin.math.sin
 
 /**
- * Emojis maison Tessera (portage de la structure de pe/emoji : couleur × yeux × bouche × accessoire,
+ * Emojis maison Luciole (portage de la structure de pe/emoji : couleur × yeux × bouche × accessoire,
  * chacun animé). Corps = pièce de puzzle. Les emojis et réactions ne sont JAMAIS chiffrés ni brouillés.
  */
 enum class EyeStyle(@StringRes val labelRes: Int) { POINTS(R.string.points), JOIE(R.string.joyeux), DODO(R.string.endormis), CLIN(R.string.clin_d_oeil), COEURS(R.string.coeurs), GRANDS(R.string.grands_yeux), CROIX(R.string.croix), FACHE(R.string.faches);

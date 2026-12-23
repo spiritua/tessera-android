@@ -120,7 +120,7 @@ fun CallStartScreen(container: AppContainer, peerUid: String, name: String, vide
                         Text(stringResource(R.string.micro_refuse), style = TType.Title)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            stringResource(R.string.tessera_besoin_micro_pendant_appel),
+                            stringResource(R.string.luciole_besoin_micro_pendant_appel),
                             style = TType.Body, textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(18.dp))
@@ -352,7 +352,7 @@ private fun VerificationRow(emojis: List<com.spiritua.tessera.calls.CallSignal.S
 @Composable
 private fun BoxScope.Watermark(handle: String) {
     val stamp = remember { SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date()) }
-    val label = (if (handle.isNotBlank()) "@$handle" else "Tessera") + " · " + stamp
+    val label = (if (handle.isNotBlank()) "@$handle" else "Luciole") + " · " + stamp
     Column(
         Modifier.matchParentSize().rotate(-28f),
         verticalArrangement = Arrangement.SpaceAround,
