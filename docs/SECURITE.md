@@ -61,17 +61,24 @@ Prékeys à usage unique : `keys/{uid}/otpk/{kid}` (X25519, 33 octets) et `keys/
 - **Épinglage** (TOFU) : le téléphone mémorise l'`ik` de chaque contact. Si `keys/{uid}.ik` change, les règles imposent que `ikAt` soit l'heure du serveur : le changement est **daté et visible**. L'appli affiche « La clé de sécurité de @bob a changé » (triangle d'alerte), bloque l'envoi jusqu'à confirmation, et retire le sceau « vérifié ».
 - Personne d'autre que le titulaire du compte ne peut écrire `keys/{uid}` (attaques A12, A13, A16).
 
-### 2.4 Stockage sur le téléphone
+### 2.4 Stockage sur le téléphone (mis à jour après l'audit, AUD-04 et AUD-16)
+
+Deux couches de chiffrement (`security/EncryptedFileStore.kt`, `security/VaultKeys.kt`, `security/KeystoreVault.kt`) :
 
 | Secret | Où | Protection |
 |---|---|---|
-| Clé maître de l'appli (AES-256-GCM) | Android Keystore, **StrongBox** si disponible (`setIsStrongBoxBacked(true)`, repli TEE) | Non exportable ; `setUserAuthenticationRequired(true)` avec biométrie classe 3 ou code de l'appareil ; `setInvalidatedByBiometricEnrollment(true)` |
-| Clés libsignal (identité, prékeys, sessions) | Base locale **SQLCipher** (AES-256) | Clé de base aléatoire de 256 bits, enveloppée deux fois : par la clé Keystore ET par une clé dérivée du code |
-| Code Tessera (6 chiffres minimum, 8 conseillés) | Jamais stocké | **Argon2id** (m = 64 Mio, t = 3, p = 1, sel 16 octets ; repli PBKDF2-HMAC-SHA256 à 600 000 itérations si Argon2 indisponible). Délai croissant après 3 échecs, **effacement cryptographique après 10 échecs** (suppression de l'alias Keystore : tout devient illisible) |
-| Clé d'accès de boîte, clés des pièces jointes, parts Shamir | SQLCipher | Idem |
-| Messages déchiffrés | Mémoire uniquement, pendant la fenêtre de lecture | Tampons remis à zéro à la fermeture (Murmure 30 s, Souffle 60 s, Éclair 1 vue) |
+| Clé maîtresse de couche 1 (AES-256-GCM) | Android Keystore, StrongBox si disponible (repli TEE) | Non exportable, **sans** authentification : elle sert aussi aux tâches de fond (notifications, purge serveur), qui tournent téléphone verrouillé |
+| Clé du coffre local DK (AES-256, couche 2) | Jamais en clair sur le disque | Enveloppée (1) par le **code** : KEK = HMAC-SHA256 par une clé Keystore non exportable (« poivre », `setUnlockedDeviceRequired(true)` si un verrouillage d'écran existe) de PBKDF2-HMAC-SHA256(code, sel, 120 000 itérations) ; (2) par une clé **biométrique** Keystore `setUserAuthenticationRequired(true)` à chaque usage (biométrie classe 3), `setInvalidatedByBiometricEnrollment(true)` |
+| Clés libsignal, contacts et messages, Cercles, clé d'accès de boîte, quarantaine | Fichiers `noBackupFilesDir/secure/*.bin` | Couche 2 (DK) **à l'intérieur** de la couche 1 : illisibles sans le code, même avec une copie des fichiers ou une exécution de code sous l'uid de l'appli tant que le code n'a pas été saisi depuis le lancement |
+| Réglages, compte, registre de purge, état des notifications, compteur d'échecs du code | Fichiers chiffrés | Couche 1 seulement (rien de secret ; nécessaires en arrière-plan) |
+| Code Tessera (6 chiffres minimum) | Jamais stocké | Il **ouvre** DK : un code faux échoue au déchiffrement (étiquette GCM). Pas d'empreinte à attaquer hors ligne ; chaque essai passe par le Keystore **de ce téléphone** |
 
-Pourquoi la double enveloppe : 6 chiffres = 1 million de possibilités, cassable hors ligne si l'on n'a que le code. Avec le Keystore, la clé enveloppée ne peut être testée **que sur ce téléphone**, au rythme imposé par l'appli et le matériel. La biométrie s'ajoute au code (double déverrouillage), elle ne le remplace pas.
+- **Biométrie liée à une clé** (`BiometricGate`, `BiometricPrompt.CryptoObject`) : la réussite n'est acceptée que si la clé matérielle a réellement déchiffré l'enveloppe biométrique de DK (ou, au premier usage, l'a chiffrée). Un « succès » injecté par instrumentation ne déchiffre rien. Ajout d'une empreinte ou d'un visage : la clé est invalidée par Android, l'enveloppe est effacée et la biométrie est réinscrite après le code. Le déverrouillage reste **double** (biométrie ET code) ; la biométrie passée avant le code doit avoir ouvert la même DK.
+- **Attente après des codes faux** (`PinLockout`) : 5 essais libres puis 30 s, doublée à chaque échec, plafond 32 min. Mesurée avec `SystemClock.elapsedRealtime()` (changer l'heure ne sert à rien) ; compteur persistant chiffré ; l'essai et son attente sont enregistrés **avant** la vérification (tuer l'appli ne fait rien gagner) ; un redémarrage (`Settings.Global.BOOT_COUNT` différent) fait recommencer l'attente en entier. **Effacement facultatif** après 15 codes faux d'affilée (réglage « Effacement après 15 codes faux », désactivé par défaut).
+- **Migration** des installations antérieures : l'ancienne empreinte PBKDF2 est vérifiée une dernière fois au premier déverrouillage, DK est créée et chaque magasin sensible est réécrit en couche 2 ; un marqueur interdit ensuite de relire l'ancien format (pas de retour arrière). Une migration interrompue est terminée au déverrouillage suivant.
+- **DK en mémoire** tant que le processus vit (envois, appel et synchronisation en arrière-plan en ont besoin) ; l'arrêt du processus ou un redémarrage l'efface. Conséquence : après un redémarrage de l'appli, les tâches de fond ne lisent plus les messages locaux ; la purge locale des 24 h est faite au déverrouillage suivant (contenus illisibles entre-temps).
+
+Pourquoi le poivre Keystore : 6 chiffres = 1 million de possibilités, cassable hors ligne si l'on n'a que le code. Avec le HMAC Keystore, l'enveloppe ne peut être testée **que sur ce téléphone**, au rythme de l'appli et du matériel.
 
 Pas de sauvegarde : `android:allowBackup="false"`, `android:fullBackupContent="false"`, `dataExtractionRules` excluant tout ; changer de téléphone = nouvelle clé d'identité (et alerte chez les contacts) ou liaison par QR depuis l'ancien appareil.
 

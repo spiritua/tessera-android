@@ -173,7 +173,7 @@ dependencies {
     implementation(libs.zxing.core)
 
     // Appels audio/vidéo : WebRTC (DTLS-SRTP), pair-à-pair ; signalisation par messages scellés Signal.
-    implementation(libs.stream.webrtc.android)
+    implementation(libs.webrtc.android)
 
     testImplementation(libs.junit)
 }

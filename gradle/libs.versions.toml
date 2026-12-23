@@ -24,7 +24,7 @@ desugarJdkLibs = "2.1.5"           # utilisé par Signal-Android ; exigé par li
 camerax = "1.6.2"                  # developer.android.com/jetpack/androidx/releases/camera (stable 26 août 2026) : scan QR + photo en mémoire
 credentials = "1.6.0"              # developer.android.com/jetpack/androidx/releases/credentials (stable 8 avr. 2026, minSdk 23)
 googleId = "1.2.1"                 # developers.google.com/identity/android-credential-manager/releases (16 sept. 2026)
-streamWebrtc = "1.3.10"            # io.getstream:stream-webrtc-android (Maven Central, BOM 1.3.10 ; dépôt GetStream/webrtc-android, Configurations.kt) : libwebrtc précompilée, API org.webrtc
+webrtc = "149.0.0"                 # ch.threema:webrtc-android (Maven Central) : libwebrtc m149 compilée par Threema (Apache-2.0/MIT), API org.webrtc standard. Remplace io.getstream:stream-webrtc-android 1.3.10 (base m125, AUD-09)
 media3 = "1.11.2"                  # developer.android.com/jetpack/androidx/releases/media3 (stable 21 déc. 2026) : vidéo scellée
 
 [libraries]
@@ -50,7 +50,7 @@ media3-datasource = { module = "androidx.media3:media3-datasource", version.ref 
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleId" }
-stream-webrtc-android = { module = "io.getstream:stream-webrtc-android", version.ref = "streamWebrtc" }
+webrtc-android = { module = "ch.threema:webrtc-android", version.ref = "webrtc" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
