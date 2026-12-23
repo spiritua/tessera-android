@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -348,7 +349,7 @@ private fun CarteQr(handle: String, payload: String?, hidden: Boolean, onShowAga
             when {
                 hidden -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     TIcon(B2Icons.ScanQr, tint = QrEncre.copy(alpha = 0.35f), size = 89.dp, stroke = 1.2f)
-                    GhostButton(stringResource(R.string.b2_qr_afficher), height = 48.dp, onClick = onShowAgain)
+                    GhostButton(stringResource(R.string.b2_qr_afficher), Modifier.width(200.dp), height = 48.dp, onClick = onShowAgain)
                 }
                 matrix == null -> Text(
                     stringResource(if (payload == null) R.string.preparation else R.string.b2_qr_indisponible),
