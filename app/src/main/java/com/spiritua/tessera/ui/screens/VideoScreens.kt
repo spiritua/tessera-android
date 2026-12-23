@@ -2,6 +2,8 @@
 
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.ui.components.PeekPrefs
+import com.spiritua.tessera.puzzle.PeekLensMath
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
@@ -68,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -322,6 +325,8 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
     val player = remember { mutableStateOf<ExoPlayer?>(null) }
     var peekOn by remember { mutableStateOf(false) }
     var peek by remember { mutableStateOf(Offset.Zero) }
+    val peekCtx = LocalContext.current
+    var peekFraction by remember { mutableFloatStateOf(PeekPrefs.load(peekCtx)) }
     var playing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -474,19 +479,31 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                                         if (!account.peekReveal) return@awaitEachGesture
                                         peekOn = true
                                         peek = down.position
+                                        val before = peekFraction
+                                        var lastSpan = 0f
                                         while (true) {
                                             val ev = awaitPointerEvent()
-                                            val ch = ev.changes.firstOrNull() ?: break
-                                            if (!ch.pressed) break
-                                            peek = ch.position
-                                            ch.consume()
+                                            val pressed = ev.changes.filter { it.pressed }
+                                            if (pressed.isEmpty()) break
+                                            if (pressed.size >= 2) {
+                                                // Pincement : même règle que les photos (30 % à 90 % de la petite dimension).
+                                                val span = (pressed[0].position - pressed[1].position).getDistance()
+                                                if (lastSpan > 0f && span > 0f) peekFraction = PeekLensMath.clamp(peekFraction * span / lastSpan)
+                                                lastSpan = span
+                                                peek = (pressed[0].position + pressed[1].position) / 2f
+                                            } else {
+                                                lastSpan = 0f
+                                                peek = pressed[0].position
+                                            }
+                                            ev.changes.forEach { it.consume() }
                                         }
                                         peekOn = false
+                                        if (peekFraction != before) PeekPrefs.save(peekCtx, peekFraction)
                                     }
                                 },
                         ) {
-                            val radius = size.minDimension * 0.2f
-                            val center = Offset(peek.x, peek.y - radius * 0.6f)
+                            val radius = size.minDimension * peekFraction / 2f
+                            val center = Offset(peek.x, peek.y - radius * 0.45f)
                             drawIntoCanvas { canvas ->
                                 val n = canvas.nativeCanvas
                                 if (account.peekReveal) {
@@ -497,8 +514,15 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                                 }
                             }
                             if (account.peekReveal && peekOn) {
-                                drawCircle(Color.Transparent, radius, center, blendMode = BlendMode.Clear)
-                                drawCircle(TColors.Jade.copy(alpha = 0.8f), radius, center, style = Stroke(2.dp.toPx()))
+                                // Bord adouci : le bruit s'efface en fondu radial (centre net, bord progressif).
+                                drawCircle(
+                                    Brush.radialGradient(
+                                        0f to Color.Black, PeekLensMath.SOFT_START to Color.Black, 1f to Color.Transparent,
+                                        center = center, radius = radius,
+                                    ),
+                                    radius, center, blendMode = BlendMode.DstOut,
+                                )
+                                drawCircle(Color.White.copy(alpha = 0.18f), radius, center, style = Stroke(1.dp.toPx()))
                             }
                             if (!account.peekReveal || peekOn) {
                                 drawIntoCanvas { canvas ->

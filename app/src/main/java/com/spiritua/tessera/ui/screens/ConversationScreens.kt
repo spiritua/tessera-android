@@ -40,6 +40,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.spiritua.tessera.ui.components.PeekPrefs
+import com.spiritua.tessera.ui.components.RoundIconButton
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -105,8 +112,11 @@ import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TSwitch
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.components.Backdrop
-import com.spiritua.tessera.ui.emoji.EmojiCatalog
-import com.spiritua.tessera.ui.emoji.EmojiGlyph
+import com.spiritua.tessera.ui.emoji.EmojiPicker
+import com.spiritua.tessera.ui.emoji.EmojiTokens
+import com.spiritua.tessera.ui.emoji.EmojiText
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
@@ -183,6 +193,8 @@ fun ConversationScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val motion = motionAllowed()
     val engine by produceState<ShorthandEngine?>(null) { value = runCatching { container.shorthand.get() }.getOrNull() }
     val canSend = !remote || (contact != null && contact.status == Contact.ACTIVE && !contact.keyChanged && !contact.blocked && contact.ak != null)
@@ -218,6 +230,8 @@ fun ConversationScreen(
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) { if (motion) listState.animateScrollToItem(messages.size) else listState.scrollToItem(messages.size) }
     }
+    // Clavier : la liste reste collée en bas (voir ConversationView) ; hauteur utile pour le panneau d'emojis.
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     LaunchedEffect(sealingId) {
         val id = sealingId ?: return@LaunchedEffect
         Ambiance.tick(view)
@@ -404,10 +418,17 @@ fun ConversationScreen(
             status?.let {
                 Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp))
             }
+            if (EmojiTokens.containsEmoji(draft)) {
+                // Aperçu du brouillon avec ses emojis dessinés (le champ montre les jetons « :code: »).
+                EmojiText(draft, TType.T13.copy(color = TColors.Texte2), Modifier.padding(horizontal = 21.dp, vertical = 2.dp), emojiSize = 20.dp)
+            }
             if (showEmoji) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EmojiCatalog.quick.forEach { e -> Box(Modifier.clickable { draft += " :${e.id}: " }) { EmojiGlyph(e, 40.dp) } }
-                }
+                // Sélecteur complet (1 004 emojis maison) : l'emoji s'insère en jeton « :code: », jamais brouillé à l'affichage.
+                EmojiPicker(
+                    onPick = { e -> if (draft.length + e.token.length <= InputRules.MESSAGE_MAX) draft += e.token },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    height = if (imeBottom > 0) 230.dp else 310.dp,
+                )
             }
             if (showAttach) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -444,7 +465,14 @@ fun ConversationScreen(
                     },
                     placeholder = if (account.shorthandEnabled) stringResource(R.string.b1_message_abrege) else stringResource(R.string.b1_message_scelle),
                     onAttach = { showAttach = !showAttach; showEmoji = false },
-                    onEmoji = { showEmoji = !showEmoji; showAttach = false },
+                    onEmoji = {
+                        val open = !showEmoji
+                        showEmoji = open
+                        showAttach = false
+                        // Le panneau d'emojis prend la place du clavier.
+                        if (open) { keyboard?.hide(); focusManager.clearFocus() }
+                    },
+                    onFieldFocus = { showEmoji = false },
                     ready = draft.isNotBlank() && canSend && !sending,
                     onSend = { sendDraft() },
                     micEnabled = remote && canSend && !sending,
@@ -507,11 +535,16 @@ fun WaveBars(bars: FloatArray, progress: Float, locked: Boolean, modifier: Modif
 // ============================================================ 3 · Ouverture d'un message (reconstruction)
 
 /** Rend un texte en image (pour le reconstruire en puzzle comme une photo). */
-private fun textBitmap(text: String, w: Int, h: Int): Bitmap {
+private fun textBitmap(context: android.content.Context, raw: String, w: Int, h: Int): Bitmap {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = ACanvas(bmp)
     c.drawColor(0xFF141716.toInt())
     val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { color = 0xFFF3F5F4.toInt(); textSize = w / 13f }
+    // Emojis maison (« :code: », anciens « :N: ») dessinés à la taille du texte ; jeton inconnu = texte.
+    val text: CharSequence = runCatching {
+        com.spiritua.tessera.ui.emoji.EmojiCatalog.init(context)
+        EmojiTokens.spannable(context, raw, (paint.textSize * 1.25f).toInt())
+    }.getOrDefault(raw)
     val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, (w * 0.84f).toInt())
         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
         .setLineSpacing(0f, 1.15f)
@@ -552,15 +585,20 @@ fun OpenMessageScreen(
     var voiceProgress by remember { mutableFloatStateOf(0f) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    val ctx = LocalContext.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val viewW = with(density) { (maxWidth - 40.dp).toPx() }.toInt().coerceIn(200, 2000)
         val engineW = minOf(viewW, 640)
-        val engineH = (engineW * 1.25f).toInt()
+        // Photo : moteur aux proportions de l'écran, affichée en plein écran une fois ouverte.
+        val isImage = message.kind == Kind.IMAGE
+        val screenRatio = if (maxWidth.value > 0f) (maxHeight / maxWidth).coerceIn(1.25f, 2.4f) else 1.25f
+        val engineH = (engineW * (if (isImage) screenRatio else 1.25f)).toInt()
         val engine = remember(messageId) {
             PuzzleEngine(engineW, engineH, if (message.kind == Kind.TEXT) 160 else 400).also {
                 it.prepare(media.ciphertext)
                 it.peekMode = account.peekReveal
+                it.peekFraction = PeekPrefs.load(ctx)
                 it.watermark = "@${account.handle.ifBlank { Tr.s(R.string.watermark_me) }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}"
             }
         }
@@ -617,7 +655,7 @@ fun OpenMessageScreen(
                         runCatching {
                             when (message.kind) {
                                 Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
-                                Kind.TEXT -> textBitmap(InputRules.displayText(String(plain, Charsets.UTF_8)), engineW, engineH)
+                                Kind.TEXT -> textBitmap(activity, InputRules.displayText(String(plain, Charsets.UTF_8)), engineW, engineH)
                                 Kind.FILE -> {
                                     val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
@@ -637,6 +675,7 @@ fun OpenMessageScreen(
             else go()
         }
 
+        val fullScreen = isImage && (phase == 1 || phase == 2)
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
@@ -654,8 +693,13 @@ fun OpenMessageScreen(
                                 scope.launch { VoicePlayer.play(VoicePlayer.scrambledNoise(media.ciphertext, 3f)) }
                             }
                         }
+                    } else if (isImage) {
+                        Box(Modifier.fillMaxWidth().background(TColors.Deep), contentAlignment = Alignment.Center) {
+                            if (!fullScreen) PuzzleCanvas(engine, animKey, Modifier.heightIn(max = 440.dp).aspectRatio(engineW / engineH.toFloat())) { phase = 2 }
+                            else Spacer(Modifier.height(440.dp))
+                        }
                     } else {
-                        PuzzleCanvas(engine, animKey, Modifier.fillMaxWidth().aspectRatio(engineW / engineH.toFloat())) { phase = 2 }
+                        PuzzleCanvas(engine, animKey, Modifier.fillMaxWidth().aspectRatio(engineW / engineH.toFloat()), onPeekFraction = { PeekPrefs.save(ctx, it) }) { phase = 2 }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -686,6 +730,44 @@ fun OpenMessageScreen(
                         GhostButton(stringResource(R.string.signaler_ce_message), Modifier.fillMaxWidth(), color = TColors.Danger) { onReport(message.linkId, message.id) }
                     }
                     Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+        if (fullScreen) {
+            // Photo en plein écran : bruit partout, image seulement dans le cercle sous le doigt (si activé).
+            Box(Modifier.fillMaxSize().background(Color(0xFF070908))) {
+                PuzzleCanvas(
+                    engine, animKey,
+                    Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(engineW / engineH.toFloat()),
+                    onPeekFraction = { PeekPrefs.save(ctx, it) },
+                ) { phase = 2 }
+                Row(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
+                        .statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RoundIconButton(TIcons.Back, stringResource(R.string.retour), onClick = onBack)
+                    Spacer(Modifier.weight(1f))
+                    if (phase == 2) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
+                }
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                        .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        if (phase == 1) stringResource(R.string.pieces_se_posent)
+                        else if (engine.peekMode) stringResource(R.string.pose_doigt_pour_reveler_rebrouillage, secondsLeft) + " · " + stringResource(R.string.pince_pour_agrandir_cercle)
+                        else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft),
+                        style = TType.Small,
+                    )
+                    if (phase == 2) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
+                            GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
+                        }
+                    }
                 }
             }
         }

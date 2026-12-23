@@ -37,6 +37,8 @@ class TesseraApp : Application() {
         runCatching { InboxCheckWorker.schedule(this) }
         // Restes de vidéo en cours de préparation (appli tuée pendant un transcodage) : effacés.
         Thread { runCatching { com.spiritua.tessera.media.VideoPrep.wipeTemp(this) } }.start()
+        // Emojis maison : catalogue lu une fois, hors du fil principal.
+        Thread { runCatching { com.spiritua.tessera.ui.emoji.EmojiCatalog.init(this) } }.start()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

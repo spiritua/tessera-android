@@ -1,5 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.spiritua.tessera.ui.screens
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.imeNestedScroll
+import androidx.compose.foundation.layout.isImeVisible
 import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -496,11 +503,23 @@ fun ConversationView(
     hiddenId: String? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
+    // Clavier qui s'ouvre : la liste rétrécit (imePadding de la racine) ; la dernière bulle reste juste
+    // au-dessus du composeur, et pendant l'animation du clavier on reste collé en bas si on y était.
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(imeBottom > 0) {
+        if (imeBottom > 0 && messages.isNotEmpty()) listState.scrollToItem(messages.size)
+    }
+    LaunchedEffect(imeBottom) {
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()
+        if (imeBottom > 0 && messages.isNotEmpty() && last != null && last.index >= info.totalItemsCount - 2) listState.scrollToItem(messages.size)
+    }
     Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
         header()
         banner?.let { b -> Column(Modifier.padding(horizontal = 13.dp)) { b(this) } }
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            // Glisser la liste vers le bas referme le clavier (imeNestedScroll, Android 11+).
+            Modifier.weight(1f).fillMaxWidth().imeNestedScroll(),
             state = listState,
             contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -790,8 +809,11 @@ fun ComposerBar(
     onMic: () -> Unit,
     modeLabel: String,
     onMode: () -> Unit,
+    onFieldFocus: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 21.dp)) {
+    // Clavier ouvert : marge basse réduite (l'inset de navigation est déjà absorbé par le clavier).
+    val imeOpen = WindowInsets.isImeVisible
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = if (imeOpen) 8.dp else 21.dp)) {
         val modeDesc = stringResource(R.string.b1_lecture_mode, modeLabel)
         Row(
             Modifier.padding(start = 60.dp, bottom = 8.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(Color(0x80101728))
@@ -813,7 +835,7 @@ fun ComposerBar(
                 cursorBrush = SolidColor(TColors.Lueur),
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
+                modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) onFieldFocus() }.semantics { contentDescription = placeholder },
                 decorationBox = { inner ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color(0xCC101728)).border(1.dp, TColors.FiletChamp, shape)
