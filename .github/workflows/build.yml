@@ -167,6 +167,19 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Branches feat/nuit-paris* : captures aussi poussées sur une branche dédiée (lisibles sans télécharger d'artefact).
+      - name: Publier les captures (branche captures/…)
+        if: always() && startsWith(github.ref, 'refs/heads/feat/nuit-paris')
+        run: |
+          ls -la app/build/nuit-captures || exit 0
+          B="captures/${GITHUB_REF_NAME#feat/}"
+          rm -rf /tmp/cap && mkdir -p /tmp/cap && cp app/build/nuit-captures/*.png /tmp/cap/ || exit 0
+          cd /tmp/cap
+          git init -q && git checkout -q -b "$B"
+          git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -qm "Captures ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "$B"
+
       - name: Publier les APK sur la branche apk
         if: success() && github.ref == 'refs/heads/main'
         run: |
