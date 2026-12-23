@@ -374,7 +374,7 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 
 ## 12. Appels audio et vidéo (agent « appels »)
 
-Code : `app/…/calls/` (`WebRtcCallEngine`, `CallSignal`, `CallService`, `CallAudio`, `CallConfig`), écran `ui/screens/CallScreens.kt`. Bibliothèque : `io.getstream:stream-webrtc-android:1.3.10` (libwebrtc précompilée, API `org.webrtc`).
+Code : `app/…/calls/` (`WebRtcCallEngine`, `CallSignal`, `CallService`, `CallAudio`, `CallConfig`), écran `ui/screens/CallScreens.kt`. Bibliothèque : `ch.threema:webrtc-android:149.0.0` (libwebrtc m149 précompilée, API `org.webrtc` ; remplace `io.getstream:stream-webrtc-android` 1.3.10 depuis l'audit, § 16.4).
 
 ### 12.1 Chiffrement et signalisation
 

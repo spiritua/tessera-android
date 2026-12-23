@@ -434,3 +434,15 @@ Les règles Firestore sont corrigées à part (branche `feat/fix-serveur`). Ici 
 | AUD-15 | Non traité | Retirer `o` de l'en-tête de blob (`oh = sha256(uid ‖ sel)`) et arrondir `at`/`ikAt` exigent des règles nouvelles ; le client suivra. |
 | AUD-20, AUD-23 | Documenté | Limites inchangées, décrites dans `docs/SECURITE.md`. |
 | AUD-01, 06, 07, 11, 18, 19 | Règles | Branche `feat/fix-serveur`. Attention : si les mises à jour exigent `unite()` (AUD-01) ou si les `list` exigent `at` récent (AUD-07), les écritures et requêtes de `FirebaseTransport` / `FirebaseCircleBackend` / `FirebaseDeviceTransport` devront être adaptées dans la même livraison. |
+
+## Intégration des deux suivis (branche `feat/integration-audit`, 23/12/2026)
+
+`feat/fix-serveur` + `feat/fix-client` + `main` fusionnées. Les lignes « Dépend des règles » / « Règles » du suivi côté appli sont **soldées** par le suivi serveur :
+
+- **AUD-05** : `ShareService.onForward` compare `mh` = SHA-256(mid) (`Schema.grantMessageHash`) ; `consumeGrant` et `sendForwarded` écrivent `mh`, jamais `mid`.
+- **AUD-01** : toutes les écritures répétables de `FirebaseTransport`, `FirebaseDeviceTransport` et `FirebaseCircleBackend` paient leur unité dans le même lot (`withQuota`) ; `feat/fix-client` n'ajoute aucune écriture serveur (composition signée, engagement d'expéditeur et quarantaine voyagent dans les enveloppes chiffrées).
+- **AUD-03 × règles des Cercles** : la composition signée ne change aucune transition serveur ; invitations, acceptations, départs, exclusions et passations passent par les transitions payantes existantes ; un membre fantôme reçoit un emplacement aléatoire, ce qui garde `r == membres` et `env.size() == s × r.size()`. La composition jointe (< 2 Kio pour 8 personnes) tient dans les paliers d'emplacement (256 o à 64 Kio, choisis à l'envoi).
+- **AUD-07** : écoute des messages de Cercle bornée (`at > maintenant - 23 h 45`), parts bornées à l'ouverture courante ; boîtes `items` et `dmail` limitées à 200 comme l'exigent les règles.
+- **AUD-01 lectures** : chaque pièce jointe (photo, vocal, fichier, vidéo, défi) déclare le destinataire comme lecteur ; les appareils liés partagent l'uid de leur compte, donc sont couverts ; aucun média n'est envoyé dans un Cercle ; un partage consenti ajoute le destinataire final (`addBlobReader`, payant).
+
+Numérotation : `docs/SECURITE.md` § 15 = corrections serveur, § 16 = corrections côté appli.
