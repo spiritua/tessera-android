@@ -49,6 +49,15 @@ async function capOp(uid, tag) {
 
 // ---------- Appareils ----------
 const liste = (v, over = {}) => Object.assign({ l: B(200, 3), sig: B(64, 4), v, at: NOW }, over);
+/** Publication de la liste de `cible` par `payeur` : liste + plancher devv/{cible} (même v) + unité. */
+async function listeOps(cible, payeur, v, over = {}) {
+  return [
+    { op: 'set', path: `devs/${cible}`, data: liste(v, over) },
+    { op: 'set', path: `devv/${cible}`, data: { v: over.v !== undefined ? over.v : v } },
+    await rateOp(payeur, `l:${cible}`),
+  ];
+}
+const lien = (over = {}) => Object.assign({ e: B(33, 5), at: NOW, exp: T.in(9.5 * MIN) }, over);
 
 function copie(to, over = {}) {
   const r = rnd(32);
@@ -94,13 +103,14 @@ beforeEach(monde);
 // =====================================================================
 describe('Appareils et modération : usages légitimes (doivent PASSER)', () => {
   it('L-D01 liste d\'appareils : création v1, mise à jour v+1, lecture par un contact', async () => {
-    await ok(h.batch(A, [{ op: 'set', path: `devs/${A.uid}`, data: liste(1) }]), 'création v1');
-    await ok(h.batch(A, [{ op: 'set', path: `devs/${A.uid}`, data: liste(2, { l: B(300, 8) }) }]), 'v2 (ajout d\'un appareil)');
+    await ok(h.batch(A, await listeOps(A.uid, A.uid, 1)), 'création v1');
+    await ok(h.batch(A, await listeOps(A.uid, A.uid, 2, { l: B(300, 8) })), 'v2 (ajout d\'un appareil)');
+    await ok(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4)), 'v4 d\'une liste ancienne (sans plancher) : le plancher est créé');
     await ok(h.get(Bo, `devs/${A.uid}`), 'lecture par un contact');
   });
   it('L-D02 paquet de clés d\'un appareil lié : publication par le titulaire, lecture par un contact', async () => {
-    await ok(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil() }]), 'publication');
-    await ok(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/5`, data: paquetAppareil({ pq: B(1568, 1) }) }]), 'appareil 5, Kyber 1568');
+    await ok(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil() }, await rateOp(A.uid, `y:${A.uid}/2`)]), 'publication');
+    await ok(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/5`, data: paquetAppareil({ pq: B(1568, 1) }) }, await rateOp(A.uid, `y:${A.uid}/5`)]), 'appareil 5, Kyber 1568');
     await ok(h.get(Bo, `keys/${A.uid}/dev/2`), 'lecture');
     await ok(h.batch(A, [{ op: 'delete', path: `keys/${A.uid}/dev/2` }]), 'révocation');
   });
@@ -122,7 +132,7 @@ describe('Appareils et modération : usages légitimes (doivent PASSER)', () => 
     await ok(h.batch(Bo, [{ op: 'update', path: `dmail/${Bo.uid}/d2/${m.mid}`, data: { st: 'x', ack: B(64) } }]), 'accusé');
   });
   it('L-D06 liaison par QR : clé éphémère, réponse unique, réponse principale unique, suppression', async () => {
-    await ok(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: { e: B(33, 5), at: NOW } }]), 'QR affiché');
+    await ok(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: lien() }, await rateOp(A.uid, `L:${A.uid}`)]), 'QR affiché');
     await ok(h.get(A, `links/${A.uid}`), 'lecture (nouvel appareil, même compte)');
     await ok(h.batch(A, [{ op: 'update', path: `links/${A.uid}`, data: { r: B(400, 6) } }]), 'réponse du nouvel appareil');
     await ok(h.batch(A, [{ op: 'update', path: `links/${A.uid}`, data: { a: B(20000, 7) } }]), 'réponse de l\'appareil principal');
@@ -147,33 +157,33 @@ describe('Appareils et modération : usages légitimes (doivent PASSER)', () => 
 // =====================================================================
 describe('Attaques : appareils liés (doivent ÉCHOUER)', () => {
   it('AD01 appareil fantôme : écrire, écraser ou supprimer la liste d\'appareils d\'autrui', async () => {
-    await ko(h.batch(E, [{ op: 'set', path: `devs/${A.uid}`, data: liste(1) }]), 'AD01 création chez autrui');
-    await ko(h.batch(E, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4) }]), 'AD01 mise à jour chez autrui');
-    await ko(h.batch(E, [{ op: 'delete', path: `devs/${Bo.uid}` }]), 'AD01 suppression chez autrui');
+    await ko(h.batch(E, await listeOps(A.uid, E.uid, 1)), 'AD01 création chez autrui');
+    await ko(h.batch(E, await listeOps(Bo.uid, E.uid, 4)), 'AD01 mise à jour chez autrui');
+    await ko(h.batch(E, [{ op: 'delete', path: `devs/${Bo.uid}` }, { op: 'set', path: `devv/${Bo.uid}`, data: { v: 3 } }]), 'AD01 suppression chez autrui');
   });
   it('AD02 liste : saut de version, retour arrière, rejeu, horodatage client, champs en trop, tailles', async () => {
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(10) }]), 'AD02 saut de version');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(2) }]), 'AD02 retour arrière');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(3) }]), 'AD02 même version (rejeu)');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4, { at: T.ago(H) }) }]), 'AD02 horodatage client');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4, { nom: 'Tablette' }) }]), 'AD02 champ en clair');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4, { sig: B(63) }) }]), 'AD02 signature tronquée');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4, { l: B(5000) }) }]), 'AD02 liste géante');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4, { l: 'texte' }) }]), 'AD02 liste en texte');
-    await ko(h.batch(A, [{ op: 'set', path: `devs/${A.uid}`, data: liste(7) }]), 'AD02 création à une version arbitraire');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: liste(4, { v: '4' }) }]), 'AD02 version texte');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 10)), 'AD02 saut de version');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 2)), 'AD02 retour arrière');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 3)), 'AD02 même version (rejeu)');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4, { at: T.ago(H) })), 'AD02 horodatage client');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4, { nom: 'Tablette' })), 'AD02 champ en clair');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4, { sig: B(63) })), 'AD02 signature tronquée');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4, { l: B(5000) })), 'AD02 liste géante');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4, { l: 'texte' })), 'AD02 liste en texte');
+    await ko(h.batch(A, await listeOps(A.uid, A.uid, 7)), 'AD02 création à une version arbitraire');
+    await ko(h.batch(Bo, await listeOps(Bo.uid, Bo.uid, 4, { v: '4' })), 'AD02 version texte');
   });
   it('AD03 paquet d\'appareil chez autrui, identifiant hors 2..5, champs en trop, tailles', async () => {
-    await ko(h.batch(E, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil() }]), 'AD03 chez autrui');
-    await ko(h.batch(E, [{ op: 'set', path: `keys/${Bo.uid}/dev/2`, data: paquetAppareil({ ik: B(33, 99) }) }]), 'AD03 remplacement chez autrui');
+    await ko(h.batch(E, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil() }, await rateOp(E.uid, `y:${A.uid}/2`)]), 'AD03 chez autrui');
+    await ko(h.batch(E, [{ op: 'set', path: `keys/${Bo.uid}/dev/2`, data: paquetAppareil({ ik: B(33, 99) }) }, await rateOp(E.uid, `y:${A.uid}/2`)]), 'AD03 remplacement chez autrui');
     await ko(h.batch(E, [{ op: 'delete', path: `keys/${Bo.uid}/dev/2` }]), 'AD03 révocation par un tiers');
     for (const d of ['1', '6', '0', 'x', '22']) {
-      await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/${d}`, data: paquetAppareil() }]), `AD03 appareil ${d}`);
+      await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/${d}`, data: paquetAppareil() }, await rateOp(A.uid, `y:${A.uid}/${d}`)]), `AD03 appareil ${d}`);
     }
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ ikAt: NOW }) }]), 'AD03 champ en trop');
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ ik: B(32) }) }]), 'AD03 ik 32 octets');
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ pq: B(800) }) }]), 'AD03 Kyber absent');
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ reg: 0 }) }]), 'AD03 reg 0');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ ikAt: NOW }) }, await rateOp(A.uid, `y:${A.uid}/2`)]), 'AD03 champ en trop');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ ik: B(32) }) }, await rateOp(A.uid, `y:${A.uid}/2`)]), 'AD03 ik 32 octets');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ pq: B(800) }) }, await rateOp(A.uid, `y:${A.uid}/2`)]), 'AD03 Kyber absent');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}/dev/2`, data: paquetAppareil({ reg: 0 }) }, await rateOp(A.uid, `y:${A.uid}/2`)]), 'AD03 reg 0');
   });
   it('AD04 copie : sans clé d\'accès, mauvaise clé, boîte arbitraire, champs en trop, taille, heure, sans unité', async () => {
     await ko(envoyerCopie(E, Bo.uid, 'd2', { over: { ak: rnd(32) } }), 'AD04 mauvaise clé d\'accès (inconnu, bloqué)');
@@ -221,7 +231,7 @@ describe('Attaques : appareils liés (doivent ÉCHOUER)', () => {
     await h.seed(`links/${Bo.uid}`, { e: B(33, 5), at: T.ago(MIN) });
     await ko(h.get(E, `links/${Bo.uid}`), 'AD07 lecture par un tiers');
     await ko(h.batch(E, [{ op: 'update', path: `links/${Bo.uid}`, data: { r: B(400) } }]), 'AD07 réponse par un tiers');
-    await ko(h.batch(E, [{ op: 'set', path: `links/${E.uid}`, data: { e: B(33, 5), at: NOW, a: B(400) } }]), 'AD07 création avec réponse');
+    await ko(h.batch(E, [{ op: 'set', path: `links/${E.uid}`, data: lien({ a: B(400) }) }, await rateOp(E.uid, `L:${E.uid}`)]), 'AD07 création avec réponse');
     await ko(h.batch(Bo, [{ op: 'update', path: `links/${Bo.uid}`, data: { a: B(400) } }]), 'AD07 réponse principale avant le nouvel appareil');
     await ok(h.batch(Bo, [{ op: 'update', path: `links/${Bo.uid}`, data: { r: B(400) } }]), 'réponse légitime');
     await ko(h.batch(Bo, [{ op: 'update', path: `links/${Bo.uid}`, data: { r: B(400, 9) } }]), 'AD07 2e réponse (substitution)');
@@ -232,9 +242,12 @@ describe('Attaques : appareils liés (doivent ÉCHOUER)', () => {
     await ko(h.get(Bo, `links/${Bo.uid}`), 'AD07 lecture après 10 min');
     await ko(h.batch(Bo, [{ op: 'update', path: `links/${Bo.uid}`, data: { r: B(400) } }]), 'AD07 réponse après 10 min');
     await h.clear();
-    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: { e: B(32), at: NOW } }]), 'AD07 clé éphémère 32 octets');
-    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: { e: B(33), at: T.ago(H) } }]), 'AD07 horodatage client');
-    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: { e: B(33), at: NOW, s: B(32) } }]), 'AD07 secret du QR envoyé au serveur');
+    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: lien({ e: B(32) }) }, await rateOp(A.uid, `L:${A.uid}`)]), 'AD07 clé éphémère 32 octets');
+    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: lien({ at: T.ago(H) }) }, await rateOp(A.uid, `L:${A.uid}`)]), 'AD07 horodatage client');
+    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: lien({ s: B(32) }) }, await rateOp(A.uid, `L:${A.uid}`)]), 'AD07 secret du QR envoyé au serveur');
+    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: lien({ exp: T.in(2 * H) }) }, await rateOp(A.uid, `L:${A.uid}`)]), 'AD07 expiration lointaine (TTL contournée)');
+    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: { e: B(33), at: NOW } }, await rateOp(A.uid, `L:${A.uid}`)]), 'AD07 sans date de purge (TTL)');
+    await ko(h.batch(A, [{ op: 'set', path: `links/${A.uid}`, data: lien() }]), 'AD07 liaison sans unité (recréations gratuites)');
     await h.seed(`links/${A.uid}`, { e: B(33, 5), at: T.ago(MIN) });
     await ko(h.batch(A, [{ op: 'update', path: `links/${A.uid}`, data: { r: B(9000) } }]), 'AD07 réponse géante');
   });

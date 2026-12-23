@@ -391,7 +391,7 @@ class Messenger(
             else -> SealedContent.FILE
         }
         var content = SealedContent(Ids.random(), k, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120))
-        content = messages.attachMedia(content, bytes, onProgress)
+        content = messages.attachMedia(content, bytes, listOf(uid), onProgress)
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
         val descriptor = messages.encodeContent(content)
         val media = try {
@@ -424,7 +424,7 @@ class Messenger(
             Ids.random(), SealedContent.VIDEO, mime = "video/mp4", mode = mode.name, sentAt = System.currentTimeMillis(),
             durationMs = video.meta.durationMs, width = video.meta.displayWidth, height = video.meta.displayHeight,
         )
-        content = messages.attachVideo(content, video.file, onProgress)
+        content = messages.attachVideo(content, video.file, listOf(uid), onProgress)
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
         val descriptor = messages.encodeContent(content)
         val media = try {

@@ -135,6 +135,48 @@
       "collectionGroup": "parts",
       "fieldPath": "env",
       "indexes": []
+    },
+    {
+      "collectionGroup": "d2",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "d3",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "d4",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "d5",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "opens",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "parts",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "links",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
     }
   ]
 }

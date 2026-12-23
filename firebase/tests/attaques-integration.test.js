@@ -104,7 +104,9 @@ describe('Intégration : usages légitimes (doivent PASSER)', () => {
     await ok(h.list(A, `dmail/${A.uid}/d2`, { limit: 200 }), 'liste de la boîte d2');
     await ok(h.batch(A, [{ op: 'delete', path: `dmail/${A.uid}/d2/${mid}` }]), 'boîte d2');
     await ok(h.batch(A, [{ op: 'delete', path: `keys/${A.uid}/dev/2` }]), 'paquet d\'appareil');
-    await ok(h.batch(A, [{ op: 'delete', path: `devs/${A.uid}` }, { op: 'delete', path: `links/${A.uid}` }]), 'liste et liaison');
+    await ko(h.batch(A, [{ op: 'delete', path: `devs/${A.uid}` }]), 'liste supprimée sans retenir sa version (audit X13)');
+    // Le plancher devv/{uid} retient la version : la liste ne pourra pas renaître en v1 (audit X13).
+    await ok(h.batch(A, [{ op: 'delete', path: `devs/${A.uid}` }, { op: 'set', path: `devv/${A.uid}`, data: { v: 2 } }, { op: 'delete', path: `links/${A.uid}` }]), 'liste et liaison');
     await ok(h.batch(A, [{ op: 'delete', path: `rate/${A.uid}` }]), 'compteur neutre');
     await ok(h.batch(A, [{ op: 'delete', path: `rcap/${A.uid}` }]), 'plafond neutre');
   });

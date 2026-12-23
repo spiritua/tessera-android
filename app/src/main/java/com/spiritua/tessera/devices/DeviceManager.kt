@@ -333,7 +333,8 @@ class DeviceManager(
         val remote = dt.fetchList(uid).getOrThrow()
         val previous = remote?.let { DeviceList.parse(it.list) }
         val addedAt = previous?.d?.associate { it.i to it.a } ?: emptyMap()
-        val v = (remote?.version ?: 0L) + 1
+        // Jamais sous le plancher serveur (liste supprimée puis recréée : v = plancher + 1, audit X13).
+        val v = maxOf(remote?.version ?: 0L, dt.versionFloor() ?: 0L) + 1
         val now = System.currentTimeMillis()
         val body = DeviceList.encode(uid, v, now, devices, addedAt)
         val sig = crypto.sign(DeviceList.signedMessage(body))

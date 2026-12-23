@@ -109,9 +109,15 @@ interface Transport {
     fun watchSent(toUid: String, messageId: String): Flow<SentState?>
 
     // --- Pièces jointes chiffrées ---
-    /** Dépose un blob chiffré en morceaux ; [onProgress] (morceaux envoyés, total). */
-    suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result<String>
+    /**
+     * Dépose un blob chiffré en morceaux ; [onProgress] (morceaux envoyés, total).
+     * [readers] : uid des destinataires autorisés à lire les morceaux (règles : lecteurs déclarés,
+     * empreintes SHA-256(uid + "/" + bid), audit X03). L'expéditeur (propriétaire) lit toujours.
+     */
+    suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit = { _, _ -> }, readers: List<String> = emptyList()): Result<String>
     suspend fun downloadBlob(blobId: String): Result<ByteArray>
+    /** Ajoute un lecteur à un blob dont je suis propriétaire (partage avec consentement : destinataire final). */
+    suspend fun addBlobReader(blobId: String, uid: String): Result<Unit> = Result.success(Unit)
 
     // --- Partage avec consentement, signalement ---
     suspend fun publishGrant(grant: ShareGrant): Result<Unit>

@@ -186,11 +186,11 @@ class MessageService(
      * Chiffre [media] (AES-256-GCM, clé neuve, lié à l'identifiant du contenu), le dépose en morceaux
      * et renvoie le contenu complété (identifiant du blob, clé, nonce) — à sceller ensuite.
      */
-    suspend fun attachMedia(content: SealedContent, media: ByteArray, onProgress: (Int, Int) -> Unit): SealedContent =
+    suspend fun attachMedia(content: SealedContent, media: ByteArray, readers: List<String>, onProgress: (Int, Int) -> Unit): SealedContent =
         withContext(Dispatchers.Default) {
             val sealed = MediaCipher.encrypt(media, content.id.toByteArray())
             try {
-                val blobId = transport.uploadBlob(sealed.ciphertext, onProgress).getOrThrow()
+                val blobId = transport.uploadBlob(sealed.ciphertext, onProgress, readers).getOrThrow()
                 content.copy(
                     blobId = blobId,
                     mediaKey = b64.encodeToString(sealed.key),
@@ -214,7 +214,7 @@ class MessageService(
         mode: ReadMode,
     ): Result<Sent> = runCatching {
         var content = SealedContent(Ids.random(), kind, text, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis())
-        if (media != null) content = attachMedia(content, media) { _, _ -> }
+        if (media != null) content = attachMedia(content, media, listOf(toUid)) { _, _ -> }
         sendContent(toUid, accessKey, content, peerIk).getOrThrow()
     }
 
@@ -289,7 +289,7 @@ class MessageService(
      * Vidéo : chiffrement AES-256-GCM PAR SEGMENTS (clé neuve, lié à l'identifiant du contenu), lu en
      * flux depuis [file] (fichier temporaire privé : c'est à l'appelant de l'effacer), puis dépôt en morceaux.
      */
-    suspend fun attachVideo(content: SealedContent, file: java.io.File, onProgress: (Int, Int) -> Unit): SealedContent =
+    suspend fun attachVideo(content: SealedContent, file: java.io.File, readers: List<String>, onProgress: (Int, Int) -> Unit): SealedContent =
         withContext(Dispatchers.IO) {
             val size = file.length()
             require(size in 1..com.spiritua.tessera.media.VideoPrep.MAX_BYTES) { Tr.s(R.string.video_trop_lourde_16_mio) }
@@ -299,7 +299,7 @@ class MessageService(
                 val ct = file.inputStream().buffered(com.spiritua.tessera.crypto.SegmentedCipher.SEGMENT).use { input ->
                     com.spiritua.tessera.crypto.SegmentedCipher.encrypt(input, size, key, nonce, content.id.toByteArray())
                 }
-                val blobId = transport.uploadBlob(ct, onProgress).getOrThrow()
+                val blobId = transport.uploadBlob(ct, onProgress, readers).getOrThrow()
                 content.copy(
                     blobId = blobId,
                     mediaKey = b64.encodeToString(key),

@@ -61,16 +61,27 @@ class FirebaseDeviceTransport(private val base: FirebaseTransport) : DeviceTrans
     }
 
     override suspend fun putList(list: ByteArray, signature: ByteArray, version: Long, create: Boolean): Result<Unit> = runCatching {
-        db.collection(DEVS).document(me()).set(
-            mapOf(
-                "l" to Blob.fromBytes(list),
-                "sig" to Blob.fromBytes(signature),
-                "v" to version,
-                "at" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
+        val uid = me()
+        // Liste + plancher de version devv/{uid} (même v, ne recule jamais : audit X13) + unité de quota.
+        base.withQuota(Schema.Quota.deviceList(uid)) { b ->
+            b.set(
+                db.collection(DEVS).document(uid),
+                mapOf(
+                    "l" to Blob.fromBytes(list),
+                    "sig" to Blob.fromBytes(signature),
+                    "v" to version,
+                    "at" to FieldValue.serverTimestamp(),
+                ),
+            )
+            b.set(db.collection(DEVV).document(uid), mapOf("v" to version))
+        }
         Unit
     }
+
+    /** Plancher de version de MA liste (null s'il n'existe pas encore) : la prochaine version doit le dépasser. */
+    override suspend fun versionFloor(): Long? = runCatching {
+        db.collection(DEVV).document(me()).get(Source.SERVER).await().getLong("v")
+    }.getOrNull()
 
     // ------------------------------------------------------------------ Paquets par appareil
 
@@ -98,7 +109,8 @@ class FirebaseDeviceTransport(private val base: FirebaseTransport) : DeviceTrans
 
     override suspend fun putDeviceBundle(deviceId: Int, bundle: CryptoEngine.PublicBundle): Result<Unit> = runCatching {
         require(deviceId in DeviceList.LINKED_IDS && bundle.isAcceptable())
-        db.collection(Schema.KEYS).document(me()).collection(DEV).document(deviceId.toString()).set(
+        val ref = db.collection(Schema.KEYS).document(me()).collection(DEV).document(deviceId.toString())
+        base.withQuota(Schema.Quota.deviceKeys(me(), deviceId)) { b -> b.set(ref,
             mapOf(
                 "ik" to Blob.fromBytes(bundle.identityKey),
                 "spk" to Blob.fromBytes(bundle.signedPreKey),
@@ -109,7 +121,7 @@ class FirebaseDeviceTransport(private val base: FirebaseTransport) : DeviceTrans
                 "pqSig" to Blob.fromBytes(bundle.kyberPreKeySignature),
                 "reg" to bundle.registrationId.toLong(),
             ),
-        ).await()
+        ) }
         Unit
     }
 
@@ -181,7 +193,11 @@ class FirebaseDeviceTransport(private val base: FirebaseTransport) : DeviceTrans
     override suspend fun createLink(ephemeral: ByteArray): Result<Unit> = runCatching {
         require(ephemeral.size == 33)
         runCatching { link().delete().await() }
-        link().set(mapOf("e" to Blob.fromBytes(ephemeral), "at" to FieldValue.serverTimestamp())).await()
+        // exp : purge automatique (TTL « links »), 9 à 10 min après l'heure serveur ; une unité par liaison.
+        val exp = Timestamp(Date(System.currentTimeMillis() + 9L * 60_000 + 30_000))
+        base.withQuota(Schema.Quota.link(me())) { b ->
+            b.set(link(), mapOf("e" to Blob.fromBytes(ephemeral), "at" to FieldValue.serverTimestamp(), "exp" to exp))
+        }
         Unit
     }
 
@@ -213,10 +229,27 @@ class FirebaseDeviceTransport(private val base: FirebaseTransport) : DeviceTrans
         runCatching { link().delete().await() }
     }
 
-    private companion object {
-        const val DEVS = "devs"
-        const val DEV = "dev"
-        const val DMAIL = "dmail"
-        const val LINKS = "links"
+    companion object {
+        private const val DEVS = "devs"
+        private const val DEVV = "devv"
+        private const val DEV = "dev"
+        private const val DMAIL = "dmail"
+        private const val LINKS = "links"
+
+        /**
+         * Suppression de la liste d'appareils (compte supprimé) : les règles exigent que devv/{uid} retienne
+         * sa version dans le même lot (audit X13), sinon la liste pourrait renaître en v1.
+         */
+        suspend fun deleteDeviceList(db: FirebaseFirestore, uid: String) {
+            val list = db.collection(DEVS).document(uid).get(Source.SERVER).await()
+            if (!list.exists()) return
+            val v = list.getLong("v") ?: return
+            val floor = db.collection(DEVV).document(uid)
+            val known = floor.get(Source.SERVER).await().getLong("v")
+            val b = db.batch()
+            b.delete(list.reference)
+            if (known == null) b.set(floor, mapOf("v" to v))
+            b.commit().await()
+        }
     }
 }

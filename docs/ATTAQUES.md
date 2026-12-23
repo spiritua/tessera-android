@@ -22,6 +22,8 @@ Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-mêm
 | 5 | v2 inchangée, purge par les propriétaires (Spark refuse le TTL) | L24, L25, A78, A79 ajoutés ; 4 mutations « suppression ouverte à tous » : **104/104 tests, 30/30 mutations** |
 | Appareils | section « appareils » (devs, keys/{uid}/dev, dmail, links, reports + rcap) | 8 usages (L-D01 à L-D08) et 10 groupes d'attaques (AD01 à AD10, ~90 tentatives) dans `attaques-appareils.test.js` ; 29 mutations ajoutées : **129/129 tests, 64/64 mutations** (22/12/2026) |
 | Intégration | main (appels, vidéo) + appareils + cercles, un seul modèle de compteur | `attaques-integration.test.js` (LI01-LI05, AI01-AI04) ; rcap supprimable seulement neutre (+2 mutations) : **189/189 tests, 101/101 mutations** (22/12/2026) |
+| Audit indépendant | règles de main au 22/12 | `attaques-audit.test.js` : **21 attaques X01-X21 réussies** (failles) |
+| Corrections serveur | `feat/fix-serveur` (23/12/2026) | 18 attaques X refusées, 3 résiduelles documentées (X16, X17, X21 : le test vérifie les bornes) ; `attaques-fixserveur.test.js` (CS01-CS15) ; moteur local étendu aux listes contraintes (`where`) : **225/225 tests, 158/158 mutations** |
 
 ## Tableau des attaques sur les règles
 
@@ -234,6 +236,36 @@ Bogue évité : avant l'intégration, `FirebaseCircleBackend` réécrivait le co
 
 ---
 
+## Corrections serveur de l'audit (branche feat/fix-serveur, 23/12/2026)
+
+Batterie de l'auditeur : `firebase/tests/attaques-audit.test.js`. Garde-fous ajoutés : `firebase/tests/attaques-fixserveur.test.js`. Détail des corrections : `docs/SECURITE.md` § 15 et « Suivi des corrections serveur » du rapport d'audit.
+
+| ID | Attaque | Avant | Correction | Après |
+|---|---|---|---|---|
+| X01 | Morceau « 00 » en plus de « 0 » (2 pour 1 réservé) | **RÉUSSIE** | Indice canonique `0`…`63` | Refusée |
+| X02 | 200 écritures gratuites (liste d'appareils, clé d'accès) | **RÉUSSIE** | Unité exigée sur toute écriture répétable ; étiquette effacée une seule fois ; nouvelle fenêtre seulement si le compteur est réécrit dans le lot | Refusée (0 écriture gratuite sur 260) |
+| X03 | Un tiers relit 500 fois un morceau de 256 Kio | **RÉUSSIE** | Lecteurs déclarés `r` (empreintes salées par bid) | Refusée pour un tiers ; relectures par un lecteur légitime : **résiduel R1** |
+| X04 | Invitations de Cercle modifiées en boucle | **RÉUSSIE** | Unité `i:` par transition | Refusée |
+| X05 | Changements de pseudo en boucle | **RÉUSSIE** | Unité `h:` | Refusée |
+| X06 | Prékeys lues une à une | **RÉUSSIE** | `get` au titulaire seul | Refusée |
+| X07 | L'auteur lit `mid` dans l'autorisation puis `ak` chez le destinataire | **RÉUSSIE** | `mh` = SHA-256(mid) | Refusée |
+| X08 | … puis écrit chez lui | **RÉUSSIE** | Conséquence de X07 ; `mid` en clair interdit | Refusée |
+| X09 | Un membre supprime le coffre | **RÉUSSIE** | Créateur seul + pierre tombale | Refusée |
+| X10 | Un membre écrase le contenu | **RÉUSSIE** | Contenu immuable | Refusée |
+| X11 | Suppression puis recréation au même `vid` | **RÉUSSIE** | Pierre tombale `vtomb/{vid}` | Refusée |
+| X12 | Ouverture reprise : parts d'autrui relisibles | **RÉUSSIE** | Part lisible/listable si `at` ≥ ouverture courante | Refusée |
+| X13 | Liste d'appareils v1 rejouée après v5 | **RÉUSSIE** | Plancher `devv/{uid}` | Refusée |
+| X14 | Retrait avec `env = ""` | **RÉUSSIE** | `env` octets vides | Refusée |
+| X15 | Coffre `[eve, eve, eve, alice]` | **RÉUSSIE** | `sansDoublon` | Refusée |
+| X16 | Liste d'appareils d'autrui lisible | **RÉUSSIE** | — (les contacts doivent la lire) | **Résiduel** : bornes testées (plancher illisible, aucune écriture, pas d'énumération) |
+| X17 | Paquets d'appareils d'autrui lisibles | **RÉUSSIE** | — (idem) | **Résiduel** : bornes testées |
+| X18 | En-tête de pièce jointe : `o` = expéditeur | **RÉUSSIE** | En-tête au propriétaire seul | Refusée |
+| X19 | Liste des messages de Cercle de plus de 24 h | **RÉUSSIE** | La requête doit prouver `at > maintenant - 24 h` | Refusée |
+| X20 | Pas de TTL pour `d2`-`d5`, `opens`, `parts`, `links` | **RÉUSSIE** | TTL déclaré ; `exp` obligatoire sur `parts` et `links` | Refusée |
+| X21 | L'invité lit la composition | **RÉUSSIE** | — (consentement éclairé) | **Résiduel** : bornes testées (ni message, ni liste, ni complice, accès perdu après refus) |
+
+Mutations ajoutées : 61 (dont 4 équivalentes écartées, justifiées dans `mutations.js`) ; 158/158 détectées.
+
 ## Risques résiduels (honnêtes)
 
 Ce que ni les règles ni le protocole ne peuvent fermer avec Firebase Spark :
@@ -246,6 +278,6 @@ Ce que ni les règles ni le protocole ne peuvent fermer avec Firebase Spark :
 6. **Destinataire malveillant** : peut refuser un retrait ou mentir sur la destruction.
 7. **Compte volé** : nouvelle `ik` possible, mais datée et signalée à tous les contacts.
 8. **Liste de sa propre boîte** : le titulaire peut voir ses propres documents expirés tant qu'il ne les a pas purgés (les règles ne filtrent pas une liste sur l'heure). Sans conséquence pour les tiers ; l'appli les ignore et les supprime.
-9. **Purge physique** : le forfait Spark refuse les politiques TTL (« billing disabled »). La suppression physique est donc faite **par les propriétaires** (seuls autorisés par les règles) : le destinataire purge sa boîte et ses demandes, l'expéditeur ses pièces jointes (en-tête + morceaux dans un même lot), l'auteur et le bénéficiaire leurs autorisations — à chaque déverrouillage (au plus 1×/h) et par la tâche de fond (au plus 1×/6 h). Un document expiré **peut donc rester stocké** (chiffré, et illisible : lecture refusée par les règles après 24 h) tant qu'aucun propriétaire n'ouvre l'appli ; un compte abandonné laisse ses documents indéfiniment. Les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. Passage en Blaze : réactiver le TTL (`firestore.indexes.json` garde la déclaration `ttl: true` sur `exp`).
-10. **Vandalisme d'un coffre** par un membre (contenu remplacé) : détecté par signature, pas empêché.
-11. **Fidélité du moteur local** : les résultats ci-dessus viennent de mon interpréteur de règles. Ils doivent être confirmés par `npm run test:emulateur` en CI (workflow fourni) avant tout déploiement. Points connus : listes évaluées sans `resource` (équivalent pour nos règles, qui ne dépendent que du chemin) ; comptage des accès documents approximatif ; A57 (Storage, objet expiré) non simulable dans l'émulateur.
+9. **Purge physique** : le forfait Spark refuse les politiques TTL (« billing disabled »). La suppression physique est donc faite **par les propriétaires** (seuls autorisés par les règles) : le destinataire purge sa boîte et ses demandes, l'expéditeur ses pièces jointes (en-tête + morceaux dans un même lot), l'auteur et le bénéficiaire leurs autorisations — à chaque déverrouillage (au plus 1×/h) et par la tâche de fond (au plus 1×/6 h). Un document expiré **peut donc rester stocké** (chiffré, et illisible : lecture refusée par les règles après 24 h) tant qu'aucun propriétaire n'ouvre l'appli ; un compte abandonné laisse ses documents indéfiniment. Les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. Le projet est en Blaze depuis le 23/12/2026 : TTL déclaré pour tous les groupes qui expirent (voir « Corrections serveur »), politiques à créer dans la console.
+10. ~~**Vandalisme d'un coffre** par un membre~~ : corrigé (contenu immuable, X10).
+11. **Fidélité du moteur local** : les résultats ci-dessus viennent de mon interpréteur de règles. Ils doivent être confirmés par `npm run test:emulateur` en CI (workflow fourni) avant tout déploiement. Points connus : listes contraintes évaluées sur le document « pire cas » permis par les `where` de la requête ; comptage des accès documents approximatif ; A57 (Storage, objet expiré) non simulable dans l'émulateur.

@@ -369,3 +369,44 @@ Ordre conseillé :
 - `/home/claude/audit/firebase/` : copie des règles et de la batterie.
 - `/home/claude/audit/firebase/tests/attaques-audit.test.js` : 21 nouvelles attaques (X01 à X21). Les 21 réussissent contre les règles actuelles, donc les 21 tests sont en échec.
 - Lancer : `cd /home/claude/audit/firebase && npm test` (résultat : 210 tests, 189 réussis, 21 en échec).
+
+---
+
+## Suivi des corrections serveur (branche `feat/fix-serveur`, 23/12/2026)
+
+Contexte nouveau depuis l'audit : le projet est passé en **Blaze** (budget 1 €/mois, coupure automatique de la facturation par `tools/coupure-facturation`). TTL et Cloud Functions deviennent possibles ; les fonctions ne peuvent pas être déployées depuis le bac à sable (pas d'identifiants GCP) : elles sont écrites dans `functions/` avec un script pour Cloud Shell. Les corrections côté appli (AUD-03, AUD-04, AUD-08…) sont traitées en parallèle sur `feat/fix-client` ; ici, le client n'est modifié que pour suivre les nouvelles règles.
+
+**Résultat mesurable** : `cd firebase && npm test` → 225/225 (moteur local) ; `npm run mutations` → 158/158 ; CI « Règles Firebase — attaques » (moteur local + émulateur officiel) et « Build APK » sur la branche. Des 21 attaques X01-X21 : **18 refusées**, **3 résiduelles** (X16, X17, X21) dont les tests vérifient désormais les bornes garanties. 15 tests de garde-fous ajoutés (`tests/attaques-fixserveur.test.js`, CS01-CS15) et 61 mutations (4 mutants équivalents écartés et justifiés).
+
+### Statut par constat
+
+| Constat | Statut | Ce qui a été fait |
+|---|---|---|
+| AUD-01 (critique) | **Corrigé pour les écritures et les lectures par des tiers ; résiduel R1 pour les relectures légitimes** | Unité de quota exigée sur toute écriture répétable : `users` (création et pseudo, `h:`), `keys` (`y:`), `keys/*/dev/*` (`y:<uid>/<d>`), `mail` (`a:`), `devs` (`l:`), `links` (`L:`), `circles` (toutes transitions, `i:`), départ de coffre (`e:`), ajout de lecteur (`R:`). L'étiquette `rate.m` ne s'efface qu'une fois ; `unite()` n'accepte plus une « nouvelle fenêtre » qui n'a pas été réécrite dans le lot (une écriture au même instant que la création du compteur passait gratuitement). Pièces jointes : lecteurs déclarés `r` = SHA-256(uid + "/" + bid) (1 à 12), en-tête lisible par le propriétaire seul, morceaux par lui et ses lecteurs (X03, X18). Prékeys : `get` au titulaire seul (X06). Toutes les listes ont déjà une `limit`. |
+| AUD-02 (élevée) | **Corrigé côté serveur (retour arrière) ; parade documentée pour la session** | Plancher `devv/{uid}.v` : jamais supprimé, ne recule jamais, toujours égal à la liste ; `devs` recréé en v = plancher + 1 seulement ; supprimer `devs` exige que le plancher retienne sa version (X13). Le client part de max(liste, plancher) ; son plancher épinglé par contact (`DeviceList.verify`, `known.v`) est inchangé et suffit désormais aussi pour un nouveau contact, puisque le serveur ne sert plus de liste rejouée. Session d'un appareil révoqué : fonction appelable `revoquerSessions` (`functions/src/index.js`, App Check imposé, connexion de moins de 5 min, `revokeRefreshTokens`), à déployer avec `functions/deployer-cloud-shell.sh` ; bouton à brancher dans l'appli (non fait ici). Pour un compte e-mail, changer le mot de passe a le même effet. |
+| AUD-05 (moyenne) | **Corrigé** | L'autorisation consommée contient `mh` = SHA-256(mid), jamais `mid` (X07) ; le bénéficiaire ne peut plus y inscrire `mid` (X08). Client : `consumeGrant`, `sendForwarded`, `fetchGrant` (`ServerGrant.mh`), `ShareService.onForward`. |
+| AUD-06 (moyenne) | **Corrigé** | Coffre : créateur `o` obligatoire, `sansDoublon(m)` (X15), contenu immuable (X10), suppression par le créateur seul (X09) avec pierre tombale `vtomb/{vid}` posée dans le même lot ; création refusée si la pierre tombale existe (X11). Départ volontaire payant, interdit au créateur. |
+| AUD-07 (moyenne) | **Corrigé** | Liste des messages de Cercle : la requête doit prouver `at > maintenant - 24 h` (X19 ; le client borne à 23 h 45, marge d'horloge). Parts : lisibles et listables seulement si `at` ≥ création de l'ouverture courante (X12), `exp` = celui de l'ouverture. `links` : `exp` obligatoire (9-10 min). TTL déclaré dans `firestore.indexes.json` (X20). La purge client des messages de Cercle est remplacée par le TTL. |
+| AUD-11 (faible) | **Corrigé** | Indice de morceau `^(0\|[1-9][0-9]?)$` (X01). |
+| AUD-15 (faible) | **Partiel** | En-tête de pièce jointe au propriétaire seul (X18), prékeys non lisibles une à une (X06), plancher de version illisible par autrui. Liste et paquets d'appareils toujours lisibles (X16, X17) : **résiduel**. |
+| AUD-18 (info) | **Corrigé** | Retrait : `env` doit être des octets vides (X14), boîte principale et copies d'appareil. |
+| AUD-19 (info) | **Résiduel accepté** | Voir X21 ci-dessous. |
+
+### Politiques TTL à créer (console Firebase → Firestore → TTL)
+
+Toutes sur le champ **`exp`** (groupe de collections) : `items`, `blobs`, `c`, `grants`, `msgs`, `d2`, `d3`, `d4`, `d5`, `opens`, `parts`, `links`. Les sept dernières sont nouvelles ou rendues effectives par cette branche (`parts` et `links` reçoivent leur champ `exp`).
+
+### Résiduels (honnêtes)
+
+- **R1 (AUD-01, lectures légitimes répétées)** : un lecteur déclaré, ou le propriétaire, peut relire ses morceaux en boucle ; les règles ne comptent pas les lectures et une passerelle de téléchargement (Cloud Run) réécrirait tout le transport. Atténuation : **App Check à imposer** (Firestore, Authentication, Cloud Functions), budget 1 € avec coupure automatique. Attention : la coupure arrête tout le projet ; une rafale de lectures devient donc une panne jusqu'à réactivation manuelle de la facturation, au lieu d'une panne jusqu'au mois suivant. Comptes multiples (Sybil) : même parade.
+- **R2 (AUD-01, prékeys du titulaire)** : le titulaire peut supprimer et recréer ses prékeys (au plus 2 000 documents) sans unité ; une unité par document casserait la publication de 200 prékeys à l'inscription, et une unité par lot ne borne rien. Boucle d'écritures bornée seulement par App Check et le budget.
+- **R3 (AUD-02, session)** : jusqu'au déploiement de `revoquerSessions` et au branchement du bouton, un appareil révoqué d'un compte Google garde sa session. Les jetons d'identité déjà émis restent valides au plus 1 h après la révocation.
+- **X16, X17 (AUD-15)** : chaque contact doit lire la liste signée et les paquets des appareils liés pour chiffrer vers eux ; les règles ne connaissent pas les contacts (le graphe social n'est pas stocké en clair) et un chemin-capacité dérivé de la clé d'accès casserait à chaque rotation. Ce qui est exposé : nombre d'appareils et dates d'ajout (dans la liste signée), clés publiques.
+- **X21 (AUD-19)** : l'invité doit voir qui est dans le Cercle pour consentir. Il ne lit ni ne liste aucun message, ne peut faire entrer personne, et perd l'accès s'il décline.
+- **Moteur local** : les listes contraintes (`where`) sont simulées sur le document « pire cas » ; l'émulateur officiel de la CI fait foi.
+
+### Changements du client (adaptation aux règles, ajouts localisés)
+
+`transport/Transport.kt` (`uploadBlob(…, readers)`, `addBlobReader`), `transport/Schema.kt` (étiquettes, empreintes), `transport/LocalDemoTransport.kt`, `transport/firebase/FirebaseTransport.kt`, `FirebaseDeviceTransport.kt`, `FirebaseCircleBackend.kt`, `messaging/MessageService.kt` et `Messenger.kt` (destinataire passé comme lecteur), `circles/ChallengeService.kt`, `circles/ShareService.kt` (`mh`, ajout du destinataire final comme lecteur), `circles/CircleBackend.kt` (`ServerGrant.mh`), `devices/DeviceTransport.kt` et `DeviceManager.kt` (plancher de version). Conséquence visible : seul le créateur d'un coffre peut le supprimer.
+
+**À faire par le coordinateur** : republier `firebase/firestore.rules` dans la console (avec l'APK correspondant : l'ancien client est refusé sur les écritures désormais payantes), créer les 12 politiques TTL, imposer App Check, déployer `functions/` depuis Cloud Shell.

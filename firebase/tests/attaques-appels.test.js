@@ -72,7 +72,7 @@ describe('Appels — attaques (doivent être REFUSÉES)', () => {
   });
   it('APP02 contact bloqué qui rappelle avec l\'ancienne clé d\'accès', async () => {
     const ancienne = AK[Bo.uid];
-    await ok(h.batch(Bo, [{ op: 'update', path: `mail/${Bo.uid}`, data: { akh: sha(rnd(32)) } }]), 'blocage = rotation');
+    await ok(h.batch(Bo, [{ op: 'update', path: `mail/${Bo.uid}`, data: { akh: sha(rnd(32)) } }, await rateOp(Bo.uid, `a:${Bo.uid}`)]), 'blocage = rotation');
     await ko(sonner(E, Bo.uid, { ak: ancienne }), 'APP02');
   });
   it('APP03 écouter les appels d\'autrui (lister sa boîte, groupe de collections)', async () => {

@@ -131,13 +131,14 @@ class FirebaseTransport(
     override suspend fun claimHandle(handle: String): Result<Unit> = runCatching {
         require(Schema.HANDLE_REGEX.matches(handle)) { Tr.s(R.string.pseudo_invalide) }
         val uid = me()
-        val batch = db.batch()
-        batch.set(
-            db.collection(Schema.USERS).document(uid),
-            mapOf("handle" to handle, "age15" to true, "createdAt" to FieldValue.serverTimestamp()),
-        )
-        batch.set(db.collection(Schema.HANDLES).document(handle), mapOf("uid" to uid))
-        batch.commit().await()
+        // Profil + pseudo + unité de quota dans le même lot (règle users : unite('h:' + uid)).
+        withQuota(Schema.Quota.profile(uid)) { batch ->
+            batch.set(
+                db.collection(Schema.USERS).document(uid),
+                mapOf("handle" to handle, "age15" to true, "createdAt" to FieldValue.serverTimestamp()),
+            )
+            batch.set(db.collection(Schema.HANDLES).document(handle), mapOf("uid" to uid))
+        }
         Unit
     }
 
@@ -165,7 +166,8 @@ class FirebaseTransport(
         // Clé d'identité inchangée : on garde ikAt ; sinon ikAt = heure serveur (alerte chez les contacts).
         data["ikAt"] = if (sameIdentity) existing.getTimestamp("ikAt") ?: FieldValue.serverTimestamp()
                        else FieldValue.serverTimestamp()
-        ref.set(data).await()
+        // Publier ou republier son paquet coûte une unité (règle keys : unite('y:' + uid)).
+        withQuota(Schema.Quota.keys(me())) { b -> b.set(ref, data) }
         Unit
     }
 
@@ -289,14 +291,14 @@ class FirebaseTransport(
         val ref = db.collection(Schema.MAIL).document(me())
         val existing = ref.get().await()
         val keepAt = existing.exists() && existing.getBoolean("rv") == readVisible
-        ref.set(
-            mapOf(
-                "akh" to Blob.fromBytes(accessKeyHash),
-                "rv" to readVisible,
-                "rvAt" to (if (keepAt) existing.getTimestamp("rvAt") ?: FieldValue.serverTimestamp()
-                           else FieldValue.serverTimestamp()),
-            ),
-        ).await()
+        val data = mapOf(
+            "akh" to Blob.fromBytes(accessKeyHash),
+            "rv" to readVisible,
+            "rvAt" to (if (keepAt) existing.getTimestamp("rvAt") ?: FieldValue.serverTimestamp()
+                       else FieldValue.serverTimestamp()),
+        )
+        // Toute écriture des réglages de boîte coûte une unité (règle mail : unite('a:' + uid)).
+        withQuota(Schema.Quota.mailbox(me())) { b -> b.set(ref, data) }
         Unit
     }
 
@@ -487,7 +489,9 @@ class FirebaseTransport(
 
     // ------------------------------------------------------------------ Blobs (morceaux de 256 Kio)
 
-    override suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit): Result<String> = runCatching {
+    override suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit, readers: List<String>): Result<String> = runCatching {
+        val readerUids = readers.distinct()
+        require(readerUids.size in 1..MAX_READERS) { "Destinataires de la pièce jointe : 1 à $MAX_READERS" }
         // En-tête de longueur (4 octets) + données, complété à un multiple de 256 Kio.
         val framed = ByteArray(4 + ciphertext.size)
         framed[0] = (ciphertext.size ushr 24).toByte()
@@ -502,7 +506,9 @@ class FirebaseTransport(
         val exp = exp24()
         pacedQuota(n, 0, onProgress) {
             withQuota(Schema.Quota.blob(bid), chunks = n) { b ->
-                b.set(head, mapOf("o" to me(), "n" to n.toLong(), "at" to FieldValue.serverTimestamp(), "exp" to exp))
+                // r : lecteurs déclarés (empreintes salées par bid) ; seuls eux et moi lisent les morceaux.
+                val r = readerUids.map { Blob.fromBytes(Schema.blobReader(it, bid)) }
+                b.set(head, mapOf("o" to me(), "n" to n.toLong(), "r" to r, "at" to FieldValue.serverTimestamp(), "exp" to exp))
             }
         }
         // Noté dès l'en-tête créé : même un envoi interrompu sera purgé (morceaux absents : suppression permise).
@@ -549,14 +555,21 @@ class FirebaseTransport(
     }
 
     override suspend fun downloadBlob(blobId: String): Result<ByteArray> = runCatching {
-        val head = db.collection(Schema.BLOBS).document(blobId).get().await()
-        val n = head.getLong("n")?.toInt() ?: throw NoSuchElementException(Tr.s(R.string.blob_efface))
-        val all = ByteArray(n * Schema.CHUNK_SIZE)
-        for (i in 0 until n) {
+        // L'en-tête (o = expéditeur) n'est lisible que par son propriétaire (audit X18) : le nombre de
+        // morceaux se déduit du préfixe de longueur (4 octets) du morceau 0.
+        suspend fun chunk(i: Int): ByteArray {
             val c = db.collection(Schema.BLOBS).document(blobId).collection(Schema.CHUNKS).document(i.toString()).get().await()
-            val d = c.getBlob("d")?.toBytes() ?: throw NoSuchElementException("Morceau manquant")
-            d.copyInto(all, i * Schema.CHUNK_SIZE)
+            if (!c.exists()) throw NoSuchElementException(Tr.s(R.string.blob_efface))
+            return c.getBlob("d")?.toBytes() ?: throw NoSuchElementException("Morceau manquant")
         }
+        val first = chunk(0)
+        val len0 = ((first[0].toInt() and 0xFF) shl 24) or ((first[1].toInt() and 0xFF) shl 16) or
+            ((first[2].toInt() and 0xFF) shl 8) or (first[3].toInt() and 0xFF)
+        val n = (4L + len0 + Schema.CHUNK_SIZE - 1) / Schema.CHUNK_SIZE
+        require(len0 >= 0 && n in 1..Schema.MAX_CHUNKS.toLong()) { "Blob corrompu" }
+        val all = ByteArray(n.toInt() * Schema.CHUNK_SIZE)
+        first.copyInto(all, 0)
+        for (i in 1 until n.toInt()) chunk(i).copyInto(all, i * Schema.CHUNK_SIZE)
         val len = ((all[0].toInt() and 0xFF) shl 24) or ((all[1].toInt() and 0xFF) shl 16) or
             ((all[2].toInt() and 0xFF) shl 8) or (all[3].toInt() and 0xFF)
         require(len in 0..(all.size - 4)) { "Blob corrompu" }
@@ -588,8 +601,21 @@ class FirebaseTransport(
         Unit
     }
 
+    override suspend fun addBlobReader(blobId: String, uid: String): Result<Unit> = runCatching {
+        val head = db.collection(Schema.BLOBS).document(blobId)
+        val snap = head.get(Source.SERVER).await()
+        if (!snap.exists()) throw NoSuchElementException(Tr.s(R.string.blob_efface))
+        val current = (snap.get("r") as? List<*>)?.filterIsInstance<Blob>() ?: emptyList()
+        val add = Blob.fromBytes(Schema.blobReader(uid, blobId))
+        if (current.any { it.toBytes().contentEquals(add.toBytes()) }) return@runCatching
+        require(current.size < MAX_READERS) { "Destinataires de la pièce jointe : $MAX_READERS au plus" }
+        withQuota(Schema.Quota.blobReaders(blobId)) { b -> b.update(head, "r", current + add) }
+    }
+
     override suspend fun consumeGrant(grantId: String, messageId: String): Result<Unit> = runCatching {
-        db.collection(Schema.GRANTS).document(grantId).update(mapOf("u" to true, "mid" to messageId)).await()
+        // mh = SHA-256(mid) : l'auteur, qui lit l'autorisation, n'apprend pas l'identifiant (audit X07).
+        db.collection(Schema.GRANTS).document(grantId)
+            .update(mapOf("u" to true, "mh" to Blob.fromBytes(Schema.grantMessageHash(messageId)))).await()
         // Le bénéficiaire peut aussi la supprimer (règle grants : a ou b) une fois expirée.
         runCatching { ledger.addGrant(grantId, System.currentTimeMillis() + ShareGrant.VALIDITY_MS) }
         Unit
@@ -684,7 +710,7 @@ class FirebaseTransport(
             deviceItems += deleteAllListed(db.collection("dmail").document(uid).collection("d$d"), Schema.INBOX_LIMIT)
             runCatching { keyRef.collection("dev").document(d.toString()).delete().await() }
         }
-        runCatching { db.collection("devs").document(uid).delete().await() }
+        runCatching { FirebaseDeviceTransport.deleteDeviceList(db, uid) }
         runCatching { db.collection("links").document(uid).delete().await() }
 
         var blobs = 0
@@ -849,5 +875,7 @@ class FirebaseTransport(
         const val VOLUME_WINDOW_MS = 24L * 3_600_000L
         /** Plafond des signalements (règle rcap/{uid}). */
         const val REPORTS_PER_DAY = 10L
+        /** Lecteurs déclarés d'une pièce jointe (règle blobs : lecteurs, 12 au plus). */
+        const val MAX_READERS = 12
     }
 }

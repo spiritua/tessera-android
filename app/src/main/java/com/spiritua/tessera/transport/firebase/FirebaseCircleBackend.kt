@@ -56,6 +56,9 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
 
     private fun exp24(): Timestamp = Timestamp(Date(System.currentTimeMillis() + 23L * 3_600_000 + 50 * 60_000))
 
+    /** Borne basse des listes de messages (règle msgs : at > maintenant - 24 h ; marge d'horloge 15 min). */
+    private fun listCutoff(): Timestamp = Timestamp(Date(System.currentTimeMillis() - Schema.LIST_WINDOW_MS))
+
     // ------------------------------------------------------------------ Cercles
 
     override suspend fun createCircle(cid: String, invited: List<String>): Result<Unit> = runCatching {
@@ -90,12 +93,12 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     override suspend fun acceptInvite(cid: String): Result<Unit> = runCatching {
         val c = current(cid)
         require(me() in c.invited) { Tr.s(R.string.invitation_introuvable_ou_retiree) }
-        circleRef(cid).update(mapOf("m" to c.members + me(), "inv" to c.invited - me())).await()
+        withQuota(Schema.Quota.circle(cid)) { b -> b.update(circleRef(cid), mapOf("m" to c.members + me(), "inv" to c.invited - me())) }
     }
 
     override suspend fun declineInvite(cid: String): Result<Unit> = runCatching {
         val c = current(cid)
-        if (me() in c.invited) circleRef(cid).update("inv", c.invited - me()).await()
+        if (me() in c.invited) withQuota(Schema.Quota.circle(cid)) { b -> b.update(circleRef(cid), "inv", c.invited - me()) }
     }
 
     override suspend fun leave(cid: String, newOwner: String?): Result<Unit> = runCatching {
@@ -103,9 +106,9 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         val rest = c.members - me()
         if (c.owner == me()) {
             val next = newOwner?.takeIf { it in rest } ?: rest.firstOrNull() ?: throw IllegalStateException(Tr.s(R.string.dernier_membre_dissous_cercle))
-            circleRef(cid).update(mapOf("m" to rest, "o" to next)).await()
+            withQuota(Schema.Quota.circle(cid)) { b -> b.update(circleRef(cid), mapOf("m" to rest, "o" to next)) }
         } else {
-            circleRef(cid).update("m", rest).await()
+            withQuota(Schema.Quota.circle(cid)) { b -> b.update(circleRef(cid), "m", rest) }
         }
         Unit
     }
@@ -113,18 +116,19 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     override suspend fun invite(cid: String, invited: List<String>): Result<Unit> = runCatching {
         val c = current(cid)
         val next = (c.invited + invited.filter { it !in c.members }).distinct()
-        circleRef(cid).update("inv", next).await()
+        withQuota(Schema.Quota.circle(cid)) { b -> b.update(circleRef(cid), "inv", next) }
     }
 
     override suspend fun exclude(cid: String, uid: String): Result<Unit> = runCatching {
         val c = current(cid)
-        circleRef(cid).update("m", c.members - uid).await()
+        withQuota(Schema.Quota.circle(cid)) { b -> b.update(circleRef(cid), "m", c.members - uid) }
     }
 
     override suspend fun dissolve(cid: String): Result<Unit> = runCatching {
         // Messages d'abord (leur règle lit le Cercle), puis le Cercle.
         while (true) {
-            val page = msgs(cid).limit(200).get(Source.SERVER).await()
+            // Liste bornée à 24 h (règle) ; les messages plus anciens sont purgés par TTL (msgs.exp).
+            val page = msgs(cid).whereGreaterThan("at", listCutoff()).limit(200).get(Source.SERVER).await()
             if (page.isEmpty) break
             val b = db.batch()
             page.documents.forEach { b.delete(it.reference) }
@@ -150,7 +154,7 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     }
 
     override fun messages(cid: String): Flow<List<ServerCircleMsg>> = callbackFlow {
-        val reg = msgs(cid).limit(200).addSnapshotListener { snap, error ->
+        val reg = msgs(cid).whereGreaterThan("at", listCutoff()).limit(200).addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
             val now = System.currentTimeMillis()
             val list = snap.documents.mapNotNull { d ->
@@ -165,22 +169,19 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         awaitClose { reg.remove() }
     }
 
-    override suspend fun purgeMessages(cid: String): Int = runCatching {
-        val cutoff = Timestamp(Date(System.currentTimeMillis() - 24L * 3_600_000 - 10 * 60_000L))
-        val page = msgs(cid).whereLessThan("at", cutoff).limit(200).get(Source.SERVER).await()
-        if (page.isEmpty) return@runCatching 0
-        val b = db.batch()
-        page.documents.forEach { b.delete(it.reference) }
-        b.commit().await()
-        page.size()
-    }.getOrDefault(0)
+    /**
+     * Les règles refusent désormais toute liste de messages de plus de 24 h (audit X19) : la purge
+     * physique des messages expirés est faite par la politique TTL du groupe « msgs » (champ exp).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    override suspend fun purgeMessages(cid: String): Int = 0
 
     // ------------------------------------------------------------------ Coffres
 
     override suspend fun createVault(vid: String, members: List<String>, k: Int, env: ByteArray): Result<Unit> = runCatching {
         require(env.size in Schema.ENVELOPE_SIZES)
         withQuota(Schema.Quota.vault(vid)) { b ->
-            b.set(vaultRef(vid), mapOf("m" to members, "k" to k.toLong(), "env" to Blob.fromBytes(env), "v" to 1L, "at" to FieldValue.serverTimestamp()))
+            b.set(vaultRef(vid), mapOf("o" to me(), "m" to members, "k" to k.toLong(), "env" to Blob.fromBytes(env), "v" to 1L, "at" to FieldValue.serverTimestamp()))
         }
     }
 
@@ -191,7 +192,12 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     }.getOrNull()
 
     override suspend fun deleteVault(vid: String): Result<Unit> = runCatching {
-        vaultRef(vid).delete().await()
+        // Créateur seul ; pierre tombale vtomb/{vid} dans le même lot : le vid ne pourra pas être recréé (audit X11).
+        val b = db.batch()
+        b.delete(vaultRef(vid))
+        b.set(db.collection(VTOMB).document(vid), mapOf("at" to FieldValue.serverTimestamp()))
+        b.commit().await()
+        Unit
     }
 
     override suspend fun requestOpening(vid: String, oid: String): Result<Long> = runCatching {
@@ -214,15 +220,25 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
 
     override suspend fun postPart(vid: String, oid: String, env: ByteArray): Result<Unit> = runCatching {
         require(env.size in Schema.ENVELOPE_SIZES)
+        // exp = celui de l'ouverture (règle parts : TTL « parts », audit AUD-07).
+        val exp = openRef(vid, oid).get(Source.SERVER).await().getTimestamp("exp") ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
         openRef(vid, oid).collection(PARTS).document(me())
-            .set(mapOf("env" to Blob.fromBytes(env), "at" to FieldValue.serverTimestamp())).await()
+            .set(mapOf("env" to Blob.fromBytes(env), "at" to FieldValue.serverTimestamp(), "exp" to exp)).await()
     }
 
     override fun parts(vid: String, oid: String): Flow<List<Pair<String, ByteArray>>> = callbackFlow {
-        val reg = openRef(vid, oid).collection(PARTS).limit(12).addSnapshotListener { snap, error ->
-            if (error != null || snap == null) return@addSnapshotListener
-            trySend(snap.documents.mapNotNull { d -> d.getBlob("env")?.toBytes()?.let { d.id to it } })
+        // Règle : seules les parts déposées depuis la création de CETTE ouverture (at ≥ ouverture.at, audit X12).
+        val openedAt = runCatching { openRef(vid, oid).get(Source.SERVER).await().getTimestamp("at") }.getOrNull()
+        if (openedAt == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
         }
+        val reg = openRef(vid, oid).collection(PARTS).whereGreaterThanOrEqualTo("at", openedAt).limit(12)
+            .addSnapshotListener { snap, error ->
+                if (error != null || snap == null) return@addSnapshotListener
+                trySend(snap.documents.mapNotNull { d -> d.getBlob("env")?.toBytes()?.let { d.id to it } })
+            }
         awaitClose { reg.remove() }
     }
 
@@ -260,7 +276,8 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
                     Schema.Item.GRANT to grantId,
                 ),
             )
-            b.update(db.collection(Schema.GRANTS).document(grantId), mapOf("u" to true, "mid" to mid))
+            // mh = SHA-256(mid) : l'auteur, qui lit l'autorisation, n'apprend pas mid (audit X07).
+            b.update(db.collection(Schema.GRANTS).document(grantId), mapOf("u" to true, "mh" to Blob.fromBytes(Schema.grantMessageHash(mid))))
         }
         mid
     }
@@ -270,7 +287,7 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         if (!d.exists()) return@runCatching null
         ServerGrant(
             d.getString("a") ?: "", d.getString("b") ?: "", d.getString("c") ?: "",
-            d.getBlob("fp")?.toBytes() ?: ByteArray(0), d.getBoolean("u") == true, d.getString("mid"),
+            d.getBlob("fp")?.toBytes() ?: ByteArray(0), d.getBoolean("u") == true, d.getBlob("mh")?.toBytes(),
         )
     }.getOrNull()
 
@@ -279,5 +296,6 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         const val MSGS = "msgs"
         const val OPENS = "opens"
         const val PARTS = "parts"
+        const val VTOMB = "vtomb"
     }
 }

@@ -142,6 +142,8 @@ Les **inconnus** passent par `req/{uid}/items/{rid}` (demande de contact : envel
 
 ### 3.6 Pièces jointes (Spark : Firestore)
 
+> **Depuis les corrections de l'audit (§ 15)** : l'en-tête porte aussi `r`, les **lecteurs déclarés** (SHA-256(uid + "/" + bid), 1 à 12). L'en-tête n'est lisible que par son propriétaire ; les morceaux, par lui et par les lecteurs déclarés ; le destinataire déduit `n` du préfixe de longueur du morceau 0. Indice de morceau canonique (`0`…`63`, jamais `00`).
+
 `blobs/{bid}` (propriétaire `o`, nombre de morceaux `n` ≤ 64, `at`, `exp`) et `blobs/{bid}/c/{i}` (morceau `d` d'exactement 262 144 octets). Le fichier est chiffré en AES-256-GCM avec une clé aléatoire, remplie au multiple de 256 Kio, découpée ; la clé, `bid` et l'empreinte voyagent dans le message chiffré. Morceaux immuables (A44), propriétaire seul (A42), bornés (A41, A43), illisibles après 24 h (A40), impossibles à ajouter après expiration (A61). Taille maximale : 16 Mio par pièce jointe.
 
 **Coût d'une pièce jointe (depuis la vidéo)** : l'en-tête coûte 1 unité ET réserve, dans le même lot, ses `n` morceaux dans la fenêtre de volume (`rate.cs`/`rate.cn`, § 7.3) ; les morceaux sont ensuite gratuits. Un morceau ne peut être créé que si l'en-tête existe **après** le lot (`getAfter`), et ne peut être supprimé **qu'avec** son en-tête (`!existsAfter`) : impossible d'effacer puis réécrire un morceau à l'infini sans payer (AV05, AV06, AV11).
@@ -185,7 +187,7 @@ Les **inconnus** passent par `req/{uid}/items/{rid}` (demande de contact : envel
 
 1. Bob veut transmettre un message d'Alice à Carol. Il le demande à Alice (message chiffré).
 2. Alice crée `grants/{gid}` : `a` = Alice (forcément l'auteur connecté, A50), `b` = Bob, `c` = Carol, `fp` = SHA-256 du contenu, `sig` = signature XEdDSA d'Alice sur (gid, b, c, fp, exp), `exp` à 10 min au plus, `u = false`.
-3. Bob transfère : dans **un même lot**, il marque l'autorisation consommée (`u = true`, `mid`) et dépose le message chez Carol avec `g = gid`. Les règles exigent : Bob est bien `b` (A47), autorisation pas encore utilisée (A45), non expirée (A48), destinataire = `c` (A46), aucune autre modification (A46). Un transfert marqué sans consommation est refusé (A49).
+3. Bob transfère : dans **un même lot**, il marque l'autorisation consommée (`u = true`, `mh` = SHA-256 du `mid` — jamais `mid` lui-même, que l'auteur pourrait sinon lire, audit X07 ; Alice ajoute Carol aux lecteurs déclarés de la pièce jointe en autorisant) et dépose le message chez Carol avec `g = gid`. Les règles exigent : Bob est bien `b` (A47), autorisation pas encore utilisée (A45), non expirée (A48), destinataire = `c` (A46), aucune autre modification (A46). Un transfert marqué sans consommation est refusé (A49).
 4. Le téléphone de Carol vérifie la signature d'Alice et l'empreinte avant d'afficher « Partagé avec l'accord de @alice ».
 
 Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autorisation garantit qu'un contenu présenté comme « d'Alice » l'est vraiment, avec son accord ; elle ne peut pas empêcher la recopie (§ 11).
@@ -196,7 +198,7 @@ Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autori
 - `vaults/{vid}` contient seulement l'enveloppe chiffrée du coffre, la liste des membres `m` (nécessaire au contrôle d'accès), le seuil `k` et une version `v`.
 - Ouvrir le coffre : le demandeur sollicite les autres membres ; chacun **approuve sur son téléphone** et renvoie sa part chiffrée ; le coffre est reconstitué en mémoire puis effacé.
 - Règles : lecture par les membres seulement (A52) ; **composition et seuil immuables**. Un membre ne peut ni exclure, ni coopter, ni baisser le seuil (A53, A64, A77). Le départ volontaire est permis (L21). Les versions sont strictement croissantes (A54).
-- Limite : un membre peut remplacer l'enveloppe par du contenu illisible (vandalisme). Le contenu est signé par son auteur et chaque téléphone garde la dernière version valide.
+- ~~Limite : un membre peut remplacer l'enveloppe par du contenu illisible.~~ **Corrigé (audit X09-X11, X15, § 15)** : contenu immuable, créateur `o` déclaré, composition sans doublon, suppression par le créateur seul avec pierre tombale `vtomb/{vid}` (pas de recréation au même identifiant), départ volontaire payant.
 - **Mise en œuvre réelle (Cercles, ouverture en 10 min, parts scellées, défis, partage entre contacts)** : voir `docs/CERCLES.md`.
 
 ---
@@ -209,7 +211,7 @@ Limite : Bob peut toujours recopier le texte dans un message ordinaire. L'autori
    - `blobs/{bid}` et `c/{i}` dont je suis `o` : pas de règle `list` → l'identifiant et le nombre de morceaux sont notés à l'envoi (magasin chiffré local) ; morceaux et en-tête sont supprimés **dans le même lot** (la règle des morceaux lit l'en-tête avant le lot) ;
    - `grants/{gid}` dont je suis `a` ou `b` : identifiants notés à la création / consommation, suppression par identifiant.
    Déclenchement : à chaque déverrouillage (au plus une fois par heure) et par la tâche WorkManager de 15 min (au plus une fois toutes les 6 h). Marge de 10 min après l'échéance contre une horloge de téléphone en avance. Un refus des règles sur une suppression par identifiant signifie que le document n'existe plus : l'entrée est oubliée ; après 5 échecs réseau, idem. Testé : L24, L25 (propriétaire) et A78, A79 (tiers refusés).
-   **Limite** : un document expiré reste stocké (chiffré, illisible car la lecture est refusée) tant qu'aucun de ses propriétaires n'ouvre l'appli ; les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. **Si le projet passe en Blaze**, réactiver le TTL : `firestore.indexes.json` garde la déclaration `ttl: true` sur `exp` (`items`, `blobs`, `c`, `grants`) ; la purge client reste utile en complément.
+   **Limite** : un document expiré reste stocké (chiffré, illisible car la lecture est refusée) tant qu'aucun de ses propriétaires n'ouvre l'appli ; les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. **Le projet est passé en Blaze (23/12/2026)** : `firestore.indexes.json` déclare le TTL sur `exp` pour **tous** les groupes qui expirent (`items`, `blobs`, `c`, `grants`, `msgs`, `d2`-`d5`, `opens`, `parts`, `links` ; § 15) ; les politiques sont à créer dans la console ; la purge client reste utile en complément (le TTL agit « en général sous 24 h » après l'échéance).
 3. **Suppression active** : le destinataire peut supprimer chaque message après lecture ; le compteur `rate.m` est effacé après usage.
 4. **Local** : WorkManager (toutes les 15 min) et chaque ouverture de l'appli effacent les messages de plus de 24 h dans SQLCipher (`DELETE` puis `VACUUM` périodique ; les clés de message du Double Ratchet sont déjà détruites après déchiffrement).
 
@@ -246,6 +248,8 @@ Limite : la liste de sa propre boîte par le destinataire peut encore montrer se
 
 ### 7.2 App Check
 
+> **Depuis le passage en Blaze (budget 1 €, coupure automatique de la facturation)**, App Check imposé est la principale parade contre le déni de service par les lectures (audit AUD-01, résiduel R1 du § 15) : une rafale de lectures ne vide plus un quota gratuit, elle consomme le budget puis **coupe la facturation, donc tout le projet**. Imposer App Check sur Firestore, Authentication et Cloud Functions est une **priorité de mise en production**.
+
 App Check **n'est pas vérifiable dans les règles** : on l'active dans la console (Firestore, Storage, Authentication → « Appliquer »). Les émulateurs ne l'appliquent pas, donc l'attaque « sans App Check » ne peut pas être testée automatiquement : elle figure dans la liste de contrôle de mise en production (§ 10).
 
 Côté appli (déjà en place) : `TesseraApp` installe le fournisseur au démarrage si Firebase est configuré ; `src/release/…/AppCheckInstaller.kt` = **Play Integrity**, `src/debug/…/AppCheckInstaller.kt` = **fournisseur de débogage** (jamais dans l'APK release).
@@ -262,7 +266,7 @@ Limite : un APK installé hors Play Store (ex. l'APK de la branche `apk` signé 
 
 ### 7.3 Quotas anti-spam dans les règles (sans Cloud Functions)
 
-Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/`dn` (fenêtre de 24 h, 600 unités au plus), `m` (étiquette de l'objet payé, 120 caractères au plus). Toute création coûteuse (message, demande, en-tête ou morceau de pièce jointe, autorisation, consommation de prékey, coffre, signalement) doit, **dans le même lot**, incrémenter le compteur de 1 et y inscrire son étiquette exacte (`m:<dest>/<mid>`, `q:…`, `b:…`, `c:…/i`, `g:…`, `k:<uid>/<kid>`, `j:<uid>/<kid>`, `v:…`, `r:…`).
+Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/`dn` (fenêtre de 24 h, 600 unités au plus), `m` (étiquette de l'objet payé, 120 caractères au plus). **Depuis les corrections de l'audit (§ 15), toute écriture répétable paie aussi une unité** : profil et pseudo (`h:`), paquet de clés (`y:`), paquet d'appareil (`y:<uid>/<d>`), réglages de boîte (`a:`), liste d'appareils (`l:`), liaison QR (`L:`), transitions de Cercle (`i:`), départ de coffre (`e:`), ajout de lecteur de pièce jointe (`R:`). Toute création coûteuse (message, demande, en-tête ou morceau de pièce jointe, autorisation, consommation de prékey, coffre, signalement) doit, **dans le même lot**, incrémenter le compteur de 1 et y inscrire son étiquette exacte (`m:<dest>/<mid>`, `q:…`, `b:…`, `c:…/i`, `g:…`, `k:<uid>/<kid>`, `j:<uid>/<kid>`, `v:…`, `r:…`).
 
 - Une seule étiquette par lot ⇒ **un seul objet par unité** (A36, A15).
 - Pas de suppression du compteur, pas de décrément, pas de fenêtre anticipée ou antidatée (A37) ; personne ne peut dépenser le compteur d'un autre (A21, A76).
@@ -350,9 +354,9 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 7. **Téléphone rooté avec outillage avancé** : la détection est au mieux ; StrongBox limite les dégâts.
 8. **Pas de push serveur, pas de TURN** sur Spark : notifications retardées (jusqu'à 15 min appli fermée), appels parfois impossibles derrière certains NAT.
 9. **Pseudo réutilisable** après libération : un nouveau titulaire de `@alice` n'a pas la clé d'Alice. Les contacts sont épinglés par uid et `ik`, jamais par pseudo.
-10. **Purge physique sans TTL** : sur Spark, un document expiré (chiffré, illisible) reste stocké tant qu'aucun propriétaire n'ouvre l'appli (§ 5) ; un compte abandonné laisse ses documents. TTL à réactiver en cas de passage en Blaze.
-11. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les requêtes de liste sont évaluées sans `resource` (nos règles de liste ne dépendent que du chemin, donc c'est équivalent) ; le comptage des accès documents est approximatif.
-12. **Appareils liés** : un voleur du mot de passe ne peut pas ajouter d'appareil qui lise les messages (signature), mais il peut supprimer la liste ou les paquets d'appareils (déni de service) ; la révocation ne déconnecte pas la session Firebase de l'appareil révoqué : changer le mot de passe. Pas d'historique sur un nouvel appareil (choix).
+10. **Purge physique** : depuis Blaze, TTL déclaré pour toutes les collections qui expirent (§ 5, § 15) ; tant que les politiques ne sont pas créées dans la console, un document expiré (chiffré, illisible) reste stocké jusqu'à la purge par son propriétaire.
+11. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les règles de liste qui portent sur `resource` (messages de Cercle, parts) sont évaluées sur le document « pire cas » permis par les contraintes `where` de la requête (comme la preuve de Firestore, en plus simple) ; le comptage des accès documents est approximatif.
+12. **Appareils liés** : un voleur du mot de passe ne peut pas ajouter d'appareil qui lise les messages (signature), mais il peut supprimer la liste ou les paquets d'appareils (déni de service) ; il ne peut plus **rejouer une ancienne liste** (plancher `devv`, § 15). La révocation ne déconnecte pas la session Firebase de l'appareil révoqué : changer le mot de passe, ou (compte Google) appeler la fonction `revoquerSessions` (`functions/`, à déployer depuis Cloud Shell). Pas d'historique sur un nouvel appareil (choix).
 13. **Preuves de signalement déclaratives** : sans serveur, impossible de prouver qu'un message cité a vraiment été envoyé par la personne signalée (§ 14).
 
 ---
@@ -478,3 +482,26 @@ Détails et procédures : `docs/MODERATION.md`.
 - `reports/{rid}` : illisible et immuable pour tous les clients ; **plafond 10 / 24 h** par compte (`rcap/{uid}`) en plus du quota ; option « bloquer aussi ».
 - **Conservation 12 mois**, purge par le client de modération (`tools/moderation/purger_signalements.py`, compte de service hors de l'appli).
 - Limite : preuves déclaratives (pas de signature serveur des messages) ; la clé d'identité épinglée de la personne signalée est jointe pour relier les preuves à son compte.
+
+---
+
+## 15. Corrections serveur de l'audit du 22/12/2026 (branche `feat/fix-serveur`)
+
+Rapport : `docs/audit/RAPPORT-AUDIT-2026-12-22.md` (section « Suivi des corrections serveur »). Batteries : `firebase/tests/attaques-audit.test.js` (X01-X21) et `firebase/tests/attaques-fixserveur.test.js` (CS01-CS15).
+
+| Constat | Correction dans `firestore.rules` | Client |
+|---|---|---|
+| AUD-01 écritures gratuites (X02, X04, X05) | Unité de quota exigée pour profil/pseudo, clés, paquet d'appareil, boîte, liste d'appareils, liaison, transitions de Cercle, départ de coffre, ajout de lecteur ; l'étiquette du compteur ne s'efface qu'une fois ; une « nouvelle fenêtre » (n = 1) n'est acceptée que si le compteur est réécrit dans le lot | `withQuota` partout (`FirebaseTransport`, `FirebaseDeviceTransport`, `FirebaseCircleBackend`) |
+| AUD-01 lectures (X03), AUD-15 (X18) | Pièces jointes : lecteurs déclarés `r` (SHA-256(uid + "/" + bid)) ; en-tête lisible par le propriétaire seul | `uploadBlob(…, readers)` ; `downloadBlob` lit `n` dans le morceau 0 ; l'auteur ajoute le destinataire final d'un partage (`addBlobReader`) |
+| AUD-01 (X06) | Prékeys : `get` réservé au titulaire (liste à 1 pour les autres) | inchangé (déjà par liste) |
+| AUD-02 (X13) | `devv/{uid}.v` : plancher non supprimable, ne recule jamais, égal à la liste ; recréer `devs` exige v = plancher + 1 ; supprimer `devs` exige que le plancher retienne sa version | `putList` écrit `devv` ; `DeviceManager` part de max(liste, plancher) ; suppression du compte conforme |
+| AUD-05 (X07, X08) | Autorisation consommée avec `mh` = SHA-256(mid), jamais `mid` | `consumeGrant`, `sendForwarded`, `ShareService.onForward` comparent `mh` |
+| AUD-06 (X09-X11, X15) | Coffre : créateur `o`, sans doublon, contenu immuable, suppression par le créateur avec pierre tombale `vtomb/{vid}` | `createVault` (o), `deleteVault` (pierre tombale) |
+| AUD-07 (X12, X19, X20) | Liste des messages de Cercle bornée (`at > maintenant - 24 h` prouvé par la requête) ; parts lisibles et listables seulement si déposées après l'ouverture courante, `exp` = celui de l'ouverture ; `exp` obligatoire sur `links` ; TTL déclaré pour `d2`-`d5`, `opens`, `parts`, `links` | requêtes `whereGreaterThan("at", …)` (marge 15 min), `parts` bornées à l'ouverture, `exp` écrit ; purge des messages de Cercle confiée au TTL |
+| AUD-11 (X01) | Indice de morceau canonique `^(0\|[1-9][0-9]?)$` | — |
+| AUD-18 (X14) | Retrait : `env` doit être des octets vides | — |
+
+**Politiques TTL à créer dans la console** (Firestore → TTL, champ `exp` partout) : `items`, `blobs`, `c`, `grants`, `msgs`, `d2`, `d3`, `d4`, `d5`, `opens`, `parts`, `links`.
+
+**Résiduels** (détail et justification dans le rapport d'audit) : lectures répétées par un lecteur légitime ou par le propriétaire (R1 : App Check + budget + coupure) ; liste d'appareils et paquets d'appareils lisibles par tout compte vérifié (X16, X17) ; composition visible par l'invité (X21) ; prékeys du titulaire supprimables puis recréables (boucle d'écritures bornée par App Check) ; session d'un appareil révoqué valable jusqu'à la révocation des jetons (`functions/` : `revoquerSessions`) ; comptes multiples (Sybil).
+

@@ -42,9 +42,11 @@ async function rateOp(uid, tag, morceaux = 0, over = {}) {
   }
   return { op: 'set', path: `rate/${uid}`, data: Object.assign(data, over) };
 }
-const entete = (o, n) => ({ o: o.uid, n, at: NOW, exp: T.in(23.5 * H) });
+// r : lecteurs déclarés, SHA-256(uid + '/' + bid) (audit X03) ; ici, Bob.
+const lecteur = (uid, bid) => Bhex(crypto.createHash('sha256').update(`${uid}/${bid}`, 'utf8').digest('hex'));
+const entete = (o, n, bid = 'x') => ({ o: o.uid, n, r: [lecteur(Bo.uid, bid)], at: NOW, exp: T.in(23.5 * H) });
 async function enTete(user, n, { bid = idAlea(), morceaux = n, over = {} } = {}) {
-  const r = await h.batch(user, [{ op: 'set', path: `blobs/${bid}`, data: entete(user, n) }, await rateOp(user.uid, `b:${bid}`, morceaux, over)]);
+  const r = await h.batch(user, [{ op: 'set', path: `blobs/${bid}`, data: entete(user, n, bid) }, await rateOp(user.uid, `b:${bid}`, morceaux, over)]);
   return Object.assign(r, { bid });
 }
 async function morceau(user, bid, i) {

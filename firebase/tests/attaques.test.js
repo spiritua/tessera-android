@@ -18,6 +18,9 @@ const ANON = { uid: 'anon000001', provider: 'anonymous', verified: false };
 const TEL = { uid: 'tel0000001', provider: 'phone' };
 
 const sha = (b) => Bhex(crypto.createHash('sha256').update(Buffer.from(b.u8)).digest('hex'));
+const shaTxt = (t) => Bhex(crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex'));
+// Lecteur déclaré d'une pièce jointe : SHA-256(uid + '/' + bid).
+const lecteur = (uid, bid) => shaTxt(`${uid}/${bid}`);
 const rnd = (n) => Bhex(crypto.randomBytes(n).toString('hex'));
 const idAlea = () => crypto.randomBytes(16).toString('base64url');
 const ms = (v) => (v && v.ms !== undefined ? v.ms : v.toMillis());
@@ -86,17 +89,18 @@ describe('Usages légitimes (doivent PASSER)', () => {
     await ok(h.batch(C, [
       { op: 'set', path: `users/${C.uid}`, data: { handle: 'carol', age15: true, createdAt: NOW } },
       { op: 'set', path: 'handles/carol', data: { uid: C.uid } },
+      await rateOp(C.uid, `h:${C.uid}`),
     ]), 'inscription');
   });
   it('L02 publication du paquet de clés', async () => {
     await h.batch(A, [{ op: 'delete', path: `keys/${A.uid}` }]);
-    await ok(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet() }]), 'publication clés');
+    await ok(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet() }, await rateOp(A.uid, `y:${A.uid}`)]), 'publication clés');
   });
   it('L03 rotation de la prékey signée (même identité)', async () => {
-    await ok(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { spk: B(33, 8), spkId: 8, spkSig: B(64, 8) } }]), 'rotation spk');
+    await ok(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { spk: B(33, 8), spkId: 8, spkSig: B(64, 8) } }, await rateOp(A.uid, `y:${A.uid}`)]), 'rotation spk');
   });
   it('L04 changement de clé d\'identité avec horodatage serveur (alerte contacts)', async () => {
-    await ok(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66), ikAt: NOW } }]), 'nouvelle ik');
+    await ok(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66), ikAt: NOW } }, await rateOp(A.uid, `y:${A.uid}`)]), 'nouvelle ik');
   });
   it('L05 dépôt de prékeys à usage unique', async () => {
     await ok(h.batch(A, [
@@ -106,14 +110,15 @@ describe('Usages légitimes (doivent PASSER)', () => {
   });
   it('L06 consommation d\'une prékey d\'autrui contre une unité', async () => {
     await ok(h.list(A, `keys/${Bo.uid}/otpk`, { limit: 1 }), 'liste 1 prékey');
-    await ok(h.get(A, `keys/${Bo.uid}/otpk/1`), 'lecture prékey');
+    await ko(h.get(A, `keys/${Bo.uid}/otpk/1`), 'lecture unitaire de la prékey d\'autrui (audit X06 : liste à 1 seulement)');
+    await ok(h.get(Bo, `keys/${Bo.uid}/otpk/1`), 'lecture de sa propre prékey');
     await ok(h.batch(A, [{ op: 'delete', path: `keys/${Bo.uid}/otpk/1` }, await rateOp(A.uid, `k:${Bo.uid}/1`)]), 'consommation');
   });
   it('L07 réglages de boîte et bascule du statut « lu »', async () => {
     await h.batch(C, [{ op: 'delete', path: `mail/${C.uid}` }]);
-    await ok(h.batch(C, [{ op: 'set', path: `mail/${C.uid}`, data: { akh: sha(AK[C.uid]), rv: false, rvAt: NOW } }]), 'création boîte');
-    await ok(h.batch(C, [{ op: 'update', path: `mail/${C.uid}`, data: { rv: true, rvAt: NOW } }]), 'bascule lu');
-    await ok(h.batch(C, [{ op: 'update', path: `mail/${C.uid}`, data: { akh: sha(rnd(32)) } }]), 'rotation clé d\'accès (blocage)');
+    await ok(h.batch(C, [{ op: 'set', path: `mail/${C.uid}`, data: { akh: sha(AK[C.uid]), rv: false, rvAt: NOW } }, await rateOp(C.uid, `a:${C.uid}`)]), 'création boîte');
+    await ok(h.batch(C, [{ op: 'update', path: `mail/${C.uid}`, data: { rv: true, rvAt: NOW } }, await rateOp(C.uid, `a:${C.uid}`)]), 'bascule lu');
+    await ok(h.batch(C, [{ op: 'update', path: `mail/${C.uid}`, data: { akh: sha(rnd(32)) } }, await rateOp(C.uid, `a:${C.uid}`)]), 'rotation clé d\'accès (blocage)');
   });
   it('L08 envoi d\'un message scellé', async () => { await ok(envoyer(A, Bo.uid), 'envoi'); });
   it('L09 le destinataire liste, lit et ouvre', async () => {
@@ -151,22 +156,25 @@ describe('Usages légitimes (doivent PASSER)', () => {
   });
   it('L14 pièce jointe chiffrée découpée (Firestore)', async () => {
     const bid = idAlea();
-    await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}`, data: { o: A.uid, n: 2, at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, `b:${bid}`, 2)]), 'en-tête');
+    await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}`, data: { o: A.uid, n: 2, r: [lecteur(Bo.uid, bid)], at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, `b:${bid}`, 2)]), 'en-tête');
     const ent = await h.raw(`blobs/${bid}`);
     await ok(h.batch(A, [{ op: 'set', path: `blobs/${bid}/c/0`, data: { d: B(262144), at: NOW, exp: ent.exp } }, await rateOp(A.uid, `c:${bid}/0`)]), 'morceau 0');
-    await ok(h.get(Bo, `blobs/${bid}/c/0`), 'lecture morceau');
+    await ok(h.get(Bo, `blobs/${bid}/c/0`), 'lecture morceau par le destinataire déclaré');
+    await ok(h.get(A, `blobs/${bid}/c/0`), 'lecture morceau par le propriétaire');
+    await ok(h.get(A, `blobs/${bid}`), 'en-tête lu par son propriétaire');
   });
   it('L15 partage avec consentement : autorisation puis transfert unique', async () => {
     const gid = idAlea(), mid = idAlea();
     await ok(h.batch(A, [{ op: 'set', path: `grants/${gid}`, data: { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: NOW, exp: T.in(10 * MIN - 5000), u: false } }, await rateOp(A.uid, `g:${gid}`)]), 'autorisation');
     await h.seed(`grants/${gid}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(MIN), exp: T.in(9 * MIN), u: false });
-    await ok(envoyer(Bo, C.uid, { mid, over: { g: gid }, extraOps: [{ op: 'update', path: `grants/${gid}`, data: { u: true, mid } }] }), 'transfert');
+    await ok(envoyer(Bo, C.uid, { mid, over: { g: gid }, extraOps: [{ op: 'update', path: `grants/${gid}`, data: { u: true, mh: shaTxt(mid) } }] }), 'transfert');
   });
-  it('L16 coffre de Cercle : création et mise à jour par un membre', async () => {
+  it('L16 coffre de Cercle : création, contenu immuable, suppression par le créateur (pierre tombale)', async () => {
     const vid = idAlea();
     const m = [A.uid, Bo.uid, C.uid, E.uid, 'dave000001'];
-    await ok(h.batch(A, [{ op: 'set', path: `vaults/${vid}`, data: { m, k: 3, env: B(4096), v: 1, at: NOW } }, await rateOp(A.uid, `v:${vid}`)]), 'création coffre');
-    await ok(h.batch(Bo, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(4096, 2), v: 2, at: NOW } }]), 'mise à jour');
+    await ok(h.batch(A, [{ op: 'set', path: `vaults/${vid}`, data: { o: A.uid, m, k: 3, env: B(4096), v: 1, at: NOW } }, await rateOp(A.uid, `v:${vid}`)]), 'création coffre');
+    await ko(h.batch(Bo, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(4096, 2), v: 2, at: NOW } }, await rateOp(Bo.uid, `e:${vid}`)]), 'contenu immuable (audit X10)');
+    await ok(h.batch(A, [{ op: 'delete', path: `vaults/${vid}` }, { op: 'set', path: `vtomb/${vid}`, data: { at: NOW } }]), 'suppression par le créateur');
   });
   it('L17 signalement', async () => {
     const rid = idAlea();
@@ -184,12 +192,13 @@ describe('Usages légitimes (doivent PASSER)', () => {
       { op: 'update', path: `users/${A.uid}`, data: { handle: 'alice_2' } },
       { op: 'set', path: 'handles/alice_2', data: { uid: A.uid } },
       { op: 'delete', path: 'handles/alice' },
+      await rateOp(A.uid, `h:${A.uid}`),
     ]), 'changement pseudo');
   });
   it('L21 départ volontaire d\'un Cercle', async () => {
     const vid = idAlea();
-    await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, 'dave000001'], k: 3, env: B(4096), v: 3, at: T.ago(H) });
-    await ok(h.batch(Bo, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, C.uid, 'dave000001'] } }]), 'départ');
+    await h.seed(`vaults/${vid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid, 'dave000001'], k: 3, env: B(4096), v: 3, at: T.ago(H) });
+    await ok(h.batch(Bo, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, C.uid, 'dave000001'] } }, await rateOp(Bo.uid, `e:${vid}`)]), 'départ');
   });
   it('L22 suppression de compte : profil + pseudo + clés + boîte', async () => {
     await ok(h.batch(E, [
@@ -225,7 +234,7 @@ describe('Usages légitimes (doivent PASSER)', () => {
     ]), 'purge du blob');
     assert.equal(await h.raw(`blobs/${bid}/c/1`), undefined);
     const g1 = idAlea(), g2 = idAlea();
-    for (const g of [g1, g2]) await h.seed(`grants/${g}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(H), exp: T.ago(50 * MIN), u: g === g2, ...(g === g2 ? { mid: idAlea() } : {}) });
+    for (const g of [g1, g2]) await h.seed(`grants/${g}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(H), exp: T.ago(50 * MIN), u: g === g2, ...(g === g2 ? { mh: rnd(32) } : {}) });
     await ok(h.batch(A, [{ op: 'delete', path: `grants/${g1}` }]), 'auteur');
     await ok(h.batch(Bo, [{ op: 'delete', path: `grants/${g2}` }]), 'bénéficiaire');
   });
@@ -259,6 +268,7 @@ describe('Attaques : comptes et identité (doivent ÉCHOUER)', () => {
       { op: 'update', path: `users/${E.uid}`, data: { handle: 'alice' } },
       { op: 'set', path: 'handles/alice', data: { uid: E.uid } },
       { op: 'delete', path: 'handles/eve' },
+      await rateOp(E.uid, `h:${E.uid}`),
     ]), 'A07');
   });
   it('A08 supprimer le pseudo d\'autrui pour le libérer', async () => { await ko(h.batch(E, [{ op: 'delete', path: 'handles/alice' }]), 'A08'); });
@@ -266,6 +276,7 @@ describe('Attaques : comptes et identité (doivent ÉCHOUER)', () => {
     await ko(h.batch(E, [
       { op: 'update', path: `users/${E.uid}`, data: { handle: 'eve_bis' } },
       { op: 'set', path: 'handles/eve_bis', data: { uid: E.uid } },
+      await rateOp(E.uid, `h:${E.uid}`),
     ]), 'A09');
     await ko(h.batch(E, [{ op: 'set', path: 'handles/squat_1', data: { uid: E.uid } }]), 'A09 sans profil');
   });
@@ -275,6 +286,7 @@ describe('Attaques : comptes et identité (doivent ÉCHOUER)', () => {
         { op: 'update', path: `users/${E.uid}`, data: { handle: bad } },
         { op: 'set', path: `handles/${encodeURIComponent(bad)}`, data: { uid: E.uid } },
         { op: 'delete', path: 'handles/eve' },
+        await rateOp(E.uid, `h:${E.uid}`),
       ]), `A10 « ${bad} »`);
     }
   });
@@ -283,23 +295,24 @@ describe('Attaques : comptes et identité (doivent ÉCHOUER)', () => {
     await ko(h.batch(C, [
       { op: 'set', path: `users/${C.uid}`, data: { handle: 'carol', age15: false, createdAt: NOW } },
       { op: 'set', path: 'handles/carol', data: { uid: C.uid } },
+      await rateOp(C.uid, `h:${C.uid}`),
     ]), 'A11');
   });
   it('A12 substitution de clé : écraser le paquet d\'autrui', async () => {
-    await ko(h.batch(E, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ ik: B(33, 66) }) }]), 'A12 set');
-    await ko(h.batch(E, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66), ikAt: NOW } }]), 'A12 update');
+    await ko(h.batch(E, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ ik: B(33, 66) }) }, await rateOp(E.uid, `y:${A.uid}`)]), 'A12 set');
+    await ko(h.batch(E, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66), ikAt: NOW } }, await rateOp(E.uid, `y:${A.uid}`)]), 'A12 update');
     await ko(h.batch(E, [{ op: 'delete', path: `keys/${A.uid}` }]), 'A12 delete');
   });
   it('A13 changer de clé d\'identité en silence (sans ikAt serveur)', async () => {
-    await ko(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66) } }]), 'A13 sans ikAt');
-    await ko(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66), ikAt: T.ago(30 * 24 * H) } }]), 'A13 ikAt antidaté');
+    await ko(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66) } }, await rateOp(A.uid, `y:${A.uid}`)]), 'A13 sans ikAt');
+    await ko(h.batch(A, [{ op: 'update', path: `keys/${A.uid}`, data: { ik: B(33, 66), ikAt: T.ago(30 * 24 * H) } }, await rateOp(A.uid, `y:${A.uid}`)]), 'A13 ikAt antidaté');
   });
   it('A14 clés mal formées (taille, type, champ en trop)', async () => {
     await h.batch(A, [{ op: 'delete', path: `keys/${A.uid}` }]);
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ ik: B(32) }) }]), 'A14 taille');
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ ik: 'AAAA' }) }]), 'A14 type');
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ admin: true }) }]), 'A14 champ');
-    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ reg: 1.5 }) }]), 'A14 flottant');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ ik: B(32) }) }, await rateOp(A.uid, `y:${A.uid}`)]), 'A14 taille');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ ik: 'AAAA' }) }, await rateOp(A.uid, `y:${A.uid}`)]), 'A14 type');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ admin: true }) }, await rateOp(A.uid, `y:${A.uid}`)]), 'A14 champ');
+    await ko(h.batch(A, [{ op: 'set', path: `keys/${A.uid}`, data: paquet({ reg: 1.5 }) }, await rateOp(A.uid, `y:${A.uid}`)]), 'A14 flottant');
   });
   it('A15 vider les prékeys d\'autrui (sans unité ou 2 pour 1 unité)', async () => {
     await ko(h.batch(E, [{ op: 'delete', path: `keys/${Bo.uid}/otpk/1` }]), 'A15 sans unité');
@@ -384,9 +397,9 @@ describe('Attaques : messagerie (doivent ÉCHOUER)', () => {
   it('A32 réactiver le « lu » juste avant de retirer', async () => {
     const m = await semerMessage(Bo.uid, { age: 2 * MIN });
     await h.seed(`mail/${A.uid}`, { akh: sha(AK[A.uid]), rv: false, rvAt: T.ago(24 * H) });
-    await ok(h.batch(A, [{ op: 'update', path: `mail/${A.uid}`, data: { rv: true, rvAt: NOW } }]), 'bascule');
+    await ok(h.batch(A, [{ op: 'update', path: `mail/${A.uid}`, data: { rv: true, rvAt: NOW } }, await rateOp(A.uid, `a:${A.uid}`)]), 'bascule');
     await ko(h.batch(A, [{ op: 'update', path: `mail/${Bo.uid}/items/${m.mid}`, data: { st: 'r', rr: m.r, env: B(0) } }]), 'A32');
-    await ko(h.batch(A, [{ op: 'update', path: `mail/${A.uid}`, data: { rv: false, rvAt: T.ago(48 * H) } }]), 'A32 rvAt antidaté');
+    await ko(h.batch(A, [{ op: 'update', path: `mail/${A.uid}`, data: { rv: false, rvAt: T.ago(48 * H) } }, await rateOp(A.uid, `a:${A.uid}`)]), 'A32 rvAt antidaté');
   });
   it('A33 lire un message expiré (TTL pas encore passé)', async () => {
     const m = await semerMessage(Bo.uid, { age: 25 * H });
@@ -436,7 +449,7 @@ describe('Attaques : messagerie (doivent ÉCHOUER)', () => {
 describe('Attaques : pièces jointes (doivent ÉCHOUER)', () => {
   async function blob(owner = A, age = 0) {
     const bid = idAlea();
-    await h.seed(`blobs/${bid}`, { o: owner.uid, n: 2, at: T.ago(age), exp: T.in(23 * H - age) });
+    await h.seed(`blobs/${bid}`, { o: owner.uid, n: 2, r: [lecteur(Bo.uid, bid)], at: T.ago(age), exp: T.in(23 * H - age) });
     return bid;
   }
   it('A40 lire un morceau expiré', async () => {
@@ -449,7 +462,7 @@ describe('Attaques : pièces jointes (doivent ÉCHOUER)', () => {
     const bid = await blob(); const ent = await h.raw(`blobs/${bid}`);
     await ko(h.batch(A, [{ op: 'set', path: `blobs/${bid}/c/0`, data: { d: B(300000), at: NOW, exp: ent.exp } }, await rateOp(A.uid, `c:${bid}/0`)]), 'A41 300 ko');
     await ko(h.batch(A, [{ op: 'set', path: `blobs/${bid}/c/0`, data: { d: B(1000), at: NOW, exp: ent.exp } }, await rateOp(A.uid, `c:${bid}/0`)]), 'A41 1 ko');
-    await ko(h.batch(A, [{ op: 'set', path: `blobs/${idAlea()}`, data: { o: A.uid, n: 5000, at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, 'b:x')]), 'A41 en-tête 5000 morceaux');
+    await ko(h.batch(A, [{ op: 'set', path: `blobs/${idAlea()}`, data: { o: A.uid, n: 5000, r: [lecteur(Bo.uid, 'x')], at: NOW, exp: T.in(23.5 * H) } }, await rateOp(A.uid, 'b:x')]), 'A41 en-tête 5000 morceaux');
   });
   it('A42 écrire un morceau dans la pièce jointe d\'autrui', async () => {
     const bid = await blob(A); const ent = await h.raw(`blobs/${bid}`);
@@ -473,11 +486,11 @@ describe('Attaques : partage avec consentement (doivent ÉCHOUER)', () => {
     await h.seed(`grants/${gid}`, Object.assign({ a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(MIN), exp: T.in(9 * MIN), u: false }, over));
     return gid;
   }
-  const transfert = (from, to, gid, mid = idAlea()) => envoyer(from, to, { mid, over: { g: gid }, extraOps: [{ op: 'update', path: `grants/${gid}`, data: { u: true, mid } }] });
+  const transfert = (from, to, gid, mid = idAlea()) => envoyer(from, to, { mid, over: { g: gid }, extraOps: [{ op: 'update', path: `grants/${gid}`, data: { u: true, mh: shaTxt(mid) } }] });
   it('A45 rejouer une autorisation déjà utilisée', async () => {
-    const gid = await grant({ u: true, mid: idAlea() });
+    const gid = await grant({ u: true, mh: rnd(32) });
     await ko(transfert(Bo, C.uid, gid), 'A45');
-    await ko(h.batch(Bo, [{ op: 'update', path: `grants/${gid}`, data: { u: true, mid: idAlea() } }]), 'A45 reconsommer');
+    await ko(h.batch(Bo, [{ op: 'update', path: `grants/${gid}`, data: { u: true, mh: rnd(32) } }]), 'A45 reconsommer');
   });
   it('A46 élargir une autorisation (autre destinataire, autre contenu, plus long)', async () => {
     const gid = await grant();
@@ -485,7 +498,7 @@ describe('Attaques : partage avec consentement (doivent ÉCHOUER)', () => {
     await ko(h.batch(Bo, [{ op: 'update', path: `grants/${gid}`, data: { fp: B(32, 1) } }]), 'A46 empreinte');
     await ko(h.batch(Bo, [{ op: 'update', path: `grants/${gid}`, data: { exp: T.in(30 * 24 * H) } }]), 'A46 durée');
     await ko(transfert(Bo, E.uid, gid), 'A46 transfert vers un autre');
-    await ko(h.batch(Bo, [{ op: 'update', path: `grants/${gid}`, data: { u: true, mid: idAlea(), c: E.uid, exp: T.in(30 * 24 * H) } }]), 'A46 élargir en consommant');
+    await ko(h.batch(Bo, [{ op: 'update', path: `grants/${gid}`, data: { u: true, mh: rnd(32), c: E.uid, exp: T.in(30 * 24 * H) } }]), 'A46 élargir en consommant');
   });
   it('A47 utiliser l\'autorisation destinée à un autre', async () => {
     const gid = await grant();
@@ -520,12 +533,12 @@ describe('Attaques : coffres, signalements, Storage (doivent ÉCHOUER)', () => {
   it('A52 lire le coffre d\'un Cercle dont on n\'est pas membre', async () => { await ko(h.get(E, `vaults/${await coffre()}`), 'A52'); });
   it('A53 s\'ajouter soi-même à un Cercle', async () => {
     const vid = await coffre();
-    await ko(h.batch(E, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid], v: 4, at: NOW } }]), 'A53');
+    await ko(h.batch(E, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid], v: 4, at: NOW } }, await rateOp(E.uid, `e:${vid}`)]), 'A53');
   });
   it('A54 retour arrière de version / seuil abaissé à 1', async () => {
     const vid = await coffre();
-    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(4096, 9), v: 2, at: NOW } }]), 'A54 version');
-    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { k: 1, v: 4, at: NOW } }]), 'A54 seuil 1');
+    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(4096, 9), v: 2, at: NOW } }, await rateOp(A.uid, `e:${vid}`)]), 'A54 version');
+    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { k: 1, v: 4, at: NOW } }, await rateOp(A.uid, `e:${vid}`)]), 'A54 seuil 1');
   });
   it('A55 lire les signalements', async () => {
     await h.seed('reports/rrrrrrrrrrrrrrrrrrrrrr', { by: Bo.uid, t: E.uid, r: 'spam', at: T.ago(H) });
@@ -580,8 +593,8 @@ describe('Attaques trouvées par revue manuelle des règles v1 (doivent ÉCHOUER
   it('A64 membre malveillant : exclure les autres, ajouter des complices, changer le seuil', async () => {
     const vid = idAlea();
     await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, 'dave000001', 'fred000001'], k: 3, env: B(4096), v: 3, at: T.ago(H) });
-    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, E.uid, 'sybil00001'], v: 4, at: NOW } }]), 'A64 exclusion');
-    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { k: 2, v: 4, at: NOW } }]), 'A64 seuil');
+    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { m: [A.uid, E.uid, 'sybil00001'], v: 4, at: NOW } }, await rateOp(A.uid, `e:${vid}`)]), 'A64 exclusion');
+    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { k: 2, v: 4, at: NOW } }, await rateOp(A.uid, `e:${vid}`)]), 'A64 seuil');
   });
   it('A65 épuiser le quota journalier du projet Spark (601e unité en 24 h)', async () => {
     await h.seed(`rate/${E.uid}`, { ws: T.ago(11 * MIN), n: 60, ds: T.ago(5 * H), dn: 600, m: '' });
@@ -616,7 +629,7 @@ describe('Attaques du 3e tour (contre les règles v2, doivent ÉCHOUER)', () => 
   it('A72 consommer l\'autorisation d\'autrui pour la « brûler »', async () => {
     const gid = idAlea();
     await h.seed(`grants/${gid}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(MIN), exp: T.in(9 * MIN), u: false });
-    await ko(h.batch(E, [{ op: 'update', path: `grants/${gid}`, data: { u: true, mid: idAlea() } }]), 'A72');
+    await ko(h.batch(E, [{ op: 'update', path: `grants/${gid}`, data: { u: true, mh: rnd(32) } }]), 'A72');
   });
   it('A73 l\'expéditeur restaure un message retiré', async () => {
     const m = await semerMessage(Bo.uid, { st: 'r' });

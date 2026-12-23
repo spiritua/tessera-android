@@ -19,6 +19,9 @@ const idAlea = () => crypto.randomBytes(16).toString('base64url');
 const ms = (v) => (v && v.ms !== undefined ? v.ms : v.toMillis());
 const AK = { [A.uid]: rnd(32), [Bo.uid]: rnd(32), [C.uid]: rnd(32), [D.uid]: rnd(32), [E.uid]: rnd(32), [F.uid]: rnd(32) };
 
+/** Contrainte de liste des messages de Cercle (règle : at > maintenant - 24 h), comme le client. */
+const vivants = () => [['at', '>', T.ago(23.75 * H)]];
+const shaTxt = (t) => Bhex(crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex'));
 const ok = async (p, msg) => { const r = await p; assert.ok(r.ok, `${msg} — attendu AUTORISÉ, refusé : ${r.why}`); };
 const ko = async (p, msg) => { const r = await p; assert.ok(!r.ok, `${msg} — attendu REFUSÉ, mais AUTORISÉ`); };
 
@@ -61,7 +64,7 @@ async function semerMsg(cid, r, { age = MIN } = {}) {
 }
 async function coffre(m = [A.uid, Bo.uid, C.uid, D.uid, E.uid]) {
   const vid = idAlea();
-  await h.seed(`vaults/${vid}`, { m, k: 3, env: B(4096), v: 1, at: T.ago(H) });
+  await h.seed(`vaults/${vid}`, { o: m[0], m, k: 3, env: B(4096), v: 1, at: T.ago(H) });
   return vid;
 }
 async function ouverture(vid, by = A.uid, { exp = T.in(9 * MIN), at = T.ago(MIN) } = {}) {
@@ -69,8 +72,12 @@ async function ouverture(vid, by = A.uid, { exp = T.in(9 * MIN), at = T.ago(MIN)
   await h.seed(`vaults/${vid}/opens/${oid}`, { by, at, exp });
   return oid;
 }
-const part = (user, vid, oid, uid = user.uid, env = B(4096)) =>
-  h.batch(user, [{ op: 'set', path: `vaults/${vid}/opens/${oid}/parts/${uid}`, data: { env, at: NOW } }]);
+const part = async (user, vid, oid, uid = user.uid, env = B(4096)) => {
+  const o = await h.raw(`vaults/${vid}/opens/${oid}`);
+  return h.batch(user, [{ op: 'set', path: `vaults/${vid}/opens/${oid}/parts/${uid}`, data: { env, at: NOW, exp: o ? o.exp : T.in(9 * MIN) } }]);
+};
+/** Liste des parts : bornée par l'heure de création de l'ouverture (at ≥ ouverture.at), comme le client. */
+const depuis = async (vid, oid) => { const o = await h.raw(`vaults/${vid}/opens/${oid}`); return [['at', '>=', o.at]]; };
 
 async function grant(over = {}) {
   const gid = idAlea();
@@ -82,7 +89,7 @@ async function transfert(from, to, gid, { mid = idAlea(), consumeMid = mid, extr
   const r = rnd(32);
   return h.batch(from, [
     { op: 'set', path: `mail/${to}/items/${mid}`, data: { env: B(1024), ak: AK[to], rh: sha(r), at: NOW, exp: T.in(23.5 * H), st: 's', g: gid } },
-    { op: 'update', path: `grants/${gid}`, data: { u: true, mid: consumeMid } },
+    { op: 'update', path: `grants/${gid}`, data: { u: true, mh: shaTxt(consumeMid) } },
     await rateOp(from.uid, `m:${to}/${mid}`),
     ...extra,
   ]);
@@ -103,26 +110,26 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
   });
   it('LC02 un invité accepte, un autre décline', async () => {
     const cid = await cercle({ m: [A.uid], inv: [Bo.uid, C.uid] });
-    await ok(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid], inv: [C.uid] } }]), 'acceptation');
-    await ok(h.batch(C, [{ op: 'update', path: `circles/${cid}`, data: { inv: [] } }]), 'refus');
+    await ok(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid], inv: [C.uid] } }, await rateOp(Bo.uid, `i:${cid}`)]), 'acceptation');
+    await ok(h.batch(C, [{ op: 'update', path: `circles/${cid}`, data: { inv: [] } }, await rateOp(C.uid, `i:${cid}`)]), 'refus');
   });
   it('LC03 message de Cercle : un exemplaire scellé par membre, lu par les membres', async () => {
     const cid = await cercle();
     const mid = idAlea();
     await ok(ecrire(Bo, cid, [A.uid, Bo.uid, C.uid], { mid }), 'envoi');
-    await ok(h.list(C, `circles/${cid}/msgs`, { limit: 200 }), 'liste');
+    await ok(h.list(C, `circles/${cid}/msgs`, { limit: 200, where: vivants() }), 'liste');
     await ok(h.get(A, `circles/${cid}/msgs/${mid}`), 'lecture');
     await ok(ecrire(A, cid, [A.uid, Bo.uid, C.uid], { s: 4096 }), 'palier 4 Kio');
   });
   it('LC04 départ volontaire ; le responsable passe la main puis part', async () => {
     const cid = await cercle({ m: [A.uid, Bo.uid, C.uid, D.uid], inv: [] });
-    await ok(h.batch(C, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, D.uid] } }]), 'départ de Carol');
-    await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, D.uid], o: Bo.uid } }]), 'le responsable part');
+    await ok(h.batch(C, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, D.uid] } }, await rateOp(C.uid, `i:${cid}`)]), 'départ de Carol');
+    await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, D.uid], o: Bo.uid } }, await rateOp(A.uid, `i:${cid}`)]), 'le responsable part');
   });
   it('LC05 le responsable invite (8 au plus) et exclut', async () => {
     const cid = await cercle({ m: [A.uid, Bo.uid, C.uid], inv: [] });
-    await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid, F.uid, 'gina000001', 'hugo000001'] } }]), 'invitations');
-    await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, C.uid] } }]), 'exclusion de Bob');
+    await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid, F.uid, 'gina000001', 'hugo000001'] } }, await rateOp(A.uid, `i:${cid}`)]), 'invitations');
+    await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, C.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'exclusion de Bob');
   });
   it('LC06 purge : message expiré supprimé par un membre ; dissolution par le responsable', async () => {
     const cid = await cercle();
@@ -140,7 +147,7 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
     await ok(h.get(Bo, `vaults/${vid}/opens/${oid}`), 'les membres voient la demande');
     await ok(part(Bo, vid, oid), 'part de Bob');
     await ok(part(C, vid, oid), 'part de Carol');
-    await ok(h.list(A, `vaults/${vid}/opens/${oid}/parts`, { limit: 12 }), 'liste des parts');
+    await ok(h.list(A, `vaults/${vid}/opens/${oid}/parts`, { limit: 12, where: await depuis(vid, oid) }), 'liste des parts');
     await ok(h.get(A, `vaults/${vid}/opens/${oid}/parts/${Bo.uid}`), 'lecture d\'une part');
     await ok(h.batch(A, [
       { op: 'delete', path: `vaults/${vid}/opens/${oid}/parts/${Bo.uid}` },
@@ -155,7 +162,8 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
     const r = await h.get(C, `grants/${gid}`);
     assert.ok(r.ok, 'Carol lit l\'autorisation');
     const g = await h.raw(`grants/${gid}`);
-    assert.equal(g.u, true); assert.equal(g.mid, mid);
+    assert.equal(g.u, true); assert.equal(g.mid, undefined);
+    assert.deepEqual(Buffer.from(g.mh.u8 || g.mh.toUint8Array()), Buffer.from(shaTxt(mid).u8), 'mh = SHA-256(mid)');
   });
 });
 
@@ -164,7 +172,7 @@ describe('Attaques : Cercles (doivent ÉCHOUER)', () => {
   it('AC01 membre exclu qui continue de lire', async () => {
     const cid = await cercle({ m: [A.uid, C.uid], inv: [] }); // Bob a été exclu
     const mid = await semerMsg(cid, [A.uid, Bo.uid, C.uid]);  // message envoyé avant l'exclusion
-    await ko(h.list(Bo, `circles/${cid}/msgs`, { limit: 200 }), 'AC01 liste');
+    await ko(h.list(Bo, `circles/${cid}/msgs`, { limit: 200, where: vivants() }), 'AC01 liste');
     await ko(h.get(Bo, `circles/${cid}/msgs/${mid}`), 'AC01 lecture');
     await ko(h.get(Bo, `circles/${cid}`), 'AC01 composition');
   });
@@ -172,14 +180,14 @@ describe('Attaques : Cercles (doivent ÉCHOUER)', () => {
     const cid = await cercle({ m: [A.uid, C.uid], inv: [] });
     await ko(ecrire(Bo, cid, [A.uid, C.uid]), 'AC02 avec la composition actuelle');
     await ko(ecrire(Bo, cid, [A.uid, Bo.uid, C.uid]), 'AC02 avec l\'ancienne composition');
-    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, C.uid, Bo.uid] } }]), 'AC02 se réinscrire');
+    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, C.uid, Bo.uid] } }, await rateOp(Bo.uid, `i:${cid}`)]), 'AC02 se réinscrire');
   });
   it('AC03 non-membre (et invité non accepté) qui écrit ou lit', async () => {
     const cid = await cercle();
     await ko(ecrire(E, cid, [A.uid, Bo.uid, C.uid]), 'AC03 inconnu écrit');
     await ko(ecrire(D, cid, [A.uid, Bo.uid, C.uid]), 'AC03 invité écrit');
-    await ko(h.list(E, `circles/${cid}/msgs`, { limit: 10 }), 'AC03 inconnu liste');
-    await ko(h.list(D, `circles/${cid}/msgs`, { limit: 10 }), 'AC03 invité liste');
+    await ko(h.list(E, `circles/${cid}/msgs`, { limit: 10, where: vivants() }), 'AC03 inconnu liste');
+    await ko(h.list(D, `circles/${cid}/msgs`, { limit: 10, where: vivants() }), 'AC03 invité liste');
     await ko(h.get(E, `circles/${cid}`), 'AC03 composition');
     const mid = await semerMsg(cid, [A.uid, Bo.uid, C.uid]);
     await ko(h.get(E, `circles/${cid}/msgs/${mid}`), 'AC03 lecture unitaire');
@@ -200,18 +208,18 @@ describe('Attaques : Cercles (doivent ÉCHOUER)', () => {
   });
   it('AC05 composition : se coopter, inviter ou exclure sans être responsable', async () => {
     const cid = await cercle();
-    await ko(h.batch(E, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid] } }]), 'AC05 inconnu se coopte');
-    await ko(h.batch(E, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid], inv: [D.uid] } }]), 'AC05 inconnu « rejoint »');
-    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid] } }]), 'AC05 membre invite');
-    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, C.uid] } }]), 'AC05 membre exclut');
-    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid] } }]), 'AC05 départ qui exclut aussi');
-    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { o: Bo.uid } }]), 'AC05 prise de pouvoir');
-    await ko(h.batch(D, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], inv: [] } }]), 'AC05 invité qui fait entrer un ami');
-    await ko(h.batch(D, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, D.uid], inv: [], o: D.uid } }]), 'AC05 invité qui prend le pouvoir');
-    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid] } }]), 'AC05 responsable ajoute sans invitation');
-    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid, F.uid, 'gina000001', 'hugo000001', 'ines000001'] } }]), 'AC05 plus de 8 personnes');
-    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, Bo.uid] } }]), 'AC05 inviter un membre');
-    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, C.uid] } }]), 'AC05 responsable qui part sans passer la main');
+    await ko(h.batch(E, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid] } }, await rateOp(E.uid, `i:${cid}`)]), 'AC05 inconnu se coopte');
+    await ko(h.batch(E, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid], inv: [D.uid] } }, await rateOp(E.uid, `i:${cid}`)]), 'AC05 inconnu « rejoint »');
+    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid] } }, await rateOp(Bo.uid, `i:${cid}`)]), 'AC05 membre invite');
+    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, C.uid] } }, await rateOp(Bo.uid, `i:${cid}`)]), 'AC05 membre exclut');
+    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid] } }, await rateOp(Bo.uid, `i:${cid}`)]), 'AC05 départ qui exclut aussi');
+    await ko(h.batch(Bo, [{ op: 'update', path: `circles/${cid}`, data: { o: Bo.uid } }, await rateOp(Bo.uid, `i:${cid}`)]), 'AC05 prise de pouvoir');
+    await ko(h.batch(D, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], inv: [] } }, await rateOp(D.uid, `i:${cid}`)]), 'AC05 invité qui fait entrer un ami');
+    await ko(h.batch(D, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, D.uid], inv: [], o: D.uid } }, await rateOp(D.uid, `i:${cid}`)]), 'AC05 invité qui prend le pouvoir');
+    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 responsable ajoute sans invitation');
+    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid, F.uid, 'gina000001', 'hugo000001', 'ines000001'] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 plus de 8 personnes');
+    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, Bo.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 inviter un membre');
+    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, C.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 responsable qui part sans passer la main');
     await ko(h.batch(Bo, [{ op: 'delete', path: `circles/${cid}` }]), 'AC05 dissolution par un membre');
   });
   it('AC06 création invalide (taille, doublons, membres imposés)', async () => {
@@ -238,7 +246,9 @@ describe('Attaques : coffre de Cercle, parts Shamir (doivent ÉCHOUER)', () => {
     await ko(part(A, vid, oid), 'AC07 le demandeur dépose sa propre part');
     await ko(part(F, vid, oid), 'AC07 non-membre');
     await ko(part(C, vid, oid, C.uid, B(1000)), 'AC07 part non scellée (taille libre)');
-    await ko(h.batch(C, [{ op: 'set', path: `vaults/${vid}/opens/${oid}/parts/${C.uid}`, data: { env: B(4096), at: NOW, x: 3 } }]), 'AC07 champ en clair');
+    await ko(h.batch(C, [{ op: 'set', path: `vaults/${vid}/opens/${oid}/parts/${C.uid}`, data: { env: B(4096), at: NOW, exp: (await h.raw(`vaults/${vid}/opens/${oid}`)).exp, x: 3 } }]), 'AC07 champ en clair');
+    await ko(h.batch(C, [{ op: 'set', path: `vaults/${vid}/opens/${oid}/parts/${C.uid}`, data: { env: B(4096), at: NOW } }]), 'AC07 part sans date de purge (TTL)');
+    await ko(h.batch(C, [{ op: 'set', path: `vaults/${vid}/opens/${oid}/parts/${C.uid}`, data: { env: B(4096), at: NOW, exp: T.in(30 * H) } }]), 'AC07 part qui survit à l\'ouverture');
   });
   it('AC08 part hors délai, lue par un autre membre, ou lue après le délai', async () => {
     const vid = await coffre();
@@ -247,11 +257,11 @@ describe('Attaques : coffre de Cercle, parts Shamir (doivent ÉCHOUER)', () => {
     const oid = await ouverture(vid);
     await h.seed(`vaults/${vid}/opens/${oid}/parts/${Bo.uid}`, { env: B(4096), at: T.ago(MIN) });
     await ko(h.get(C, `vaults/${vid}/opens/${oid}/parts/${Bo.uid}`), 'AC08 autre membre lit la part');
-    await ko(h.list(C, `vaults/${vid}/opens/${oid}/parts`, { limit: 12 }), 'AC08 autre membre liste');
+    await ko(h.list(C, `vaults/${vid}/opens/${oid}/parts`, { limit: 12, where: await depuis(vid, oid) }), 'AC08 autre membre liste');
     await ko(h.get(F, `vaults/${vid}/opens/${oid}/parts/${Bo.uid}`), 'AC08 non-membre');
     await h.seed(`vaults/${vid}/opens/${late}/parts/${Bo.uid}`, { env: B(4096), at: T.ago(5 * MIN) });
     await ko(h.get(A, `vaults/${vid}/opens/${late}/parts/${Bo.uid}`), 'AC08 demandeur après le délai');
-    await ko(h.list(A, `vaults/${vid}/opens/${late}/parts`, { limit: 12 }), 'AC08 liste après le délai');
+    await ko(h.list(A, `vaults/${vid}/opens/${late}/parts`, { limit: 12, where: await depuis(vid, late) }), 'AC08 liste après le délai');
   });
   it('AC09 demande d\'ouverture abusive', async () => {
     const vid = await coffre();

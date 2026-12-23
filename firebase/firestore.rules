@@ -5,6 +5,9 @@ rules_version = '2';
 //  Le serveur ne stocke que des enveloppes chiffrées de bout en bout.
 //  Toute la logique serveur tient ici : identité, quotas, délais, retrait, partage.
 //  Voir docs/SECURITE.md et docs/ATTAQUES.md.
+//  23/12/2026 : projet en Blaze (budget 1 €, coupure automatique) ; corrections de l'audit du
+//  22/12 (écritures payantes, lecteurs déclarés, plancher de version, coffres immuables, TTL) :
+//  docs/SECURITE.md § 15 et docs/audit/RAPPORT-AUDIT-2026-12-22.md.
 // ============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -47,9 +50,13 @@ service cloud.firestore {
     function unite(etiquette) {
       let p = /databases/$(database)/documents/rate/$(request.auth.uid);
       let a = getAfter(p).data;
+      // Nouvelle fenêtre (n = 1) : seulement si le compteur est réécrit DANS ce lot (son ws avant le
+      // lot diffère de l'heure de la requête) ; sinon une écriture qui suit la création du compteur
+      // au même instant passerait sans rien payer.
       return a.m == etiquette
         && ((exists(p) && a.n == get(p).data.n + 1)
-            || (a.ws == request.time && a.n == 1));
+            || (a.ws == request.time && a.n == 1
+                && (!exists(p) || get(p).data.ws != request.time)));
     }
 
     // Deux fenêtres : 60 unités / 10 min et 600 unités / 24 h (protège le quota Spark du projet).
@@ -112,8 +119,9 @@ service cloud.firestore {
       allow update: if estMoi(uid) && compteurValide() && (
           (avance('ws', 'n', duration.value(10, 'm'), 60) && avance('ds', 'dn', duration.value(24, 'h'), 600)
             && volumeAvance())
-          // effacement de l'étiquette (ne coûte rien, ne rapporte rien)
-          || (changeSeulement(['m']) && nouv().m == '')
+          // effacement de l'étiquette (ne coûte rien, ne rapporte rien) ; une seule fois : réécrire
+          // une étiquette déjà vide serait une écriture gratuite répétable (audit AUD-01)
+          || (changeSeulement(['m']) && nouv().m == '' && anc().m != '')
         );
       // Suppression (compte supprimé) seulement si le compteur est neutre : supprimer puis recréer
       // un compteur encore actif le remettrait à zéro.
@@ -127,13 +135,16 @@ service cloud.firestore {
         && seulement(['handle', 'age15', 'createdAt'])
         && nouv().age15 == true
         && nouv().createdAt == request.time
-        && getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid;
+        && getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid
+        && unite('h:' + uid);
       allow update: if estMoi(uid)
         && seulement(['handle', 'age15', 'createdAt'])
         && changeSeulement(['handle'])
         && (nouv().handle == anc().handle || (
              getAfter(/databases/$(database)/documents/handles/$(nouv().handle)).data.uid == uid
-             && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle))));
+             && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle))))
+        // Toute écriture du profil (changement de pseudo) coûte une unité (audit AUD-01, X05).
+        && unite('h:' + uid);
       // Supprimer son profil oblige à libérer son pseudo dans le même lot (anti-thésaurisation).
       allow delete: if estMoi(uid)
         && !existsAfter(/databases/$(database)/documents/handles/$(anc().handle));
@@ -165,17 +176,21 @@ service cloud.firestore {
     match /keys/{uid} {
       allow get: if verifie();
       allow create: if estMoi(uid) && paquetValide() && nouv().ikAt == request.time
-        && get(/databases/$(database)/documents/users/$(uid)).data.age15 == true;
+        && get(/databases/$(database)/documents/users/$(uid)).data.age15 == true
+        && unite('y:' + uid);
       // Changer la clé d'identité impose ikAt = maintenant : les contacts voient l'alerte.
       allow update: if estMoi(uid) && paquetValide()
         && ((nouv().ik == anc().ik && nouv().ikAt == anc().ikAt)
-            || (nouv().ik != anc().ik && nouv().ikAt == request.time));
+            || (nouv().ik != anc().ik && nouv().ikAt == request.time))
+        // Republier son paquet coûte une unité (sinon écritures gratuites à l'infini, AUD-01).
+        && unite('y:' + uid);
       allow delete: if estMoi(uid);
 
       // Prékeys à usage unique (X25519) et Kyber à usage unique.
       match /otpk/{kid} {
         allow list: if verifie() && request.query.limit <= 1;
-        allow get: if verifie();
+        // Lecture unitaire : titulaire seul (sinon énumération 0..999 sans consommer, audit X06).
+        allow get: if estMoi(uid);
         allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')
           && seulement(['pk']) && octets(nouv().pk, 33);
         // Consommer = supprimer, contre une unité de quota (anti-vidage).
@@ -183,7 +198,7 @@ service cloud.firestore {
       }
       match /otpq/{kid} {
         allow list: if verifie() && request.query.limit <= 1;
-        allow get: if verifie();
+        allow get: if estMoi(uid);
         allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')
           && seulement(['pk', 'sig']) && nouv().pk is bytes && nouv().pk.size() in [1568, 1569]
           && octets(nouv().sig, 64);
@@ -199,11 +214,14 @@ service cloud.firestore {
       // Réglages privés : les règles les lisent via get(), aucun client tiers n'en a besoin.
       allow get: if estMoi(uid);
       allow create: if estMoi(uid) && seulement(['akh', 'rv', 'rvAt'])
-        && octets(nouv().akh, 32) && nouv().rv is bool && nouv().rvAt == request.time;
+        && octets(nouv().akh, 32) && nouv().rv is bool && nouv().rvAt == request.time
+        && unite('a:' + uid);
       allow update: if estMoi(uid) && seulement(['akh', 'rv', 'rvAt'])
         && octets(nouv().akh, 32) && nouv().rv is bool
         && ((nouv().rv == anc().rv && nouv().rvAt == anc().rvAt)
-            || (nouv().rv != anc().rv && nouv().rvAt == request.time));
+            || (nouv().rv != anc().rv && nouv().rvAt == request.time))
+        // Changer de clé d'accès ou de statut « lu » coûte une unité (audit AUD-01, X02).
+        && unite('a:' + uid);
       allow delete: if estMoi(uid);
 
       function boite() { return get(/databases/$(database)/documents/mail/$(uid)).data; }
@@ -229,7 +247,7 @@ service cloud.firestore {
           let g = /databases/$(database)/documents/grants/$(nouv().g);
           return idAlea(nouv().g)
             && get(g).data.u == false
-            && getAfter(g).data.u == true && getAfter(g).data.mid == mid
+            && getAfter(g).data.u == true && getAfter(g).data.mh == hashing.sha256(mid)
             && get(g).data.c == uid;
         }
 
@@ -249,7 +267,7 @@ service cloud.firestore {
           return anc().st == 's' && nouv().st == 'r'
             && changeSeulement(['st', 'rr', 'env'])
             && octets(nouv().rr, 32) && hashing.sha256(nouv().rr) == anc().rh
-            && nouv().env.size() == 0
+            && octets(nouv().env, 0)
             && vivant(anc().at, duration.value(5, 'm'))
             && boite().rv == true && boite().rvAt <= anc().at
             && moiBoite.rv == true && moiBoite.rvAt <= anc().at;
@@ -286,22 +304,42 @@ service cloud.firestore {
 
     // ---------- Pièces jointes chiffrées (Spark : pas de Cloud Storage) ----------
     // blobs/{bid} : en-tête (propriétaire, nombre de morceaux) ; c/{i} : morceaux de 256 Kio.
+    //   r = lecteurs déclarés : SHA-256(uid + '/' + bid) de chaque destinataire (1 à 12, sans doublon).
+    //   Le sel bid empêche de corréler un même destinataire d'un blob à l'autre par simple lecture.
+    // Audit AUD-01 (X03) et AUD-15 (X18) : l'en-tête (o = expéditeur) n'est lisible que par son
+    // propriétaire ; les morceaux, par lui et par les lecteurs déclarés. Le destinataire déduit n
+    // du préfixe de longueur du morceau 0.
+    function lecteurs(l) {
+      return l is list && l.size() >= 1 && l.size() <= 12 && sansDoublon(l)
+        && l[0] is bytes && l[0].size() == 32;
+    }
+    function lecteurDe(bid, r) { return hashing.sha256(request.auth.uid + '/' + bid) in r; }
     match /blobs/{bid} {
-      allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));
+      allow get: if verifie() && anc().o == moi() && vivant(anc().at, duration.value(24, 'h'));
       allow create: if verifie() && idAlea(bid)
-        && seulement(['o', 'n', 'at', 'exp'])
+        && seulement(['o', 'n', 'r', 'at', 'exp'])
         && nouv().o == moi() && nouv().n is int && nouv().n >= 1 && nouv().n <= 64
+        && lecteurs(nouv().r)
         && nouv().at == request.time && exp24(nouv().exp)
         && unite('b:' + bid) && reserveMorceaux(nouv().n);
+      // Ajout de lecteurs par le propriétaire (partage avec consentement : l'auteur ajoute le
+      // destinataire final), jamais de retrait, contre une unité.
+      allow update: if verifie() && anc().o == moi() && vivant(anc().at, duration.value(24, 'h'))
+        && changeSeulement(['r']) && lecteurs(nouv().r) && nouv().r.hasAll(anc().r)
+        && nouv().r.size() > anc().r.size()
+        && unite('R:' + bid);
       allow delete: if verifie() && anc().o == moi();
 
       match /c/{i} {
         function entete() { return get(/databases/$(database)/documents/blobs/$(bid)).data; }
         // État de l'en-tête APRÈS le lot : un morceau ne peut pas renaître d'un en-tête supprimé.
         function enteteApres() { return getAfter(/databases/$(database)/documents/blobs/$(bid)).data; }
-        allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'));
+        allow get: if verifie() && vivant(anc().at, duration.value(24, 'h'))
+          && (entete().o == moi() || lecteurDe(bid, entete().r));
         // Gratuit : déjà payé par l'en-tête (réservation de n morceaux). Immuable (pas d'update).
-        allow create: if verifie() && i.matches('^[0-9]{1,2}$') && int(i) < enteteApres().n
+        // Écriture canonique de l'indice (« 0 », « 1 »… « 63 ») : « 00 » ou « 07 » seraient des
+        // morceaux non réservés (audit AUD-11, X01).
+        allow create: if verifie() && i.matches('^(0|[1-9][0-9]?)$') && int(i) < enteteApres().n
           && enteteApres().o == moi() && vivant(enteteApres().at, duration.value(24, 'h'))
           && seulement(['d', 'at', 'exp'])
           && nouv().d is bytes && nouv().d.size() == 262144
@@ -326,32 +364,48 @@ service cloud.firestore {
         && nouv().exp <= request.time + duration.value(10, 'm')
         && nouv().u == false
         && unite('g:' + gid);
-      // Consommation unique par le bénéficiaire, avant expiration.
+      // Consommation unique par le bénéficiaire, avant expiration. Le message transféré est
+      // désigné par mh = SHA-256(mid), jamais par mid : l'auteur (a), qui lit l'autorisation, ne
+      // doit pas apprendre l'identifiant du document chez le destinataire (audit AUD-05, X07-X08).
       allow update: if verifie() && moi() == anc().b
         && anc().u == false && nouv().u == true
-        && changeSeulement(['u', 'mid']) && idAlea(nouv().mid)
+        && changeSeulement(['u', 'mh']) && octets(nouv().mh, 32)
         && request.time < anc().exp && vivant(anc().at, duration.value(10, 'm'));
       allow delete: if verifie() && moi() in [anc().a, anc().b];
     }
 
     // ---------- Coffres de Cercle (Shamir 3 sur 5 côté client) ----------
+    // Audit AUD-06 (X09-X11, X15) : o = créateur ; composition sans doublon ; contenu IMMUABLE
+    // (un seul membre ne peut plus l'écraser) ; suppression par le créateur seul, avec une pierre
+    // tombale (vtomb/{vid}) qui interdit de recréer un coffre au même identifiant.
     match /vaults/{vid} {
       allow get: if verifie() && moi() in anc().m;
       allow create: if verifie() && idAlea(vid)
-        && seulement(['m', 'k', 'env', 'v', 'at'])
+        && seulement(['o', 'm', 'k', 'env', 'v', 'at'])
+        && nouv().o == moi()
         && nouv().m is list && nouv().m.size() >= 3 && nouv().m.size() <= 12 && moi() in nouv().m
+        && sansDoublon(nouv().m)
         && nouv().k is int && nouv().k >= 2 && nouv().k <= nouv().m.size()
         && enveloppe(nouv().env) && nouv().v == 1 && nouv().at == request.time
+        && !exists(/databases/$(database)/documents/vtomb/$(vid))
         && unite('v:' + vid);
-      // Composition et seuil immuables (un membre ne peut ni exclure, ni coopter, ni baisser
-      // le seuil) ; seul le départ volontaire est permis. Nouveau Cercle = nouveau coffre.
-      allow update: if verifie() && moi() in anc().m
-        && seulement(['m', 'k', 'env', 'v', 'at']) && nouv().k == anc().k
-        && ((nouv().m == anc().m && nouv().v == anc().v + 1 && nouv().at == request.time
-             && enveloppe(nouv().env))
-            || (changeSeulement(['m']) && nouv().m == anc().m.removeAll([moi()])
-                && nouv().m.size() >= anc().k));
-      allow delete: if verifie() && moi() in anc().m;
+      // Composition, seuil et contenu immuables (un membre ne peut ni exclure, ni coopter, ni
+      // baisser le seuil, ni remplacer le contenu) ; seul le départ volontaire est permis, contre
+      // une unité. Nouveau contenu ou nouveau Cercle = nouveau coffre.
+      allow update: if verifie() && moi() in anc().m && moi() != anc().o
+        && changeSeulement(['m']) && nouv().m == anc().m.removeAll([moi()])
+        && nouv().m.size() >= anc().k
+        && unite('e:' + vid);
+      allow delete: if verifie() && moi() == anc().o
+        && existsAfter(/databases/$(database)/documents/vtomb/$(vid));
+    }
+    // Pierre tombale d'un coffre supprimé (aucun contenu) : posée dans le lot de suppression par le
+    // créateur ; ni lisible, ni modifiable, ni supprimable par un client.
+    match /vtomb/{vid} {
+      allow create: if verifie() && seulement(['at']) && nouv().at == request.time
+        && exists(/databases/$(database)/documents/vaults/$(vid))
+        && !existsAfter(/databases/$(database)/documents/vaults/$(vid))
+        && get(/databases/$(database)/documents/vaults/$(vid)).data.o == moi();
     }
 
     // ---------- Signalements : voir la section « appareils et modération » ci-dessous ----------
@@ -372,12 +426,37 @@ service cloud.firestore {
         && octets(nouv().sig, 64)
         && nouv().v is int && nouv().at == request.time;
     }
+    // Audit AUD-02 (X13) : la dernière version publiée est gardée dans devv/{uid}.v, document que le
+    // client ne peut ni supprimer ni faire reculer. Recréer devs/{uid} exige v = max + 1 ; le
+    // supprimer exige que devv retienne sa version. Chaque publication coûte une unité (AUD-01).
+    function versionApres(uid) { return getAfter(/databases/$(database)/documents/devv/$(uid)).data.v; }
     match /devs/{uid} {
       allow get: if verifie();
-      allow create: if estMoi(uid) && listeAppareils() && nouv().v == 1;
+      allow create: if estMoi(uid) && listeAppareils()
+        && ((exists(/databases/$(database)/documents/devv/$(uid))
+              && nouv().v == get(/databases/$(database)/documents/devv/$(uid)).data.v + 1)
+            || (!exists(/databases/$(database)/documents/devv/$(uid)) && nouv().v == 1))
+        && versionApres(uid) == nouv().v
+        && unite('l:' + uid);
       // Version strictement +1 : pas de saut, pas de retour à une ancienne liste.
-      allow update: if estMoi(uid) && listeAppareils() && nouv().v == anc().v + 1;
-      allow delete: if estMoi(uid);
+      allow update: if estMoi(uid) && listeAppareils() && nouv().v == anc().v + 1
+        && versionApres(uid) == nouv().v
+        && unite('l:' + uid);
+      allow delete: if estMoi(uid)
+        && existsAfter(/databases/$(database)/documents/devv/$(uid)) && versionApres(uid) >= anc().v;
+    }
+    // Plancher de version de la liste d'appareils : suit devs/{uid}.v, ne recule jamais, jamais supprimé.
+    match /devv/{uid} {
+      function listeApres() { return getAfter(/databases/$(database)/documents/devs/$(uid)).data; }
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid) && seulement(['v']) && nouv().v is int && (
+          (existsAfter(/databases/$(database)/documents/devs/$(uid)) && nouv().v == listeApres().v)
+          // migration : liste existante supprimée dans le même lot, sa version est retenue
+          || (exists(/databases/$(database)/documents/devs/$(uid))
+              && !existsAfter(/databases/$(database)/documents/devs/$(uid))
+              && nouv().v == get(/databases/$(database)/documents/devs/$(uid)).data.v));
+      allow update: if estMoi(uid) && seulement(['v']) && nouv().v == anc().v + 1
+        && existsAfter(/databases/$(database)/documents/devs/$(uid)) && listeApres().v == nouv().v;
     }
 
     // Paquet de clés d'un appareil lié (identité propre, prékeys signées par elle). d = 2 à 5.
@@ -389,7 +468,8 @@ service cloud.firestore {
         && octets(nouv().spk, 33) && nouv().spkId is int && octets(nouv().spkSig, 64)
         && nouv().pq is bytes && nouv().pq.size() in [1568, 1569]
         && nouv().pqId is int && octets(nouv().pqSig, 64)
-        && nouv().reg is int && nouv().reg >= 1 && nouv().reg <= 16380;
+        && nouv().reg is int && nouv().reg >= 1 && nouv().reg <= 16380
+        && unite('y:' + uid + '/' + d);
       allow delete: if estMoi(uid);
     }
 
@@ -421,7 +501,7 @@ service cloud.firestore {
         return anc().st == 's' && nouv().st == 'r'
           && changeSeulement(['st', 'rr', 'env'])
           && octets(nouv().rr, 32) && hashing.sha256(nouv().rr) == anc().rh
-          && nouv().env.size() == 0
+          && octets(nouv().env, 0)
           && vivant(anc().at, duration.value(5, 'm'))
           && boiteCompte().rv == true && boiteCompte().rvAt <= anc().at
           && moiBoite.rv == true && moiBoite.rvAt <= anc().at;
@@ -438,8 +518,14 @@ service cloud.firestore {
     // clé du nouvel appareil) après confirmation du code secret. Le secret du QR n'est jamais ici.
     match /links/{uid} {
       allow get: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm'));
-      allow create: if estMoi(uid) && seulement(['e', 'at'])
-        && octets(nouv().e, 33) && nouv().at == request.time;
+      // exp : date de purge automatique (TTL, groupe « links »), 9 à 10 min après l'heure serveur.
+      // Chaque liaison coûte une unité (sinon suppression/recréation gratuites, AUD-01).
+      allow create: if estMoi(uid) && seulement(['e', 'at', 'exp'])
+        && octets(nouv().e, 33) && nouv().at == request.time
+        && nouv().exp is timestamp
+        && nouv().exp > request.time + duration.value(9, 'm')
+        && nouv().exp <= request.time + duration.value(10, 'm')
+        && unite('L:' + uid);
       allow update: if estMoi(uid) && vivant(anc().at, duration.value(10, 'm')) && (
           (!('r' in anc()) && changeSeulement(['r']) && nouv().r is bytes
              && nouv().r.size() >= 64 && nouv().r.size() <= 4096)
@@ -503,8 +589,11 @@ service cloud.firestore {
         && !(moi() in nouv().inv)
         && nouv().at == request.time
         && unite('o:' + cid);
+      // Chaque changement (accepter, décliner, partir, passer la main, inviter, exclure) coûte une
+      // unité à son auteur (audit AUD-01, X04 : invitations modifiées en boucle).
       allow update: if verifie() && seulement(['o', 'm', 'inv', 'at']) && nouv().at == anc().at
-        && (rejoindre() || decliner() || partir() || passerLaMain() || inviter() || exclure());
+        && (rejoindre() || decliner() || partir() || passerLaMain() || inviter() || exclure())
+        && unite('i:' + cid);
       // Un invité accepte : il passe de inv à m, rien d'autre ne bouge.
       function rejoindre() {
         return moi() in anc().inv && changeSeulement(['m', 'inv'])
@@ -540,7 +629,10 @@ service cloud.firestore {
     // Message de Cercle : UN document, un exemplaire scellé par membre (r == membres actuels,
     // dans l'ordre), tous de la même taille s (palier) : env = r.size() × s octets. Aucun champ expéditeur.
     match /circles/{cid}/msgs/{mid} {
-      allow list: if verifie() && moi() in cercleDe(cid).m && request.query.limit <= 200;
+      // La liste impose le même délai que get : la requête doit borner at (where at > maintenant - 24 h),
+      // sinon elle est refusée (audit AUD-07, X19). Les messages expirés sont purgés par TTL (msgs.exp).
+      allow list: if verifie() && moi() in cercleDe(cid).m && request.query.limit <= 200
+        && resource.data.at > request.time - duration.value(24, 'h');
       allow get: if verifie() && moi() in cercleDe(cid).m && vivant(anc().at, duration.value(24, 'h'));
       allow create: if verifie() && idAlea(mid) && moi() in cercleDe(cid).m
         && seulement(['env', 'r', 's', 'at', 'exp'])
@@ -571,14 +663,20 @@ service cloud.firestore {
         || (moi() in coffreDe(vid).m && request.time >= anc().exp));
 
       function ouverture() { return get(/databases/$(database)/documents/vaults/$(vid)/opens/$(oid)).data; }
+      // Audit AUD-07 (X12) : une part n'est lisible que si elle a été déposée APRÈS la création de
+      // l'ouverture courante (at ≥ ouverture().at) : reprendre l'identifiant d'une ouverture expirée
+      // ne rend pas lisibles les parts déposées pour l'ancienne. exp = celui de l'ouverture (TTL « parts »).
       match /parts/{uid} {
-        allow get: if verifie() && ouverture().by == moi() && request.time < ouverture().exp;
+        allow get: if verifie() && ouverture().by == moi() && request.time < ouverture().exp
+          && anc().at >= ouverture().at;
         allow list: if verifie() && ouverture().by == moi() && request.time < ouverture().exp
-          && request.query.limit <= 12;
+          && request.query.limit <= 12
+          && resource.data.at >= ouverture().at;
         // Une seule part par membre et par ouverture (pas de mise à jour : pas de rejeu sur place).
         allow create: if verifie() && moi() == uid && moi() in coffreDe(vid).m
           && ouverture().by != moi() && request.time < ouverture().exp
-          && seulement(['env', 'at']) && enveloppe(nouv().env) && nouv().at == request.time;
+          && seulement(['env', 'at', 'exp']) && enveloppe(nouv().env) && nouv().at == request.time
+          && nouv().exp == ouverture().exp;
         allow delete: if verifie() && (moi() == uid || ouverture().by == moi());
       }
     }

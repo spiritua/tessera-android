@@ -28,7 +28,7 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
             mime = "image/jpeg", mode = ReadMode.SOUFFLE.name, sentAt = System.currentTimeMillis(),
         )
         var content = d.content(Kinds.CHALLENGE, Ext(pieces = pieces, rotate = level.third), base)
-        content = d.messages.attachMedia(content, jpeg, onProgress)
+        content = d.messages.attachMedia(content, jpeg, listOf(uid), onProgress)
         d.messages.sendContent(uid, ak, content, d.b64d.decode(contact.ik)).getOrThrow()
         store.upsertChallenge(ChallengeRecord(content.id, uid, fromMe = true, pieces = pieces, sentAt = content.sentAt, ref = content.id))
         store.log(Tr.s(R.string.defi_envoye, contact.handle), Tr.s(R.string.pieces_photo_scellee_expire_dans, pieces), 0xFFD8BE7A)

@@ -130,11 +130,23 @@ class Local {
     const r = this._eval(user, p.split('/'), 'get', { request, resource: this._resource(p, this.docs.get(p)) }, this._ctx(this.docs, this.docs, 10));
     return { ok: r.allowed, why: r.errors.join(' | '), data: r.allowed ? this.docs.get(p) : undefined };
   }
-  async list(user, coll, { limit } = {}) {
+  async list(user, coll, { limit, where = [] } = {}) {
     const auth = this._auth(user);
-    const request = { auth, time: new R.Ts(Date.now()), method: 'list', query: limit === undefined ? {} : { limit } };
-    // Règles de liste : on n'expose pas `resource` (les nôtres ne dépendent que du chemin et de la requête).
-    const r = this._eval(user, [...coll.split('/'), '__liste__'], 'list', { request }, this._ctx(this.docs, this.docs, 10));
+    const now = Date.now();
+    const request = { auth, time: new R.Ts(now), method: 'list', query: limit === undefined ? {} : { limit } };
+    // Règles de liste qui portent sur `resource` : comme Firestore, la requête doit PROUVER la
+    // condition par ses contraintes. On évalue la règle sur le document « pire cas » permis par les
+    // contraintes where (borne exclue : ± 1 ms) ; un champ non contraint est absent, donc refusé.
+    const data = {};
+    for (const [champ, op, valeur] of where) {
+      const v = resolveLocal(valeur, now);
+      if (op === '>') data[champ] = v instanceof R.Ts ? new R.Ts(v.ms + 1) : v + 1;
+      else if (op === '<') data[champ] = v instanceof R.Ts ? new R.Ts(v.ms - 1) : v - 1;
+      else if (['>=', '<=', '=='].includes(op)) data[champ] = v;
+      else throw new Error('opérateur where non simulé : ' + op);
+    }
+    const resource = this._resource(`${coll}/__liste__`, data);
+    const r = this._eval(user, [...coll.split('/'), '__liste__'], 'list', { request, resource }, this._ctx(this.docs, this.docs, 10));
     return { ok: r.allowed, why: r.errors.join(' | ') };
   }
   async listGroup(user, group, { limit } = {}) {
@@ -227,10 +239,11 @@ class Emulateur {
     });
   }
   async get(user, p) { const F = this.fsmod; const db = this._ctx(user).firestore(); return this._try(() => F.getDoc(F.doc(db, p))); }
-  async list(user, coll, { limit } = {}) {
+  async list(user, coll, { limit, where = [] } = {}) {
     const F = this.fsmod; const db = this._ctx(user).firestore();
-    const q = limit === undefined ? F.query(F.collection(db, coll)) : F.query(F.collection(db, coll), F.limit(limit));
-    return this._try(() => F.getDocs(q));
+    const c = where.map(([champ, op, valeur]) => F.where(champ, op, this._conv(valeur)));
+    if (limit !== undefined) c.push(F.limit(limit));
+    return this._try(() => F.getDocs(F.query(F.collection(db, coll), ...c)));
   }
   async listGroup(user, group, { limit } = {}) {
     const F = this.fsmod; const db = this._ctx(user).firestore();

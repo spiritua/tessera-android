@@ -48,6 +48,17 @@ class ShareService(
         }
     }
 
+    /** Identifiant du blob d'un message à pièce jointe de ma base locale (null pour un texte). */
+    private fun mediaBlobId(m: ChatMessage): String? {
+        if (!m.remote) return null
+        val plain = m.media?.open() ?: return null
+        return try {
+            d.messages.decodeContent(plain).blobId
+        } finally {
+            plain.fill(0)
+        }
+    }
+
     // ------------------------------------------------------------------ Demandeur (Bob)
 
     /** Demande à l'auteur du message reçu [localId] l'autorisation de le transférer à [recipient]. */
@@ -161,6 +172,8 @@ class ShareService(
         val now = System.currentTimeMillis()
         val grant = ShareGrant(Ids.random(), d.me(), inc.requester, inc.recipient, fingerprint(m, inc.mid), now, now + ShareGrant.VALIDITY_MS)
             .signedWith(IdentitySigner(d.crypto))
+        // Pièce jointe : le destinataire final devient lecteur déclaré du blob (règles : lecteurs, audit X03).
+        mediaBlobId(m)?.let { bid -> transport.addBlobReader(bid, inc.recipient).getOrThrow() }
         transport.publishGrant(grant).getOrThrow()
         d.send(inc.requester, Kinds.SHARE_OK, Ext(ask = inc.id, grant = grant.toWire())).getOrThrow()
         store.upsertIncoming(inc.copy(state = ShareAsk.GRANTED))
@@ -191,7 +204,8 @@ class ShareService(
         val reject: (String) -> Unit = { why -> store.log(Tr.s(R.string.transfert_rejete, d.handleOf(from)), why, 0xFFA4ABA7) }
         if (g.b != from || g.c != d.me() || g.a == from || g.a == d.me() || e.author != g.a) return reject(Tr.s(R.string.autorisation_qui_ne_te_concerne))
         val server = backend()?.fetchGrant(g.id) ?: return reject(Tr.s(R.string.autorisation_introuvable_sur_serveur))
-        if (!server.used || server.mid != item.id || server.a != g.a || server.b != from || server.c != d.me()) {
+        val mhOk = server.mh != null && MessageDigest.isEqual(server.mh, com.spiritua.tessera.transport.Schema.grantMessageHash(item.id))
+        if (!server.used || !mhOk || server.a != g.a || server.b != from || server.c != d.me()) {
             return reject(Tr.s(R.string.autorisation_non_consommee_pour_ce))
         }
         val grant = g.toGrant()

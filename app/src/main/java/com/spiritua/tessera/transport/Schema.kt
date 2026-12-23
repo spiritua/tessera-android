@@ -17,9 +17,9 @@ object Schema {
     const val MAIL = "mail"            // mail/{uid} : akh, rv, rvAt
     const val ITEMS = "items"          // mail/{uid}/items/{mid} : env, ak, rh, at, exp, st [, g, rr, ack]
     const val REQ = "req"              // req/{uid}/items/{rid} : env, at, exp
-    const val BLOBS = "blobs"          // blobs/{bid} : o, n, at, exp ; blobs/{bid}/c/{i} : d, at, exp
+    const val BLOBS = "blobs"          // blobs/{bid} : o, n, r, at, exp ; blobs/{bid}/c/{i} : d, at, exp
     const val CHUNKS = "c"
-    const val GRANTS = "grants"        // grants/{gid} : a, b, c, fp, sig, at, exp, u [, mid]
+    const val GRANTS = "grants"        // grants/{gid} : a, b, c, fp, sig, at, exp, u [, mh = SHA-256(mid)]
     const val VAULTS = "vaults"        // vaults/{vid} : m, k, env, v, at
     const val REPORTS = "reports"      // reports/{rid} : by, t, r, at [, ev]
     const val RATE = "rate"            // rate/{uid} : ws, n, ds, dn, m
@@ -78,5 +78,26 @@ object Schema {
         fun grant(gid: String) = "g:$gid"
         fun vault(vid: String) = "v:$vid"
         fun report(rid: String) = "r:$rid"
+        // Corrections serveur (audit AUD-01) : toute écriture répétable coûte une unité.
+        fun profile(uid: String) = "h:$uid"
+        fun keys(uid: String) = "y:$uid"
+        fun deviceKeys(uid: String, d: Int) = "y:$uid/$d"
+        fun mailbox(uid: String) = "a:$uid"
+        fun deviceList(uid: String) = "l:$uid"
+        fun link(uid: String) = "L:$uid"
+        fun circle(cid: String) = "i:$cid"
+        fun vaultLeave(vid: String) = "e:$vid"
+        fun blobReaders(bid: String) = "R:$bid"
     }
+
+    /** Lecteur déclaré d'une pièce jointe : SHA-256(uid + "/" + bid) (règle blobs : lecteurDe). */
+    fun blobReader(uid: String, bid: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").digest("$uid/$bid".toByteArray(Charsets.UTF_8))
+
+    /** Message transféré désigné dans l'autorisation : SHA-256(mid) (règle grants : mh, audit X07). */
+    fun grantMessageHash(mid: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").digest(mid.toByteArray(Charsets.UTF_8))
+
+    /** Messages de Cercle : borne basse de la requête (règle : at > maintenant - 24 h), marge d'horloge 15 min. */
+    const val LIST_WINDOW_MS = 23L * 3_600_000 + 45 * 60_000
 }

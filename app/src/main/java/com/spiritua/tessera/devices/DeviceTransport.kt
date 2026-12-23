@@ -23,6 +23,8 @@ interface DeviceTransport {
     fun watchList(uid: String): Flow<RemoteList?>
     /** Écrit MA liste ([create] : première version). */
     suspend fun putList(list: ByteArray, signature: ByteArray, version: Long, create: Boolean): Result<Unit>
+    /** Plancher serveur de MA version de liste (devv/{uid}, audit X13) ; la prochaine version doit le dépasser. */
+    suspend fun versionFloor(): Long? = null
 
     suspend fun fetchDeviceBundle(uid: String, deviceId: Int): CryptoEngine.PublicBundle?
     suspend fun putDeviceBundle(deviceId: Int, bundle: CryptoEngine.PublicBundle): Result<Unit>

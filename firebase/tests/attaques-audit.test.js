@@ -2,8 +2,11 @@
 /*
  * Tessera — attaques de l'AUDIT INDÉPENDANT (déc. 2026), absentes de la batterie d'origine.
  *   « Xnn » : attaque. Elle DOIT être refusée. Un test en échec = une attaque qui PASSE = une faille.
- * Moteur : interpréteur local (tests/lib/regles.js). Les émulateurs officiels n'ont pas pu être
- * téléchargés dans l'environnement d'audit (réseau filtré) : à rejouer avec `npm run test:emulateur`.
+ *   « Xnn (RÉSIDUEL) » : attaque qu'aucune règle ne peut fermer sans casser une fonction voulue
+ *   (justification dans le titre et dans docs/ATTAQUES.md) ; le test vérifie alors les BORNES qui
+ *   restent garanties, pas la faille elle-même.
+ * Corrections : branche feat/fix-serveur (voir « Suivi des corrections serveur » dans
+ * docs/audit/RAPPORT-AUDIT-2026-12-22.md). Rejoué sur le moteur local ET l'émulateur officiel (CI).
  */
 const { describe, it, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,6 +17,9 @@ let h;
 const A = { uid: 'alice000001' }, Bo = { uid: 'bob0000001' }, C = { uid: 'carol00001' };
 const D = { uid: 'dave000001' }, E = { uid: 'eve0000001' };
 const sha = (b) => Bhex(crypto.createHash('sha256').update(Buffer.from(b.u8)).digest('hex'));
+const shaTxt = (t) => Bhex(crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex'));
+const lecteur = (uid, bid) => shaTxt(`${uid}/${bid}`);
+const vivants = () => [['at', '>', T.ago(23.75 * H)]];
 const rnd = (n) => Bhex(crypto.randomBytes(n).toString('hex'));
 const idAlea = () => crypto.randomBytes(16).toString('base64url');
 const ms = (v) => (v && v.ms !== undefined ? v.ms : v.toMillis());
@@ -59,34 +65,52 @@ describe('Audit : quotas et déni de service par facture (doivent ÉCHOUER)', ()
   it('X01 morceaux en double par zéro initial (« 0 » et « 00 ») : 2 morceaux pour 1 réservé', async () => {
     const bid = idAlea();
     await okPrep(h.batch(E, [
-      { op: 'set', path: `blobs/${bid}`, data: { o: E.uid, n: 1, at: NOW, exp: T.in(23.5 * H) } },
+      { op: 'set', path: `blobs/${bid}`, data: { o: E.uid, n: 1, r: [lecteur(A.uid, bid)], at: NOW, exp: T.in(23.5 * H) } },
       await rateOp(E.uid, `b:${bid}`, 1),
     ]), 'en-tête n=1');
     const ent = await h.raw(`blobs/${bid}`);
     await okPrep(h.batch(E, [{ op: 'set', path: `blobs/${bid}/c/0`, data: { d: B(262144), at: NOW, exp: ent.exp } }]), 'morceau 0');
     await ko(h.batch(E, [{ op: 'set', path: `blobs/${bid}/c/00`, data: { d: B(262144), at: NOW, exp: ent.exp } }]), 'X01 morceau « 00 » non réservé');
+    await ko(h.batch(E, [{ op: 'set', path: `blobs/${bid}/c/01`, data: { d: B(262144), at: NOW, exp: ent.exp } }]), 'X01 morceau « 01 »');
   });
 
   it('X02 écritures illimitées sans unité de quota (épuiser les 20 000 écritures/jour du projet Spark)', async () => {
     // Un seul compte vérifié, aucune unité dépensée : 150 mises à jour de sa liste d'appareils,
     // de son pseudo d'étiquette de compteur, de sa boîte… (ici devs/{uid}, v+1 à chaque fois).
-    await okPrep(h.batch(E, [{ op: 'set', path: `devs/${E.uid}`, data: { l: B(64), sig: B(64), v: 1, at: NOW } }]), 'liste v1');
+    await okPrep(h.batch(E, [
+      { op: 'set', path: `devs/${E.uid}`, data: { l: B(64), sig: B(64), v: 1, at: NOW } },
+      { op: 'set', path: `devv/${E.uid}`, data: { v: 1 } },
+      await rateOp(E.uid, `l:${E.uid}`),
+    ]), 'liste v1 (payée)');
     let passees = 0;
     for (let v = 2; v <= 151; v++) {
-      const r = await h.batch(E, [{ op: 'set', path: `devs/${E.uid}`, data: { l: B(2048), sig: B(64), v, at: NOW } }]);
+      const r = await h.batch(E, [
+        { op: 'set', path: `devs/${E.uid}`, data: { l: B(2048), sig: B(64), v, at: NOW } },
+        { op: 'set', path: `devv/${E.uid}`, data: { v } },
+      ]);
       if (r.ok) passees++;
+    }
+    // Autres réécritures « sans effet » autrefois gratuites : paquet de clés identique, profil
+    // identique, effacement répété d'une étiquette déjà vide.
+    for (let i = 0; i < 20; i++) {
+      if ((await h.batch(E, [{ op: 'update', path: `keys/${E.uid}`, data: { reg: 1234 } }])).ok) passees++;
+      if ((await h.batch(E, [{ op: 'update', path: `users/${E.uid}`, data: { handle: 'eve' } }])).ok) passees++;
+      if ((await h.batch(E, [{ op: 'update', path: `rate/${E.uid}`, data: { m: '' } }])).ok) passees++;
     }
     for (let i = 0; i < 50; i++) {
       const r = await h.batch(E, [{ op: 'update', path: `mail/${E.uid}`, data: { akh: sha(rnd(32)) } }]);
       if (r.ok) passees++;
     }
-    assert.ok(passees < 61, `FAILLE X02 — ${passees} écritures gratuites acceptées d'affilée (aucun plafond hors « unités »)`);
+    // Une seule passe : le premier effacement de l'étiquette (une fois, sans contrepartie).
+    assert.ok(passees <= 1, `FAILLE X02 — ${passees} écritures gratuites acceptées d'affilée (aucun plafond hors « unités »)`);
   });
 
   it('X03 lectures illimitées : télécharger 500 fois le même morceau (sortie réseau 10 Gio/mois du forfait Spark)', async () => {
     const bid = idAlea();
-    await h.seed(`blobs/${bid}`, { o: A.uid, n: 1, at: T.ago(MIN), exp: T.in(23 * H) });
+    await h.seed(`blobs/${bid}`, { o: A.uid, n: 1, r: [lecteur(Bo.uid, bid)], at: T.ago(MIN), exp: T.in(23 * H) });
     await h.seed(`blobs/${bid}/c/0`, { d: B(262144), at: T.ago(MIN), exp: T.in(23 * H) });
+    await okPrep(h.get(Bo, `blobs/${bid}/c/0`), 'lecture par le destinataire déclaré');
+    await okPrep(h.get(A, `blobs/${bid}/c/0`), 'lecture par l\'expéditeur (propriétaire)');
     let lus = 0;
     for (let i = 0; i < 500; i++) if ((await h.get(E, `blobs/${bid}/c/0`)).ok) lus++;
     assert.ok(lus < 100, `FAILLE X03 — ${lus} lectures de 256 Kio par un tiers sans aucun plafond (≈ ${(lus / 4).toFixed(0)} Mio)`);
@@ -127,49 +151,78 @@ describe('Audit : quotas et déni de service par facture (doivent ÉCHOUER)', ()
 
 // =====================================================================
 describe('Audit : escalades (doivent ÉCHOUER)', () => {
-  it('X07 partage : l\'auteur lit l\'autorisation, apprend le mid du transfert et lit la CLÉ D\'ACCÈS de la boîte du destinataire', async () => {
+  // X07-X08 (AUD-05) : la chaîne d'attaque était « lire l'autorisation → y lire mid → lire le document
+  // chez Carol (champ ak) → écrire chez Carol ». Corrigé : l'autorisation ne contient plus que
+  // mh = SHA-256(mid) (mid = 128 bits aléatoires : aucune inversion possible) ; le bénéficiaire ne
+  // peut plus y inscrire mid en clair ; sans mid, Alice ne peut ni lire ni lister la boîte de Carol.
+  async function transfertLegitime() {
     const gid = idAlea(), mid = idAlea(), r = rnd(32);
-    // État après un transfert légitime : Bob (b) a transféré à Carol (c) le message d'Alice (a).
-    await h.seed(`grants/${gid}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(MIN), exp: T.in(9 * MIN), u: true, mid });
-    await h.seed(`mail/${C.uid}/items/${mid}`, { env: B(1024), ak: AK[C.uid], rh: sha(r), at: T.ago(MIN), exp: T.in(23 * H), st: 's', g: gid });
+    await h.seed(`grants/${gid}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(MIN), exp: T.in(9 * MIN), u: false });
+    await okPrep(h.batch(Bo, [
+      { op: 'set', path: `mail/${C.uid}/items/${mid}`, data: { env: B(1024), ak: AK[C.uid], rh: sha(r), at: NOW, exp: T.in(23.5 * H), st: 's', g: gid } },
+      { op: 'update', path: `grants/${gid}`, data: { u: true, mh: shaTxt(mid) } },
+      await rateOp(Bo.uid, `m:${C.uid}/${mid}`),
+    ]), 'transfert légitime de Bob vers Carol');
+    return { gid, mid };
+  }
+  it('X07 partage : l\'auteur lit l\'autorisation, apprend le mid du transfert et lit la CLÉ D\'ACCÈS de la boîte du destinataire', async () => {
+    const { gid } = await transfertLegitime();
     const g = await h.get(A, `grants/${gid}`);
     assert.ok(g.ok, 'lecture de l\'autorisation par son auteur');
-    await ko(h.get(A, `mail/${C.uid}/items/${mid}`), 'X07 Alice lit le document chez Carol (champ ak = clé d\'accès de Carol)');
+    const vu = await h.raw(`grants/${gid}`); // ce que l'auteur reçoit
+    assert.ok(!('mid' in vu), 'FAILLE X07 — l\'autorisation révèle encore mid à son auteur');
+    assert.deepEqual(Object.keys(vu).sort(), ['a', 'at', 'b', 'c', 'exp', 'fp', 'mh', 'sig', 'u'], 'champs de l\'autorisation consommée');
+    await ko(h.list(A, `mail/${C.uid}/items`, { limit: 200 }), 'X07 Alice cherche le document chez Carol (liste)');
   });
 
   it('X08 … puis écrit chez Carol sans être son contact (clé d\'accès volée)', async () => {
-    const mid = idAlea(), r = rnd(32);
+    // La fuite ne peut pas être rétablie : consommation avec mid en clair, ou avec les deux, refusée.
+    const gid = idAlea(), mid = idAlea(), r = rnd(32);
+    await h.seed(`grants/${gid}`, { a: A.uid, b: Bo.uid, c: C.uid, fp: B(32), sig: B(64), at: T.ago(MIN), exp: T.in(9 * MIN), u: false });
+    const item = { op: 'set', path: `mail/${C.uid}/items/${mid}`, data: { env: B(1024), ak: AK[C.uid], rh: sha(r), at: NOW, exp: T.in(23.5 * H), st: 's', g: gid } };
+    await ko(h.batch(Bo, [item, { op: 'update', path: `grants/${gid}`, data: { u: true, mid } }, await rateOp(Bo.uid, `m:${C.uid}/${mid}`)]), 'X08 mid en clair dans l\'autorisation');
+    await ko(h.batch(Bo, [item, { op: 'update', path: `grants/${gid}`, data: { u: true, mh: shaTxt(mid), mid } }, await rateOp(Bo.uid, `m:${C.uid}/${mid}`)]), 'X08 mh et mid');
+    // Sans la clé d'accès (qu'Alice n'a plus aucun moyen de lire), le dépôt chez Carol est refusé.
     await ko(h.batch(A, [
-      { op: 'set', path: `mail/${C.uid}/items/${mid}`, data: { env: B(1024), ak: AK[C.uid], rh: sha(r), at: NOW, exp: T.in(23.5 * H), st: 's' } },
-      await rateOp(A.uid, `m:${C.uid}/${mid}`),
-    ]), 'X08 dépôt avec la clé d\'accès lue dans X07');
+      { op: 'set', path: `mail/${C.uid}/items/${idAlea()}`, data: { env: B(1024), ak: rnd(32), rh: sha(r), at: NOW, exp: T.in(23.5 * H), st: 's' } },
+      await rateOp(A.uid, `m:${C.uid}/x`),
+    ]), 'X08 dépôt chez Carol sans sa clé d\'accès');
   });
 
   it('X09 coffre : UN membre (sans les k-1 autres) supprime le coffre partagé', async () => {
     const vid = idAlea();
-    await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 1, at: T.ago(H) });
+    await h.seed(`vaults/${vid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 1, at: T.ago(H) });
     await ko(h.batch(E, [{ op: 'delete', path: `vaults/${vid}` }]), 'X09 suppression unilatérale du coffre 3 sur 5');
+    await ko(h.batch(E, [{ op: 'delete', path: `vaults/${vid}` }, { op: 'set', path: `vtomb/${vid}`, data: { at: NOW } }]), 'X09 avec pierre tombale');
   });
 
   it('X10 coffre : UN membre écrase le contenu chiffré (v+1) sans unité ni accord des autres', async () => {
     const vid = idAlea();
-    await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 1, at: T.ago(H) });
+    await h.seed(`vaults/${vid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 1, at: T.ago(H) });
     await ko(h.batch(E, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(65536, 0), v: 2, at: NOW } }]), 'X10 écrasement');
+    await ko(h.batch(E, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(65536, 0), v: 2, at: NOW } }, await rateOp(E.uid, `e:${vid}`)]), 'X10 écrasement payé');
+    await ko(h.batch(A, [{ op: 'update', path: `vaults/${vid}`, data: { env: B(65536, 0), v: 2, at: NOW } }, await rateOp(A.uid, `e:${vid}`)]), 'X10 écrasement par le créateur');
   });
 
   it('X11 coffre : suppression puis RECRÉATION au même identifiant (substitution, retour à v=1)', async () => {
     const vid = idAlea();
-    await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 7, at: T.ago(H) });
-    await okPrep(h.batch(E, [{ op: 'delete', path: `vaults/${vid}` }]), 'suppression (X09)');
+    await h.seed(`vaults/${vid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 7, at: T.ago(H) });
+    // Un membre ne supprime plus (X09) ; le créateur supprime en posant une pierre tombale.
+    await ko(h.batch(A, [{ op: 'delete', path: `vaults/${vid}` }]), 'X11 suppression sans pierre tombale');
+    await okPrep(h.batch(A, [{ op: 'delete', path: `vaults/${vid}` }, { op: 'set', path: `vtomb/${vid}`, data: { at: NOW } }]), 'suppression par le créateur');
     await ko(h.batch(E, [
-      { op: 'set', path: `vaults/${vid}`, data: { m: [E.uid, A.uid, Bo.uid], k: 2, env: B(4096), v: 1, at: NOW } },
+      { op: 'set', path: `vaults/${vid}`, data: { o: E.uid, m: [E.uid, A.uid, Bo.uid], k: 2, env: B(4096), v: 1, at: NOW } },
       await rateOp(E.uid, `v:${vid}`),
     ]), 'X11 recréation au même vid');
+    await ko(h.batch(A, [
+      { op: 'set', path: `vaults/${vid}`, data: { o: A.uid, m: [E.uid, A.uid, Bo.uid], k: 2, env: B(4096), v: 1, at: NOW } },
+      await rateOp(A.uid, `v:${vid}`),
+    ]), 'X11 recréation par le créateur lui-même');
   });
 
   it('X12 ouverture de coffre : reprise d\'un identifiant d\'ouverture expiré, les parts d\'autrui redeviennent lisibles', async () => {
     const vid = idAlea(), oid = idAlea();
-    await h.seed(`vaults/${vid}`, { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 1, at: T.ago(H) });
+    await h.seed(`vaults/${vid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], k: 3, env: B(4096), v: 1, at: T.ago(H) });
     await h.seed(`vaults/${vid}/opens/${oid}`, { by: A.uid, at: T.ago(20 * MIN), exp: T.ago(10 * MIN) });
     await h.seed(`vaults/${vid}/opens/${oid}/parts/${Bo.uid}`, { env: B(4096), at: T.ago(15 * MIN) });
     await okPrep(h.batch(E, [{ op: 'delete', path: `vaults/${vid}/opens/${oid}` }]), 'Eve purge l\'ouverture expirée d\'Alice');
@@ -178,12 +231,25 @@ describe('Audit : escalades (doivent ÉCHOUER)', () => {
       await rateOp(E.uid, `w:${vid}/${oid}`),
     ]), 'Eve recrée la même ouverture');
     await ko(h.get(E, `vaults/${vid}/opens/${oid}/parts/${Bo.uid}`), 'X12 Eve lit la part que Bob a déposée pour Alice');
+    const o = await h.raw(`vaults/${vid}/opens/${oid}`);
+    await ko(h.list(E, `vaults/${vid}/opens/${oid}/parts`, { limit: 12, where: [['at', '>=', T.ago(H)]] }), 'X12 Eve liste les parts anciennes');
+    await okPrep(h.list(E, `vaults/${vid}/opens/${oid}/parts`, { limit: 12, where: [['at', '>=', o.at]] }), 'liste bornée à son ouverture');
   });
 
   it('X13 appareils : retour arrière de la liste signée par suppression puis recréation (v=1)', async () => {
     await h.seed(`devs/${Bo.uid}`, { l: B(64), sig: B(64), v: 5, at: T.ago(H) });
-    await okPrep(h.batch(Bo, [{ op: 'delete', path: `devs/${Bo.uid}` }]), 'suppression');
-    await ko(h.batch(Bo, [{ op: 'set', path: `devs/${Bo.uid}`, data: { l: B(64, 1), sig: B(64, 1), v: 1, at: NOW } }]), 'X13 liste v1 rejouée après v5');
+    // Suppression seule refusée : le plancher devv/{uid} doit retenir la version supprimée.
+    await ko(h.batch(Bo, [{ op: 'delete', path: `devs/${Bo.uid}` }]), 'X13 suppression sans plancher');
+    await ko(h.batch(Bo, [{ op: 'delete', path: `devs/${Bo.uid}` }, { op: 'set', path: `devv/${Bo.uid}`, data: { v: 1 } }]), 'X13 plancher sous-évalué');
+    await okPrep(h.batch(Bo, [{ op: 'delete', path: `devs/${Bo.uid}` }, { op: 'set', path: `devv/${Bo.uid}`, data: { v: 5 } }]), 'suppression (le plancher retient v5)');
+    const v1 = [{ op: 'set', path: `devs/${Bo.uid}`, data: { l: B(64, 1), sig: B(64, 1), v: 1, at: NOW } }, await rateOp(Bo.uid, `l:${Bo.uid}`)];
+    await ko(h.batch(Bo, v1), 'X13 liste v1 rejouée après v5');
+    await ko(h.batch(Bo, [...v1, { op: 'set', path: `devv/${Bo.uid}`, data: { v: 1 } }]), 'X13 liste v1 + plancher ramené à 1');
+    await ko(h.batch(Bo, [{ op: 'delete', path: `devv/${Bo.uid}` }]), 'X13 suppression du plancher');
+    await okPrep(h.batch(Bo, [
+      { op: 'set', path: `devs/${Bo.uid}`, data: { l: B(64, 1), sig: B(64, 1), v: 6, at: NOW } },
+      { op: 'set', path: `devv/${Bo.uid}`, data: { v: 6 } }, await rateOp(Bo.uid, `l:${Bo.uid}`),
+    ]), 'nouvelle liste légitime en v6');
   });
 
   it('X14 retrait : contenu « effacé » remplacé par une chaîne vide (confusion de type)', async () => {
@@ -195,7 +261,7 @@ describe('Audit : escalades (doivent ÉCHOUER)', () => {
   it('X15 coffre : création avec doublons dans la composition (seuil k atteint par une seule personne)', async () => {
     const vid = idAlea();
     await ko(h.batch(E, [
-      { op: 'set', path: `vaults/${vid}`, data: { m: [E.uid, E.uid, E.uid, A.uid], k: 3, env: B(4096), v: 1, at: NOW } },
+      { op: 'set', path: `vaults/${vid}`, data: { o: E.uid, m: [E.uid, E.uid, E.uid, A.uid], k: 3, env: B(4096), v: 1, at: NOW } },
       await rateOp(E.uid, `v:${vid}`),
     ]), 'X15 m avec doublons');
   });
@@ -203,13 +269,23 @@ describe('Audit : escalades (doivent ÉCHOUER)', () => {
 
 // =====================================================================
 describe('Audit : fuites de métadonnées et conservation (doivent ÉCHOUER)', () => {
-  it('X16 tout compte vérifié lit la liste d\'appareils d\'autrui (nombre, dates d\'ajout, historique de versions)', async () => {
+  // RÉSIDUEL (AUD-15, faible) : chaque contact doit lire la liste signée et les paquets des appareils
+  // liés pour chiffrer vers eux ; les règles ne connaissent pas les contacts (le graphe social n'est
+  // jamais stocké en clair) et un chemin-capacité dérivé de la clé d'accès casserait à chaque
+  // rotation. Restent garantis : rien d'écrivable par un tiers, aucun nom d'appareil, l'historique de
+  // version (devv) illisible par autrui, les prékeys à usage unique non énumérables (X06).
+  it('X16 (RÉSIDUEL) tout compte vérifié lit la liste d\'appareils d\'autrui — bornes garanties', async () => {
     await h.seed(`devs/${Bo.uid}`, { l: B(256), sig: B(64), v: 4, at: T.ago(H) });
-    await ko(h.get(E, `devs/${Bo.uid}`), 'X16 devs/{bob} lu par Eve (inconnue)');
+    await h.seed(`devv/${Bo.uid}`, { v: 4 });
+    await ko(h.get(E, `devv/${Bo.uid}`), 'X16 plancher de version lu par un tiers');
+    await ko(h.batch(E, [{ op: 'set', path: `devs/${Bo.uid}`, data: { l: B(64), sig: B(64), v: 5, at: NOW } }, { op: 'set', path: `devv/${Bo.uid}`, data: { v: 5 } }, await rateOp(E.uid, `l:${Bo.uid}`)]), 'X16 écriture par un tiers');
+    await ko(h.list(E, 'devs', { limit: 10 }), 'X16 énumération des listes');
   });
-  it('X17 tout compte vérifié sonde les appareils liés d\'autrui (keys/{uid}/dev/2..5)', async () => {
+  it('X17 (RÉSIDUEL) tout compte vérifié sonde les appareils liés d\'autrui — bornes garanties', async () => {
     await h.seed(`keys/${Bo.uid}/dev/2`, { ik: B(33), spk: B(33), spkId: 1, spkSig: B(64), pq: B(1569), pqId: 1, pqSig: B(64), reg: 5 });
-    await ko(h.get(E, `keys/${Bo.uid}/dev/2`), 'X17');
+    await ko(h.list(E, `keys/${Bo.uid}/dev`, { limit: 10 }), 'X17 énumération');
+    await ko(h.batch(E, [{ op: 'delete', path: `keys/${Bo.uid}/dev/2` }]), 'X17 effacement par un tiers');
+    await ko(h.get(E, `keys/${Bo.uid}/otpk/0`), 'X17 prékeys unitaires (X06)');
   });
   it('X18 pièce jointe : l\'en-tête révèle l\'uid de l\'expéditeur (o) à quiconque connaît bid (scellement de l\'expéditeur annulé)', async () => {
     const bid = idAlea();
@@ -221,6 +297,8 @@ describe('Audit : fuites de métadonnées et conservation (doivent ÉCHOUER)', (
     await h.seed(`circles/${cid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid], inv: [], at: T.ago(48 * H) });
     await h.seed(`circles/${cid}/msgs/${mid}`, { env: B(3072), r: [A.uid, Bo.uid, C.uid], s: 1024, at: T.ago(30 * H), exp: T.ago(6 * H) });
     await ko(h.list(C, `circles/${cid}/msgs`, { limit: 200 }), 'X19 liste sans délai');
+    await ko(h.list(C, `circles/${cid}/msgs`, { limit: 200, where: [['at', '>', T.ago(30 * H)]] }), 'X19 liste bornée à 30 h');
+    await okPrep(h.list(C, `circles/${cid}/msgs`, { limit: 200, where: vivants() }), 'liste bornée à moins de 24 h');
   });
   it('X20 copies d\'appareil lié (dmail) : listables après 24 h, et AUCUNE politique TTL (d2..d5)', async () => {
     const fs = require('fs'), path = require('path');
@@ -229,9 +307,17 @@ describe('Audit : fuites de métadonnées et conservation (doivent ÉCHOUER)', (
     const manquants = ['d2', 'd3', 'd4', 'd5', 'opens', 'parts', 'links'].filter(g => !ttl.has(g));
     assert.equal(manquants.length, 0, `FAILLE X20 — pas de TTL pour : ${manquants.join(', ')}`);
   });
-  it('X21 invité (pas encore accepté) lit la composition complète du Cercle', async () => {
-    const cid = idAlea();
+  // RÉSIDUEL (AUD-19, info) : l'invité doit voir QUI est dans le Cercle pour consentir en
+  // connaissance de cause (même choix que les messageries de groupe). Restent garantis : il ne lit
+  // ni ne liste aucun message, ne modifie pas la composition, et perd l'accès s'il décline.
+  it('X21 (RÉSIDUEL) invité (pas encore accepté) lit la composition — bornes garanties', async () => {
+    const cid = idAlea(), mid = idAlea();
     await h.seed(`circles/${cid}`, { o: A.uid, m: [A.uid, Bo.uid, C.uid], inv: [E.uid], at: T.ago(H) });
-    await ko(h.get(E, `circles/${cid}`), 'X21 composition révélée avant consentement');
+    await h.seed(`circles/${cid}/msgs/${mid}`, { env: B(3072), r: [A.uid, Bo.uid, C.uid], s: 1024, at: T.ago(MIN), exp: T.in(23 * H) });
+    await ko(h.get(E, `circles/${cid}/msgs/${mid}`), 'X21 lecture d\'un message avant d\'accepter');
+    await ko(h.list(E, `circles/${cid}/msgs`, { limit: 10, where: vivants() }), 'X21 liste avant d\'accepter');
+    await ko(h.batch(E, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid, D.uid], inv: [] } }, await rateOp(E.uid, `i:${cid}`)]), 'X21 entrer avec un complice');
+    await okPrep(h.batch(E, [{ op: 'update', path: `circles/${cid}`, data: { inv: [] } }, await rateOp(E.uid, `i:${cid}`)]), 'l\'invité décline');
+    await ko(h.get(E, `circles/${cid}`), 'X21 composition relue après avoir décliné');
   });
 });

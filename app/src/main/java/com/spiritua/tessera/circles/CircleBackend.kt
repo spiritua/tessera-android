@@ -10,7 +10,8 @@ class ServerCircleMsg(val id: String, val env: ByteArray, val order: List<String
 
 class ServerVault(val id: String, val members: List<String>, val k: Int, val env: ByteArray, val version: Int)
 
-class ServerGrant(val a: String, val b: String, val c: String, val fp: ByteArray, val used: Boolean, val mid: String?)
+/** [mh] : SHA-256 de l'identifiant du message transféré (jamais l'identifiant lui-même, audit X07). */
+class ServerGrant(val a: String, val b: String, val c: String, val fp: ByteArray, val used: Boolean, val mh: ByteArray?)
 
 /** Opérations serveur des Cercles, coffres et partages (Firestore, alignées sur firebase/firestore.rules « cercles »). */
 interface CircleBackend {

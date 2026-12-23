@@ -120,7 +120,7 @@ class LocalDemoTransport : Transport {
     override fun watchSent(toUid: String, messageId: String): Flow<SentState?> =
         inboxFlow.map { list -> list.firstOrNull { it.id == messageId }?.let { SentState(it.state, null) } }
 
-    override suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit): Result<String> {
+    override suspend fun uploadBlob(ciphertext: ByteArray, onProgress: (Int, Int) -> Unit, readers: List<String>): Result<String> {
         if (ciphertext.size > Schema.CHUNK_SIZE * Schema.MAX_CHUNKS) return Result.failure(IllegalArgumentException(Tr.s(R.string.fichier_trop_gros_16_mio_2)))
         val id = Ids.random()
         blobs[id] = ciphertext.copyOf()
