@@ -1,29 +1,59 @@
 'use strict';
 /*
- * Tessera — fonctions serveur (Blaze, franchise gratuite : 2 millions d'appels par mois).
+ * Tessera — fonctions serveur (Cloud Functions 2e génération, Node 22, europe-west1, proche de la base
+ * Firestore eur3). Tout reste dans la franchise gratuite : voir ../README.md (« Coût estimé »).
  *
- * revoquerSessions (audit AUD-02) : « Déconnecter toutes les sessions ».
- *   Tous les appareils d'un compte partagent le même uid Firebase ; un appareil révoqué ou volé garde
- *   sa session (jeton de rafraîchissement) et donc l'accès aux règles estMoi(uid). Pour un compte
- *   Google, il n'y a même pas de mot de passe à changer. Cette fonction révoque TOUS les jetons de
- *   rafraîchissement du compte : chaque appareil (y compris les légitimes) devra se reconnecter ; les
- *   jetons d'identité déjà émis restent valides au plus 1 h (limite de Firebase Auth).
+ *  revoquerSessions   appelable  « Couper toutes les sessions » (audit AUD-02), Bouclier → appareils.
+ *  reveilBoite        Firestore  création dans mail/{uid}/items        → réveil FCM de l'appareil 1.
+ *  reveilAppareil     Firestore  création dans dmail/{uid}/d{n}/{mid}  → réveil FCM de l'appareil n.
+ *  reveilDemande      Firestore  création dans req/{uid}/items         → réveil FCM de tous les appareils.
+ *  nettoyageQuotidien planifiée  1 fois par jour : compteurs orphelins, signalements > 12 mois, jetons
+ *                                FCM périmés, documents expirés que le TTL n'a pas encore supprimés.
  *
- * Protections : App Check imposé (Play Integrity), connexion récente exigée (moins de 5 min : on ne
- * déconnecte pas tout le monde avec un téléphone laissé déverrouillé depuis des jours), 2 instances
- * au plus et 128 Mio (aucune dérive de coût possible même en cas d'appels en rafale).
+ * App Check : imposé seulement si le paramètre IMPOSER_APP_CHECK vaut true (false par défaut : les APK
+ * de test, signés hors Play, ne passent pas Play Integrity). Passage à true : README, « App Check ».
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { defineBoolean } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
+const { getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { getMessaging } = require('firebase-admin/messaging');
+
+const { Limiteur } = require('./limiteur');
+const { appareilsCibles, Reveilleur } = require('./reveil');
+const { nettoyer } = require('./nettoyage');
 
 initializeApp();
 
+const IMPOSER_APP_CHECK = defineBoolean('IMPOSER_APP_CHECK', {
+  default: false,
+  description: 'Refuser les appels sans jeton App Check valide (Play Integrity). false tant que des APK de test circulent.',
+});
+
+const REGION = 'europe-west1';
+// Réglages communs : une seule instance, jamais d'instance gardée au chaud (0 € au repos).
+const COMMUN = { region: REGION, maxInstances: 1, minInstances: 0 };
+
+// ---------------------------------------------------------------- revoquerSessions (AUD-02)
+/*
+ * Tous les appareils d'un compte partagent le même uid Firebase ; un appareil révoqué ou volé garde sa
+ * session (jeton de rafraîchissement) et donc l'accès aux règles estMoi(uid). Cette fonction révoque TOUS
+ * les jetons de rafraîchissement du compte ; l'appli réauthentifie aussitôt le téléphone appelant (il
+ * reste connecté). Les jetons d'identité déjà émis restent valides au plus 1 h (limite de Firebase Auth).
+ * Protections : connexion récente exigée (moins de 5 min), compte vérifié, App Check si imposé.
+ */
 const CONNEXION_RECENTE_S = 5 * 60;
 
 exports.revoquerSessions = onCall(
-  { region: 'europe-west1', enforceAppCheck: true, maxInstances: 2, memory: '128MiB', timeoutSeconds: 30 },
+  // enforceAppCheck ne prend qu'une constante : l'imposition est faite dans le corps selon le paramètre.
+  { ...COMMUN, maxInstances: 2, memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 30, enforceAppCheck: false },
   async (request) => {
+    if (IMPOSER_APP_CHECK.value() && !request.app) {
+      throw new HttpsError('unauthenticated', 'Application non reconnue (App Check).');
+    }
     const auth = request.auth;
     if (!auth) throw new HttpsError('unauthenticated', 'Connexion requise.');
     const t = auth.token || {};
@@ -36,5 +66,42 @@ exports.revoquerSessions = onCall(
     }
     await getAuth().revokeRefreshTokens(auth.uid);
     return { ok: true, revoqueA: maintenant };
+  },
+);
+
+// ---------------------------------------------------------------- Réveils FCM
+/*
+ * Coût d'abord : CPU « gcf_gen1 » (1/6 de vCPU pour 256 Mio), une invocation à la fois par instance,
+ * aucune attente côté serveur (le regroupement est fait par le limiteur, la relève de rattrapage par le
+ * téléphone). retry: false : un réveil perdu est rattrapé par le filet de 15 min de l'appli ; un réveil
+ * rejoué ferait sonner deux fois. Limiteur et cache des jetons vivent dans l'instance : au plus
+ * 1 réveil / 10 s / appareil et par instance, donc au pire maxInstances réveils (3 pour la boîte).
+ */
+const OPTIONS_REVEIL = { ...COMMUN, memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 20, retry: false };
+const limiteur = new Limiteur();
+let reveilleur = null;
+
+function reveil(document, maxInstances) {
+  return onDocumentCreated({ ...OPTIONS_REVEIL, maxInstances, document }, async (event) => {
+    const cible = appareilsCibles(event.document);
+    if (!cible) return;
+    reveilleur = reveilleur || new Reveilleur(getFirestore(), getMessaging());
+    const a = cible.appareils.filter((d) => limiteur.autoriser(`${cible.uid}/${d}`));
+    await Promise.all(a.map((d) => reveilleur.reveiller(cible.uid, d)));
+  });
+}
+
+exports.reveilBoite = reveil('mail/{uid}/items/{mid}', 3);
+exports.reveilAppareil = reveil('dmail/{uid}/{boite}/{mid}', 2);
+exports.reveilDemande = reveil('req/{uid}/items/{rid}', 1);
+
+// ---------------------------------------------------------------- Nettoyage quotidien
+// 1 tâche Cloud Scheduler (3 gratuites par compte de facturation). 4 h 17, heure de Paris.
+exports.nettoyageQuotidien = onSchedule(
+  { ...COMMUN, schedule: '17 4 * * *', timeZone: 'Europe/Paris', memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 540, retryCount: 0 },
+  async () => {
+    const bilan = await nettoyer(getFirestore(), Timestamp);
+    console.log('nettoyage', JSON.stringify(bilan));
+    if (bilan.erreurs.length) console.error('nettoyage : erreurs', bilan.erreurs);
   },
 );

@@ -48,4 +48,45 @@ object Notifier {
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID, notif) }
     }
+
+    private const val CALL_CHANNEL = "calls"
+    private const val CALL_NOTIF_ID = 8
+
+    /**
+     * Appel entrant reçu pendant une relève en arrière-plan (PushWake) : notification générique
+     * « Appel entrant » (ni nom, ni numéro) qui ouvre l'écran d'appel en plein écran si Android le
+     * permet (USE_FULL_SCREEN_INTENT), sinon en bandeau. Disparaît d'elle-même après la sonnerie.
+     */
+    fun showIncomingCall(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CALL_CHANNEL) == null) {
+            val ch = NotificationChannel(CALL_CHANNEL, Tr.s(R.string.notif_call_channel_name), NotificationManager.IMPORTANCE_HIGH)
+            ch.description = Tr.s(R.string.notif_call_channel_desc)
+            ch.lockscreenVisibility = Notification.VISIBILITY_SECRET
+            nm.createNotificationChannel(ch)
+        }
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(context, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notif = NotificationCompat.Builder(context, CALL_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(Tr.s(R.string.app_name))
+            .setContentText(Tr.s(R.string.notif_incoming_call))
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setFullScreenIntent(pi, true)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setTimeoutAfter(com.spiritua.tessera.calls.CallSignal.RING_TIMEOUT_MS)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(CALL_NOTIF_ID, notif) }
+    }
+
+    fun cancelIncomingCall(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(CALL_NOTIF_ID) }
+    }
 }

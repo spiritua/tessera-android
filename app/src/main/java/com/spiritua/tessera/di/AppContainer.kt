@@ -142,6 +142,8 @@ class AppContainer(context: Context) {
      */
     fun wipeEverything() {
         runCatching { fastDelivery.set(app, false) }
+        // Jeton FCM invalidé chez Google (le document serveur est supprimé par deleteAccountData).
+        if (firebaseEnabled) runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken() }
         runCatching { devices.wipe() }
         runCatching { crypto.wipe() }
         runCatching { mailboxKeys.wipe() }
@@ -188,4 +190,6 @@ class AppContainer(context: Context) {
     }
     val reports: ReportService by lazy { ReportService(transport, vault, messenger, account) }
     val fastDelivery: FastDelivery by lazy { FastDelivery(store("fast")) }
+    /** Jeton FCM publié par CE téléphone (notify/PushSetup) : couche 1, lisible en arrière-plan. */
+    val pushState: EncryptedFileStore by lazy { store("push") }
 }

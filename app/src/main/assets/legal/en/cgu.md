@@ -76,7 +76,7 @@ The Publisher handles reports diligently and in a non-arbitrary way, and tells y
 
 The Service runs on Google Firebase's free tier, with quotas shared by all users. The Publisher strives to keep it available but does not guarantee continuous availability. In particular:
 
-- notifications may be delayed (up to about 15 minutes when the app is closed);
+- notifications may be delayed (usually a few seconds; up to about 15 minutes with the app closed, if Google's notification service is unavailable or the phone restricts the app);
 - some audio or video calls may fail depending on your network;
 - the Service may be interrupted for maintenance, if quotas are exhausted, or during an attack.
 

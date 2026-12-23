@@ -3,9 +3,9 @@
 name: Règles Firebase — attaques
 on:
   push:
-    paths: ['firebase/**']
+    paths: ['firebase/**', 'functions/**', '.github/workflows/regles-firebase.yml']
   pull_request:
-    paths: ['firebase/**']
+    paths: ['firebase/**', 'functions/**', '.github/workflows/regles-firebase.yml']
 jobs:
   attaques:
     runs-on: ubuntu-latest
@@ -28,3 +28,23 @@ jobs:
         run: npm run test:emulateur
       - name: Test de mutation (la batterie détecte chaque affaiblissement)
         run: node tests/mutations.js
+
+  # Fonctions serveur (functions/src) : syntaxe, chargement des 5 fonctions, tests unitaires (limiteur
+  # de réveils, message FCM sans contenu, nettoyage quotidien) et syntaxe du script de déploiement.
+  fonctions:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions/src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Syntaxe et chargement des fonctions
+        run: npm run verifier
+      - name: Tests unitaires
+        run: npm test
+      - name: Script de déploiement (syntaxe)
+        run: bash -n ../deployer-cloud-shell.sh

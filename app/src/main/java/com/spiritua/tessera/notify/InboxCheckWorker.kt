@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -15,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 /**
- * Forfait Spark : aucun serveur ne peut envoyer de push. Appli fermée, cette tâche vérifie la boîte
+ * Filet de secours des réveils FCM (PushWake) : appli fermée, cette tâche vérifie aussi la boîte
  * toutes les 15 min (minimum imposé par Android) : s'il y a de nouveaux éléments scellés, notification
  * locale générique. Elle purge aussi les contenus locaux de plus de 24 h et, sur le serveur, les
  * documents expirés dont le compte est propriétaire (le forfait Spark n'a pas de TTL).
@@ -30,15 +32,40 @@ class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (!transport.isRemote || transport.currentUid() == null) return Result.success()
         // Purge physique des documents expirés (sans TTL serveur) : au plus toutes les 6 h ici.
         runCatching { transport.purgeServer(minIntervalMs = 6L * 60 * 60 * 1000) }
+        if (inputData.getBoolean(KEY_WAKE, false)) {
+            // Relève de rattrapage après un réveil FCM : même traitement que le réveil lui-même.
+            return if (withTimeoutOrNull(20_000) { PushWake.relever(applicationContext, container) } != null) Result.success() else Result.retry()
+        }
         val items = withTimeoutOrNull(20_000) { transport.inbox().first() } ?: return Result.retry()
-        val sealedIds = items.filter { it.state == Schema.State.SEALED }.map { it.id }.toSet()
-        if (container.notifications.hasUnseen(sealedIds)) Notifier.showSealed(applicationContext)
-        container.notifications.markSeen(sealedIds)
+        notifyNew(applicationContext, container, items)
         return Result.success()
     }
 
     companion object {
         private const val NAME = "tessera-inbox-check"
+        private const val NAME_ONCE = "tessera-inbox-check-once"
+
+        /** Notification générique « Nouveau message scellé » si un élément scellé n'a pas encore été signalé. */
+        fun notifyNew(context: Context, container: com.spiritua.tessera.di.AppContainer, items: List<com.spiritua.tessera.transport.InboxItem>) {
+            val sealedIds = items.filter { it.state == Schema.State.SEALED }.map { it.id }.toSet()
+            if (container.notifications.hasUnseen(sealedIds)) Notifier.showSealed(context)
+            container.notifications.markSeen(sealedIds)
+        }
+
+        private const val KEY_WAKE = "wake"
+
+        /**
+         * Relève unique après un réveil FCM (PushWake) : immédiate si le réveil n'a pas pu finir dans le
+         * temps imparti, sinon de rattrapage [delaySeconds] plus tard. Une seule en attente à la fois.
+         */
+        fun runOnce(context: Context, delaySeconds: Long = 0L) {
+            val request = OneTimeWorkRequestBuilder<InboxCheckWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+                .setInputData(androidx.work.workDataOf(KEY_WAKE to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME_ONCE, ExistingWorkPolicy.KEEP, request)
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<InboxCheckWorker>(15, TimeUnit.MINUTES)

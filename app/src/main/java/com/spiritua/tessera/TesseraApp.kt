@@ -26,6 +26,10 @@ class TesseraApp : Application() {
             override fun onStop(owner: LifecycleOwner) {
                 container.sessionLock.lock()
             }
+            // Jeton FCM des réveils instantanés : (re)publié seulement s'il a changé (notify/PushSetup).
+            override fun onStart(owner: LifecycleOwner) {
+                if (container.firebaseEnabled) com.spiritua.tessera.notify.PushSetup.syncAsync(container)
+            }
         })
         // On efface les contenus de plus de 24 h à chaque rebrouillage.
         container.sessionLock.onLock { if (container.sensitiveReadable) container.vault.relockAll() }

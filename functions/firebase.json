@@ -4,7 +4,12 @@
       "source": "src",
       "codebase": "tessera",
       "runtime": "nodejs22",
-      "ignore": ["node_modules", ".git", "*.log"]
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log",
+        "test"
+      ]
     }
   ]
 }

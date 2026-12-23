@@ -35,6 +35,7 @@ Settings → Account → "Sign out and erase everything from this phone" immedia
 - the encrypted attachments you sent and sharing authorisations involving you;
 - the app's temporary videos and files on this phone, and all of its local content (keys, code, contacts, messages);
 - your linked devices: signed list, public keys and their mailboxes on the server;
+- your notification tokens (one per device);
 - your abuse-prevention counters (sending and report cap), if they have not been used for 24 hours (see below).
 
 **Circles**: the app makes you leave your Circles (those you own are dissolved and their messages erased) and declines pending invitations. Automatic removal from Circle vaults is not available yet: your share stays encrypted and useless without the other members; ask by e-mail to have it removed.
@@ -42,8 +43,8 @@ Settings → Account → "Sign out and erase everything from this phone" immedia
 ## 4. What may remain, and for how long
 
 - **Messages you sent to other people**: they sit, encrypted, in their recipients' mailboxes; they become unreadable 24 hours after sending and are deleted by the recipient's app.
-- **Abuse-prevention counter** (numbers of sends and dates, no content): if it was used in the last 24 hours, it cannot be deleted right away — otherwise any account could reset its counter by deleting it in order to send spam. It is then no longer linked to any profile or e-mail address, and the Publisher erases it **within 30 days**.
-- **Reports** (made by you or about you): kept up to 12 months after they are handled, for the security of the Service. They may contain, if the reporting person attached them, copies of messages they received, encrypted for the moderation team only.
+- **Abuse-prevention counter** (numbers of sends and dates, no content): if it was used in the last 24 hours, it cannot be deleted right away — otherwise any account could reset its counter by deleting it in order to send spam. It is then no longer linked to any profile or e-mail address, and a daily automatic task erases it as soon as all its windows have expired, **at the latest 3 days** after the account is deleted.
+- **Reports** (made by you or about you): kept up to 12 months after they are handled, for the security of the Service, and deleted automatically 12 months after they are filed. They may contain, if the reporting person attached them, copies of messages they received, encrypted for the moderation team only.
 - **Google's backups and logs**: Google erases deleted data from its backup systems within 180 days at most; its sign-in logs (IP address) are kept for a few weeks.
 - **Legal obligation**: if a judicial authority asked for certain data to be preserved before your request, it may be kept for as long as the law requires.
 

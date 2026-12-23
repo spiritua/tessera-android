@@ -1,7 +1,7 @@
 # Politique de confidentialité de Tessera
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.2 du 22 décembre 2026 (vidéos scellées, suppression du compte dans l'application). « Tessera » est un nom provisoire.
+> Version 0.3 du 23 décembre 2026 (réveils de notification sans contenu, nettoyage automatique quotidien). « Tessera » est un nom provisoire.
 
 ## 1. En une minute
 
@@ -53,7 +53,7 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 
 - **Métadonnées de connexion** : à chaque requête, Google voit l'adresse IP de votre appareil, l'identifiant de votre compte, l'heure et le volume des échanges ;
 - **Firebase App Check / Play Integrity** : un jeton attestant que l'application est authentique, valable 7 jours au plus (30 jours au plus en cas de protection contre le rejeu) ;
-- **Firebase Cloud Messaging** : un identifiant d'installation peut être généré par la bibliothèque Google sur votre téléphone. Tessera ne le transmet à aucun serveur et n'envoie aucune notification depuis un serveur.
+- **Firebase Cloud Messaging** : un jeton de notification par appareil, enregistré sur le serveur et lisible seulement par votre compte et par la fonction serveur qui envoie les réveils. Le réveil ne contient rien (ni contenu, ni nom, ni expéditeur, ni type de message) : votre téléphone va ensuite chercher lui-même ses messages chiffrés. Au plus un réveil toutes les 10 secondes par appareil.
 
 ### 3.7 Ce qui reste uniquement sur votre téléphone
 
@@ -92,9 +92,10 @@ Vos données ne sont ni vendues ni louées.
 - **Messages, demandes, pièces jointes** : illisibles 24 heures après leur envoi (la lecture est refusée par le serveur), puis supprimés physiquement par l'application de leur propriétaire. Limite : le forfait gratuit de Firebase ne permet pas la suppression automatique côté serveur ; un contenu expiré, toujours chiffré et illisible, peut donc rester stocké jusqu'à ce que son destinataire ouvre à nouveau l'application.
 - **Autorisations de partage** : 10 minutes de validité, puis suppression par l'application.
 - **Compte, profil, @pseudo, clés publiques, réglages** : tant que votre compte existe ; supprimés immédiatement lorsque vous supprimez votre compte depuis l'application (Réglages → « Supprimer mon compte »), ou sous 30 jours après une demande par e-mail. Google efface ensuite ses sauvegardes dans un délai de 180 jours au plus.
-- **Compteur anti-abus** : supprimé avec le compte s'il n'a pas servi depuis 24 heures. Sinon, pour empêcher qu'un compte remette son compteur à zéro en le supprimant, il est conservé (nombres et dates seulement, sans lien avec un profil ni une adresse) et effacé par l'Éditeur sous 30 jours.
+- **Compteur anti-abus** : supprimé avec le compte s'il n'a pas servi depuis 24 heures. Sinon, pour empêcher qu'un compte remette son compteur à zéro en le supprimant, il est conservé (nombres et dates seulement, sans lien avec un profil ni une adresse) et effacé automatiquement par une tâche quotidienne dès que toutes ses fenêtres sont échues, au plus tard 3 jours après la suppression du compte.
+- **Jeton de notification** : tant que l'appareil est connecté ; supprimé à la déconnexion, à la suppression du compte, ou automatiquement s'il n'a pas été renouvelé depuis 60 jours (l'application le renouvelle au moins tous les 30 jours).
 - **Journaux de connexion de Google (adresse IP)** : quelques semaines, selon Google.
-- **Signalements** : 12 mois au plus après leur traitement, pour la sécurité du Service et l'éventuelle défense de droits.
+- **Signalements** : 12 mois au plus après leur traitement, pour la sécurité du Service et l'éventuelle défense de droits ; ils sont supprimés automatiquement 12 mois après leur dépôt.
 - **Sur votre téléphone** : les messages sont effacés au plus tard 24 heures après leur envoi ; le reste jusqu'à ce que vous effaciez l'application ou utilisiez « Se déconnecter et tout effacer de ce téléphone ».
 
 ## 8. Sécurité
