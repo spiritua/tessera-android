@@ -74,6 +74,7 @@ class GuideCaptureTest {
 
     /** Laisse la composition rattraper un changement d'état (plusieurs images : changement d'écran compris). */
     private fun avancer() {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         repeat(4) { compose.mainClock.advanceTimeByFrame() }
         compose.waitForIdle()
     }
@@ -126,8 +127,7 @@ class GuideCaptureTest {
         for (t in GuideCatalog.tous) {
             val ligne = LigneDeTemps(t)
             for (r in ligne.reperes) {
-                tuto = t
-                cible = r.debut.toFloat()
+                compose.runOnIdle { tuto = t; cible = r.debut.toFloat() }
                 avancer()
                 compose.onRoot().captureRoboImage(File(out, "guide-etape-${t.id}-${r.index + 1}.png").path, roborazziOptions = options(0.5))
             }
@@ -146,7 +146,7 @@ class GuideCaptureTest {
         val tmp = File(dir, "tmp.png")
         val writer = ImageIO.getImageWritersByFormatName("jpg").next()
         for (i in 0..n) {
-            l.position = (i * 1000f / fps).coerceAtMost(tuto.dureeMs.toFloat())
+            compose.runOnIdle { l.position = (i * 1000f / fps).coerceAtMost(tuto.dureeMs.toFloat()) }
             avancer()
             compose.onRoot().captureRoboImage(tmp.path, roborazziOptions = options(0.66))
             val img = ImageIO.read(tmp)
