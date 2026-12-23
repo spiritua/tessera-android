@@ -12,7 +12,7 @@ fait depuis **Google Cloud Shell** (shell.cloud.google.com), connecté avec le c
 
 ```bash
 git clone https://github.com/spiritua/tessera-android 2>/dev/null || (cd tessera-android && git fetch)
-cd tessera-android && git checkout feat/fonctions && git pull
+cd tessera-android && git checkout main && git pull
 bash functions/deployer-cloud-shell.sh
 ```
 
