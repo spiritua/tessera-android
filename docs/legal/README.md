@@ -11,9 +11,11 @@
 
 Les copies embarquées sont lues par `ui/screens/LegalScreen.kt`. **Toute modification d'un document se fait dans `docs/legal/` puis est recopiée dans les assets** (mêmes contenus, noms courts identiques dans les deux langues).
 
+**Dossier complet pour le juriste** (service, données, sous-traitants, questions, coût d'une relecture) : `DOSSIER-JURISTE.md`.
+
 ## Points à faire trancher par le juriste
 
-1. **Mentions légales (LCEN art. 1-1)** : adresse et téléphone de l'éditeur à compléter, ou choix de l'anonymat de l'éditeur non professionnel (art. 1-1, II) — mais l'identité du responsable de traitement reste due au titre du RGPD (art. 13) et Google Play affiche le nom du développeur. Pénalité en cas d'omission : art. 1-2 LCEN.
+1. **Mentions légales (LCEN art. 1-1)** : les deux options sont rédigées dans un encadré « À compléter par Boris » (`fr/mentions-legales.md`) : adresse et téléphone de l'éditeur, ou anonymat de l'éditeur non professionnel (art. 1-1, II) — mais l'identité du responsable de traitement reste due au titre du RGPD (art. 13) et Google Play affiche le nom du développeur. Pénalité en cas d'omission : art. 1-2 LCEN.
 2. **Statut au regard du DSA** : service d'hébergement (stockage d'enveloppes chiffrées) mais probablement pas « plateforme en ligne » (pas de diffusion au public). Obligations retenues dans les CGU : point de contact (art. 11-12), conditions générales claires (art. 14), mécanisme de notification accessible sans compte (art. 16), exposé des motifs des suspensions (art. 17). À confirmer, ainsi que l'art. 18 (signalement aux autorités d'une infraction menaçant la vie ou la sécurité).
 3. **Conservation des données d'identification (LCEN art. 6 et décret n° 2021-1362)** : un hébergeur doit conserver certaines données de création de compte et de connexion. Tessera ne les détient pas lui-même (seul Google journalise les IP, quelques semaines). Mesurer l'obligation pour un particulier hébergé sur Firebase.
 4. **Communications électroniques** : Tessera est un service de communications interpersonnelles non fondé sur la numérotation ; vérifier les obligations éventuelles (déclaration ARCEP non requise a priori, secret des correspondances, réquisitions).

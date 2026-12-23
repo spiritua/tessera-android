@@ -1,0 +1,128 @@
+# Dossier pour le juriste — Tessera
+
+> Préparé le 23 décembre 2026 à partir du code du dépôt (`app/`, `firebase/firestore.rules`, `functions/`, `tools/`), de `docs/SECURITE.md`, `docs/MODERATION.md` et du rapport d'audit `docs/audit/RAPPORT-AUDIT-2026-12-22.md`.
+> But : permettre une relecture **rapide et donc moins chère**. Le juriste trouve ici le service, les données réellement traitées, les sous-traitants, les durées, les choix déjà faits et **la liste des questions à trancher** (§ 9).
+> « Tessera » est un nom provisoire. Ce document n'est pas un avis juridique.
+
+## 1. Le service en bref
+
+- **Quoi** : messagerie Android chiffrée de bout en bout (protocole Signal : PQXDH + Double Ratchet), gratuite, sans publicité ni mesure d'audience. Messages, photos, vocaux, fichiers, vidéos, appels audio/vidéo, petits groupes (« Cercles »).
+- **Particularités** : tout contenu devient illisible 24 h après l'envoi puis est effacé ; contenus affichés brouillés (« pièces de puzzle ») jusqu'à un déverrouillage temporaire ; captures d'écran bloquées ; aucun partage hors de l'appli ; partage interne seulement avec l'accord signé de l'auteur ; retrait d'un message non ouvert dans les 5 minutes.
+- **Qui** : un **particulier** (Boris, non professionnel, aucune société), éditeur et responsable de traitement. Distribution prévue sur Google Play. Code source public sous licence **AGPL-3.0** (github.com/spiritua/tessera-android).
+- **Public** : 15 ans et plus (déclaration à l'inscription ; certaines fonctions réservées aux majeurs).
+- **Compte** : e-mail + mot de passe (vérification de l'e-mail) ou compte Google. **Pas de numéro de téléphone, pas de carnet d'adresses** : on ajoute un contact par QR code ou @pseudo exact (pas d'annuaire ni de recherche).
+- **Serveur « aveugle »** : le serveur (Google Firebase) ne stocke que des enveloppes chiffrées de tailles fixes, sans le nom de l'expéditeur. L'éditeur **ne peut pas lire** les messages, ni les remettre en clair à une autorité.
+
+## 2. Données réellement traitées
+
+Vérifié dans le code et les règles de sécurité au 23/12/2026. Collections Firestore entre parenthèses.
+
+| Catégorie | Données | Où | Durée |
+|---|---|---|---|
+| Compte | e-mail, statut de vérification, empreinte du mot de passe (Google), uid, dates de création et dernière connexion, IP et user-agent des connexions ; avec Google : e-mail, nom, photo | Firebase Authentication (**États-Unis**) | durée du compte ; suppression immédiate depuis l'appli (Réglages → « Supprimer mon compte ») ou sous 30 jours sur demande ; sauvegardes Google ≤ 180 jours |
+| Profil | @pseudo, déclaration « 15 ans ou plus », date de création ; table @pseudo → uid (lisible par tout utilisateur connecté qui connaît le pseudo exact) | Firestore eur3 (`users`, `handles`) | durée du compte |
+| Clés publiques | clé d'identité, prékeys signées et à usage unique, liste signée des appareils liés | Firestore (`keys`, `otpk`, `otpq`, `devs`, `devv`) | durée du compte (`devv` : plancher de version anti-retour arrière) |
+| Messagerie | enveloppes chiffrées (256 o à 64 Kio), heure d'arrivée, échéance, état ; demandes de contact chiffrées ; pièces jointes chiffrées en morceaux ; empreinte de la clé d'accès de la boîte ; réglage du statut « lu » | Firestore (`mail`, `items`, `dmail`, `req`, `blobs`, `c`) | illisible à 24 h, effacement par l'appli + **TTL serveur** sur le champ `exp` (politiques créées par l'éditeur, `tools/ttl/`) |
+| Partage consenti | autorisation (auteur, bénéficiaire, destinataire, empreinte SHA-256 de l'identifiant du message, signature), 10 min | `grants`, `links` | 10 min + TTL |
+| Cercles | membres (uid), seuil, coffre chiffré, parts chiffrées | `circles`, `vaults`, `parts`, `vtomb` | durée du Cercle ; messages 24 h |
+| Anti-abus | compteurs par compte (actions sur 10 min / 24 h, volume envoyé, dernier objet créé) ; plafond de 10 signalements / 24 h | `rate`, `rcap` | supprimés avec le compte s'ils sont « neutres », sinon purge par l'éditeur sous 30 jours |
+| **Signalements** | auteur, personne signalée, motif, heure ; **preuves facultatives** : 1 à 10 messages **choisis par le signaleur**, déchiffrés sur son téléphone puis **rescellés pour la clé de modération** (lisible seulement par l'éditeur, hors ligne) : textes, photos, vocaux, fichiers (≤ 768 Kio en tout), pseudos, clé d'identité de la personne signalée, commentaire, **engagements d'expéditeur** | `reports` (aucun client ne peut le lire) | **12 mois** puis purge (script `purger_signalements.py`) |
+| Technique | IP et volume à chaque requête (Google) ; jeton App Check / Play Integrity (≤ 7 j) ; identifiant d'installation FCM (généré par la bibliothèque, non utilisé par Tessera) | Google | selon Google (journaux : quelques semaines) |
+| Appels | adresses IP échangées entre pairs (pair-à-pair) ; requêtes STUN vers Google et **Cloudflare** (`stun.cloudflare.com`) ; relais **TURN** facultatif (non configuré à ce jour) qui ne verrait que des flux chiffrés | serveurs STUN/TURN | aucune conservation par l'éditeur |
+| Uniquement sur le téléphone | clés privées, messages déchiffrés, contacts, code (jamais stocké), biométrie (gérée par Android) | téléphone | ≤ 24 h pour les messages |
+
+**Jamais collecté** : numéro de téléphone, carnet d'adresses, localisation, identifiant publicitaire, statistiques, rapports de plantage, contenu des messages en clair (sauf preuves de signalement choisies par un utilisateur, ci-dessus).
+
+## 3. Sous-traitants et transferts
+
+| Prestataire | Rôle | Localisation | Cadre |
+|---|---|---|---|
+| Google Ireland / Google LLC — **Firebase** | Authentication, Cloud Firestore (région multi-régionale **eur3**), Cloud Messaging, App Check | eur3 (UE) ; Authentication **aux États-Unis** ; FCM et App Check mondiaux | Firebase Data Processing and Security Terms ; DPF + clauses contractuelles types |
+| Google — **Cloud Functions** | fonction `revoquerSessions` (déconnexion de toutes les sessions), région **europe-west1** (Belgique) — écrite, déploiement en attente | UE | idem (forfait Blaze, budget 1 €/mois avec coupure automatique) |
+| Google Play | distribution, Play Integrity | — | conditions Google Play |
+| **Cloudflare** | serveur STUN public (découverte d'adresse IP pour les appels) ; **TURN** éventuel si un relais est ajouté | mondial | à documenter si TURN : DPA Cloudflare |
+| GitHub (Microsoft) | hébergement du code public et compilation ; aucune donnée d'utilisateur | — | — |
+
+## 4. Durées de conservation (récapitulatif)
+
+Messages, demandes, pièces jointes : 24 h. Autorisations de partage : 10 min. Compte et profil : durée du compte (suppression immédiate dans l'appli). Compteurs anti-abus non neutres : 30 jours après suppression. **Signalements : 12 mois.** Journaux Google : quelques semaines. Sauvegardes Google : 180 jours.
+
+## 5. Mineurs
+
+- Âge minimum **15 ans**, par simple déclaration (case à cocher) ; base : art. 45 de la loi Informatique et Libertés (consentement seul à partir de 15 ans) et exécution du contrat.
+- Contexte législatif : la loi n° 2023-566 (« majorité numérique ») n'est jamais entrée en application ; l'interdiction votée en 2026 a été censurée (décision n° 2026-911 DC du 14 août 2026). Un **nouveau projet de loi, déposé le 17 décembre 2026**, interdit aux moins de 15 ans les réseaux sociaux « présentant un risque » en raison de leurs fonctionnalités, avec un accès possible des 13-15 ans sur autorisation parentale expresse, une vérification d'âge renvoyant au cadre européen, une application au 1er avril 2027 pour les nouveaux comptes et au 1er août 2027 pour tous, jusqu'à l'« EU Kids Act » (au plus tard fin 2028) ([vie-publique.fr](https://www.vie-publique.fr/loi/305805-projet-de-loi-encadrant-lacces-des-mineurs-aux-reseaux-sociaux)). La page officielle ne dit pas si les **messageries privées** sont visées ; débat à l'Assemblée annoncé pour janvier 2027 ([Banque des territoires](https://www.banquedesterritoires.fr/reseaux-sociaux-une-nouvelle-interdiction-pour-les-moins-de-15-ans-debattue-en-janvier-2027)).
+- Tessera n'a ni fil public ni découverte de profils ; mais un utilisateur peut recevoir une **demande de contact** de quelqu'un qui connaît son @pseudo.
+
+## 6. Modération et signalements
+
+- Pas de modération a priori (impossible : contenus chiffrés). Signalement dans l'appli (motifs : spam, harcèlement, contenu illégal, usurpation, mineur, autre) et par e-mail, **ouvert aux personnes sans compte** (DSA art. 16).
+- **Preuves vérifiables** (correctif d'audit AUD-10) : chaque message porte un **engagement signé par son expéditeur** (XEdDSA sur une empreinte du contenu, l'expéditeur, le destinataire, l'identifiant et la date). Un signaleur ne peut donc pas fabriquer un faux message « reçu ». Conséquence juridique à noter : un message ainsi engagé **n'est plus niable** vis-à-vis de son destinataire (il peut prouver à un tiers que l'expéditeur l'a écrit).
+- Les preuves sont lisibles **uniquement par l'éditeur**, avec une clé privée gardée hors ligne (pages `tools/moderation/generer-cle.html` et `lire-signalement.html`). Règle interne : aucune sanction sur la base d'un message sans engagement valide.
+- Conservation **12 mois** ; contenu manifestement illicite : signalement **PHAROS**, pas de conservation au-delà du nécessaire.
+- Sanctions prévues par les CGU : suspension, suppression, blocage ; exposé des motifs (DSA art. 17) à organiser.
+
+## 7. Cadre juridique identifié (à confirmer)
+
+- **LCEN** (loi n° 2004-575) : mentions légales (art. 1-1, ex-art. 6-III), statut d'hébergeur des enveloppes, conservation des données d'identification (art. 6 et décret n° 2021-1362).
+- **DSA** (règlement (UE) 2022/2065) : service d'hébergement, a priori **pas une plateforme en ligne** (pas de diffusion au public) ; art. 11-12 (points de contact), 14 (CGU), 16 (notification), 17 (motivation), 18 (infractions menaçant la vie ou la sécurité).
+- **RGPD / loi Informatique et Libertés** : responsable de traitement particulier ; information (art. 13) ; sous-traitance (art. 28) ; transferts (chap. V) ; AIPD éventuelle (art. 35) ; registre (art. 30).
+- **Code des postes et communications électroniques** : service de communications interpersonnelles non fondé sur la numérotation ; secret des correspondances ; réquisitions.
+- **CSAR (« Chat Control »)** : pas d'obligation actuelle de balayer les messages chiffrés (règlement intérimaire 2026/1881, volontaire, messages non chiffrés).
+
+## 8. Écarts connus entre les documents et le code (à corriger avant publication)
+
+1. **CGU art. 7 et Confidentialité § 3.5** disent que le signalement « **ne transmet pas le contenu** des messages ». C'est **faux depuis l'ajout des preuves** : le signaleur peut joindre 1 à 10 messages reçus (rescellés pour la modération). Les deux textes (FR, EN, et leurs copies dans `app/src/main/assets/legal/`) doivent décrire les preuves, les engagements d'expéditeur et la non-niabilité.
+2. **Confidentialité § 7** : « le forfait gratuit ne permet pas la suppression automatique côté serveur » — le projet est passé en **Blaze** et le **TTL** est prévu ; à mettre à jour une fois les politiques TTL actives.
+3. **Sous-traitants** : Cloud Functions (europe-west1) et Cloudflare (STUN) ne figurent pas dans la politique de confidentialité.
+4. Connexion Google « si proposée » : à aligner sur l'état réel de l'appli à la publication.
+5. Mentions légales : choix d'identification de l'éditeur à faire (encadré « À compléter par Boris » dans `fr/mentions-legales.md`).
+
+## 9. Questions à trancher
+
+1. **Mentions légales** : un particulier peut-il publier une application sous l'**anonymat** de l'éditeur non professionnel (LCEN art. 1-1, II, ex-art. 6-III-2) en confiant son identité à l'hébergeur ? Qui est « l'hébergeur » ici : Google (Firebase, qui connaît Boris par le compte de facturation Blaze) ? Compatible avec l'**identité du responsable de traitement** exigée par le RGPD (art. 13) et avec l'affichage du développeur par Google Play ?
+2. **Statut DSA** : hébergeur simple, pas plateforme en ligne ? Quelles obligations minimales pour un particulier (micro-entité : exemptions des art. 15 et 19 et suivants) ? Faut-il un représentant ou un point de contact particulier ?
+3. **Conservation des données d'identification** (LCEN art. 6, décret 2021-1362) : l'éditeur ne détient ni IP ni journaux (seul Google les a). Obligation applicable ? Comment répondre à une réquisition ?
+4. **Communications électroniques** : déclaration ARCEP non requise ? Obligations d'interception / de réquisition pour un service chiffré de bout en bout opéré par un particulier ?
+5. **Mineurs** : la déclaration « 15 ans ou plus » suffit-elle aujourd'hui ? Le **projet de loi du 17/12/2026** pourrait-il viser une messagerie privée (demandes de contact par @pseudo) ? Faut-il prévoir la vérification d'âge (1er avril 2027) ou l'autorisation parentale 13-15 ans ?
+6. **Signalements et preuves** : base légale (intérêt légitime ?) du traitement des messages joints, qui concernent aussi la personne signalée ; information de la personne signalée ; durée de **12 mois** proportionnée ? Que faire d'un contenu pédocriminel reçu en preuve (conservation, transmission, infraction de détention) ?
+7. **Non-niabilité** des messages engagés : à mentionner dans les CGU / la confidentialité ? Information suffisante des expéditeurs ?
+8. **AIPD** (art. 35 RGPD) : nécessaire (mineurs de 15 ans, communications privées, technologies nouvelles) ? Registre des traitements simplifié pour un particulier ?
+9. **Transferts hors UE** : Firebase Authentication aux États-Unis ; recours pendant devant la CJUE contre le DPF ; l'information actuelle suffit-elle ?
+10. **Responsabilité de l'éditeur particulier** : limites raisonnables dans les CGU ; intérêt de créer une structure (micro-entreprise, association) avant la publication ? Assurance responsabilité civile ?
+11. **Licence AGPL-3.0** : compatibilité avec les CGU et Google Play ; protection du nom et du logo (marque à déposer ?).
+12. **Clauses DSA** : exposé des motifs des suspensions, voie de recours interne, délais de traitement des notifications.
+
+## 10. Pièces fournies (toutes dans le dépôt)
+
+| Pièce | Fichier |
+|---|---|
+| Conditions d'utilisation (FR / EN) | `docs/legal/fr/conditions-utilisation.md`, `docs/legal/en/terms-of-use.md` |
+| Politique de confidentialité | `docs/legal/fr/politique-confidentialite.md`, `docs/legal/en/privacy-policy.md` |
+| Mentions légales | `docs/legal/fr/mentions-legales.md`, `docs/legal/en/legal-notice.md` |
+| Suppression du compte (page Google Play) | `docs/legal/fr/suppression-compte.md`, `docs/legal/en/account-deletion.md` |
+| Points déjà identifiés | `docs/legal/README.md` |
+| Rapport d'audit de sécurité (23 constats, suivi des corrections) | `docs/audit/RAPPORT-AUDIT-2026-12-22.md` |
+| Modération, preuves, conservation | `docs/MODERATION.md` |
+| Sécurité technique détaillée | `docs/SECURITE.md` |
+| Règles d'accès au serveur | `firebase/firestore.rules` |
+
+Conseil pratique : envoyer au juriste **ce dossier en premier** (et seulement ensuite les pièces), en lui demandant un devis forfaitaire sur les § 8 et § 9.
+
+## 11. Combien coûte une relecture, et comment payer moins
+
+### Estimation
+
+- Tarifs constatés en 2026 pour un avocat du numérique : **200 à 500 € HT de l'heure** en consultation ; **1 500 à 8 000 € HT** au forfait pour une mission « rédaction de CGU/CGV, audit RGPD » ([Swim Legal, guide 2026](https://www.swim.legal/blog/avocat-digital-guide-choix-cout-2026)).
+- Pour Tessera, les documents existent déjà et ce dossier prépare les questions : une **relecture ciblée** (4 documents + réponses aux 12 questions) devrait demander **3 à 8 heures**, soit **environ 600 à 4 000 € HT** selon le taux horaire. Estimation indicative, à confirmer par devis ; demander un **forfait** plutôt que du temps passé.
+- Ce qui fait monter la facture : une AIPD complète, la création d'une structure, une question pénale (preuves illicites), des allers-retours nombreux.
+
+### Pistes gratuites ou moins chères
+
+1. **Consultations gratuites d'avocats du barreau de Paris** dans **toutes les mairies d'arrondissement**, toute l'année, sur rendez-vous ([barreau de Paris](https://www.avocatparis.org/une-question-juridique-7-jours-pour-consulter-gratuitement-un-avocat-paris)) ; un dispositif dédié aux TPE et à la création d'entreprise propose des consultations de **20 minutes** en mairie, réservées en ligne ([paris.fr](https://www.paris.fr/pages/petits-commerces-et-entreprises-les-avocats-vous-conseillent-gratuitement-15936)). Liste des points d'aide juridique : [paris.fr/aidejuridique](https://www.paris.fr/aidejuridique) et [service-public.gouv.fr](https://www.service-public.gouv.fr/particuliers/vosdroits/F1847). Idéal pour **2 ou 3 questions précises** (par ex. § 9.1, 9.5, 9.6) : venir avec ce dossier imprimé.
+2. **Semaine « L'Avocat dans la Cité »** du barreau de Paris (édition 2026 : 12-18 octobre) : consultations gratuites pour particuliers et entrepreneurs, y compris sur l'entreprise ([barreau de Paris](https://www.avocatparis.org/une-question-juridique-7-jours-pour-consulter-gratuitement-un-avocat-paris)). Prochaine édition à guetter.
+3. **Cliniques juridiques universitaires** : celle de la faculté de droit d'Université Paris Cité propose des consultations gratuites aux particuliers, entreprises et associations ([droit.u-paris.fr](https://droit.u-paris.fr/en/legal-clinic/)). Travail d'étudiants encadrés : bon pour défricher, pas pour valider.
+4. **Programmes d'incubation** : par exemple, le programme startups de Numeum offre aux jeunes entreprises membres (moins de 3 ans) des consultations gratuites avec des avocats en droit du numérique et RGPD ([Numeum](https://numeum.fr/en/offers/startups-from-less-than-3-years-2h-of-legal-advice-offers/)). Suppose une structure ; à envisager si Tessera devient une entreprise ou rejoint un incubateur.
+5. **CNIL (gratuit)** : [Guide RGPD du développeur](https://www.cnil.fr/fr/technologies/guide-rgpd-du-developpeur), [questions-réponses TPE/PME](https://cnil.fr/fr/appliquer-le-rgpd-dans-une-tpe-ou-pme-les-questionsreponses-de-la-cnil) et [guide du CEPD pour les petites structures](https://cnil.fr/fr/tpe-pme-le-cepd-publie-un-guide-rgpd) ; service « Besoin d'aide » de la CNIL pour une question précise. La CNIL ne relit pas des documents mais oriente.
+6. **Plateformes juridiques en ligne** (forfaits CGU, mises en relation à prix fixe) : moins chères qu'un cabinet, mais vérifier qu'un avocat spécialisé numérique relit vraiment, et que le cas « messagerie chiffrée + mineurs + modération » est compris.
+
+**Parcours conseillé** : (1) consultation gratuite en mairie pour les questions 9.1 (anonymat) et 9.5 (mineurs) ; (2) devis forfaitaire auprès de 2 ou 3 avocats spécialisés numérique / données personnelles sur la base de ce dossier, en visant la relecture des § 8 et § 9 ; (3) mise à jour des documents par l'équipe, puis relecture finale courte.

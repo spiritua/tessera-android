@@ -1,15 +1,26 @@
 # Legal Notice
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.1, 22 December 2026. "Tessera" is a working name. The French version prevails in case of discrepancy.
+> Version 0.2, 23 December 2026 (two options for identifying the Publisher). "Tessera" is a working name. The French version prevails in case of discrepancy.
 
 ## Publisher
 
-- **Boris Arnaud TABWE ESSOME**, private individual (non-professional, no company incorporated)
-- Address: [to be completed — or removed, together with the phone number, if the Publisher chooses the anonymity allowed by Article 1-1, II of French law no. 2004-575 of 21 June 2004 (LCEN) after giving their identity to the host]
-- Phone: [to be completed, unless LCEN anonymity is used]
-- E-mail: borisessome16@gmail.com
-- Publication director: Boris Arnaud TABWE ESSOME
+> **To be completed by Boris — choose ONE of the two options below, delete the other, then delete this box.** Do not publish before choosing (to be confirmed with the lawyer: `docs/legal/DOSSIER-JURISTE.md`, question 9.1).
+>
+> **Option A — full identity of the Publisher** (mandatory if the activity becomes professional: company, sole trader, income):
+>
+> - Name: Boris Arnaud TABWE ESSOME, private individual (non-professional, no company incorporated)
+> - Postal address: [TO BE COMPLETED BY BORIS]
+> - Phone: [TO BE COMPLETED BY BORIS]
+> - E-mail: borisessome16@gmail.com
+> - Publication director: Boris Arnaud TABWE ESSOME
+>
+> **Option B — anonymity of a non-professional publisher** (French law no. 2004-575 of 21 June 2004, LCEN, Article 1-1, II — formerly Article 6, III, 2): a person publishing a service **on a non-professional basis** may publish only the name and address of their **host**, provided they have given their personal identification details to that host. Text to publish:
+>
+> - The Publisher is a natural person acting on a non-professional basis. In accordance with Article 1-1, II of the LCEN, the Publisher has chosen not to disclose their identity publicly; their identification details have been provided to the host named below.
+> - Contact: [CONTACT E-MAIL TO BE COMPLETED BY BORIS — preferably a dedicated, non-nominative address]
+>
+> Points to check for option B: the identity of the **data controller** is still required in the privacy policy (GDPR, Art. 13); Google Play displays the developer account name; the current contact address is nominative; anonymity no longer applies once the activity becomes professional. Penalties for missing or inaccurate information: LCEN, Art. 1-2.
 
 ## Data hosting
 
