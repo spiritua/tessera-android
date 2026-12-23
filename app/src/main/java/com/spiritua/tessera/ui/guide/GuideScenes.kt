@@ -3,7 +3,6 @@ package com.spiritua.tessera.ui.guide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +51,8 @@ import com.spiritua.tessera.ui.components.LucioleFlightLayer
 import com.spiritua.tessera.ui.components.NavCapsule
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.emoji.EmojiCatalog
-import com.spiritua.tessera.ui.emoji.EmojiGlyph
+import com.spiritua.tessera.ui.emoji.EmojiPicker
+import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import com.spiritua.tessera.ui.screens.AttachAction
 import com.spiritua.tessera.ui.screens.ComposerBar
 import com.spiritua.tessera.ui.screens.ConvRowUi
@@ -244,10 +244,8 @@ fun EcranConversation(
             when (bas) {
                 is Bas.Composeur -> {
                     if (bas.emojis) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) { EmojiCatalog.quick.forEach { e -> EmojiGlyph(e, 40.dp, animated = false) } }
+                        // Le vrai sélecteur (emojis maison animés, jamais brouillés).
+                        EmojiPicker(onPick = {}, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
                     }
                     if (bas.pieces) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -418,3 +416,8 @@ private fun piece(w: Float, h: Float): Path = Path().apply {
     lineTo(0f, h * 0.62f); cubicTo(t, h * 0.62f, t, h * 0.38f, 0f, h * 0.38f); close()
 }
 
+
+/** Jetons des [n] premiers emojis rapides (brouillon de la démonstration). */
+@Composable
+fun jetonsEmojis(n: Int): String =
+    if (n <= 0 || !rememberEmojiCatalog()) "" else EmojiCatalog.quick.take(n).joinToString(" ") { it.token }
