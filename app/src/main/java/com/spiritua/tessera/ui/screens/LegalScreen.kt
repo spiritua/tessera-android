@@ -29,6 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -42,6 +47,18 @@ import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.Pill
 import com.spiritua.tessera.ui.components.SectionTitle
 import com.spiritua.tessera.ui.components.TopBar
+import com.spiritua.tessera.ui.components.EncartOr
+import com.spiritua.tessera.ui.components.Ferronnerie
+import com.spiritua.tessera.ui.components.LuciolePoint
+import com.spiritua.tessera.ui.components.TIcon
+import com.spiritua.tessera.ui.components.TIcons
+import com.spiritua.tessera.ui.nuit.CarteListe
+import com.spiritua.tessera.ui.nuit.EnTeteRetour
+import com.spiritua.tessera.ui.nuit.LigneReglage
+import com.spiritua.tessera.ui.nuit.MargeCarte
+import com.spiritua.tessera.ui.nuit.Sep
+import com.spiritua.tessera.ui.nuit.TitreSection
+import com.spiritua.tessera.ui.theme.Fib
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
@@ -87,20 +104,23 @@ fun LegalScreen(onBack: () -> Unit, initial: LegalDoc? = null) {
     BackHandler(enabled = open != null && initial == null) { openName = null }
 
     val langToggle: @Composable () -> Unit = {
-        Box(Modifier.clickable { french = !french }) { Pill(if (french) "FR · EN" else "EN · FR", TColors.JadeLight) }
+        Box(Modifier.heightIn(min = 48.dp).clickable { french = !french }, contentAlignment = Alignment.Center) { Pill(if (french) "FR · EN" else "EN · FR", TColors.Or) }
     }
 
-    Backdrop {
+    Backdrop(lune = false) {
         if (open == null) {
-            Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                TopBar(res.getString(R.string.legal_info_title), res.getString(R.string.legal_drafts_note), onBack = onBack, trailing = langToggle)
-                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionTitle(res.getString(R.string.legal_documents))
-                    LegalDoc.entries.forEach { doc ->
-                        GlassCard(Modifier.fillMaxWidth(), onClick = { openName = doc.name }) {
-                            Text(res.getString(doc.titleRes), style = TType.Heading)
-                            Spacer(Modifier.height(2.dp))
-                            Text(res.getString(doc.blurbRes), style = TType.Small)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                EnTeteRetour(res.getString(R.string.legal_info_title), onBack = onBack, trailing = { langToggle() })
+                Column(Modifier.padding(horizontal = MargeCarte).padding(top = Fib.S13, bottom = 34.dp)) {
+                    EncartOr { Text(res.getString(R.string.legal_drafts_note), style = TType.T13.copy(color = TColors.OrTexte)) }
+                    TitreSection(res.getString(R.string.legal_documents))
+                    CarteListe {
+                        LegalDoc.entries.forEachIndexed { i, doc ->
+                            if (i > 0) Sep()
+                            LigneReglage(
+                                res.getString(doc.titleRes), res.getString(doc.blurbRes), onClick = { openName = doc.name },
+                                trailing = { TIcon(TIcons.Chevron, tint = TColors.Texte3, size = 18.dp) },
+                            )
                         }
                     }
                 }
@@ -123,14 +143,14 @@ private fun LegalDocument(doc: LegalDoc, french: Boolean, res: Resources, onClos
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar(res.getString(doc.titleRes), onBack = onClose, trailing = langToggle)
+        EnTeteRetour(res.getString(doc.titleRes), onBack = onClose, trailing = { langToggle() })
         val list = blocks
         if (list == null) {
-            Text(res.getString(R.string.chargement), style = TType.Small, modifier = Modifier.padding(20.dp))
+            Text(res.getString(R.string.chargement), style = TType.T13, modifier = Modifier.padding(21.dp))
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+                contentPadding = PaddingValues(start = 21.dp, end = 21.dp, top = 8.dp, bottom = 34.dp),
             ) {
                 items(list) { b -> MdBlockView(b) }
             }
@@ -220,18 +240,21 @@ internal fun inline(text: String): AnnotatedString = buildAnnotatedString {
 @Composable
 private fun MdBlockView(b: MdBlock) {
     when (b.kind) {
-        MdKind.H1 -> Text(inline(b.text), style = TType.Title, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
-        MdKind.H2 -> Text(inline(b.text), style = TType.Heading, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
-        MdKind.H3 -> Text(inline(b.text), style = TType.Label, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+        MdKind.H1 -> Text(inline(b.text), style = TType.T33, modifier = Modifier.padding(top = 5.dp, bottom = 13.dp))
+        MdKind.H2 -> Text(inline(b.text), style = TType.T26.copy(fontSize = 22.sp, lineHeight = 26.sp), modifier = Modifier.padding(top = 21.dp, bottom = 8.dp))
+        MdKind.H3 -> Text(inline(b.text), style = TType.T15, modifier = Modifier.padding(top = 13.dp, bottom = 5.dp))
         MdKind.Paragraph -> Text(inline(b.text), style = TType.Body, modifier = Modifier.padding(vertical = 4.dp))
         MdKind.Bullet, MdKind.Numbered -> Row(Modifier.padding(vertical = 3.dp)) {
-            Text(if (b.kind == MdKind.Bullet) "•" else b.marker, style = TType.Body.copy(color = TColors.Jade), modifier = Modifier.width(22.dp))
+            if (b.kind == MdKind.Bullet) {
+                Box(Modifier.width(21.dp).padding(top = 8.dp)) { LuciolePoint(size = 4.dp) }
+            } else {
+                Text(b.marker, style = TType.Body.copy(color = TColors.Or), modifier = Modifier.width(21.dp))
+            }
             Text(inline(b.text), style = TType.Body, modifier = Modifier.weight(1f))
         }
-        MdKind.Quote -> GlassCard(Modifier.fillMaxWidth().padding(vertical = 6.dp), radius = 16.dp) {
-            Text(inline(b.text), style = TType.Small.copy(color = TColors.Gold))
+        MdKind.Quote -> EncartOr(Modifier.padding(vertical = 8.dp)) {
+            Text(inline(b.text), style = TType.T13.copy(color = TColors.OrTexte))
         }
-        MdKind.Rule -> Spacer(Modifier.height(12.dp))
+        MdKind.Rule -> Ferronnerie(Modifier.fillMaxWidth().padding(vertical = 13.dp))
     }
 }
-

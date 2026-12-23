@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.i18n.Tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,11 +51,15 @@ import com.spiritua.tessera.ui.components.GhostButton
 import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.JadeButton
 import com.spiritua.tessera.ui.components.Pill
-import com.spiritua.tessera.ui.components.SectionTitle
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
-import com.spiritua.tessera.ui.components.TopBar
+import com.spiritua.tessera.ui.nuit.ClesCoffre
+import com.spiritua.tessera.ui.nuit.EnTeteRetour
+import com.spiritua.tessera.ui.nuit.MargeCarte
+import com.spiritua.tessera.ui.nuit.MessageEtat
+import com.spiritua.tessera.ui.nuit.TitreSection
+import com.spiritua.tessera.ui.theme.Fib
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
@@ -65,8 +70,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val CIRCLE_PALETTE = listOf(TColors.Jade, TColors.Gold, TColors.JadeLight, TColors.Steel, TColors.Lilac)
-private fun colorOf(uid: String) = CIRCLE_PALETTE[(uid.hashCode() and 0x7fffffff) % CIRCLE_PALETTE.size]
+private fun colorOf(uid: String) = teinteCercle(uid)
 private fun circleTime(t: Long) = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(t))
 
 // ============================================================ Liste
@@ -74,39 +78,33 @@ private fun circleTime(t: Long) = SimpleDateFormat("HH:mm", Locale.FRANCE).forma
 @Composable
 fun CirclesListScreen(container: AppContainer, onBack: () -> Unit, onOpen: (String) -> Unit, onNew: () -> Unit) {
     val circles by container.circles.store.circles.collectAsStateWithLifecycle()
+    val messages by container.circles.store.messages.collectAsStateWithLifecycle()
+    val vaults by container.circles.store.vaults.collectAsStateWithLifecycle()
     val active = circles.filter { it.status == Circle.ACTIVE }
     val invited = circles.filter { it.status == Circle.INVITED }
-    Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar(stringResource(R.string.cercles), stringResource(R.string.groupes_3_8_chiffres_bout), onBack = onBack)
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (active.isEmpty() && invited.isEmpty()) {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.aucun_cercle), style = TType.Heading)
-                        Text(stringResource(R.string.cercle_reunit_3_8_liens), style = TType.Body)
-                    }
-                }
-                if (invited.isNotEmpty()) {
-                    Text(pluralStringResource(R.plurals.circle_invites_pending_tab, invited.size, invited.size), style = TType.Small.copy(color = TColors.Gold))
-                }
-                active.forEach { c ->
-                    GlassCard(Modifier.fillMaxWidth(), onClick = { onOpen(c.id) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TIcon(TIcons.Users, tint = TColors.Lilac)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(c.name, style = TType.Heading)
-                                Text(pluralStringResource(R.plurals.n_members, c.members.size, c.members.size) + if (c.invited.isNotEmpty()) stringResource(R.string.n_invited_suffix, c.invited.size) else "", style = TType.Small)
-                            }
-                            TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                JadeButton(stringResource(R.string.nouveau_cercle), Modifier.fillMaxWidth(), enabled = container.circles.available, onClick = onNew)
-            }
-        }
+    val calm = stringResource(R.string.b3_cercle_calme)
+    val sealed = stringResource(R.string.b3_cercle_message_scelle)
+    val items = active.map { c ->
+        val members = pluralStringResource(R.plurals.n_members, c.members.size, c.members.size) +
+            if (c.invited.isNotEmpty()) stringResource(R.string.n_invited_suffix, c.invited.size) else ""
+        val last = messages.lastOrNull { it.circleId == c.id && !it.system }
+        CercleUi(
+            id = c.id,
+            name = c.name,
+            members = c.members.map { uid -> MembreUi(c.roster[uid]?.handle?.ifBlank { null } ?: "?", teinteCercle(uid)) },
+            detail = members + " · " + if (last != null) sealed else calm,
+            vault = vaults.firstOrNull { it.circleId == c.id }?.let { it.k to it.members.size },
+        )
     }
+    CirclesListView(
+        circles = items,
+        invitedCount = invited.size,
+        subtitle = stringResource(R.string.b3_cercles_sous_titre, CircleRules.MIN, CircleRules.MAX),
+        canCreate = container.circles.available,
+        onBack = onBack,
+        onOpen = onOpen,
+        onNew = onNew,
+    )
 }
 
 /** Sélection de liens actifs (cases à cocher). */
@@ -143,11 +141,11 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
     val total = selected.size + 1
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar(stringResource(R.string.nouveau_cercle), stringResource(R.string.n3_8_personnes_toi_compris), onBack = onBack)
-            Column(Modifier.padding(20.dp)) {
+            EnTeteRetour(stringResource(R.string.nouveau_cercle), stringResource(R.string.n3_8_personnes_toi_compris), onBack = onBack)
+            Column(Modifier.padding(horizontal = MargeCarte, vertical = Fib.S13)) {
                 TField(name, { name = it }, stringResource(R.string.nom_cercle_vu_seulement_par), imeAction = ImeAction.Done, maxLength = InputRules.CIRCLE_NAME_MAX)
                 Spacer(Modifier.height(14.dp))
-                SectionTitle(stringResource(R.string.invite_count, total, CircleRules.MAX))
+                TitreSection(stringResource(R.string.invite_count, total, CircleRules.MAX))
                 ContactPicker(options, selected, CircleRules.MAX - 1)
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.chaque_invite_recoit_invitation_scellee), style = TType.Small)
@@ -164,7 +162,7 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
                         r.onSuccess(onCreated).onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.creation_impossible)) }
                     }
                 }
-                status?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
+                status?.let { MessageEtat(it) }
             }
         }
     }
@@ -203,14 +201,18 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             if (c == null) {
-                TopBar(stringResource(R.string.cercle), stringResource(R.string.tu_fais_plus_partie), onBack = onBack)
+                EnTeteRetour(stringResource(R.string.cercle), stringResource(R.string.tu_fais_plus_partie), onBack = onBack)
                 return@Column
             }
             val owner = c.owner == me
-            TopBar(c.name, pluralStringResource(R.plurals.circle_members_owner, c.members.size, c.members.size, if (owner) stringResource(R.string.toi_lower) else c.handleOf(c.owner)), onBack = onBack)
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            EnTeteRetour(c.name, pluralStringResource(R.plurals.circle_members_owner, c.members.size, c.members.size, if (owner) stringResource(R.string.toi_lower) else c.handleOf(c.owner)), onBack = onBack)
+            Column(Modifier.padding(horizontal = MargeCarte), verticalArrangement = Arrangement.spacedBy(Fib.S13)) {
                 // ---- Composition visible
-                GlassCard(Modifier.fillMaxWidth()) {
+                GlassCard(Modifier.fillMaxWidth(), reflet = true) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Constellation(c.members.map { uid -> MembreUi(c.roster[uid]?.handle?.ifBlank { null } ?: "?", colorOf(uid)) }, box = 150.dp, avatar = 40.dp)
+                    }
+                    Spacer(Modifier.height(Fib.S8))
                     Text(stringResource(R.string.composition), style = TType.Label)
                     Spacer(Modifier.height(6.dp))
                     c.members.forEach { uid ->
@@ -223,13 +225,13 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                                 val isContact = contacts.any { it.uid == uid }
                                 val unsignedHere = uid in c.unsigned
                                 listOfNotNull(
-                                    if (uid == c.owner) "responsable" else null,
+                                    if (uid == c.owner) stringResource(R.string.b3_role_responsable) else null,
                                     if (m?.keyChanged == true) stringResource(R.string.cle_securite_changee) else null,
                                     if (unsignedHere) stringResource(R.string.membre_non_verifie) else null,
                                     if (uid != me && !isContact && !unsignedHere && m?.keyChanged != true) {
                                         if (m?.verified == true) stringResource(R.string.membre_verifie) else stringResource(R.string.membre_non_verifie)
                                     } else null,
-                                ).joinToString(" · ").ifEmpty { "membre" }.let { label ->
+                                ).joinToString(" · ").ifEmpty { stringResource(R.string.b3_role_membre) }.let { label ->
                                     Text(
                                         label,
                                         style = TType.Small.copy(color = if (m?.keyChanged == true || unsignedHere) TColors.Gold else TColors.Muted),
@@ -288,7 +290,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                 }
 
                 // ---- Coffres
-                SectionTitle(stringResource(R.string.coffres_cercle))
+                TitreSection(stringResource(R.string.coffres_cercle))
                 val mine = vaults.filter { it.circleId == c.id }
                 if (mine.isEmpty()) Text(stringResource(R.string.aucun_coffre_coffre_ne_ouvre), style = TType.Small)
                 mine.forEach { v ->
@@ -308,7 +310,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                 if (c.members.size >= 3) GhostButton(stringResource(R.string.nouveau_coffre), Modifier.fillMaxWidth(), onClick = onNewVault)
 
                 // ---- Messages
-                SectionTitle("Messages (24 h)")
+                TitreSection(stringResource(R.string.b3_messages_24h))
                 val msgs = allMessages.filter { it.circleId == c.id }
                 if (msgs.isEmpty()) Text(stringResource(R.string.aucun_message_chaque_message_est), style = TType.Small)
                 msgs.forEach { m -> CircleMessageRow(c, m, me) }
@@ -318,7 +320,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                     val t = draft
                     act({ engine.sendText(c.id, t) }, null) { draft = "" }
                 }
-                status?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
+                status?.let { MessageEtat(it) }
 
                 // ---- Départ, dissolution
                 Spacer(Modifier.height(10.dp))
@@ -393,14 +395,14 @@ fun VaultNewScreen(container: AppContainer, circleId: String, onBack: () -> Unit
     val scope = rememberCoroutineScope()
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            TopBar(stringResource(R.string.nouveau_coffre), c?.name ?: "", onBack = onBack)
-            Column(Modifier.padding(20.dp)) {
+            EnTeteRetour(stringResource(R.string.nouveau_coffre), c?.name ?: "", onBack = onBack)
+            Column(Modifier.padding(horizontal = MargeCarte, vertical = Fib.S13)) {
                 if (c == null || n < 3) { Text(stringResource(R.string.il_faut_cercle_au_moins), style = TType.Body); return@Column }
                 TField(title, { title = it }, stringResource(R.string.titre_ex_code_portail), maxLength = InputRules.VAULT_TITLE_MAX)
                 Spacer(Modifier.height(10.dp))
                 TField(secret, { secret = it }, stringResource(R.string.contenu_secret), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.VAULT_SECRET_MAX)
                 Spacer(Modifier.height(14.dp))
-                SectionTitle(stringResource(R.string.cles_necessaires_sur, k, n))
+                TitreSection(stringResource(R.string.cles_necessaires_sur, k, n))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (i in 2..n) {
                         GhostButton("$i", color = if (i == k) TColors.Jade else TColors.Text2) { k = i }
@@ -417,7 +419,7 @@ fun VaultNewScreen(container: AppContainer, circleId: String, onBack: () -> Unit
                         r.onSuccess { secret = ""; onCreated(it) }.onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.creation_impossible)) }
                     }
                 }
-                status?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
+                status?.let { MessageEtat(it) }
             }
         }
     }
@@ -450,15 +452,15 @@ fun VaultScreen(container: AppContainer, vaultId: String, onBack: () -> Unit) {
     }
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            if (v == null) { TopBar(stringResource(R.string.coffre), stringResource(R.string.supprime_ou_inconnu), onBack = onBack); return@Column }
+            if (v == null) { EnTeteRetour(stringResource(R.string.coffre), stringResource(R.string.supprime_ou_inconnu), onBack = onBack); return@Column }
             val circle = engine.store.circle(v.circleId)
-            TopBar(v.title, stringResource(R.string.coffre_plusieurs_cles_sur, v.k, v.members.size), onBack = onBack)
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            EnTeteRetour(v.title, stringResource(R.string.coffre_plusieurs_cles_sur, v.k, v.members.size), onBack = onBack)
+            Column(Modifier.padding(horizontal = MargeCarte, vertical = Fib.S13), verticalArrangement = Arrangement.spacedBy(Fib.S13)) {
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.detenteurs_part), style = TType.Label)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        v.members.forEach { uid -> Pill(if (uid == me) stringResource(R.string.toi_lower) else (circle?.handleOf(uid) ?: stringResource(R.string.membre_lower)), colorOf(uid)) }
+                        v.members.forEach { uid -> Pill(if (uid == me) stringResource(R.string.toi_lower) else (circle?.handleOf(uid) ?: stringResource(R.string.membre_lower)), TColors.Zinc2) }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.part_reste_sur_ce_telephone, v.k - 1), style = TType.Small)
@@ -475,7 +477,8 @@ fun VaultScreen(container: AppContainer, vaultId: String, onBack: () -> Unit) {
                     GhostButton(stringResource(R.string.refermer), Modifier.fillMaxWidth()) { opened = null }
                 } else if (waiting) {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.cles, keys, v.k), style = TType.Display.copy(color = if (keys >= v.k) TColors.Jade else TColors.Gold))
+                        ClesCoffre(keys, v.k, stringResource(R.string.cles, keys, v.k))
+                        Spacer(Modifier.height(Fib.S8))
                         Text(stringResource(R.string.membres_ont_ete_prevenus_attente), style = TType.Small)
                     }
                 } else {
@@ -513,7 +516,7 @@ fun VaultScreen(container: AppContainer, vaultId: String, onBack: () -> Unit) {
                         }
                     }
                 }
-                status?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
+                status?.let { MessageEtat(it) }
                 Spacer(Modifier.height(10.dp))
                 GhostButton(stringResource(R.string.supprimer_ce_coffre_pour_tous), Modifier.fillMaxWidth(), color = TColors.Text2) {
                     scope.launch { engine.deleteVault(v.id).onSuccess { onBack() }.onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.action_impossible)) } }

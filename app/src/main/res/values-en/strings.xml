@@ -1382,10 +1382,10 @@
     <string name="np_etape1_empreinte">Step 1 of 2: fingerprint or face, then your code</string>
     <string name="np_ambiance">Ambience</string>
     <string name="np_ciel_vivant">Living sky</string>
-    <string name="np_ciel_vivant_detail">The night follows the time, the Moon and the season; distant fireflies light up</string>
-    <string name="np_parallaxe">Parallax</string>
-    <string name="np_parallaxe_detail">The sky shifts ever so slightly when you tilt the phone</string>
-    <string name="np_vibrations">Vibrations</string>
+    <string name="np_ciel_vivant_detail">Follows the time, the moon and the season</string>
+    <string name="np_parallaxe">Depth with motion</string>
+    <string name="np_parallaxe_detail">Slight parallax when you tilt the phone</string>
+    <string name="np_vibrations">Gentle vibrations</string>
     <string name="np_vibrations_detail">A soft tick when sealing and on the code keypad</string>
     <string name="np_animations_systeme">Animations turned off by Android (“Remove animations”): everything stays still.</string>
 
@@ -1456,4 +1456,37 @@
     <string name="b1_retirer_deux">Withdraw for both of us</string>
     <string name="b1_garder">Keep the message</string>
     <string name="b1_encore">%1$s left to withdraw</string>
+    <!-- ===== Nuit de Paris B3 : Cercles, Bouclier, Réglages ===== -->
+    <string name="b3_cercles_sous_titre">%1$d to %2$d people close to you. The vault opens together.</string>
+    <string name="b3_cercle_calme">quiet</string>
+    <string name="b3_cercle_message_scelle">sealed message</string>
+    <string name="b3_coffre_cles">Vault: %1$d keys of %2$d</string>
+    <string name="b3_cles_presentes">%1$d keys present, %2$d needed</string>
+    <string name="b3_role_responsable">owner</string>
+    <string name="b3_role_membre">member</string>
+    <string name="b3_messages_24h">Messages (24 h)</string>
+    <string name="b3_bouclier_dessin">Shield drawn by three glows</string>
+    <string name="b3_tout_est_scelle">Everything is sealed</string>
+    <string name="b3_rien_a_faire">Nothing to do on your side.</string>
+    <string name="b3_dernier_controle">Last check %1$s.</string>
+    <string name="b3_chiffrement_bout_en_bout">End-to-end encryption</string>
+    <string name="b3_verrouillage_sortie">Locks as soon as you leave the app</string>
+    <string name="b3_code_empreinte">Code + fingerprint</string>
+    <string name="b3_code_seul">Secret code at every opening</string>
+    <string name="b3_efface_24h">Everything fades after 24 h</string>
+    <string name="b3_partout">everywhere</string>
+    <string name="b3_vos_appareils">Your devices</string>
+    <string name="b3_retirer">Remove</string>
+    <string name="b3_lier_nouvel_appareil">Link a new device</string>
+    <string name="b3_ce_telephone_principal">This phone · primary</string>
+    <string name="b3_ce_telephone_lie">This phone · linked device</string>
+    <string name="b3_lie_par_qr">Linked by QR · no. %1$d</string>
+    <string name="b3_mon_qr">My QR</string>
+    <string name="b3_montrer_lu">Show “read”</string>
+    <string name="b3_montrer_lu_detail">If you hide it, you can no longer withdraw your messages</string>
+    <string name="b3_notif_valeur">“New sealed message”</string>
+    <string name="b3_securite">Security</string>
+    <string name="b3_reduire_animations">Reduce animations</string>
+    <string name="b3_reduire_animations_detail">Follows Android\'s setting</string>
+    <string name="b3_pied_reglages">Luciole %1$s · made in Paris, at night</string>
 </resources>

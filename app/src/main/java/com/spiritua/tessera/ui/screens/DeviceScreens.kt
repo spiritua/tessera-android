@@ -141,20 +141,26 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
     val linked = role == DeviceRole.LINKED
     val myId = container.deviceStore.deviceId()
 
-    SectionTitle(stringResource(R.string.appareils))
-    GlassCard(Modifier.fillMaxWidth()) {
-        DeviceRow(
-            if (linked) stringResource(R.string.cet_appareil_lie, myId) else stringResource(R.string.ce_telephone_principal),
-            if (linked) stringResource(R.string.contacts_geres_par_telephone_principal) else stringResource(R.string.sa_cle_est_celle_compte),
-            current = true,
+    val devices = mine?.devices.orEmpty().keys.sorted()
+    val model = remember { (android.os.Build.MODEL ?: "").trim().ifBlank { null } }
+    val rows = buildList {
+        add(
+            AppareilUi(
+                title = names[myId] ?: model ?: if (linked) stringResource(R.string.cet_appareil_lie, myId) else stringResource(R.string.ce_telephone_principal),
+                detail = if (linked) stringResource(R.string.b3_ce_telephone_lie) else stringResource(R.string.b3_ce_telephone_principal),
+                current = true,
+            ),
         )
-        if (linked) DeviceRow(names[1] ?: stringResource(R.string.telephone_principal), stringResource(R.string.appareil_principal), current = false)
-        val devices = mine?.devices.orEmpty().keys.sorted()
+        if (linked) add(AppareilUi(names[1] ?: stringResource(R.string.telephone_principal), stringResource(R.string.appareil_principal), current = false))
         devices.filter { it != myId || !linked }.forEach { id ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DeviceRow(names[id] ?: stringResource(R.string.device_no, id), stringResource(R.string.appareil_lie_liste_signee, id), current = false) }
-                if (!linked) {
-                    GhostButton(if (confirm == id) stringResource(R.string.confirmer) else stringResource(R.string.revoquer), Modifier.width(118.dp), color = TColors.Danger) {
+            add(
+                AppareilUi(
+                    title = names[id] ?: stringResource(R.string.device_no, id),
+                    detail = stringResource(R.string.b3_lie_par_qr, id),
+                    current = false,
+                    tablet = names[id]?.contains("tab", ignoreCase = true) == true,
+                    confirming = confirm == id,
+                    onRevoke = if (linked) null else ({
                         if (confirm != id) {
                             confirm = id
                         } else {
@@ -166,27 +172,23 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
                                 )
                             }
                         }
-                    }
-                }
-            }
+                    }),
+                ),
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.chaque_appareil_sa_propre_cle) +
-                stringResource(R.string.aucun_message_passe_est_transfere),
-            style = TType.Small,
-        )
-        if (!linked && remote) {
-            Spacer(Modifier.height(10.dp))
-            JadeButton(stringResource(R.string.lier_tablette_ou_telephone), Modifier.fillMaxWidth(), enabled = devices.size < 4, onClick = onLink)
-        }
-        info?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
     }
+    DevicesView(
+        devices = rows,
+        note = stringResource(R.string.chaque_appareil_sa_propre_cle) + stringResource(R.string.aucun_message_passe_est_transfere),
+        canLink = devices.size < 4,
+        onLink = if (!linked && remote) onLink else null,
+        info = info,
+    )
     if (offerSessions && remote && !linked) RevokeSessionsCard(container) { offerSessions = false }
     if (alerts.isNotEmpty()) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(13.dp))
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.alertes_securite), style = TType.Label)
+            Text(stringResource(R.string.alertes_securite), style = TType.T15)
             alerts.take(6).forEach { a ->
                 Row(Modifier.padding(top = 8.dp)) {
                     TIcon(if (a.danger) TIcons.Alert else TIcons.Shield, tint = if (a.danger) TColors.Danger else TColors.Gold, size = 16.dp)
@@ -200,18 +202,6 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             GhostButton(stringResource(R.string.effacer_alertes), Modifier.fillMaxWidth()) { container.deviceStore.clearAlerts() }
         }
-    }
-}
-
-@Composable
-private fun DeviceRow(title: String, detail: String, current: Boolean) {
-    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background((if (current) TColors.Jade else TColors.Steel).copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center,
-        ) { TIcon(if (current) TIcons.Check else TIcons.Phone, tint = if (current) TColors.Jade else TColors.Steel, size = 15.dp) }
-        Spacer(Modifier.width(12.dp))
-        Column { Text(title, style = TType.Label); Text(detail, style = TType.Small) }
     }
 }
 
@@ -595,10 +585,10 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
 fun FastDeliverySetting(container: AppContainer) {
     val context = LocalContext.current
     val on by container.fastDelivery.enabled.collectAsStateWithLifecycle()
-    SettingRow(
+    com.spiritua.tessera.ui.nuit.LigneReglage(
         stringResource(R.string.livraison_rapide),
         if (on) stringResource(R.string.connexion_maintenue_prevenu_tout_suite)
         else stringResource(R.string.desactivee_verification_toutes_15_min),
-        trailing = { TSwitch(on, { container.fastDelivery.set(context.applicationContext, it) }, enabled = container.transport.isRemote) },
+        trailing = { TSwitch(on, { container.fastDelivery.set(context.applicationContext, it) }, enabled = container.transport.isRemote, description = stringResource(R.string.livraison_rapide)) },
     )
 }
