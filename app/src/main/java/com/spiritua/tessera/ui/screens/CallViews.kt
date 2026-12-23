@@ -311,7 +311,7 @@ private fun CarteMots(name: String, words: List<String>) {
         Sceau(stringResource(R.string.chiffre_bout_bout))
         Spacer(Modifier.height(13.dp))
         if (words.size == 4) {
-            Text(stringResource(R.string.b2_lisez_mots, name), style = TType.T13)
+            Text(stringResource(R.string.b2_lisez_mots, name.trim().substringBefore(' ')), style = TType.T13)
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 words.forEach { MotVerification(it) }

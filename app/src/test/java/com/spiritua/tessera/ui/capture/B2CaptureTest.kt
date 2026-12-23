@@ -1,17 +1,16 @@
 package com.spiritua.tessera.ui.capture
 
 import android.app.Application
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.spiritua.tessera.ui.components.LocalSkyMoment
-import com.spiritua.tessera.ui.components.NavCapsule
 import com.spiritua.tessera.ui.components.SkyMoment
 import com.spiritua.tessera.ui.screens.ActiveCallView
 import com.spiritua.tessera.ui.screens.AjoutQrView
@@ -73,21 +72,22 @@ class B2CaptureTest {
     }
 
     @Test fun b2_11_proches() = shot("b2-11-proches") {
-        Box(Modifier.fillMaxSize()) {
-            ProchesView(
-                proches = listOf(
-                    ProcheLigne("h", "Hugo Lefèvre", "@hugo.lfv", ProcheEtat.VuEnVrai),
-                    ProcheLigne("i", "Inès Benali", "@ines.bnl", ProcheEtat.VuEnVrai),
-                    ProcheLigne("l", "Léa Martin", "@lea.mtn", ProcheEtat.VuEnVrai),
-                    ProcheLigne("m", "Maman", "@sylvie.r", ProcheEtat.ParPseudo),
-                ),
-                onScanQr = {}, onPseudo = {}, onProche = {}, onBack = null,
-                demandes = {
-                    DemandeProcheView("nora.b", viaQr = false, busy = false, error = null, onAccept = {}, onRefuse = {})
-                },
-            )
-            NavCapsule(current = "", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
-        }
+        // Teintes d'avatar de la maquette (en vrai : choisies d'après le pseudo).
+        ProchesView(
+            proches = listOf(
+                ProcheLigne("h", "Hugo Lefèvre", "@hugo.lfv", ProcheEtat.VuEnVrai, Color(0xFF45384E)),
+                ProcheLigne("i", "Inès Benali", "@ines.bnl", ProcheEtat.VuEnVrai, Color(0xFF2E3B55)),
+                ProcheLigne("l", "Léa Martin", "@lea.mtn", ProcheEtat.VuEnVrai, Color(0xFF3B4A3A)),
+                ProcheLigne("m", "Maman", "@sylvie.r", ProcheEtat.ParPseudo, Color(0xFF4A3B36)),
+            ),
+            onScanQr = {}, onPseudo = {}, onProche = {}, onBack = null,
+            demandes = {
+                DemandeProcheView(
+                    "nora.b", viaQr = false, busy = false, error = null, onAccept = {}, onRefuse = {},
+                    modifier = Modifier.padding(bottom = 13.dp), teinte = Color(0xFF2E3B55),
+                )
+            },
+        )
     }
 
     /** Demande dont l'acceptation a échoué : message et « Réessayer ». */
@@ -95,7 +95,7 @@ class B2CaptureTest {
         ProchesView(
             proches = emptyList(), onScanQr = {}, onPseudo = {}, onProche = {}, onBack = {},
             demandes = {
-                DemandeProcheView("nora.b", viaQr = true, busy = false, error = "Le serveur ne répond pas.", onAccept = {}, onRefuse = {})
+                DemandeProcheView("nora.b", viaQr = true, busy = false, error = "Le serveur ne répond pas.", onAccept = {}, onRefuse = {}, modifier = Modifier.padding(bottom = 13.dp))
             },
         )
     }

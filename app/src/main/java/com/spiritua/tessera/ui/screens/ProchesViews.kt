@@ -83,7 +83,7 @@ import com.spiritua.tessera.ui.theme.TType
 enum class ProcheEtat { VuEnVrai, ParPseudo, Envoyee }
 
 /** Une ligne de la liste des proches. [handle] : sous-titre (null si le nom est déjà le pseudo). */
-data class ProcheLigne(val uid: String, val name: String, val handle: String?, val etat: ProcheEtat)
+data class ProcheLigne(val uid: String, val name: String, val handle: String?, val etat: ProcheEtat, val teinte: Color? = null)
 
 private val NomStyle = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp, color = TColors.Texte)
 private val PseudoStyle = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = TColors.Texte3)
@@ -154,8 +154,8 @@ private fun RowScope.PorteEntree(icon: String, tint: Color, title: String, detai
     ) {
         TIcon(icon, tint = tint, size = 34.dp, stroke = 1.4f)
         Column {
-            Text(title, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, color = TColors.Ivoire), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp, color = TColors.Texte2), maxLines = 1)
+            Text(title, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = TColors.Ivoire), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 20.sp, color = TColors.Texte2), maxLines = 1)
         }
     }
 }
@@ -175,7 +175,7 @@ private fun ProcheRow(p: ProcheLigne, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        AvatarNuit(p.name, size = 48.dp, color = com.spiritua.tessera.ui.components.teinteAvatar(p.handle ?: p.name))
+        AvatarNuit(p.name, size = 48.dp, color = p.teinte ?: com.spiritua.tessera.ui.components.teinteAvatar(p.handle ?: p.name))
         Column(Modifier.weight(1f)) {
             Text(p.name, style = NomStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (p.handle != null) Text(p.handle, style = PseudoStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
@@ -193,12 +193,15 @@ private fun ProcheRow(p: ProcheLigne, onClick: () -> Unit) {
  * le message d'erreur s'affiche dessous et le bouton ✓ devient « Réessayer ».
  */
 @Composable
-fun DemandeProcheView(handle: String, viaQr: Boolean, busy: Boolean, error: String?, onAccept: () -> Unit, onRefuse: () -> Unit, modifier: Modifier = Modifier) {
+fun DemandeProcheView(
+    handle: String, viaQr: Boolean, busy: Boolean, error: String?, onAccept: () -> Unit, onRefuse: () -> Unit,
+    modifier: Modifier = Modifier, teinte: Color? = null,
+) {
     val acceptLabel = stringResource(if (error != null) R.string.diag_reessayer else R.string.accepter)
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                AvatarNuit(handle, size = 48.dp)
+                AvatarNuit(handle, size = 48.dp, color = teinte ?: com.spiritua.tessera.ui.components.teinteAvatar(handle))
                 Column(Modifier.weight(1f)) {
                     Text("@$handle", style = NomStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
