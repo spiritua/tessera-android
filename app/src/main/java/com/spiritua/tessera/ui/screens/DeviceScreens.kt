@@ -254,10 +254,10 @@ fun LinkDeviceScreen(container: AppContainer, onBack: () -> Unit) {
                 phase = LinkPhase.Qr(offer)
                 phase = container.devices.awaitResponse(offer).fold(
                     { LinkPhase.Code(offer, it) },
-                    { LinkPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible)) },
+                    { LinkPhase.Failed(FirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible))) },
                 )
             },
-            { phase = LinkPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible)) },
+            { phase = LinkPhase.Failed(FirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible))) },
         )
     }
     fun leave() {
@@ -408,7 +408,7 @@ fun PendingDeviceScreen(container: AppContainer) {
                                     scope.launch {
                                         phase = container.devices.join(text).fold(
                                             { JoinPhase.ShowCode(it) },
-                                            { JoinPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.qr_refuse)) },
+                                            { JoinPhase.Failed(FirebaseErrors.safe(it, Tr.s(R.string.qr_refuse))) },
                                         )
                                         busy = false
                                     }
@@ -421,7 +421,7 @@ fun PendingDeviceScreen(container: AppContainer) {
                 }
                 is JoinPhase.ShowCode -> {
                     LaunchedEffect(p.state) {
-                        container.devices.awaitAnswer(p.state).onFailure { phase = JoinPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible)) }
+                        container.devices.awaitAnswer(p.state).onFailure { phase = JoinPhase.Failed(FirebaseErrors.safe(it, Tr.s(R.string.liaison_impossible))) }
                         // Succès : le rôle passe à « lié » et l'appli s'ouvre d'elle-même.
                     }
                     GlassCard(Modifier.fillMaxWidth(), selected = true) {
@@ -450,7 +450,7 @@ fun PendingDeviceScreen(container: AppContainer) {
                                 scope.launch {
                                     val st = container.account.state.value
                                     AccountSetup.finish(container, st.uid, st.handle, st.email, claimHandle = false, asPrimary = true)
-                                        .onFailure { phase = JoinPhase.FailedFirebaseErrors.safe(it, Tr.s(R.string.mise_service_impossible_reessaie)) }
+                                        .onFailure { phase = JoinPhase.Failed(FirebaseErrors.safe(it, Tr.s(R.string.mise_service_impossible_reessaie))) }
                                     busy = false
                                 }
                             }
