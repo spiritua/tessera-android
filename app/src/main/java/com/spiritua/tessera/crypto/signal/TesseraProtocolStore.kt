@@ -28,6 +28,8 @@ interface KeyValueBackend {
     fun contains(key: String): Boolean
     fun keys(prefix: String): List<String>
     fun wipe()
+    /** Plusieurs entrées d'un coup (une seule réécriture chiffrée du fichier). */
+    fun putAll(entries: Map<String, ByteArray>) { entries.forEach { (k, v) -> put(k, v) } }
 }
 
 class FileBackend(private val store: EncryptedFileStore) : KeyValueBackend {
@@ -37,6 +39,7 @@ class FileBackend(private val store: EncryptedFileStore) : KeyValueBackend {
     override fun contains(key: String) = store.contains(key)
     override fun keys(prefix: String) = store.keys(prefix)
     override fun wipe() = store.wipe()
+    override fun putAll(entries: Map<String, ByteArray>) = store.putAll(entries)
 }
 
 class MemoryBackend : KeyValueBackend {
@@ -219,6 +222,18 @@ class TesseraProtocolStore(private val kv: KeyValueBackend) :
 
     fun nextOneTimeId(): Int = kv.get(K_NEXT_OTK)?.toString(Charsets.UTF_8)?.toIntOrNull() ?: 0
     fun setNextOneTimeId(id: Int) = kv.put(K_NEXT_OTK, id.toString().toByteArray())
+
+    /**
+     * Enregistre d'un coup un lot de prékeys à usage unique (X25519 + Kyber) et le prochain identifiant :
+     * une seule réécriture du magasin chiffré au lieu de deux par prékey (bogue « attente infinie »).
+     */
+    fun storeOneTimeBatch(ec: List<PreKeyRecord>, kyber: List<KyberPreKeyRecord>, nextId: Int) {
+        val entries = LinkedHashMap<String, ByteArray>()
+        ec.forEach { entries[K_PREKEY + it.id] = it.serialize() }
+        kyber.forEach { entries[K_KYBER + it.id] = it.serialize() }
+        entries[K_NEXT_OTK] = nextId.toString().toByteArray()
+        kv.putAll(entries)
+    }
 
     fun wipe() = kv.wipe()
 

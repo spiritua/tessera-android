@@ -18,6 +18,7 @@ object FirebaseErrors {
         is FirebaseAuthInvalidUserException -> Tr.s(R.string.e_mail_ou_mot_passe)
         is FirebaseTooManyRequestsException -> Tr.s(R.string.trop_tentatives_reessaie_dans_quelques)
         is FirebaseNetworkException -> Tr.s(R.string.pas_connexion_reseau)
+        is kotlinx.coroutines.TimeoutCancellationException -> Tr.s(R.string.diag_err_delai)
         else -> Tr.s(R.string.erreur_est_survenue_reessaie)
     }
 }

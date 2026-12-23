@@ -2,8 +2,8 @@ name: Build APK
 
 on:
   push:
-    # feat/** : vérifie la compilation hors de main (sans publier sur la branche apk).
-    branches: [main, 'feat/**']
+    # feat/** et fix/** : vérifient la compilation hors de main (sans publier sur la branche apk).
+    branches: [main, 'feat/**', 'fix/**']
   workflow_dispatch:
 
 permissions:

@@ -195,6 +195,9 @@ const MUTATIONS = [
   ['fonctions : unité sans appareil', "unite('p:' + uid + '/' + d)", "unite('p:' + uid)"],
   ['fonctions : jeton supprimé par un tiers', "allow delete: if estMoi(uid) && anc().t is string;", "allow delete: if verifie() && anc().t is string;"],
   ['fonctions : suppression d\'un jeton absent', "allow delete: if estMoi(uid) && anc().t is string;", "allow delete: if estMoi(uid);"],
+  // ===== attente infinie (mise en service) =====
+  ['mise en service : prékey créée chez autrui', "allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk'])", "allow create: if verifie() && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk'])"],
+  ['mise en service : prékey Kyber créée chez autrui', "allow create: if estMoi(uid) && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk', 'sig'])", "allow create: if verifie() && kid.matches('^[0-9]{1,3}$')\n          && seulement(['pk', 'sig'])"],
 
 ];
 

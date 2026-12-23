@@ -53,21 +53,25 @@ object GoogleSignIn {
     suspend fun requestIdToken(activity: Activity, webClientId: String): Outcome {
         val option = GetSignInWithGoogleOption.Builder(webClientId).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        SetupJournal.log("google : choix du compte")
         return try {
             val credential = CredentialManager.create(activity).getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val google = GoogleIdTokenCredential.createFrom(credential.data)
+                SetupJournal.log("google : jeton reçu")
                 Outcome.Token(google.idToken, google.id)
             } else {
                 Outcome.Failure(Tr.s(R.string.reponse_inattendue_google_reessaie))
             }
         } catch (e: GetCredentialCancellationException) {
+            SetupJournal.log("google : annulé")
             Outcome.Cancelled
         } catch (e: NoCredentialException) {
             Outcome.Failure(Tr.s(R.string.aucun_compte_google_sur_ce))
         } catch (e: GoogleIdTokenParsingException) {
             Outcome.Failure(Tr.s(R.string.reponse_google_illisible_reessaie))
         } catch (e: GetCredentialException) {
+            SetupJournal.log("google : échec", e.javaClass.simpleName)
             Outcome.Failure(Tr.s(R.string.connexion_google_impossible_pour_moment))
         }
     }

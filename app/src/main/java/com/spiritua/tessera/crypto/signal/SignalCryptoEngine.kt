@@ -91,28 +91,34 @@ class SignalCryptoEngine(
         val now = System.currentTimeMillis()
         val ec = ArrayList<Pair<Int, ByteArray>>(count)
         val pq = ArrayList<Triple<Int, ByteArray, ByteArray>>(count)
+        val ecRecords = ArrayList<org.signal.libsignal.protocol.state.PreKeyRecord>(count)
+        val pqRecords = ArrayList<KyberPreKeyRecord>(count)
+        val taken = HashSet<Int>()
         var next = store.nextOneTimeId()
         repeat(count.coerceIn(0, 1000)) {
             // AUD-21 : on ne réutilise jamais l'identifiant d'une prékey encore en attente (non consommée) ;
             // sinon un message d'ouverture déjà en route viserait une clé remplacée.
             var guard = 0
-            while ((store.containsPreKey(next) || store.containsKyberPreKey(next)) && guard <= ONE_TIME_MAX_ID) {
+            while ((next in taken || store.containsPreKey(next) || store.containsKyberPreKey(next)) && guard <= ONE_TIME_MAX_ID) {
                 next = (next + 1) % (ONE_TIME_MAX_ID + 1)
                 guard++
             }
             if (guard > ONE_TIME_MAX_ID) return@repeat // les 1000 identifiants sont occupés : rien à remplacer
             val id = next
+            taken += id
             next = (next + 1) % (ONE_TIME_MAX_ID + 1)
             val pair = ECKeyPair.generate()
-            store.storePreKey(id, org.signal.libsignal.protocol.state.PreKeyRecord(id, pair))
+            ecRecords += org.signal.libsignal.protocol.state.PreKeyRecord(id, pair)
             ec += id to pair.publicKey.serialize()
             val kem = KEMKeyPair.generate(KEMKeyType.KYBER_1024)
             val pub = kem.publicKey.serialize()
             val sig = identity.privateKey.calculateSignature(pub)
-            store.storeKyberPreKey(id, KyberPreKeyRecord(id, now, kem, sig))
+            pqRecords += KyberPreKeyRecord(id, now, kem, sig)
             pq += Triple(id, pub, sig)
         }
-        store.setNextOneTimeId(next)
+        // Une seule écriture du magasin chiffré (avant : 2 réécritures complètes par prékey, soit
+        // ~50 Mo chiffrés par la puce StrongBox pour 100 prékeys : l'inscription ne finissait jamais).
+        store.storeOneTimeBatch(ecRecords, pqRecords, next)
         CryptoEngine.OneTimeKeys(ec, pq)
     }
 

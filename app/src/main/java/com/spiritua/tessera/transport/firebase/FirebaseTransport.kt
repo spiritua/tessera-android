@@ -34,6 +34,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import com.spiritua.tessera.ui.auth.SetupFailure
+import com.spiritua.tessera.ui.auth.SetupJournal
 import java.util.Date
 
 /**
@@ -62,19 +66,27 @@ class FirebaseTransport(
     // ------------------------------------------------------------------ Compte
 
     override suspend fun signUp(email: String, password: String): AuthOutcome = try {
-        val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+        SetupJournal.log("auth : inscription e-mail")
+        val res = withTimeout(AUTH_TIMEOUT_MS) { auth.createUserWithEmailAndPassword(email.trim(), password).await() }
         val user = res.user ?: throw IllegalStateException(Tr.s(R.string.compte_non_cree))
-        runCatching { user.sendEmailVerification().await() }
+        runCatching { withTimeout(AUTH_TIMEOUT_MS) { user.sendEmailVerification().await() } }
+        SetupJournal.log("auth : compte créé", "vérifié=${user.isEmailVerified}")
         AuthOutcome.Ok(user.uid, user.isEmailVerified)
     } catch (e: Exception) {
+        SetupJournal.log("auth : échec inscription", e.javaClass.simpleName)
         AuthOutcome.Failure(FirebaseErrors.french(e))
     }
 
     override suspend fun signIn(email: String, password: String): AuthOutcome = try {
-        val res = auth.signInWithEmailAndPassword(email.trim(), password).await()
+        SetupJournal.log("auth : connexion e-mail")
+        val res = withTimeout(AUTH_TIMEOUT_MS) { auth.signInWithEmailAndPassword(email.trim(), password).await() }
         val user = res.user ?: throw IllegalStateException(Tr.s(R.string.connexion_refusee))
+        // Jeton frais : les règles exigent email_verified (un jeton émis avant le clic du lien dirait faux).
+        if (user.isEmailVerified) runCatching { withTimeout(AUTH_TIMEOUT_MS) { user.getIdToken(true).await() } }
+        SetupJournal.log("auth : connecté", "vérifié=${user.isEmailVerified}")
         AuthOutcome.Ok(user.uid, user.isEmailVerified)
     } catch (e: Exception) {
+        SetupJournal.log("auth : échec connexion", e.javaClass.simpleName)
         AuthOutcome.Failure(FirebaseErrors.french(e))
     }
 
@@ -84,15 +96,22 @@ class FirebaseTransport(
     override suspend fun refreshEmailVerified(): Boolean {
         val user = auth.currentUser ?: return false
         return try {
-            user.reload().await()
+            withTimeout(AUTH_TIMEOUT_MS) { user.reload().await() }
             val fresh = auth.currentUser
             if (fresh != null && fresh.isEmailVerified) {
-                fresh.getIdToken(true).await()
+                // Après le clic du lien, le jeton en cache dit encore email_verified = false : on le renouvelle.
+                withTimeout(AUTH_TIMEOUT_MS) { fresh.getIdToken(true).await() }
+                SetupJournal.log("auth : e-mail vérifié, jeton renouvelé")
                 true
             } else {
+                SetupJournal.log("auth : e-mail pas encore vérifié")
                 false
             }
+        } catch (e: TimeoutCancellationException) {
+            SetupJournal.log("auth : vérification sans réponse du serveur")
+            throw SetupFailure(SetupFailure.Kind.TIMEOUT, "auth", e)
         } catch (e: Exception) {
+            SetupJournal.log("auth : vérification impossible", e.javaClass.simpleName)
             false
         }
     }
@@ -112,12 +131,18 @@ class FirebaseTransport(
     override suspend fun signOut() = auth.signOut()
 
     override suspend fun signInWithGoogle(idToken: String): AuthOutcome = try {
-        val res = auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        SetupJournal.log("auth : connexion Google")
+        val res = withTimeout(AUTH_TIMEOUT_MS) { auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await() }
         val user = res.user ?: throw IllegalStateException(Tr.s(R.string.connexion_refusee))
         // Les règles exigent email_verified : un compte Google l'a toujours, mais on rafraîchit le jeton.
-        runCatching { user.getIdToken(true).await() }
+        runCatching { withTimeout(AUTH_TIMEOUT_MS) { user.getIdToken(true).await() } }
+        SetupJournal.log(
+            "auth : connecté (Google)",
+            "vérifié=${user.isEmailVerified} fournisseurs=${user.providerData.map { it.providerId }.filter { it != "firebase" }.sorted().joinToString("+")}",
+        )
         AuthOutcome.Ok(user.uid, user.isEmailVerified)
     } catch (e: Exception) {
+        SetupJournal.log("auth : échec Google", e.javaClass.simpleName)
         AuthOutcome.Failure(FirebaseErrors.french(e))
     }
 
@@ -163,13 +188,30 @@ class FirebaseTransport(
             "pqSig" to Blob.fromBytes(bundle.kyberPreKeySignature),
             "reg" to bundle.registrationId.toLong(),
         )
+        // Reprise idempotente : paquet déjà publié à l'identique => rien à écrire (ni unité de quota).
+        if (sameIdentity && existing.getTimestamp("ikAt") != null && samePublishedBundle(existing, bundle)) return@runCatching
         // Clé d'identité inchangée : on garde ikAt ; sinon ikAt = heure serveur (alerte chez les contacts).
         data["ikAt"] = if (sameIdentity) existing.getTimestamp("ikAt") ?: FieldValue.serverTimestamp()
                        else FieldValue.serverTimestamp()
         // Publier ou republier son paquet coûte une unité (règle keys : unite('y:' + uid)).
         withQuota(Schema.Quota.keys(me())) { b -> b.set(ref, data) }
+        // Nouvelle identité (téléphone effacé, réinstallation) : les prékeys à usage unique encore en
+        // ligne appartiennent à l'ancienne identité ; un contact qui en prendrait une échouerait.
+        if (existing.exists() && !sameIdentity) {
+            runCatching { deleteOneByOne(ref.collection(Schema.OTPK)) }
+            runCatching { deleteOneByOne(ref.collection(Schema.OTPQ)) }
+        }
         Unit
     }
+
+    private fun samePublishedBundle(s: DocumentSnapshot, b: CryptoEngine.PublicBundle): Boolean =
+        s.getBlob("spk")?.toBytes()?.contentEquals(b.signedPreKey) == true &&
+            s.getLong("spkId") == b.signedPreKeyId.toLong() &&
+            s.getBlob("spkSig")?.toBytes()?.contentEquals(b.signedPreKeySignature) == true &&
+            s.getBlob("pq")?.toBytes()?.contentEquals(b.kyberPreKey) == true &&
+            s.getLong("pqId") == b.kyberPreKeyId.toLong() &&
+            s.getBlob("pqSig")?.toBytes()?.contentEquals(b.kyberPreKeySignature) == true &&
+            s.getLong("reg") == b.registrationId.toLong()
 
     override suspend fun fetchKeys(uid: String): CryptoEngine.PublicBundle? = try {
         val s = db.collection(Schema.KEYS).document(uid).get().await()
@@ -218,13 +260,19 @@ class FirebaseTransport(
 
     override suspend fun publishOneTimeKeys(keys: CryptoEngine.OneTimeKeys): Result<Unit> = runCatching {
         val base = db.collection(Schema.KEYS).document(me())
-        // Lots de 200 écritures (limite Firestore : 500 par lot).
+        // Lots de 50 écritures (limite Firestore : 500 par lot ; ~45 Kio par lot, progression régulière).
         (keys.ecKeys.map { (id, pk) -> Triple(Schema.OTPK, id, mapOf<String, Any>("pk" to Blob.fromBytes(pk))) } +
             keys.kyberKeys.map { (id, pk, sig) ->
                 Triple(Schema.OTPQ, id, mapOf<String, Any>("pk" to Blob.fromBytes(pk), "sig" to Blob.fromBytes(sig)))
             })
-            .chunked(200)
+            .chunked(50)
             .forEach { part ->
+                // Reprise idempotente : un document de même identifiant laissé par une tentative précédente
+                // (ou par une ancienne identité) ferait refuser tout le lot (règle otpk/otpq : create seulement).
+                // Le titulaire peut supprimer ses prékeys sans quota ; supprimer un document absent est permis.
+                val clear = db.batch()
+                part.forEach { (kind, id, _) -> clear.delete(base.collection(kind).document(id.toString())) }
+                clear.commit().await()
                 val batch = db.batch()
                 part.forEach { (kind, id, data) -> batch.set(base.collection(kind).document(id.toString()), data) }
                 batch.commit().await()
@@ -291,6 +339,10 @@ class FirebaseTransport(
         val ref = db.collection(Schema.MAIL).document(me())
         val existing = ref.get().await()
         val keepAt = existing.exists() && existing.getBoolean("rv") == readVisible
+        // Reprise idempotente : réglages déjà en ligne à l'identique => rien à écrire (ni unité de quota).
+        if (keepAt && existing.getTimestamp("rvAt") != null &&
+            existing.getBlob("akh")?.toBytes()?.contentEquals(accessKeyHash) == true
+        ) return@runCatching
         val data = mapOf(
             "akh" to Blob.fromBytes(accessKeyHash),
             "rv" to readVisible,
@@ -868,6 +920,8 @@ class FirebaseTransport(
     }
 
     private companion object {
+        /** Délai maximal d'un appel Firebase Auth (connexion, vérification de l'e-mail). */
+        const val AUTH_TIMEOUT_MS = 30_000L
         const val MAX_PURGE_PAGES = 10
         const val MAX_DELETE_PAGES = 50
         const val WINDOW_MAX = 60L

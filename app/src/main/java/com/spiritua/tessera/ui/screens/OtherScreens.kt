@@ -322,6 +322,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
     val account by container.account.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmWipe by remember { mutableStateOf(false) }
+    var diagnostic by remember { mutableStateOf(false) }
+    if (diagnostic) com.spiritua.tessera.ui.auth.SetupJournalDialog(onClose = { diagnostic = false })
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             TopBar(stringResource(R.string.reglages), if (account.handle.isNotBlank()) "@${account.handle} · ${container.transport.label}" else container.transport.label, onBack = onBack)
@@ -384,6 +386,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                 SectionTitle(stringResource(R.string.compte))
                 GlassCard(Modifier.fillMaxWidth()) {
                     LanguageSetting()
+                    SettingRow(stringResource(R.string.diag_reglage), stringResource(R.string.diag_reglage_detail), stringResource(R.string.diag_ouvrir), TColors.Jade, onClick = { diagnostic = true })
                     SettingRow(stringResource(R.string.informations_legales), stringResource(R.string.conditions_confidentialite_suppression_c), stringResource(R.string.ouvrir), TColors.Jade, onClick = onLegal)
                     SettingRow(stringResource(R.string.supprimer_mon_compte), stringResource(R.string.serveur_telephone_double_confirmation_co), stringResource(R.string.supprimer), TColors.Danger, onClick = onDeleteAccount)
                 }

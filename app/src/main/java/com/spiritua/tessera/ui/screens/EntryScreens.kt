@@ -63,6 +63,7 @@ import com.spiritua.tessera.security.PinManager
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.auth.AccountSetup
+import com.spiritua.tessera.ui.auth.SetupStatus
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.GhostButton
 import com.spiritua.tessera.ui.components.JadeButton
@@ -76,6 +77,7 @@ import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -151,6 +153,7 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var setupFailed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Backdrop {
@@ -176,22 +179,34 @@ fun LoginScreen(container: AppContainer, onSignup: () -> Unit, onNeedVerify: () 
             error?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
             Spacer(Modifier.height(22.dp))
             JadeButton(if (busy) stringResource(R.string.connexion) else stringResource(R.string.se_connecter), Modifier.fillMaxWidth(), enabled = !busy && email.contains('@') && password.isNotEmpty()) {
-                busy = true; error = null
+                busy = true; error = null; setupFailed = false
                 scope.launch {
-                    when (val r = container.transport.signIn(email, password)) {
-                        is AuthOutcome.Failure -> error = r.message
-                        is AuthOutcome.Ok -> if (!r.emailVerified) onNeedVerify() else {
-                            val handle = container.account.state.value.handle.ifBlank {
-                                container.transport.myHandle().getOrNull()
-                                    ?: email.substringBefore('@').lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20)
+                    try {
+                        when (val r = container.transport.signIn(email, password)) {
+                            is AuthOutcome.Failure -> { error = r.message }
+                            is AuthOutcome.Ok -> if (!r.emailVerified) onNeedVerify() else {
+                                val handle = container.account.state.value.handle.ifBlank {
+                                    container.transport.myHandle().getOrNull()
+                                        ?: email.substringBefore('@').lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20)
+                                }
+                                AccountSetup.finish(container, r.uid, handle, email, claimHandle = false)
+                                    .onFailure { error = AccountSetup.userMessage(it); setupFailed = true }
                             }
-                            AccountSetup.finish(container, r.uid, handle, email, claimHandle = false).onFailure { error = Tr.s(R.string.connexion_reussie_mais_mise_service) }
                         }
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
+                        password = ""
+                        busy = false
                     }
-                    password = ""
-                    busy = false
                 }
             }
+            SetupStatus(busy, error, onRetry = if (setupFailed) ({
+                busy = true; error = null
+                scope.launch {
+                    try { AccountSetup.resume(container, claimHandle = false).onFailure { error = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
+                    finally { busy = false }
+                }
+                Unit
+            }) else null)
             Spacer(Modifier.height(10.dp))
             GhostButton(stringResource(R.string.creer_compte), Modifier.fillMaxWidth(), onClick = onSignup)
             Spacer(Modifier.height(18.dp))
@@ -241,20 +256,24 @@ fun SignupScreen(container: AppContainer, onLogin: () -> Unit, onNeedVerify: (ha
             JadeButton(if (busy) stringResource(R.string.creation) else stringResource(R.string.creer_mon_compte), Modifier.fillMaxWidth(), enabled = ready) {
                 busy = true; error = null
                 scope.launch {
-                    val taken = container.transport.isRemote && container.transport.lookupHandle(handle) != null
-                    if (taken) { error = Tr.s(R.string.ce_pseudo_est_deja_pris); busy = false; return@launch }
-                    when (val r = container.transport.signUp(email, password)) {
-                        is AuthOutcome.Failure -> error = r.message
-                        is AuthOutcome.Ok -> {
-                            container.account.update { it.copy(handle = handle, email = email, uid = r.uid) }
-                            if (!r.emailVerified) onNeedVerify(handle)
-                            else AccountSetup.finish(container, r.uid, handle, email, claimHandle = true).onFailure { error = it.message ?: Tr.s(R.string.echec_mise_service) }
+                    try {
+                        val taken = container.transport.isRemote && container.transport.lookupHandle(handle) != null
+                        if (taken) { error = Tr.s(R.string.ce_pseudo_est_deja_pris); return@launch }
+                        when (val r = container.transport.signUp(email, password)) {
+                            is AuthOutcome.Failure -> { error = r.message }
+                            is AuthOutcome.Ok -> {
+                                container.account.update { it.copy(handle = handle, email = email, uid = r.uid) }
+                                if (!r.emailVerified) onNeedVerify(handle)
+                                else AccountSetup.finish(container, r.uid, handle, email, claimHandle = true).onFailure { error = AccountSetup.userMessage(it) }
+                            }
                         }
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
+                        password = ""
+                        busy = false
                     }
-                    password = ""
-                    busy = false
                 }
             }
+            SetupStatus(busy, error, onRetry = null)
             Spacer(Modifier.height(10.dp))
             GhostButton(stringResource(R.string.j_ai_deja_compte), Modifier.fillMaxWidth(), onClick = onLogin)
             Spacer(Modifier.height(18.dp))
@@ -294,6 +313,7 @@ fun CheckRow(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
 @Composable
 fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
+    var setupFailed by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Backdrop {
@@ -305,19 +325,30 @@ fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Uni
             msg?.let { Spacer(Modifier.height(10.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
             Spacer(Modifier.height(24.dp))
             JadeButton(if (busy) stringResource(R.string.verification_2) else stringResource(R.string.j_ai_confirme_mon_e), Modifier.fillMaxWidth(), enabled = !busy) {
-                busy = true
+                busy = true; setupFailed = false
                 scope.launch {
-                    if (container.transport.refreshEmailVerified()) {
-                        val st = container.account.state.value
-                        val uid = container.transport.currentUid() ?: st.uid
-                        AccountSetup.finish(container, uid, handle.ifBlank { st.handle }, st.email, claimHandle = true)
-                            .onFailure { msg = Tr.s(R.string.mise_service_impossible, it.message ?: "erreur") }
-                    } else {
-                        msg = Tr.s(R.string.pas_encore_confirme_regarde_aussi)
+                    try {
+                        if (container.transport.refreshEmailVerified()) {
+                            val st = container.account.state.value
+                            val uid = container.transport.currentUid() ?: st.uid
+                            AccountSetup.finish(container, uid, handle.ifBlank { st.handle }, st.email, claimHandle = true)
+                                .onFailure { msg = AccountSetup.userMessage(it); setupFailed = true }
+                        } else {
+                            msg = Tr.s(R.string.pas_encore_confirme_regarde_aussi)
+                        }
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = AccountSetup.userMessage(e) } finally {
+                        busy = false
                     }
-                    busy = false
                 }
             }
+            SetupStatus(busy, msg, onRetry = if (setupFailed) ({
+                busy = true; msg = null
+                scope.launch {
+                    try { AccountSetup.resume(container, claimHandle = true).onFailure { msg = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
+                    finally { busy = false }
+                }
+                Unit
+            }) else null)
             Spacer(Modifier.height(10.dp))
             GhostButton(stringResource(R.string.renvoyer_lien), Modifier.fillMaxWidth()) {
                 scope.launch { msg = if (container.transport.sendVerificationEmail()) Tr.s(R.string.lien_renvoye) else Tr.s(R.string.envoi_impossible_pour_moment) }

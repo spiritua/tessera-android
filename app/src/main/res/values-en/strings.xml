@@ -1248,4 +1248,33 @@
     <string name="sessions_service_indisponible">The session service cannot be reached right now (server function not installed yet?). The device stays removed from your signed list.</string>
     <string name="sessions_plus_tard">Later</string>
     <string name="sessions_fermer">Close</string>
+    <!-- Diagnostic de la mise en service (fix/attente-infinie) -->
+    <string name="diag_etape_auth">signing in</string>
+    <string name="diag_etape_profil">reading the profile</string>
+    <string name="diag_etape_pseudo">reserving the username</string>
+    <string name="diag_etape_appareil">checking this device</string>
+    <string name="diag_etape_identite">creating the identity on this phone</string>
+    <string name="diag_etape_cles">publishing the keys</string>
+    <string name="diag_etape_prekeys">preparing one-time keys</string>
+    <string name="diag_etape_prekeys_envoi">uploading one-time keys</string>
+    <string name="diag_etape_boite">opening the mailbox</string>
+    <string name="diag_etape_en_cours">Step: %1$s…</string>
+    <string name="diag_err_delai">The server isn\'t responding. Check your connection and try again.</string>
+    <string name="diag_err_config">Server configuration problem (access denied). Try again later; if it keeps happening, send the details.</string>
+    <string name="diag_err_reseau">Can\'t reach the server. Check the network and try again.</string>
+    <string name="diag_err_quota">Too many attempts in a short time. Wait a few minutes and try again.</string>
+    <string name="diag_err_session">Session expired. Please sign in again.</string>
+    <string name="diag_err_autre">Setup failed. Try again; if it keeps happening, send the details.</string>
+    <string name="diag_reessayer">Try again</string>
+    <string name="diag_details">Details</string>
+    <string name="diag_titre">Diagnostic log</string>
+    <string name="diag_explication">Timestamped steps of sign-in and setup, on this phone only. No keys, no e-mail, no messages.</string>
+    <string name="diag_vide">Log is empty.</string>
+    <string name="diag_copier">Copy the log</string>
+    <string name="diag_copie">Log copied</string>
+    <string name="diag_effacer">Clear</string>
+    <string name="diag_fermer">Close</string>
+    <string name="diag_reglage">Diagnostic log</string>
+    <string name="diag_reglage_detail">Sign-in and setup, to send if something goes wrong</string>
+    <string name="diag_ouvrir">View</string>
 </resources>

@@ -1262,4 +1262,33 @@
     <string name="sessions_service_indisponible">Service de coupure des sessions injoignable pour le moment (fonction serveur pas encore installée ?). L\'appareil reste retiré de ta liste signée.</string>
     <string name="sessions_plus_tard">Plus tard</string>
     <string name="sessions_fermer">Fermer</string>
+    <!-- Diagnostic de la mise en service (fix/attente-infinie) -->
+    <string name="diag_etape_auth">connexion au compte</string>
+    <string name="diag_etape_profil">lecture du profil</string>
+    <string name="diag_etape_pseudo">réservation du pseudo</string>
+    <string name="diag_etape_appareil">vérification de l\'appareil</string>
+    <string name="diag_etape_identite">création de l\'identité sur ce téléphone</string>
+    <string name="diag_etape_cles">publication des clés</string>
+    <string name="diag_etape_prekeys">préparation des clés à usage unique</string>
+    <string name="diag_etape_prekeys_envoi">envoi des clés à usage unique</string>
+    <string name="diag_etape_boite">ouverture de la boîte aux lettres</string>
+    <string name="diag_etape_en_cours">Étape : %1$s…</string>
+    <string name="diag_err_delai">Le serveur ne répond pas. Vérifie ta connexion puis réessaie.</string>
+    <string name="diag_err_config">Problème de configuration du serveur (accès refusé). Réessaie plus tard ; si cela continue, envoie les détails.</string>
+    <string name="diag_err_reseau">Pas de connexion au serveur. Vérifie le réseau puis réessaie.</string>
+    <string name="diag_err_quota">Trop d\'essais en peu de temps. Patiente quelques minutes puis réessaie.</string>
+    <string name="diag_err_session">Session expirée. Reconnecte-toi.</string>
+    <string name="diag_err_autre">La mise en service a échoué. Réessaie ; si cela continue, envoie les détails.</string>
+    <string name="diag_reessayer">Réessayer</string>
+    <string name="diag_details">Détails</string>
+    <string name="diag_titre">Journal de diagnostic</string>
+    <string name="diag_explication">Étapes horodatées de la connexion et de la mise en service, sur ce téléphone seulement. Aucune clé, aucun e-mail, aucun message.</string>
+    <string name="diag_vide">Journal vide.</string>
+    <string name="diag_copier">Copier le journal</string>
+    <string name="diag_copie">Journal copié</string>
+    <string name="diag_effacer">Effacer</string>
+    <string name="diag_fermer">Fermer</string>
+    <string name="diag_reglage">Journal de diagnostic</string>
+    <string name="diag_reglage_detail">Connexion et mise en service, à envoyer en cas de souci</string>
+    <string name="diag_ouvrir">Voir</string>
 </resources>

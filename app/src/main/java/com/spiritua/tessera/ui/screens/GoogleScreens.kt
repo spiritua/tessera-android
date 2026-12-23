@@ -46,6 +46,7 @@ import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.ui.auth.AccountSetup
+import com.spiritua.tessera.ui.auth.SetupStatus
 import com.spiritua.tessera.ui.auth.GoogleSignIn
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.GhostButton
@@ -54,6 +55,7 @@ import com.spiritua.tessera.ui.components.Pill
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // ============================================================ Bouton « Continuer avec Google »
@@ -69,6 +71,7 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
     val clientId = remember { GoogleSignIn.webClientId(context) }
     val available = clientId != null && container.transport.isRemote
     var busy by remember { mutableStateOf(false) }
+    var setupFailed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -90,13 +93,13 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                 error = Tr.s(R.string.connexion_google_indisponible)
                 return@GoogleButtonFace
             }
-            busy = true; error = null
+            busy = true; error = null; setupFailed = false
             scope.launch {
-                when (val t = GoogleSignIn.requestIdToken(activity, clientId)) {
+                try { when (val t = GoogleSignIn.requestIdToken(activity, clientId)) {
                     is GoogleSignIn.Outcome.Cancelled -> Unit
-                    is GoogleSignIn.Outcome.Failure -> error = t.message
+                    is GoogleSignIn.Outcome.Failure -> { error = t.message }
                     is GoogleSignIn.Outcome.Token -> when (val r = container.transport.signInWithGoogle(t.idToken)) {
-                        is AuthOutcome.Failure -> error = r.message
+                        is AuthOutcome.Failure -> { error = r.message }
                         is AuthOutcome.Ok -> if (!r.emailVerified) {
                             container.transport.signOut()
                             error = Tr.s(R.string.ce_compte_google_pas_adresse)
@@ -107,7 +110,7 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                                         onNeedProfile(t.email)
                                     } else {
                                         AccountSetup.finish(container, r.uid, handle, t.email, claimHandle = false)
-                                            .onFailure { error = Tr.s(R.string.connexion_reussie_mais_mise_service) }
+                                            .onFailure { error = AccountSetup.userMessage(it); setupFailed = true }
                                     }
                                 },
                                 onFailure = {
@@ -117,8 +120,9 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
                             )
                         }
                     }
+                } } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
+                    busy = false
                 }
-                busy = false
             }
         }
         if (!available) {
@@ -129,6 +133,14 @@ fun GoogleSignInButton(container: AppContainer, onNeedProfile: (email: String) -
             )
         }
         error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Danger)) }
+        if (busy || setupFailed) SetupStatus(busy, error, onRetry = if (setupFailed) ({
+            busy = true; error = null
+            scope.launch {
+                try { AccountSetup.resume(container, claimHandle = false).onFailure { error = AccountSetup.userMessage(it) }.onSuccess { setupFailed = false } }
+                finally { busy = false }
+            }
+            Unit
+        }) else null)
     }
 }
 
@@ -199,25 +211,27 @@ fun GoogleProfileScreen(container: AppContainer, email: String, onCancel: () -> 
             JadeButton(if (busy) stringResource(R.string.creation) else stringResource(R.string.creer_mon_coffre), Modifier.fillMaxWidth(), enabled = ready) {
                 busy = true; error = null
                 scope.launch {
-                    val t = container.transport
-                    val uid = t.currentUid()
-                    if (uid == null) {
-                        error = Tr.s(R.string.session_google_expiree_recommence)
+                    try {
+                        val t = container.transport
+                        val uid = t.currentUid()
+                        if (uid == null) {
+                            error = Tr.s(R.string.session_google_expiree_recommence)
+                            return@launch
+                        }
+                        // Reprise après un échec partiel : le profil peut déjà exister avec ce pseudo.
+                        val existing = t.myHandle().getOrNull()
+                        if (existing == null && t.lookupHandle(handle) != null) {
+                            error = Tr.s(R.string.ce_pseudo_est_deja_pris)
+                            return@launch
+                        }
+                        AccountSetup.finish(container, uid, existing ?: handle, email, claimHandle = existing == null)
+                            .onFailure { error = AccountSetup.userMessage(it) }
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { error = AccountSetup.userMessage(e) } finally {
                         busy = false
-                        return@launch
                     }
-                    // Reprise après un échec partiel : le profil peut déjà exister avec ce pseudo.
-                    val existing = t.myHandle().getOrNull()
-                    if (existing == null && t.lookupHandle(handle) != null) {
-                        error = Tr.s(R.string.ce_pseudo_est_deja_pris)
-                        busy = false
-                        return@launch
-                    }
-                    AccountSetup.finish(container, uid, existing ?: handle, email, claimHandle = existing == null)
-                        .onFailure { error = Tr.s(R.string.creation_profil_impossible_verifie_conne) }
-                    busy = false
                 }
             }
+            SetupStatus(busy, error, onRetry = null)
             Spacer(Modifier.height(10.dp))
             GhostButton(stringResource(R.string.annuler), Modifier.fillMaxWidth(), color = TColors.Muted, onClick = { if (!busy) cancel() })
         }

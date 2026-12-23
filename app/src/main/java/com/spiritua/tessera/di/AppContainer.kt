@@ -50,6 +50,7 @@ class AppContainer(context: Context) {
     private val app = context.applicationContext
     val appContext: Context get() = app
     private val secureDir = File(app.noBackupFilesDir, "secure")
+    init { com.spiritua.tessera.ui.auth.SetupJournal.attach(File(app.noBackupFilesDir, "diag")) }
 
     private fun store(name: String) = EncryptedFileStore(File(secureDir, "$name.bin"), "tessera/$name")
 
