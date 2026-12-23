@@ -1645,11 +1645,11 @@
     <string name="guide_t5_e3">« Retirer pour nous deux » : la clé est détruite et les pièces effacées sur les deux téléphones.</string>
     <string name="guide_t5_e4">Votre proche voit seulement « Message retiré ».</string>
     <string name="guide_t5_e5">Si vous masquez votre statut « lu », vous ne pouvez pas retirer vos messages.</string>
-    <string name="guide_t6_titre">Emojis et réactions</string>
+    <string name="guide_t6_titre">Les emojis Luciole</string>
     <string name="guide_t6_resume">Animés, et jamais brouillés.</string>
     <string name="guide_t6_e1">Touchez le sourire dans le champ de message.</string>
     <string name="guide_t6_e2">Les emojis Luciole sont animés. Touchez-en un pour l\'ajouter.</string>
-    <string name="guide_t6_e3">Pour réagir à votre message, touchez-le puis « Réagir ».</string>
+    <string name="guide_t6_e3">Touchez l\'un de vos messages : vous pouvez aussi ajouter un emoji depuis ce menu.</string>
     <string name="guide_t6_e4">La collection complète est dans le Bouclier, rubrique « Emojis Luciole ».</string>
     <string name="guide_t7_titre">Appels audio et vidéo</string>
     <string name="guide_t7_resume">Les 4 mots qui prouvent que personne n\'écoute.</string>
@@ -1692,7 +1692,7 @@
     <string name="guide_t12_e2">Luciole liste ce qui sera supprimé, et ce qui peut rester.</string>
     <string name="guide_t12_e3">Confirmez deux fois : écrivez SUPPRIMER, puis votre code secret.</string>
     <string name="guide_t12_e4">Dernière vérification avec votre mot de passe, puis « Supprimer définitivement ».</string>
-    <string name="guide_ex_reaction">Hugo a réagi à votre photo</string>
+    <string name="guide_ex_reaction">Nouveau message scellé</string>
     <string name="guide_ex_vocal">Vocal scellé · 0:42</string>
     <string name="guide_ex_lu">Vous : message scellé · lu</string>
     <string name="guide_ex_bonsoir">Bonsoir, Camille</string>

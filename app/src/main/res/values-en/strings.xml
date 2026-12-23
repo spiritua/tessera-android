@@ -1631,11 +1631,11 @@
     <string name="guide_t5_e3">“Withdraw for both of us”: the key is destroyed and the pieces erased on both phones.</string>
     <string name="guide_t5_e4">Your close one only sees “Message withdrawn”.</string>
     <string name="guide_t5_e5">If you hide your “read” status, you cannot withdraw your messages.</string>
-    <string name="guide_t6_titre">Emojis and reactions</string>
+    <string name="guide_t6_titre">Luciole emojis</string>
     <string name="guide_t6_resume">Animated, and never scrambled.</string>
     <string name="guide_t6_e1">Tap the smile in the message field.</string>
     <string name="guide_t6_e2">Luciole emojis are animated. Tap one to add it.</string>
-    <string name="guide_t6_e3">To react to your message, tap it, then “React”.</string>
+    <string name="guide_t6_e3">Tap one of your messages: you can also add an emoji from this menu.</string>
     <string name="guide_t6_e4">The full collection is in the Shield, under “Luciole emojis”.</string>
     <string name="guide_t7_titre">Voice and video calls</string>
     <string name="guide_t7_resume">The 4 words that prove nobody is listening.</string>
@@ -1678,7 +1678,7 @@
     <string name="guide_t12_e2">Luciole lists what will be deleted, and what may remain.</string>
     <string name="guide_t12_e3">Confirm twice: type DELETE, then your secret code.</string>
     <string name="guide_t12_e4">Final check with your password, then “Delete permanently”.</string>
-    <string name="guide_ex_reaction">Hugo reacted to your photo</string>
+    <string name="guide_ex_reaction">New sealed message</string>
     <string name="guide_ex_vocal">Sealed voice note · 0:42</string>
     <string name="guide_ex_lu">You: sealed message · read</string>
     <string name="guide_ex_bonsoir">Good evening, Camille</string>
