@@ -27,7 +27,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.spiritua.tessera.domain.Kind
+import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.ui.components.Backdrop
