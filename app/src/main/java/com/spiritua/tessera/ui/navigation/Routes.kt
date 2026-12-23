@@ -48,3 +48,6 @@ import kotlinx.serialization.Serializable
 @Serializable data class ChallengesRoute(val linkId: String)
 @Serializable data class ChallengePlayRoute(val challengeId: String)
 @Serializable data class ShareAskRoute(val messageId: String)
+
+/** Ajouter un proche par QR (Nuit de Paris B2). */
+@Serializable data object AddQrRoute
