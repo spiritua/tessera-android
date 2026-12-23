@@ -44,7 +44,7 @@ import javax.imageio.ImageWriteParam
 /**
  * Guide « Apprendre Luciole » : bibliothèque, proposition d'accueil, lecteur de 3 tutoriels à 3 instants,
  * diapositive « Supprimer les animations », et l'image de fin de chaque étape de chaque tutoriel (relevé des
- * positions). Sur la branche feat/tutoriels : images de la vidéo de démonstration du tutoriel 3 (12 images/s,
+ * positions) et images de la vidéo de démonstration du tutoriel 3 (12 images/s,
  * JPEG), assemblées ensuite en MP4. Images : app/build/nuit-captures/guide-*.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -109,6 +109,7 @@ class GuideCaptureTest {
 
     /** Fin de chaque étape de chaque tutoriel (écran réduit de moitié) : relevé des positions du doigt et des zones. */
     @Test fun g90_etapes() {
+        assumeTrue("Relevé des étapes : workflow « Guide — captures et vidéo »", System.getenv("TUTO_VIDEO") == "1")
         var cible by mutableFloatStateOf(0f)
         var tuto by androidx.compose.runtime.mutableStateOf(GuideCatalog.tous.first())
         setContent {
@@ -129,8 +130,7 @@ class GuideCaptureTest {
 
     /** Images de la vidéo de démonstration du tutoriel 3, au même minutage que le lecteur (12 images/s). */
     @Test fun g99_video_message() {
-        val branche = System.getenv("GITHUB_REF_NAME") ?: ""
-        assumeTrue("Vidéo seulement sur feat/tutoriels", branche.startsWith("feat/tutoriels") || System.getenv("TUTO_VIDEO") == "1")
+        assumeTrue("Vidéo : workflow « Guide — captures et vidéo »", System.getenv("TUTO_VIDEO") == "1")
         val dir = File(out, "guide-video").apply { mkdirs() }
         val tuto = GuideCatalog.parId("message")!!
         val l = LecturePlayer(tuto, debut = 0f, lecture = true)
