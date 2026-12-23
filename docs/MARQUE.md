@@ -8,95 +8,102 @@
 
 ## Sens
 
-Une luciole émet un **code lumineux que seul son partenaire sait lire** : chaque espèce a sa séquence d'éclats, et seul le partenaire y répond. Aucun autre insecte de la nuit ne la comprend. Luciole fait la même chose : un message n'a de sens que pour la personne à qui il est destiné.
+Une luciole émet un **code lumineux que seul son partenaire sait lire** : chaque espèce a sa séquence d'éclats, et seul le partenaire y répond. Luciole fait la même chose : un message n'a de sens que pour la personne à qui il est destiné.
 
-Le logo raconte cette idée : **le vol de la luciole dessine la conversation**. Sa traînée lumineuse trace d'un seul trait une bulle de conversation, puis s'enroule vers l'intérieur et devient un combiné de téléphone. La luciole se pose au bout du trait, la lanterne allumée. Dans l'animation d'ouverture, cette lanterne émet **deux éclats**, le signal codé.
+Le logo raconte cette idée : **le vol de la luciole dessine la conversation**, comme sur une photo de lucioles en pose longue. Sa trace lumineuse dessine d'un seul trait une bulle de conversation, puis s'enroule vers l'intérieur et devient un combiné. La luciole se pose au bout du trait. Dans l'animation d'ouverture, sa lanterne émet **deux éclats**, le signal codé, et le nom s'allume à leur rythme.
+
+## Direction (v2)
+
+« Photo en pose longue d'une luciole la nuit », avec une élégance française sobre : pas de néon, pas de gadget, pas de drapeau.
+
+- **La trace** est fine et calligraphique : son épaisseur varie comme celle d'une plume (pleins et déliés, plume à −35°). Elle est **pulsée** : la luciole clignote, donc la trace alterne des éclats lumineux et des passages plus sombres. Le cœur est blanc chaud, le corps jaune-vert bioluminescent, avec un halo doux.
+- **Le vol est naturel** : la vitesse varie (ralentis dans les virages, deux courtes pauses, freinage avant de se poser), avec de petites oscillations latérales qui s'amortissent sur le logo final. Plus la luciole va lentement, plus la trace est lumineuse, comme sur une vraie photo.
+- **La luciole** est petite et réaliste, vue de dessus. On reconnaît un vrai lampyre : pronotum en bouclier avec des marges d'or pâle translucide et une tache sombre, élytres noir bleuté à reflets irisés discrets bordés d'un filet d'or, antennes fines, lanterne au bout de l'abdomen. En vol, les élytres s'ouvrent et les ailes de verre battent (flou de battement).
+- **Le fond** est une nuit bleutée, avec quelques lucioles lointaines floues qui clignotent (bokeh).
 
 ## Le dessin
 
-- **Un seul trait continu.** La pointe de la queue de la bulle (en bas à gauche) remonte par le côté gauche, fait le tour de la bulle dans le sens horaire, puis le bas de la bulle s'enroule vers l'intérieur comme un cordon et trace le contour du combiné. Le trait se referme sur la pastille du micro.
-- **La bulle** est un rectangle très arrondi (rayon 21/74), avec une queue courte qui part vers le bas à gauche. C'est la famille de formes « fiabilité » de la charte.
-- **Le combiné** est incliné à 45° : écouteur en haut à droite, micro en bas à gauche, dos légèrement bombé, tangentes continues (aucun angle vif).
-- **La luciole** est vue de dessus, stylisée et sobre : pronotum sombre liseré d'**or ancien**, élytres sombres avec un reflet, ailes de vol en verre, et une lanterne (l'abdomen) vert-jaune chaud avec un halo. Au repos, elle s'écarte légèrement du trait (58°), comme au moment de l'envol, la lanterne posée sur l'extrémité.
-- **La couleur suit le trait** : jade sur la queue et la bulle, puis passage au vert luciole pendant l'enroulement. Le combiné est donc éclairé par la luciole.
-- **Repère commun** : le viewport 108 × 108 de l'icône adaptative. Le logo tient dans un cercle de rayon 32 centré (zone de sécurité de 33 dp). Le trait fait 2,56 unités et la luciole 13,4 unités de long.
+- **Un seul trait continu**, inchangé depuis la v1 (`geom.py`). Il part de la pointe de la queue de la bulle (en bas à gauche), fait le tour de la bulle dans le sens horaire, puis s'enroule vers l'intérieur et trace le contour du combiné (incliné à 45°).
+- **Le logo statique** est l'image finale de l'animation : la trace complète avec un pointillé lumineux discret, et la luciole posée, la lanterne sur l'extrémité du trait.
+- **L'icône** reprend la même trace avec un trait plus franc (2,35 fois la plume) pour rester lisible à 48 px. La luciole y devient un point de lumière.
+- **Repère commun** : le viewport 108 × 108 de l'icône adaptative. Le logo tient dans un cercle de rayon 32 centré (zone de sécurité de 33 dp). Plume : 0,30 (délié) à 1,22 (plein). Luciole : 6,2 unités de long.
 
 ## Couleurs
 
 | Rôle | Couleur | Usage |
 |---|---|---|
-| Fond | `#0A0C0B` | fond sombre, icône, splash |
-| Jade | `#2ED3A0` | trait (queue + bulle), début de l'enroulement |
-| Vert luciole | `#D2F27A` | combiné, fin du trait |
-| Lanterne | `#FCFFE4` → `#E2F97A` → `#A9DE5E` | abdomen de la luciole |
-| Halo | `#F0FFAA` (62 %) → 0 | lueur de la lanterne |
-| Cœur chaud | `#FCFFDE` | filet lumineux au cœur du trait, près de la tête (animation) |
-| Or ancien | `#D8BE7A` | liseré du pronotum (seule touche d'or) |
-| Encre | `#1E2724` | corps de la luciole |
-| Jade foncé | `#11896A` | trait de la version sur fond clair |
-| Texte | `#F3F5F4` | mot « Luciole » sur fond sombre |
+| Nuit | `#080B12` → `#030407` | fond de l'animation, du splash (`#06080D`) et de l'icône (`#0B0F18` → `#040508`) |
+| Lueur | `#D0EC68` | corps de la trace |
+| Cœur chaud | `#FFFBE6` | filet au cœur de la trace, lanterne |
+| Halo | `#E0F296` → `#96CC5C` | halo de la trace et de la lanterne, bokeh |
+| Or pâle | `#D9C38A` | filets des élytres et du pronotum, antennes |
+| Encre | `#0C0E14` | corps de la luciole |
+| Ivoire lumineux | `#F6EEC8` | mot « Luciole » sur fond sombre (avec un halo `#E0F296` discret) |
+| Encre claire | `#1C2824` | trait et mot sur fond clair |
+| Papier | `#F6F3EC` | fond clair |
 
 Le rouge `#FF6B6E` n'apparaît jamais dans la marque : il reste réservé au danger.
 
 ## Typographie
 
-Le mot « Luciole » est composé en **Instrument Serif** (Regular), la police des titres de l'appli. Dans l'animation, il fait 44 sp et se place sous le logo.
+Le mot « Luciole » est composé en **Cormorant Garamond Regular**, une Garamond française (licence SIL OFL, fichier embarqué dans `app/src/main/res/font/cormorant_garamond_regular.ttf`, copie et licence dans `docs/marque/fonts/`). Casse normale, léger espacement des lettres (0,07 em au repos), 46 sp dans l'animation, sous le logo. Sur fond sombre il est ivoire lumineux, comme éclairé par la luciole, jamais blanc pur.
 
 ## Versions
 
 | Version | Fichier | Quand l'utiliser |
 |---|---|---|
-| Sombre (avec halo) | `docs/marque/out/logo-sombre.svg` | version principale, sur fond sombre |
-| Claire | `docs/marque/out/logo-clair.svg` | fonds clairs (documents, site), sans halo sur le trait |
-| Monochrome | `docs/marque/out/logo-monochrome.svg` | une seule couleur (gravure, tampon, icône thématique) ; ailes retirées pour rester lisible |
+| Logo officiel (PNG) | `logos.py` → `logo-sombre.png`, `logo-clair.png`, `logo-monochrome.png`, et `logo-nom-*.png` (avec le nom) | documents, site, réseaux : rendu exact de l'image finale |
+| Sombre (SVG) | `docs/marque/out/logo-sombre.svg` | version vectorielle, sur fond sombre |
+| Claire (SVG) | `docs/marque/out/logo-clair.svg` | fonds clairs : plume d'encre, sans halo |
+| Monochrome (SVG) | `docs/marque/out/logo-monochrome.svg` | une seule couleur (gravure, tampon) |
 | Icône adaptative | `app/src/main/res/drawable/ic_launcher_{foreground,background,monochrome}.xml` | lanceur Android, `ic_launcher` et `ic_launcher_round` |
-| Splash Android 12+ | `values-v31/themes.xml` → `windowSplashScreenAnimatedIcon` = avant-plan de l'icône | ouverture à froid |
+| Splash Android 12+ | `values-v31/themes.xml` → `windowSplashScreenAnimatedIcon` = `ic_splash_logo` (logo fin) | ouverture à froid |
 | Compose | `LucioleLogo(size)` (logo statique), `LucioleOpening(onDone)` (animation) | dans l'appli |
 
 ## Règles d'usage
 
-1. **Ne pas redessiner le trait.** Toujours partir des fichiers générés. Ne pas couper la queue, ne pas fermer la bulle, ne pas séparer le combiné de la bulle : le trait unique est l'idée même du logo.
+1. **Ne pas redessiner le trait.** Toujours partir des fichiers générés. Ne pas couper la queue, ne pas fermer la bulle, ne pas séparer le combiné de la bulle.
 2. **Zone de protection** : laisser autour du logo une marge au moins égale à la hauteur de l'écouteur (environ 1/6 de la largeur de la bulle).
-3. **Taille minimale** : 48 px (ou 24 dp) pour le logo complet. En dessous, la luciole n'est plus qu'un point lumineux. C'est accepté pour l'icône, mais on n'utilise pas le logo seul à moins de 24 px.
-4. **Fond** : la version sombre sur fonds sombres (de `#070908` à `#1C1F1E`), la version claire sur fonds clairs. Jamais sur une photo chargée ni sur un dégradé vif.
-5. **Ne pas** changer les couleurs, ajouter une ombre portée, un contour, une 3D ou un effet « néon » plus fort, faire pivoter le logo, l'étirer, ou changer le sens de vol de la luciole.
-6. **La luciole ne s'utilise pas seule** comme logo. Seule exception : un indicateur d'activité, avec la luciole qui pulse.
-7. **Le mot « Luciole »** se place sous le logo, centré, en Instrument Serif. On ne le met jamais dans la bulle.
+3. **Taille minimale** : 96 px pour le logo fin. En dessous, utiliser l'icône (trait plus franc, luciole réduite à un point de lumière), lisible jusqu'à 48 px.
+4. **Fond** : la version sombre sur une nuit (de `#030407` à `#141824`), la version claire sur papier. Jamais sur une photo chargée ni sur un dégradé vif.
+5. **Ne pas** changer les couleurs, épaissir le trait en « tube », ajouter une ombre portée, un contour, une 3D ou un effet néon, faire pivoter le logo, l'étirer, ou changer le sens de vol.
+6. **La luciole ne s'utilise pas seule** comme logo. Seule exception : un indicateur d'activité, avec la lanterne qui pulse.
+7. **Le mot « Luciole »** se place sous le logo, centré, en Cormorant Garamond. On ne le met jamais dans la bulle.
 
 ## Animation d'ouverture
 
-`LucioleOpening.kt` (Compose), 2,15 s au total :
+`LucioleOpening.kt` (Compose), 2,54 s au total. Version validée : `docs/marque/luciole.js` (vidéo de référence produite par `video.py`).
 
 | Temps (ms) | Ce qui se passe |
 |---|---|
-| 0–260 | Le logo du splash système s'éteint et reste en filigrane (10 %). |
-| 140–440 | La luciole entre par le bas à gauche et vole jusqu'à la pointe de la queue. |
-| 440–1400 | Sa traînée trace la bulle puis le combiné (`PathMeasure.getSegment`, accélération puis freinage). La queue s'estompe légèrement (jusqu'à 35 %), avec un filet chaud près de la tête. |
-| 1400–1560 | Le trait reprend son éclat et la luciole se pose (envol de 58°). |
-| 1440–1610, 1650–1820 | Deux éclats de la lanterne : le signal codé. |
-| 1620–1980 | « Luciole » apparaît en Instrument Serif. |
+| 0–320 | Le logo fin du splash système s'efface ; les lucioles lointaines apparaissent. |
+| 100–520 | La luciole entre par le bas à gauche, en vol, et laisse un court éclat qui s'éteint. |
+| 520–1640 | Sa trace dessine la bulle puis le combiné : vitesse variable, deux courtes pauses, éclats le long du trait, persistance qui s'efface vers la queue. |
+| 1640–2020 | Elle freine et se pose (élytres refermés) ; les oscillations s'amortissent et toute la trace reprend son éclat. |
+| 1900, 2110 | Deux éclats de la lanterne (150 ms chacun) : le signal codé. |
+| 1880–2440 | « Luciole » s'allume au rythme des éclats (un palier au premier, la pleine lumière au second), les lettres se resserrent. |
 
 - **On peut la passer d'un toucher**, à tout moment.
 - **« Supprimer les animations »** (échelle d'animation à 0) : l'image finale s'affiche tout de suite, puis l'appli continue après 0,4 s.
-- **Enchaînement avec le splash** : sur Android 12 et plus, le splash système affiche le logo statique (avant-plan de l'icône, 288 dp). L'animation dessine sur un canevas de 288 dp au même endroit : le logo du splash semble s'éteindre, puis la luciole le rallume. Avant Android 12, il n'y a pas de splash et l'animation part directement du filigrane.
-- **Halo** : `BlurMaskFilter` (accéléré par le GPU à partir d'Android 9). Sur Android 8, le halo est fait de traits larges et transparents.
+- **Performances** : aucune couche floue. Le halo est fait de tampons d'un petit sprite pré-calculé, le cœur de segments `drawLine`. Tous les objets sont alloués une fois.
 
 ## Régénérer
 
 Toute la géométrie vient de `docs/marque/geom.py`. `docs/marque/gen.py` produit :
 
-- les SVG (`docs/marque/out/`) ;
-- les trois VectorDrawables de l'icône ;
-- le bloc de constantes de `LucioleMark.kt` (chemin, épaisseur, fractions de couleur).
+- les SVG (`docs/marque/out/`) et `out/geom.js` ;
+- l'icône adaptative et le logo du splash (VectorDrawables) ;
+- le chemin `PATH` de `LucioleMark.kt`.
 
 ```bash
 cd docs/marque
 python3 gen.py
-python3 logos.py apercus
-python3 homescreen.py apercus
-python3 video.py apercus
+python3 logos.py apercus        # logo officiel PNG + planche des tailles
+python3 homescreen.py apercus   # icône sur un écran d'accueil
+python3 video.py apercus        # images clés + MP4 1080 × 1920, 60 i/s
+python3 demo.py CHEMIN/index.html   # page de démonstration autonome
 ```
 
-`logos.py`, `homescreen.py` et `video.py` font les aperçus. Ils ont besoin de `rsvg-convert`, Pillow, Playwright + Chrome et ffmpeg.
+Ces scripts ont besoin de `rsvg-convert`, Pillow, Playwright + Chrome et ffmpeg.
 
-`luciole.js` est le moteur de référence (canvas 2D) qui a produit la vidéo d'aperçu. `LucioleMark.kt` et `LucioleOpening.kt` en sont la transcription ligne à ligne : si l'un change, il faut changer l'autre.
+`luciole.js` est le moteur de référence (canvas 2D). `LucioleMark.kt` et `LucioleOpening.kt` en sont la transcription : mêmes constantes, même échantillonnage (`PathMeasure`), même minutage. Si l'un change, il faut changer l'autre.

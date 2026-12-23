@@ -44,7 +44,7 @@ for y in range(H * SS):  # fond d'écran : nuit bleu-vert
 glow = Image.new("RGB", img.size, (0, 0, 0)); gd = ImageDraw.Draw(glow)
 gd.ellipse((W*SS*0.55, -H*SS*0.1, W*SS*1.3, H*SS*0.35), fill=(40, 90, 80)); glow = glow.filter(ImageFilter.GaussianBlur(160 * SS))
 img = Image.blend(img, Image.composite(glow, img, Image.new("L", img.size, 255)), 0.35); d = ImageDraw.Draw(img)
-fT = ImageFont.truetype("/root/.fonts/InstrumentSerif-Regular.ttf", 64 * SS)
+fT = ImageFont.truetype(str(pathlib.Path(__file__).parent / "fonts/CormorantGaramond-Regular.ttf"), 68 * SS)
 fL = lambda s: ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-Medium.otf", s * SS)
 fS = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", 26 * SS)
 d.text((60 * SS, 70 * SS), "Luciole — icône", font=fT, fill=(243, 245, 244))
