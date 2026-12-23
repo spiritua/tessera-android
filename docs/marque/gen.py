@@ -1,284 +1,271 @@
-"""Génère toute la marque Luciole depuis geom.py : géométrie partagée (JS), SVG, VectorDrawables Android,
-constantes Kotlin. Repère commun : viewport d'icône adaptative 108 x 108."""
+"""Marque Luciole v2 — génère depuis geom.py : géométrie partagée (out/geom.js), logos SVG (sombre, clair,
+monochrome), icône adaptative et logo du splash (VectorDrawables), constante PATH de LucioleMark.kt.
+Repère commun : viewport d'icône adaptative 108 x 108. Les formules (pas, plume, éclats) sont celles de
+luciole.js (L.U, L.calli, L.pulseAt) : le trait statique est le même que la fin de l'animation."""
 import math, json, pathlib
 from geom import logo, sample, min_circle, P
 
 OUT = pathlib.Path(__file__).parent / "out"; OUT.mkdir(exist_ok=True)
-RES = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/res"  # docs/marque/ → racine du dépôt
+RES = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/res"
 
+# ---------------------------------------------------------------- géométrie (inchangée depuis v1)
 p0, tip0 = logo()
 cx, cy, r = min_circle(sample(p0))
-SAFE = 32.0                       # rayon utile (zone de sécurité 33 dp)
-STROKE_L = 4.0                    # épaisseur du trait, unités logo
-FLY_L = 21.0                      # longueur de la luciole, unités logo
-LIFT_DEG = 58.0
+SAFE, STROKE_L = 32.0, 4.0
 k = SAFE / (r + STROKE_L / 2 + 0.6)
 f = lambda x, y: (54 + (x - cx) * k, 54 + (y - cy) * k)
-p = p0.tf(f); p.nA, p.nCurl = p0.nA, p0.nCurl
-STROKE = round(STROKE_L * k, 3)
-FLY = round(FLY_L * k, 3)
-
-def sub(path, a, b, move_from):
-    q = P(); q.M(*move_from)
-    for c, pts in path.cmds[a:b]: q.cmds.append((c, pts))
-    return q
-def end_of(path, i):
-    return path.cmds[i - 1][1][-1]
-
+p = p0.tf(f)
 D = p.d(3)
-A = sub(p, 1, p.nA, p.cmds[0][1][0])
-A.cmds = [p.cmds[0]] + p.cmds[1:p.nA]
-B = P(); B.cmds = [('M', [end_of(p, p.nA)])] + p.cmds[p.nA:]
-CURL0 = end_of(p, p.nA); CURL1 = end_of(p, p.nCurl)
+(OUT / "geom.js").write_text("window.G = " + json.dumps(dict(d=D)) + ";\n")
 
-# pose finale : tangente analytique de la dernière Bézier
-c2, e = p.cmds[-1][1][1], p.cmds[-1][1][2]
-ang = math.atan2(e[1] - c2[1], e[0] - c2[0])
-LIFT = math.radians(LIFT_DEG)    # au repos, la luciole s'écarte du trait (envol), lanterne sur l'extrémité
-def fly_pose(ex, ey, a, s, lift):
-    b = a - lift; c, n = math.cos(b), math.sin(b)
-    return ex + c * s * 0.30, ey + n * s * 0.30, b
-FX, FY, angf = fly_pose(e[0], e[1], ang, FLY, LIFT)
-ANG = math.degrees(angf)
+# ---------------------------------------------------------------- constantes partagées avec luciole.js
+DS, W_THIN, W_THICK, NIB, PER, DUTY = 0.35, 0.30, 1.22, -0.62, 13.5, 0.60
+LOW_LOGO, FLY, LANT, REST_TURN = 0.56, 6.2, -0.52, -0.30
+GOLD, CORE, HOT, INK, INK_LIGHT = "#D9C38A", "#D0EC68", "#FFFBE6", "#0C0E14", "#1C2824"
+NIGHT0, NIGHT1, PAPER = "#080B12", "#030407", "#F6F3EC"
 
-geo = dict(d=D, dA=A.d(3), dB=B.d(3), curl0=CURL0, curl1=CURL1, stroke=STROKE, fly=FLY, end=e, ang=ang,
-           fx=FX, fy=FY, lift=LIFT, angf=angf, tip=f(*tip0), k=k)
-(OUT / "geom.js").write_text("window.G = " + json.dumps(geo) + ";\n")
-print(json.dumps({kk: v for kk, v in geo.items() if kk not in ('d', 'dA', 'dB')}, indent=0))
+def pulse_at(s):
+    ph = s / PER + 0.16 * math.sin(s / 13.7 + 1.3) + 0.08 * math.sin(s / 5.3 + 0.4)
+    fr = ph - math.floor(ph)
+    return 0.0 if fr > DUTY else math.sin(math.pi * fr / DUTY) ** 0.6
+def calli(a): return W_THIN + (W_THICK - W_THIN) * abs(math.sin(a - NIB))
 
-# ---------------------------------------------------------------- luciole (repère local, s = 1)
-LX = -0.34
-WING = "M0.56,0 A0.29,0.095 0 1,1 -0.02,0 A0.29,0.095 0 1,1 0.56,0 Z"     # ellipse centre (0.27,0)
-LANTERN = "M-0.12,0 A0.22,0.125 0 1,1 -0.56,0 A0.22,0.125 0 1,1 -0.12,0 Z"
-def elytron(sg):
-    return (f"M0.13,{sg*0.006:.3f} C0.13,{sg*0.17:.3f} -0.12,{sg*0.19:.3f} -0.33,{sg*0.075:.3f} "
-            f"C-0.26,{sg*0.025:.3f} -0.06,{sg*0.004:.3f} 0.13,{sg*0.006:.3f} Z")
-PRONOTUM = "M0.12,-0.12 C0.26,-0.12 0.32,-0.06 0.32,0 C0.32,0.06 0.26,0.12 0.12,0.12 Z"
-def gloss(sg): return f"M0.07,{sg*0.09:.3f} Q-0.08,{sg*0.13:.3f} -0.22,{sg*0.1:.3f}"
-def antenna(sg): return f"M0.31,{sg*0.03:.3f} Q0.42,{sg*0.05:.3f} 0.50,{sg*0.14:.3f}"
-HALO_R = 1.0
-WING_ROT = math.degrees(2.45)
+# échantillonnage à pas constant (≈ PathMeasure / getPointAtLength)
+fine = sample(p, 300)
+cum = [0.0]
+for i in range(1, len(fine)): cum.append(cum[-1] + math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]))
+LEN = cum[-1]; N = math.ceil(LEN / DS) + 1; ds = LEN / (N - 1)
+PX, PY = [], []
+j = 0
+for i in range(N):
+    s = i * ds
+    while j < len(cum) - 2 and cum[j + 1] < s: j += 1
+    t = 0 if cum[j + 1] == cum[j] else (s - cum[j]) / (cum[j + 1] - cum[j])
+    PX.append(fine[j][0] + (fine[j + 1][0] - fine[j][0]) * t); PY.append(fine[j][1] + (fine[j + 1][1] - fine[j][1]) * t)
+ANG = [math.atan2(PY[min(N - 1, i + 1)] - PY[max(0, i - 1)], PX[min(N - 1, i + 1)] - PX[max(0, i - 1)]) for i in range(N)]
+PUL = [pulse_at(i * ds) for i in range(N)]
+WID = [calli(ANG[i]) * (0.80 + 0.20 * PUL[i]) for i in range(N)]
+END = (PX[-1], PY[-1]); END_ANG = ANG[-1]
+print(f"longueur {LEN:.1f}, {N} échantillons, fin {END[0]:.2f},{END[1]:.2f} angle {math.degrees(END_ANG):.1f}°")
+
+def ribbon(i0, i1, wf, cap=True):
+    """Contour fermé d'un ruban d'épaisseur variable entre les échantillons i0..i1 (bouts ronds)."""
+    if i1 <= i0: return ""
+    L_, R_ = [], []
+    idx = list(range(i0, i1 + 1, 2)); idx[-1:] = [] if idx[-1] == i1 else []; idx.append(i1)
+    for i in idx:
+        w = wf(i) / 2; nx, ny = -math.sin(ANG[i]), math.cos(ANG[i])
+        L_.append((PX[i] + nx * w, PY[i] + ny * w)); R_.append((PX[i] - nx * w, PY[i] - ny * w))
+    pts = L_ + R_[::-1]
+    d = "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in L_)
+    w1 = wf(i1) / 2; w0 = wf(i0) / 2
+    d += f" A{w1:.2f},{w1:.2f} 0 0,1 {R_[-1][0]:.2f},{R_[-1][1]:.2f}" if cap else f" L{R_[-1][0]:.2f},{R_[-1][1]:.2f}"
+    d += " L" + " L".join(f"{x:.2f},{y:.2f}" for x, y in R_[::-1][1:])
+    d += f" A{w0:.2f},{w0:.2f} 0 0,1 {L_[0][0]:.2f},{L_[0][1]:.2f} Z" if cap else " Z"
+    return d
+
+def runs(th):
+    """Plages d'échantillons où l'éclat dépasse th."""
+    out, a = [], None
+    for i in range(N):
+        if PUL[i] > th and a is None: a = i
+        if (PUL[i] <= th or i == N - 1) and a is not None: out.append((a, i)); a = None
+    return out
+def mix(c1, c2, t):
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]; b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+def trail_layers(scale=1.0, base_mix=0.62, theme="dark"):
+    """Couches du trait statique : [(d, couleur, opacité)], du fond vers le haut."""
+    wf = lambda i: WID[i] * scale
+    ink = {"dark": CORE, "light": INK_LIGHT, "mono": "#FFFFFF"}[theme]
+    bgc = {"dark": "#070A0F", "light": PAPER, "mono": None}[theme]
+    full = ribbon(0, N - 1, wf)
+    if theme in ("mono", "light"): return [(full, ink, 1.0)]   # plume d'encre : seuls les pleins et déliés
+    L_ = [(full, mix(bgc, ink, base_mix), 1.0)]
+    for th in (0.12, 0.3, 0.5, 0.7, 0.88):                     # éclats : paliers fins, sans bouts ronds
+        for a, b in runs(th): L_.append((ribbon(a, b, wf, cap=False), mix(bgc, ink, base_mix + (1 - base_mix) * (th + 0.12)), 1.0))
+    for th, k_ in ((0.45, 0.45), (0.7, 0.85)):
+        for a, b in runs(th): L_.append((ribbon(a, b, lambda i: WID[i] * scale * 0.40, cap=False), mix(CORE, HOT, k_), 1.0))
+    return L_
+
+# ---------------------------------------------------------------- la luciole posée (repère local, longueur 1)
+def ell(cx_, cy_, rx, ry):
+    return f"M{cx_ - rx:.3f},{cy_:.3f} A{rx:.3f},{ry:.3f} 0 1,1 {cx_ + rx:.3f},{cy_:.3f} A{rx:.3f},{ry:.3f} 0 1,1 {cx_ - rx:.3f},{cy_:.3f} Z"
+ELYTRON = "M0,0 C-0.06,0.13 -0.42,0.15 -0.60,0.05 C-0.62,0.02 -0.60,0 -0.58,-0.005 L0,-0.005 Z"
+PRONO = "M0.10,-0.145 C0.25,-0.16 0.40,-0.10 0.40,0 C0.40,0.10 0.25,0.16 0.10,0.145 Q0.085,0 0.10,-0.145 Z"
+PRONO_EDGE = "M0.10,-0.145 C0.25,-0.16 0.40,-0.10 0.40,0 C0.40,0.10 0.25,0.16 0.10,0.145"
+SPOT = "M0.11,-0.10 C0.22,-0.115 0.335,-0.06 0.34,0 C0.335,0.06 0.22,0.115 0.11,0.10 Z"
+def antenna(sg): return f"M0.39,{sg*0.035:.3f} C0.50,{sg*0.05:.3f} 0.58,{sg*0.11:.3f} 0.66,{sg*0.22:.3f}"
+def legs():
+    out = []
+    for sg in (-1, 1):
+        for bx, a1, a2, l1, l2 in ((0.10, 0.9, 0.3, 0.10, 0.08), (0.0, 1.45, -0.2, 0.11, 0.09), (-0.08, 2.0, -0.5, 0.12, 0.11)):
+            k1 = sg * a1; kx, ky = bx + math.cos(k1) * l1, math.sin(k1) * l1; k2 = k1 + sg * a2
+            out.append(f"M{bx:.3f},{sg*0.05:.3f} L{kx:.3f},{ky:.3f} L{kx + math.cos(k2)*l2:.3f},{ky + math.sin(k2)*l2:.3f}")
+    return " ".join(out)
+REST_A = END_ANG + REST_TURN
+BX, BY = END[0] - math.cos(REST_A) * LANT * FLY, END[1] - math.sin(REST_A) * LANT * FLY
+
+def fly_parts(theme):
+    """Éléments de la luciole posée : liste de dict (d, fill/stroke, width, alpha, group=transform optionnel)."""
+    mono = theme == "mono"; light = theme == "light"
+    ink = "#FFFFFF" if mono else (INK_LIGHT if light else INK)
+    parts = []
+    if not mono: parts.append(dict(kind="glow", d=ell(LANT, 0, 0.82, 0.82), cx=LANT, r=0.82))
+    parts.append(dict(d=legs(), stroke=ink, w=0.016))
+    parts.append(dict(d=ell(-0.24, 0, 0.36, 0.105), fill=ink))
+    parts.append(dict(kind="lantern" if not mono else None, d=ell(LANT, 0, 0.12, 0.092), fill=ink if mono else "#E9F5A6"))
+    for sg in (-1, 1):
+        g = dict(tx=0.11, ty=sg * 0.012, rot=math.degrees(sg * 0.015), sy=sg)
+        parts.append(dict(d=ELYTRON, fill=ink if mono else ("#22302B" if light else "#121424"), group=g))
+        if not mono: parts.append(dict(d=ELYTRON, stroke=GOLD, w=0.008, alpha=0.85, group=g))
+    if mono: parts.append(dict(d=PRONO, fill=ink))
+    else:
+        parts.append(dict(d=PRONO, fill="#967C48" if light else "#967F56", alpha=0.85 if light else 0.55))
+        parts.append(dict(d=SPOT, fill=ink))
+        parts.append(dict(d=PRONO_EDGE, stroke=GOLD, w=0.009, alpha=0.9))
+    for sg in (-1, 1): parts.append(dict(d=antenna(sg), stroke=ink if (mono or light) else GOLD, w=0.013, alpha=1 if (mono or light) else 0.55))
+    return parts
 
 # ---------------------------------------------------------------- SVG
-def svg_firefly(theme, mono=None):
-    dark = theme == 'dark'
-    g = [f'<g transform="translate({FX:.3f} {FY:.3f}) rotate({ANG:.3f}) scale({FLY:.3f})">']
-    if not mono:
-        g.append(f'<circle cx="{LX}" cy="0" r="{HALO_R}" fill="url(#halo)"/>')
-    for sg in ((-1, 1) if not mono else ()):
-        g.append(f'<g transform="translate(0.06 {sg*0.05}) rotate({sg*WING_ROT:.2f})">')
-        if mono: g.append(f'<path d="{WING}" fill="{mono}" fill-opacity="0.45"/>')
-        else: g.append(f'<path d="{WING}" fill="{"#E1F5EE" if dark else "#284640"}" fill-opacity="{0.2 if dark else 0.14}" '
-                       f'stroke="{"#F0FFFA" if dark else "#19322A"}" stroke-opacity="{0.5 if dark else 0.35}" stroke-width="0.018"/>')
-        g.append('</g>')
-    g.append(f'<path d="{LANTERN}" fill="{mono or "url(#lantern)"}"/>')
-    ink = mono or ('#1E2724' if dark else '#1A2421')
-    for sg in (-1, 1): g.append(f'<path d="{elytron(sg)}" fill="{ink}"/>')
-    if mono:
-        g.append(f'<path d="{PRONOTUM}" fill="{ink}"/>')
-        for sg in (-1, 1): g.append(f'<path d="{antenna(sg)}" fill="none" stroke="{ink}" stroke-width="0.04" stroke-linecap="round"/>')
-    else:
-        g.append(f'<path d="{PRONOTUM}" fill="{ink}" stroke="#D8BE7A" stroke-width="0.03" stroke-linejoin="round"/>')
-        for sg in (-1, 1): g.append(f'<path d="{gloss(sg)}" fill="none" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="0.02" stroke-linecap="round"/>')
-        for sg in (-1, 1): g.append(f'<path d="{antenna(sg)}" fill="none" stroke="{ink}" stroke-width="0.022" stroke-linecap="round"/>')
-    g.append('</g>')
-    return "\n".join(g)
-
-_pts = sample(p)
-_x0, _x1 = min(x for x, _ in _pts), max(x for x, _ in _pts); _y0, _y1 = min(y for _, y in _pts), max(y for _, y in _pts)
-_side = max(_x1 - _x0, _y1 - _y0) * 1.22
-VB = (round((_x0 + _x1) / 2 - _side / 2, 2), round((_y0 + _y1) / 2 - _side / 2, 2), round(_side, 2), round(_side, 2))
-print("viewBox", VB)
-def svg_logo(theme):
-    dark, mono = theme == 'dark', theme == 'mono'
-    jade, warm = ('#2ED3A0', '#D2F27A') if dark else ('#11896A', '#11896A')
-    if mono: jade = warm = '#F3F5F4'
-    bg = {'dark': '#0A0C0B', 'light': '#F4F6F5', 'mono': None}[theme]
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VB[0]} {VB[1]} {VB[2]} {VB[3]}" width="1024" height="1024" role="img" aria-label="Luciole">',
-             '<defs>',
-             f'<linearGradient id="curl" gradientUnits="userSpaceOnUse" x1="{CURL0[0]:.2f}" y1="{CURL0[1]:.2f}" x2="{CURL1[0]:.2f}" y2="{CURL1[1]:.2f}"><stop offset="0" stop-color="{jade}"/><stop offset="1" stop-color="{warm}"/></linearGradient>',
-             '<radialGradient id="halo"><stop offset="0" stop-color="#F0FFAA" stop-opacity="0.62"/><stop offset="0.3" stop-color="#D6F56E" stop-opacity="0.31"/><stop offset="1" stop-color="#D6F56E" stop-opacity="0"/></radialGradient>',
-             '<linearGradient id="lantern" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FCFFE4"/><stop offset="0.55" stop-color="#E2F97A"/><stop offset="1" stop-color="#A9DE5E"/></linearGradient>',
-             f'<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="{STROKE*0.75:.2f}"/></filter>',
-             '</defs>']
-    if bg:
-        parts.append(f'<rect x="{VB[0]}" y="{VB[1]}" width="{VB[2]}" height="{VB[3]}" fill="{bg}"/>')
-    sw = f'stroke-width="{STROKE}" stroke-linecap="round" stroke-linejoin="round" fill="none"'
-    if dark:
-        parts.append(f'<g filter="url(#glow)" opacity="0.85"><path d="{A.d(3)}" stroke="{jade}" {sw.replace(str(STROKE), str(round(STROKE*1.6,3)))}/>'
-                     f'<path d="{B.d(3)}" stroke="url(#curl)" {sw.replace(str(STROKE), str(round(STROKE*1.6,3)))}/></g>')
-    parts.append(f'<path d="{A.d(3)}" stroke="{jade}" {sw}/>')
-    parts.append(f'<path d="{B.d(3)}" stroke="url(#curl)" {sw}/>')
-    parts.append(svg_firefly('dark' if dark else 'light', mono='#F3F5F4' if mono else None))
-    parts.append('</svg>')
-    return "\n".join(parts)
-
-for t, name in (('dark', 'logo-sombre.svg'), ('light', 'logo-clair.svg'), ('mono', 'logo-monochrome.svg')):
-    (OUT / name).write_text(svg_logo(t))
-
-# ---------------------------------------------------------------- Android
-def hexa(rgb, a=1.0):
-    return f"#{round(a*255):02X}{rgb.lstrip('#').upper()}"
-
-def vd_path(d, **kw):
-    attrs = "".join(f'\n        android:{kk}="{v}"' for kk, v in kw.items())
-    return f'    <path{attrs}\n        android:pathData="{d}" />'
-
-def vd_grad_stroke(d, width, c0, c1, a=1.0):
-    return (f'    <path\n        android:strokeWidth="{width}"\n        android:strokeLineCap="round"\n        android:strokeLineJoin="round"\n'
-            f'        android:pathData="{d}">\n        <aapt:attr name="android:strokeColor">\n'
-            f'            <gradient android:type="linear" android:startX="{CURL0[0]:.2f}" android:startY="{CURL0[1]:.2f}" android:endX="{CURL1[0]:.2f}" android:endY="{CURL1[1]:.2f}">\n'
-            f'                <item android:offset="0" android:color="{hexa(c0, a)}" />\n                <item android:offset="1" android:color="{hexa(c1, a)}" />\n'
-            f'            </gradient>\n        </aapt:attr>\n    </path>')
-
-def vd_firefly(mono=False):
-    out = [f'    <!-- Luciole : lanterne au bout du trait (repère local, longueur 1). -->',
-           f'    <group android:translateX="{FX:.3f}" android:translateY="{FY:.3f}" android:rotation="{ANG:.3f}" android:scaleX="{FLY}" android:scaleY="{FLY}">']
-    ind = "    "
-    def P_(d, **kw): out.append("\n".join(ind + l for l in vd_path(d, **kw).split("\n")))
-    if not mono:
-        out.append(f'''        <path android:pathData="M{LX - HALO_R},0 A{HALO_R},{HALO_R} 0 1,1 {LX + HALO_R},0 A{HALO_R},{HALO_R} 0 1,1 {LX - HALO_R},0 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient android:type="radial" android:centerX="{LX}" android:centerY="0" android:gradientRadius="{HALO_R}">
-                    <item android:offset="0" android:color="#9EF0FFAA" />
-                    <item android:offset="0.3" android:color="#4FD6F56E" />
-                    <item android:offset="1" android:color="#00D6F56E" />
-                </gradient>
-            </aapt:attr>
-        </path>''')
-    for sg in ((-1, 1) if not mono else ()):
-        out.append(f'        <group android:translateX="0.06" android:translateY="{sg*0.05}" android:rotation="{sg*WING_ROT:.2f}">')
-        if mono: out.append(f'            <path android:fillColor="#73FFFFFF" android:pathData="{WING}" />')
-        else: out.append(f'            <path android:fillColor="#33E1F5EE" android:strokeColor="#80F0FFFA" android:strokeWidth="0.018" android:pathData="{WING}" />')
-        out.append('        </group>')
-    if mono: out.append(f'        <path android:fillColor="#FFFFFFFF" android:pathData="{LANTERN}" />')
-    else: out.append(f'''        <path android:pathData="{LANTERN}">
-            <aapt:attr name="android:fillColor">
-                <gradient android:type="linear" android:startX="-0.56" android:startY="0" android:endX="-0.12" android:endY="0">
-                    <item android:offset="0" android:color="#FFFCFFE4" />
-                    <item android:offset="0.55" android:color="#FFE2F97A" />
-                    <item android:offset="1" android:color="#FFA9DE5E" />
-                </gradient>
-            </aapt:attr>
-        </path>''')
-    ink = "#FFFFFFFF" if mono else "#FF1E2724"
-    for sg in (-1, 1): out.append(f'        <path android:fillColor="{ink}" android:pathData="{elytron(sg)}" />')
-    if mono:
-        out.append(f'        <path android:fillColor="{ink}" android:pathData="{PRONOTUM}" />')
-        for sg in (-1, 1): out.append(f'        <path android:strokeColor="{ink}" android:strokeWidth="0.04" android:strokeLineCap="round" android:pathData="{antenna(sg)}" />')
-    else:
-        out.append(f'        <path android:fillColor="{ink}" android:strokeColor="#FFD8BE7A" android:strokeWidth="0.03" android:strokeLineJoin="round" android:pathData="{PRONOTUM}" />')
-        for sg in (-1, 1): out.append(f'        <path android:strokeColor="#61FFFFFF" android:strokeWidth="0.02" android:strokeLineCap="round" android:pathData="{gloss(sg)}" />')
-        for sg in (-1, 1): out.append(f'        <path android:strokeColor="{ink}" android:strokeWidth="0.022" android:strokeLineCap="round" android:pathData="{antenna(sg)}" />')
-    out.append('    </group>')
+def svg_fly(theme):
+    out = [f'<g transform="translate({BX:.3f} {BY:.3f}) rotate({math.degrees(REST_A):.3f}) scale({FLY})">']
+    for q in fly_parts(theme):
+        if q.get("kind") == "glow":
+            out.append(f'<circle cx="{LANT}" cy="0" r="0.82" fill="url(#lglow)"/>'); continue
+        attrs = f'd="{q["d"]}"'
+        if "fill" in q: attrs += f' fill="{"url(#lant)" if q.get("kind") == "lantern" else q["fill"]}"'
+        else: attrs += f' fill="none" stroke="{q["stroke"]}" stroke-width="{q["w"]}" stroke-linecap="round" stroke-linejoin="round"'
+        if q.get("alpha", 1) < 1: attrs += f' opacity="{q["alpha"]}"'
+        if "group" in q:
+            g = q["group"]; out.append(f'<g transform="translate({g["tx"]} {g["ty"]:.3f}) rotate({g["rot"]:.3f}) scale(1 {g["sy"]})"><path {attrs}/></g>')
+        else: out.append(f'<path {attrs}/>')
+    out.append("</g>")
     return "\n".join(out)
 
+_x0, _x1, _y0, _y1 = min(PX), max(PX), min(PY), max(PY)
+_side = max(_x1 - _x0, _y1 - _y0) * 1.24
+VB = (round((_x0 + _x1) / 2 - _side / 2, 2), round((_y0 + _y1) / 2 - _side / 2, 2), round(_side, 2), round(_side, 2))
+DEFS = ('<radialGradient id="lglow"><stop offset="0" stop-color="#FFFBE6" stop-opacity="0.62"/><stop offset="0.25" stop-color="#E0F296" stop-opacity="0.28"/>'
+        '<stop offset="1" stop-color="#96CC5C" stop-opacity="0"/></radialGradient>'
+        '<linearGradient id="lant" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFBE6"/><stop offset="0.6" stop-color="#D0EC68"/><stop offset="1" stop-color="#96BE50"/></linearGradient>')
+def svg_logo(theme):
+    bg = {"dark": None, "light": PAPER, "mono": None}[theme]
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VB[0]} {VB[1]} {VB[2]} {VB[3]}" width="1024" height="1024" role="img" aria-label="Luciole">',
+         f'<defs>{DEFS}<linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{NIGHT0}"/><stop offset="1" stop-color="{NIGHT1}"/></linearGradient>'
+         f'<filter id="halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>']
+    if theme == "dark": o.append(f'<rect x="{VB[0]}" y="{VB[1]}" width="{VB[2]}" height="{VB[3]}" fill="url(#night)"/>')
+    if bg: o.append(f'<rect x="{VB[0]}" y="{VB[1]}" width="{VB[2]}" height="{VB[3]}" fill="{bg}"/>')
+    if theme == "dark":
+        o.append(f'<path d="{ribbon(0, N - 1, lambda i: WID[i] * 2.2)}" fill="#A8D468" opacity="0.30" filter="url(#halo)"/>')
+    for d, c, a in trail_layers(theme=theme):
+        o.append(f'<path d="{d}" fill="{"#F3F0E8" if theme == "mono" else c}"/>')
+    o.append(svg_fly(theme).replace('fill="#FFFFFF"', 'fill="#F3F0E8"').replace('stroke="#FFFFFF"', 'stroke="#F3F0E8"') if theme == "mono" else svg_fly(theme))
+    o.append("</svg>")
+    return "\n".join(o)
+for t, name in (("dark", "logo-sombre.svg"), ("light", "logo-clair.svg"), ("mono", "logo-monochrome.svg")):
+    (OUT / name).write_text(svg_logo(t))
+
+# ---------------------------------------------------------------- icône : trait plus franc, luciole réduite à un point de lumière
+ICON_SCALE = 2.35       # épaisseur du ruban de l'icône (x la plume du logo) : lisible à 48 px
+def icon_layers(mono=False):
+    wf = lambda i: WID[i] * ICON_SCALE
+    if mono: return [(ribbon(0, N - 1, wf), "#FFFFFF", 1.0)]
+    L_ = [(ribbon(0, N - 1, lambda i: WID[i] * ICON_SCALE + 3.4), "#A8D468", 0.07),
+          (ribbon(0, N - 1, lambda i: WID[i] * ICON_SCALE + 1.6), "#C4E47A", 0.12),
+          (ribbon(0, N - 1, wf), mix("#070A0F", CORE, 0.74), 1.0)]
+    for th, k_ in ((0.3, 0.12), (0.6, 0.28)):
+        for a, b in runs(th): L_.append((ribbon(a, b, wf, cap=False), mix(CORE, HOT, k_), 1.0))
+    L_.append((ribbon(0, N - 1, lambda i: WID[i] * ICON_SCALE * 0.36), mix(CORE, HOT, 0.55), 1.0))
+    return L_
+DOT_R = 2.1
+def icon_svg(mono=False):
+    o = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">',
+         '<defs><radialGradient id="dot"><stop offset="0" stop-color="#FFFBE6" stop-opacity="0.95"/><stop offset="0.3" stop-color="#E0F296" stop-opacity="0.45"/><stop offset="1" stop-color="#96CC5C" stop-opacity="0"/></radialGradient>'
+         '<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B0F18"/><stop offset="1" stop-color="#040508"/></linearGradient>'
+         '<radialGradient id="bgw" gradientUnits="userSpaceOnUse" cx="54" cy="54" r="60"><stop offset="0" stop-color="#7C9670" stop-opacity="0.10"/><stop offset="1" stop-color="#7C9670" stop-opacity="0"/></radialGradient></defs>']
+    if not mono: o += ['<rect width="108" height="108" fill="url(#bg)"/>', '<rect width="108" height="108" fill="url(#bgw)"/>']
+    for d, c, a in icon_layers(mono): o.append(f'<path d="{d}" fill="{c}" fill-opacity="{a}"/>')
+    if mono: o.append(f'<circle cx="{END[0]:.2f}" cy="{END[1]:.2f}" r="{DOT_R * 0.9:.2f}" fill="#FFFFFF"/>')
+    else:
+        o.append(f'<circle cx="{END[0]:.2f}" cy="{END[1]:.2f}" r="{DOT_R * 3.2:.2f}" fill="url(#dot)"/>')
+        o.append(f'<circle cx="{END[0]:.2f}" cy="{END[1]:.2f}" r="{DOT_R * 0.75:.2f}" fill="#FFFBE6"/>')
+    o.append('</svg>')
+    return "\n".join(o)
+(OUT / "icone-108.svg").write_text(icon_svg()); (OUT / "icone-monochrome-108.svg").write_text(icon_svg(True))
+
+# ---------------------------------------------------------------- Android : VectorDrawables
+def hexa(c, a=1.0): return f"#{round(a * 255):02X}{c.lstrip('#').upper()}"
 HEAD = ('<?xml version="1.0" encoding="utf-8"?>\n{c}\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
         '    xmlns:aapt="http://schemas.android.com/aapt"\n    android:width="108dp"\n    android:height="108dp"\n'
         '    android:viewportWidth="108"\n    android:viewportHeight="108">\n')
 GEN = "<!-- Généré par docs/marque/gen.py (voir docs/MARQUE.md) : ne pas modifier à la main. -->"
-
-def fg():
-    sw = dict(strokeLineCap="round", strokeLineJoin="round")
-    body = [
-        '    <!-- Halo de la traînée (2 passes larges et transparentes : pas de flou dans un VectorDrawable). -->',
-        vd_path(A.d(3), strokeColor=hexa('#2ED3A0', 0.10), strokeWidth=round(STROKE * 2.8, 3), **sw),
-        vd_grad_stroke(B.d(3), round(STROKE * 2.8, 3), '#2ED3A0', '#D2F27A', 0.10),
-        vd_path(A.d(3), strokeColor=hexa('#2ED3A0', 0.18), strokeWidth=round(STROKE * 1.8, 3), **sw),
-        vd_grad_stroke(B.d(3), round(STROKE * 1.8, 3), '#2ED3A0', '#D2F27A', 0.18),
-        '    <!-- Trait : queue + bulle (jade), puis enroulement + combiné (jade → vert luciole). -->',
-        vd_path(A.d(3), strokeColor="#FF2ED3A0", strokeWidth=STROKE, **sw),
-        vd_grad_stroke(B.d(3), STROKE, '#2ED3A0', '#D2F27A'),
-        vd_firefly(),
-    ]
-    return HEAD.format(c=GEN + "\n<!-- Logo Luciole : la traînée d'une luciole dessine une bulle puis un combiné, d'un seul trait. -->") + "\n".join(body) + "\n</vector>\n"
-
-def mono():
-    sw = dict(strokeLineCap="round", strokeLineJoin="round")
-    body = [vd_path(p.d(3), strokeColor="#FFFFFFFF", strokeWidth=STROKE, **sw), vd_firefly(mono=True)]
+def vfill(d, c, a=1.0): return f'    <path android:fillColor="{hexa(c, a)}" android:pathData="{d}" />'
+def vradial(cx_, cy_, r_, stops, d=None):
+    d = d or ell(cx_, cy_, r_, r_)
+    items = "\n".join(f'                <item android:offset="{o}" android:color="{c}" />' for o, c in stops)
+    return (f'    <path android:pathData="{d}">\n        <aapt:attr name="android:fillColor">\n'
+            f'            <gradient android:type="radial" android:centerX="{cx_:.3f}" android:centerY="{cy_:.3f}" android:gradientRadius="{r_:.3f}">\n'
+            f'{items}\n            </gradient>\n        </aapt:attr>\n    </path>')
+DOT_STOPS = [(0, "#F2FFFBE6"), (0.3, "#73E0F296"), (1, "#0096CC5C")]
+def vd_icon_fg():
+    body = ["    <!-- Traînée de la luciole (ruban calligraphique : pleins et déliés, éclats plus clairs). -->"]
+    body += [vfill(d, c, a) for d, c, a in icon_layers()]
+    body.append("    <!-- La luciole, réduite à un point de lumière au bout du trait. -->")
+    body.append(vradial(END[0], END[1], DOT_R * 3.2, DOT_STOPS))
+    body.append(vfill(ell(END[0], END[1], DOT_R * 0.75, DOT_R * 0.75), "#FFFBE6"))
+    return HEAD.format(c=GEN + "\n<!-- Icône Luciole v2 : la trace d'une luciole en pose longue dessine une bulle et un combiné. -->") + "\n".join(body) + "\n</vector>\n"
+def vd_icon_mono():
+    body = [vfill(d, c, a) for d, c, a in icon_layers(True)] + [vfill(ell(END[0], END[1], DOT_R * 0.9, DOT_R * 0.9), "#FFFFFF")]
     return HEAD.format(c=GEN + "\n<!-- Icône thématique (Android 13+) : seule l'opacité compte, le système teinte. -->") + "\n".join(body) + "\n</vector>\n"
-
-def bg():
-    return HEAD.format(c=GEN + "\n<!-- Fond de l'icône : noir presque neutre, lueur jade en haut, or ancien en bas (verre plat). -->") + '''    <path
-        android:fillColor="#FF0A0C0B"
-        android:pathData="M0,0h108v108h-108z" />
-    <path android:pathData="M0,0h108v108h-108z">
+def vd_icon_bg():
+    return HEAD.format(c=GEN + "\n<!-- Fond de l'icône : nuit bleutée, très légère lueur au centre. -->") + '''    <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="54" android:centerY="-6" android:gradientRadius="88">
-                <item android:offset="0" android:color="#2E2ED3A0" />
-                <item android:offset="1" android:color="#002ED3A0" />
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="108">
+                <item android:offset="0" android:color="#FF0B0F18" />
+                <item android:offset="1" android:color="#FF040508" />
             </gradient>
         </aapt:attr>
     </path>
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="54" android:centerY="116" android:gradientRadius="80">
-                <item android:offset="0" android:color="#1CD8BE7A" />
-                <item android:offset="1" android:color="#00D8BE7A" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M0,0h108v54h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="40" android:endY="54">
-                <item android:offset="0" android:color="#0EFFFFFF" />
-                <item android:offset="1" android:color="#00FFFFFF" />
-            </gradient>
-        </aapt:attr>
-    </path>
-</vector>
-'''
-
+''' + vradial(54, 54, 60, [(0, "#1A7C9670"), (1, "#007C9670")], d="M0,0h108v108h-108z") + "\n</vector>\n"
+def vd_fly(theme="dark"):
+    out = [f'    <group android:translateX="{BX:.3f}" android:translateY="{BY:.3f}" android:rotation="{math.degrees(REST_A):.3f}" android:scaleX="{FLY}" android:scaleY="{FLY}">']
+    for q in fly_parts(theme):
+        if q.get("kind") == "glow":
+            out.append("    " + vradial(LANT, 0, 0.82, [(0, "#9EFFFBE6"), (0.25, "#47E0F296"), (1, "#0096CC5C")]).replace("\n", "\n    ")); continue
+        if q.get("kind") == "lantern":
+            p_ = (f'        <path android:pathData="{q["d"]}">\n            <aapt:attr name="android:fillColor">\n'
+                  f'                <gradient android:type="linear" android:startX="{LANT - 0.12}" android:startY="0" android:endX="{LANT + 0.12}" android:endY="0">\n'
+                  f'                    <item android:offset="0" android:color="#FFFFFBE6" />\n                    <item android:offset="0.6" android:color="#FFD0EC68" />\n'
+                  f'                    <item android:offset="1" android:color="#FF96BE50" />\n                </gradient>\n            </aapt:attr>\n        </path>')
+        elif "fill" in q: p_ = f'        <path android:fillColor="{hexa(q["fill"], q.get("alpha", 1))}" android:pathData="{q["d"]}" />'
+        else: p_ = (f'        <path android:strokeColor="{hexa(q["stroke"], q.get("alpha", 1))}" android:strokeWidth="{q["w"]}" '
+                    f'android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{q["d"]}" />')
+        if "group" in q:
+            g = q["group"]
+            p_ = (f'        <group android:translateX="{g["tx"]}" android:translateY="{g["ty"]:.3f}" android:rotation="{g["rot"]:.3f}" android:scaleY="{g["sy"]}">\n'
+                  + "    " + p_.lstrip(" ").join(["    ", ""]) + "\n        </group>")
+        out.append(p_)
+    out.append("    </group>")
+    return "\n".join(out)
+def vd_splash():
+    body = ["    <!-- Logo fin (comme la fin de l'animation) : l'ouverture Compose repart de cette image. -->",
+            vfill(ribbon(0, N - 1, lambda i: WID[i] * 2.6), "#A8D468", 0.10)]
+    body += [vfill(d, c, a) for d, c, a in trail_layers()]
+    body.append(vd_fly())
+    return HEAD.format(c=GEN + "\n<!-- Splash Android 12+ : logo Luciole fin (voir LucioleOpening.kt). -->") + "\n".join(body) + "\n</vector>\n"
 if RES.exists():
-    (RES / "drawable/ic_launcher_foreground.xml").write_text(fg())
-    (RES / "drawable/ic_launcher_monochrome.xml").write_text(mono())
-    (RES / "drawable/ic_launcher_background.xml").write_text(bg())
+    (RES / "drawable/ic_launcher_foreground.xml").write_text(vd_icon_fg())
+    (RES / "drawable/ic_launcher_monochrome.xml").write_text(vd_icon_mono())
+    (RES / "drawable/ic_launcher_background.xml").write_text(vd_icon_bg())
+    (RES / "drawable/ic_splash_logo.xml").write_text(vd_splash())
 
-# ---------------------------------------------------------------- Kotlin : constantes de géométrie
-def plen(path):
-    pts = sample(path, 400); return sum(math.hypot(pts[i+1][0]-pts[i][0], pts[i+1][1]-pts[i][1]) for i in range(len(pts)-1))
-_curl = P(); _curl.cmds = [('M', [CURL0]), p.cmds[p.nA]]
-LEN, LEN_A, LEN_C = plen(p), plen(A), plen(_curl)
-W0, W1 = LEN_A / LEN, (LEN_A + LEN_C) / LEN
+# ---------------------------------------------------------------- Kotlin : tracé partagé
 KT = RES.parent / "java/com/spiritua/tessera/ui/components/LucioleMark.kt"
 if KT.exists():
     src = KT.read_text()
     i0 = src.index("    // ===== généré"); i1 = src.index("    // ===== fin du bloc généré =====")
     block = (f'    // ===== généré par la chaîne de marque (docs/marque/gen.py) : ne pas modifier à la main =====\n'
-             f'    const val PATH = "{D}"\n'
-             f'    /** Épaisseur du trait (unités du viewport 108). */\n    const val STROKE = {STROKE}f\n'
-             f'    /** Longueur du corps de la luciole. */\n    const val FLY = {FLY}f\n'
-             f'    /** Tangente au bout du trait (radians) et écart de la luciole au repos (envol). */\n'
-             f'    const val END_ANGLE = {ang:.7f}f\n    const val LIFT = {LIFT:.7f}f\n'
-             f'    /** Fractions de longueur : début et fin de l\'enroulement (passage du jade au vert luciole). */\n'
-             f'    const val W0 = {W0:.5f}f\n    const val W1 = {W1:.5f}f\n')
+             f'    const val PATH = "{D}"\n')
     KT.write_text(src[:i0] + block + src[i1:])
-print("W0 W1", round(W0, 5), round(W1, 5))
-
-# ---------------------------------------------------------------- SVG miroir de l'icône adaptative (aperçus)
-def svg_icon(monochrome=False):
-    jade, warm = '#2ED3A0', '#D2F27A'
-    sw = 'stroke-linecap="round" stroke-linejoin="round" fill="none"'
-    defs = (f'<defs><linearGradient id="curl" gradientUnits="userSpaceOnUse" x1="{CURL0[0]:.2f}" y1="{CURL0[1]:.2f}" x2="{CURL1[0]:.2f}" y2="{CURL1[1]:.2f}"><stop offset="0" stop-color="{jade}"/><stop offset="1" stop-color="{warm}"/></linearGradient>'
-            '<radialGradient id="halo"><stop offset="0" stop-color="#F0FFAA" stop-opacity="0.62"/><stop offset="0.3" stop-color="#D6F56E" stop-opacity="0.31"/><stop offset="1" stop-color="#D6F56E" stop-opacity="0"/></radialGradient>'
-            '<linearGradient id="lantern" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FCFFE4"/><stop offset="0.55" stop-color="#E2F97A"/><stop offset="1" stop-color="#A9DE5E"/></linearGradient>'
-            '<radialGradient id="bgj" gradientUnits="userSpaceOnUse" cx="54" cy="-6" r="88"><stop offset="0" stop-color="#2ED3A0" stop-opacity="0.18"/><stop offset="1" stop-color="#2ED3A0" stop-opacity="0"/></radialGradient>'
-            '<radialGradient id="bgo" gradientUnits="userSpaceOnUse" cx="54" cy="116" r="80"><stop offset="0" stop-color="#D8BE7A" stop-opacity="0.11"/><stop offset="1" stop-color="#D8BE7A" stop-opacity="0"/></radialGradient>'
-            '<linearGradient id="bgs" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="40" y2="54"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.055"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>')
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">', defs]
-    if monochrome:
-        out.append(f'<path d="{p.d(3)}" stroke="#FFFFFF" stroke-width="{STROKE}" {sw}/>')
-        out.append(svg_firefly('dark', mono='#FFFFFF'))
-    else:
-        out += ['<rect width="108" height="108" fill="#0A0C0B"/>', '<rect width="108" height="108" fill="url(#bgj)"/>',
-                '<rect width="108" height="108" fill="url(#bgo)"/>', '<rect width="108" height="54" fill="url(#bgs)"/>']
-        for w, a in ((2.8, 0.10), (1.8, 0.18)):
-            out.append(f'<path d="{A.d(3)}" stroke="{jade}" stroke-opacity="{a}" stroke-width="{STROKE*w:.3f}" {sw}/>')
-            out.append(f'<path d="{B.d(3)}" stroke="url(#curl)" stroke-opacity="{a}" stroke-width="{STROKE*w:.3f}" {sw}/>')
-        out.append(f'<path d="{A.d(3)}" stroke="{jade}" stroke-width="{STROKE}" {sw}/>')
-        out.append(f'<path d="{B.d(3)}" stroke="url(#curl)" stroke-width="{STROKE}" {sw}/>')
-        out.append(svg_firefly('dark'))
-    out.append('</svg>')
-    return "\n".join(out)
-(OUT / "icone-108.svg").write_text(svg_icon())
-(OUT / "icone-monochrome-108.svg").write_text(svg_icon(True))

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ : splash système avec le logo Luciole statique (même viewport 108 que l'icône).
+    <!-- Android 12+ : splash système avec le logo Luciole fin sur la nuit bleutée (même viewport 108 que l'icône).
          L'animation Compose (LucioleOpening) repart de ce logo, à la même taille (288 dp) et au même endroit. -->
     <style name="Theme.Tessera" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ts_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowSplashScreenBackground">@color/ts_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenBackground">#FF06080D</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
     </style>
 </resources>

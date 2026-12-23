@@ -6,7 +6,7 @@ async def run(js, out=None):
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         pg = await b.new_page()
         await pg.goto((HERE / "page.html").as_uri())
-        await pg.evaluate("document.fonts.load('64px \"Instrument Serif\"')")
+        await pg.evaluate("document.fonts.load('400 64px \"Luciole Garamond\"')")
         res = await pg.evaluate(js)
         await b.close()
         return res
