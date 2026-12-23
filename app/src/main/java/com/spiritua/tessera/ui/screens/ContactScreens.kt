@@ -173,7 +173,7 @@ fun ScanScreen(container: AppContainer, linkId: String?, onBack: () -> Unit, onD
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             TopBar(
                 if (expected != null) stringResource(R.string.verifier, expected.handle) else stringResource(R.string.scanner_qr),
-                stringResource(R.string.qr_tessera_contact_face_face),
+                stringResource(R.string.qr_luciole_contact_face_face),
                 onBack = onBack,
             )
             Column(Modifier.padding(horizontal = 20.dp)) {

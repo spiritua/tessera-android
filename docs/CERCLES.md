@@ -1,4 +1,4 @@
-# Tessera — Cercles, coffres de Cercle, défis puzzle, partage avec consentement
+# Luciole — Cercles, coffres de Cercle, défis puzzle, partage avec consentement
 
 > Agent « jeux et groupes » (branche `feat/cercles`). Code : `app/.../circles/` (logique), `transport/firebase/FirebaseCircleBackend.kt` (serveur), `ui/screens/CircleScreens.kt`, `ChallengeScreens.kt`, `ShareScreens.kt`, `ui/components/ChallengeBoard.kt`. Règles : section `// ===== cercles =====` de `firebase/firestore.rules`. Attaques : `firebase/tests/attaques-cercles.test.js` (serveur) et `app/src/test/.../circles/CirclesAttackTest.kt` (téléphone).
 

@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Mot de passe oublié : e-mail de réinitialisation (Firebase Auth). Le message est le même que le
- * compte existe ou non : personne ne peut savoir qui a un compte Tessera.
+ * compte existe ou non : personne ne peut savoir qui a un compte Luciole.
  */
 @Composable
 fun ForgotPasswordScreen(container: AppContainer, onBack: () -> Unit) {
@@ -78,7 +78,7 @@ fun ForgotPasswordScreen(container: AppContainer, onBack: () -> Unit) {
                         Text(stringResource(R.string.demande_prise_compte), style = TType.Heading)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.si_compte_tessera_utilise_cette) +
+                            stringResource(R.string.si_compte_luciole_utilise_cette) +
                                 stringResource(R.string.pense_regarder_dans_indesirables),
                             style = TType.Body,
                         )

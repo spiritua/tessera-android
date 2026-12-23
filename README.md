@@ -1,11 +1,12 @@
-# Tessera — messagerie chiffrée en pièces de puzzle (Android)
+# Luciole — messagerie chiffrée en pièces de puzzle (Android)
 
-Tessera est une messagerie Android ultra-sécurisée : chaque photo, vidéo, texte ou vocal est chiffré de bout en
+Luciole est une messagerie Android ultra-sécurisée : chaque photo, vidéo, texte ou vocal est chiffré de bout en
 bout (protocole Signal : PQXDH avec Kyber-1024 puis Double Ratchet) et affiché brouillé en pièces de puzzle.
 Seul le destinataire, avec sa biométrie et son code, rassemble les pièces ; tout se rebrouille seul, rien ne sort
 de l'appli, et tout s'efface après 24 h.
 
-> Nom de travail « Tessera » (marque à confirmer). Interface en français (anglais en second).
+> **Luciole** (anciennement Tessera) : même nom en français et en anglais ; choix et raisons dans `docs/NOM.md`, logo dans `docs/MARQUE.md`.
+> Les identifiants techniques gardent l'ancien nom (package `com.spiritua.tessera`, projet Firebase, dépôt `tessera-android`). Interface en français (anglais en second).
 
 ## Pile technique
 
@@ -30,8 +31,8 @@ Les règles de sécurité serveur sont dans `firebase/` et la conception dans `d
 ### Sur GitHub (recommandé)
 
 Chaque push sur `main` (ou « Run workflow » dans l'onglet Actions) lance `.github/workflows/build.yml` :
-JDK 21, cache Gradle, `assembleDebug` + `assembleRelease`, envoi des APK en artefact **Tessera-apk** (30 jours),
-tests unitaires JVM, puis publication des APK sur la branche `apk`.
+JDK 21, cache Gradle, `assembleDebug` + `assembleRelease`, envoi des APK en artefact **Luciole-apk** (30 jours),
+tests unitaires JVM, puis publication des APK sur la branche `apk` : `Luciole.apk` (et `Luciole-debug.apk`) ; `Tessera.apk`, copie du même APK, reste publié pendant la transition pour que les anciens liens marchent.
 
 `regles-firebase.yml` attaque les règles Firestore sur les émulateurs officiels à chaque modification de `firebase/`.
 

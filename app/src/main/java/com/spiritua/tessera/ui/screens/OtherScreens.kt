@@ -290,7 +290,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
                     Spacer(Modifier.height(12.dp))
                     GlassCard(Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.signaler_gardant_controle), style = TType.Heading)
-                        Text(stringResource(R.string.personne_chez_tessera_ne_peut_2), style = TType.Body)
+                        Text(stringResource(R.string.personne_chez_luciole_ne_peut_2), style = TType.Body)
                         Spacer(Modifier.height(10.dp))
                         Schema.REPORT_REASONS.forEach { r ->
                             CheckRow(reason == r, { reason = r }, reasonLabels[r] ?: r)
@@ -434,14 +434,14 @@ fun LexiconScreen(container: AppContainer, onBack: () -> Unit) {
     }
 }
 
-// ============================================================ Emojis Tessera
+// ============================================================ Emojis Luciole
 
 @Composable
 fun EmojiScreen(onBack: () -> Unit) {
     val all = remember { EmojiCatalog.all }
     Backdrop {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar(stringResource(R.string.emojis_tessera), stringResource(R.string.emojis_animes_jamais_brouilles, all.size), onBack = onBack)
+            TopBar(stringResource(R.string.emojis_luciole), stringResource(R.string.emojis_animes_jamais_brouilles, all.size), onBack = onBack)
             LazyVerticalGrid(GridCells.Adaptive(56.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                 items(all, key = { it.id }) { e ->
                     Box(Modifier.padding(4.dp).size(52.dp), contentAlignment = Alignment.Center) { EmojiGlyph(e, 46.dp) }

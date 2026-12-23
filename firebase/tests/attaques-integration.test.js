@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — batterie d'intégration : interactions entre fonctionnalités venues de branches
+ * Luciole — batterie d'intégration : interactions entre fonctionnalités venues de branches
  * différentes (vidéo / volume des pièces jointes, appareils liés, signalements, Cercles, suppression
  * du compte). Un seul modèle de compteur : rate/{uid} (unités + volume cs/cn) pour tout ce qui coûte,
  * rcap/{uid} en plus pour les signalements ; les deux supprimables seulement une fois neutres.

@@ -1,11 +1,11 @@
-# Politique de confidentialité de Tessera
+# Politique de confidentialité de Luciole
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.3 du 23 décembre 2026 (réveils de notification sans contenu, nettoyage automatique quotidien). « Tessera » est un nom provisoire.
+> Version 0.4 du 23 décembre 2026 (nom Luciole, anciennement Tessera ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
 
 ## 1. En une minute
 
-- **Nous ne pouvons pas lire vos messages.** Textes, images, vocaux, fichiers et appels sont chiffrés de bout en bout sur votre téléphone (protocole Signal). Seuls vous et vos destinataires avez les clés.
+- **Nous ne pouvons pas lire vos messages.** Textes, images, vocaux, fichiers et appels sont chiffrés de bout en bout sur votre téléphone (protocole Signal). Seuls vous et vos destinataires avez les clés. Seule exception : les messages qu'un destinataire choisit de joindre à un signalement (§ 3.5).
 - **Nous collectons le minimum** : votre adresse e-mail, votre @pseudo, vos clés publiques et des métadonnées techniques (qui écrit dans quelle boîte, quand, quelle taille approximative).
 - **Pas de numéro de téléphone, pas de carnet d'adresses, pas de localisation, pas de publicité, pas d'outil de mesure d'audience.**
 - **Tout contenu disparaît en 24 heures au plus.**
@@ -13,7 +13,7 @@
 
 ## 2. Responsable du traitement
 
-Boris Arnaud TABWE ESSOME, particulier, éditeur de l'application Tessera.
+Boris Arnaud TABWE ESSOME, particulier, éditeur de l'application Luciole.
 Contact pour toute question relative à vos données : **borisessome16@gmail.com**.
 
 ## 3. Les données que nous traitons
@@ -47,13 +47,16 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 ### 3.5 Lutte contre les abus
 
 - un compteur d'utilisation par compte (nombre d'actions sur 10 minutes et sur 24 heures, volume de pièces jointes envoyé sur 24 heures, et une étiquette technique désignant le dernier objet créé, par exemple la boîte de destination du dernier message) ;
-- les signalements : identifiant de l'auteur du signalement, identifiant du compte signalé, motif et date. **Le contenu des messages n'est pas transmis.**
+- les signalements : identifiant de l'auteur du signalement, identifiant du compte signalé, motif et date, et un compteur limitant chaque compte à 10 signalements par 24 heures ;
+- **les preuves jointes à un signalement, si le signaleur le choisit** : 1 à 10 messages qu'il a reçus de la personne signalée, déchiffrés sur son téléphone puis **chiffrés à nouveau pour la seule clé de modération de l'Éditeur**, conservée hors ligne. Elles peuvent contenir le texte et les pièces jointes de ces messages (768 Kio au plus en tout), les @pseudos et identifiants des deux personnes, la clé d'identité publique de la personne signalée, un commentaire du signaleur et l'engagement d'expéditeur de chaque message. Ni Google ni aucun autre utilisateur ne peut les lire ; l'Éditeur ne les ouvre que pour traiter le signalement ;
+- **les engagements d'expéditeur** : chaque message (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, une signature de son expéditeur sur une empreinte du contenu, de l'expéditeur, du destinataire, de l'identifiant du message et de sa date. Elle permet à la modération de vérifier qu'un message joint à un signalement a bien été envoyé par la personne signalée. Conséquence : **un message ainsi signé n'est pas niable** vis-à-vis de son destinataire, qui peut prouver à un tiers (notamment à la modération) que son expéditeur l'a écrit.
 
 ### 3.6 Données techniques traitées par Google
 
 - **Métadonnées de connexion** : à chaque requête, Google voit l'adresse IP de votre appareil, l'identifiant de votre compte, l'heure et le volume des échanges ;
 - **Firebase App Check / Play Integrity** : un jeton attestant que l'application est authentique, valable 7 jours au plus (30 jours au plus en cas de protection contre le rejeu) ;
 - **Firebase Cloud Messaging** : un jeton de notification par appareil, enregistré sur le serveur et lisible seulement par votre compte et par la fonction serveur qui envoie les réveils. Le réveil ne contient rien (ni contenu, ni nom, ni expéditeur, ni type de message) : votre téléphone va ensuite chercher lui-même ses messages chiffrés. Au plus un réveil toutes les 10 secondes par appareil.
+- **Appels** : pour établir un appel, votre téléphone interroge des serveurs STUN publics (Google et Cloudflare) afin de découvrir son adresse IP publique ; ces serveurs voient votre adresse IP et l'heure, jamais le son, l'image ni l'identité de votre correspondant. L'appel passe ensuite directement d'un téléphone à l'autre (pair à pair), chiffré de bout en bout : votre correspondant voit donc votre adresse IP. Aucun serveur relais (TURN) n'est utilisé à ce jour.
 
 ### 3.7 Ce qui reste uniquement sur votre téléphone
 
@@ -63,39 +66,40 @@ L'appareil photo sert à scanner des QR codes et à prendre des photos ou à fil
 
 ### 3.8 Ce que nous ne collectons pas
 
-Numéro de téléphone, carnet d'adresses, localisation, identifiant publicitaire, statistiques d'usage, rapports de plantage, contenu de vos messages.
+Numéro de téléphone, carnet d'adresses, localisation, identifiant publicitaire, statistiques d'usage, rapports de plantage, contenu de vos messages (sauf les preuves qu'un destinataire joint à un signalement, § 3.5).
 
 ## 4. Pourquoi et sur quelle base légale
 
 - **Fournir le Service** (compte, @pseudo, clés, acheminement des messages, pièces jointes, Cercles, suppression en 24 h) : exécution du contrat que constituent les Conditions d'utilisation (article 6.1.b du RGPD).
-- **Sécuriser le Service et lutter contre les abus** (vérification de l'e-mail, App Check, quotas, traitement des signalements, suspension de comptes) : intérêt légitime de l'Éditeur et des utilisateurs à disposer d'un service sûr (article 6.1.f du RGPD).
+- **Sécuriser le Service et lutter contre les abus** (vérification de l'e-mail, App Check, quotas, traitement des signalements et examen des preuves jointes, engagements d'expéditeur, suspension de comptes) : intérêt légitime de l'Éditeur et des utilisateurs à disposer d'un service sûr (article 6.1.f du RGPD).
 - **Répondre aux obligations légales et aux demandes des autorités** : obligation légale (article 6.1.c du RGPD).
 
 Nous ne faisons ni profilage, ni publicité, ni décision automatisée produisant des effets juridiques.
 
 ## 5. Qui reçoit vos données
 
-- **Google**, sous-traitant de l'Éditeur pour l'hébergement (Firebase), dans le cadre des « Firebase Data Processing and Security Terms ». Liste des sous-traitants ultérieurs de Google : firebase.google.com/terms/subprocessors.
+- **Google**, sous-traitant de l'Éditeur pour l'hébergement (Firebase : Authentication, Cloud Firestore, Cloud Messaging, App Check) et pour les **fonctions serveur** (Google Cloud Functions, région europe-west1, Belgique) qui envoient les réveils de notification, déconnectent toutes vos sessions à votre demande et font le nettoyage quotidien ; ces fonctions ne reçoivent aucun contenu en clair. Cadre : « Firebase Data Processing and Security Terms » et conditions de Google Cloud. Liste des sous-traitants ultérieurs de Google : firebase.google.com/terms/subprocessors.
+- **Cloudflare** et **Google**, pour les serveurs STUN publics des appels (`stun.cloudflare.com`, `stun.l.google.com`) : ils reçoivent seulement l'adresse IP de votre téléphone au moment d'un appel (§ 3.6).
 - **Les autres utilisateurs** : votre @pseudo et vos clés publiques ; vos contacts reçoivent bien sûr ce que vous leur envoyez ; votre statut « lu » si vous le laissez visible ; les membres d'un Cercle voient la liste des membres.
-- **Les autorités** habilitées, sur réquisition légale. L'Éditeur ne peut communiquer que ce qu'il détient : il ne détient pas le contenu déchiffré de vos messages.
+- **Les autorités** habilitées, sur réquisition légale. L'Éditeur ne peut communiquer que ce qu'il détient : il ne détient pas le contenu déchiffré de vos messages, en dehors des preuves jointes à un signalement.
 
 Vos données ne sont ni vendues ni louées.
 
 ## 6. Où sont vos données
 
 - La base de données Cloud Firestore est hébergée dans la région multi-régionale européenne « eur3 ».
-- Firebase Authentication traite les données de compte **exclusivement aux États-Unis**. Firebase Cloud Messaging et App Check sont des services mondiaux.
+- Firebase Authentication traite les données de compte **exclusivement aux États-Unis**. Firebase Cloud Messaging et App Check sont des services mondiaux. Les fonctions serveur (Cloud Functions) s'exécutent dans l'Union européenne (europe-west1, Belgique). Les serveurs STUN de Google et de Cloudflare sont mondiaux.
 - Ces transferts hors de l'Union européenne sont encadrés par la certification de Google LLC au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les **clauses contractuelles types** de la Commission européenne intégrées aux conditions de Firebase. La validité de ce cadre fait l'objet d'un recours devant la Cour de justice de l'Union européenne ; cette section sera mise à jour si sa situation change.
 
 ## 7. Combien de temps
 
-- **Messages, demandes, pièces jointes** : illisibles 24 heures après leur envoi (la lecture est refusée par le serveur), puis supprimés physiquement par l'application de leur propriétaire. Limite : le forfait gratuit de Firebase ne permet pas la suppression automatique côté serveur ; un contenu expiré, toujours chiffré et illisible, peut donc rester stocké jusqu'à ce que son destinataire ouvre à nouveau l'application.
-- **Autorisations de partage** : 10 minutes de validité, puis suppression par l'application.
+- **Messages, demandes, pièces jointes** : illisibles 24 heures après leur envoi (la lecture est refusée par le serveur), puis supprimés physiquement par l'application de leur propriétaire et, côté serveur, par la **suppression automatique** de Cloud Firestore (TTL) à l'échéance de chaque contenu, doublée d'une tâche quotidienne de nettoyage. Cette suppression automatique intervient en général dans les 24 heures qui suivent l'échéance : un contenu expiré, toujours chiffré et illisible, peut donc rester stocké environ un jour de plus.
+- **Autorisations de partage** : 10 minutes de validité, puis suppression par l'application et par la suppression automatique du serveur.
 - **Compte, profil, @pseudo, clés publiques, réglages** : tant que votre compte existe ; supprimés immédiatement lorsque vous supprimez votre compte depuis l'application (Réglages → « Supprimer mon compte »), ou sous 30 jours après une demande par e-mail. Google efface ensuite ses sauvegardes dans un délai de 180 jours au plus.
 - **Compteur anti-abus** : supprimé avec le compte s'il n'a pas servi depuis 24 heures. Sinon, pour empêcher qu'un compte remette son compteur à zéro en le supprimant, il est conservé (nombres et dates seulement, sans lien avec un profil ni une adresse) et effacé automatiquement par une tâche quotidienne dès que toutes ses fenêtres sont échues, au plus tard 3 jours après la suppression du compte.
 - **Jeton de notification** : tant que l'appareil est connecté ; supprimé à la déconnexion, à la suppression du compte, ou automatiquement s'il n'a pas été renouvelé depuis 60 jours (l'application le renouvelle au moins tous les 30 jours).
 - **Journaux de connexion de Google (adresse IP)** : quelques semaines, selon Google.
-- **Signalements** : 12 mois au plus après leur traitement, pour la sécurité du Service et l'éventuelle défense de droits ; ils sont supprimés automatiquement 12 mois après leur dépôt.
+- **Signalements et preuves jointes** : 12 mois au plus après leur traitement, pour la sécurité du Service et l'éventuelle défense de droits ; ils sont supprimés automatiquement 12 mois après leur dépôt.
 - **Sur votre téléphone** : les messages sont effacés au plus tard 24 heures après leur envoi ; le reste jusqu'à ce que vous effaciez l'application ou utilisiez « Se déconnecter et tout effacer de ce téléphone ».
 
 ## 8. Sécurité
@@ -112,7 +116,7 @@ Vous disposez des droits d'accès, de rectification, d'effacement, de limitation
 
 - Pour les exercer, écrivez à **borisessome16@gmail.com** depuis l'adresse e-mail de votre compte, en indiquant votre @pseudo. Une réponse vous est apportée dans un délai d'un mois (prolongeable de deux mois si la demande est complexe, avec information préalable).
 - La rectification de votre adresse e-mail ou de votre @pseudo peut être demandée à la même adresse ; la suppression du compte est décrite sur la page « Suppression du compte et des données ».
-- Le contenu de vos messages n'étant jamais détenu en clair par l'Éditeur, il ne peut pas vous être communiqué par lui.
+- Le contenu de vos messages n'étant jamais détenu en clair par l'Éditeur (hors preuves jointes à un signalement), il ne peut pas vous être communiqué par lui.
 
 Si vous estimez que vos droits ne sont pas respectés, vous pouvez introduire une réclamation auprès de la **CNIL** : www.cnil.fr, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07.
 

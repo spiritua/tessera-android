@@ -1,4 +1,4 @@
-# Règles R8 de Tessera (release : isMinifyEnabled + isShrinkResources).
+# Règles R8 de Luciole (release : isMinifyEnabled + isShrinkResources).
 # Firebase, kotlinx.serialization, Compose, AndroidX et Biometric fournissent leurs propres règles.
 
 # Traces de plantage lisibles (le fichier mapping.txt permet de les décoder)

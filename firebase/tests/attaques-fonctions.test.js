@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — attaques contre la collection des JETONS DE NOTIFICATION (agent « fonctions serveur »).
+ * Luciole — attaques contre la collection des JETONS DE NOTIFICATION (agent « fonctions serveur »).
  *   push/{uid}/tok/{d} : jeton FCM de l'appareil d (1 à 5), lu par les fonctions reveil* (compte de
  *   service). Titulaire seul, taille bornée, heure serveur, chaque publication payée d'une unité.
  *   « FNxx » : attaques, elles DOIVENT être refusées ; « LFNxx » : usage légitime.

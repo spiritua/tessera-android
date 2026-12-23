@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — attaques « vidéo et compte » :
+ * Luciole — attaques « vidéo et compte » :
  *  - volume des pièces jointes (cs/cn) : l'en-tête réserve ses morceaux, les morceaux sont gratuits ;
  *  - saturation : réservation absente/inexacte, plafond journalier, remise à zéro, réécriture de morceaux ;
  *  - suppression du compte : compteur supprimable seulement s'il est neutre.

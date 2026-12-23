@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — batterie d'attaques contre les règles Firestore / Storage.
+ * Luciole — batterie d'attaques contre les règles Firestore / Storage.
  *   npm test                 → moteur local (bac à sable)
  *   npm run test:emulateur   → émulateurs officiels Firebase (CI GitHub Actions)
  * Chaque test « Axx » est une attaque : elle DOIT être refusée.

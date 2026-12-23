@@ -1,11 +1,11 @@
-# Tessera Terms of Use
+# Luciole Terms of Use
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.1, 22 December 2026. "Tessera" is a working name. The French version prevails in case of discrepancy.
+> Version 0.2, 23 December 2026 (name Luciole, formerly Tessera; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
 
 ## 1. Purpose
 
-These Terms of Use (the "Terms") govern the use of the Tessera mobile application (the "Service"), an end-to-end encrypted messenger published by Boris Arnaud TABWE ESSOME, a private individual residing in France (the "Publisher"). Full contact details are in the Legal Notice.
+These Terms of Use (the "Terms") govern the use of the Luciole mobile application (the "Service"), an end-to-end encrypted messenger published by Boris Arnaud TABWE ESSOME, a private individual residing in France (the "Publisher"). Full contact details are in the Legal Notice.
 
 By creating an account, you accept these Terms and the Privacy Policy. If you do not accept them, do not use the Service.
 
@@ -53,13 +53,14 @@ The AGPL-3.0 licence lets you study, modify and redistribute the app's code; it 
 ## 6. Content and encryption
 
 - You remain the sole owner of, and solely responsible for, the content you send. The Publisher claims no rights in it and receives no licence to it, except what is strictly needed to carry it in encrypted form.
-- **The Publisher cannot read your content.** There is no prior moderation and no guarantee that the Publisher is aware of any content, even illegal content, exchanged through the Service. The Publisher can only act on reports and information provided to it.
+- **The Publisher cannot read your content**, except messages that a recipient chooses to send it as evidence in a report (section 7). There is no prior moderation and no guarantee that the Publisher is aware of any content, even illegal content, exchanged through the Service. The Publisher can only act on reports and information provided to it.
 - Screenshot and recording protections cannot stop a recipient from photographing their screen with another device. Do not send anything you would not be ready to see kept.
 - Sharing content with a third party inside the app requires the signed consent of its author. It cannot prevent manual copying.
 
 ## 7. Reporting abuse
 
-- **In the app**: from a contact's page, choose "Report" and a reason (spam, harassment, illegal content, impersonation, minor, other). A report sends your account identifier, the reported account's identifier, the reason and the date. **It does not send the content of your messages.**
+- **In the app**: from an opened message ("Report this message") or from a contact's page ("Report"), choose a reason (spam, harassment, illegal content, impersonation, minor, other). A report sends your account identifier, the reported account's identifier, the reason and the date. **If you wish, you can attach 1 to 10 messages received from that person** and a comment: they are decrypted on your phone, then encrypted again for the Publisher's moderation key only, which is kept offline. Neither Google nor other users can read them, and no other message is sent (Privacy Policy, section 3.5).
+- **Signed messages**: to prevent fake messages from being made up, every message you send (text, photo, voice note, file) carries your signature inside the encryption (a "sender commitment"). Its recipient can therefore prove to the Publisher, in a report, that you wrote it: **a message you send cannot be denied** towards its recipient.
 - **By e-mail**: borisessome16@gmail.com (subject "Report"). Anyone, even without an account, can notify content or conduct they consider illegal, stating as precisely as possible the @handle concerned, the nature of the problem and, if they wish, their contact details.
 - You can block a contact at any time: they can no longer write to you.
 - In case of immediate danger, call **112** (in France also **17**). In France, illegal content can be reported at **internet-signalement.gouv.fr** (Pharos); online harassment of young people: **3018**; children at risk: **119**.

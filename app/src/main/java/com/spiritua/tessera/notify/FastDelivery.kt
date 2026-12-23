@@ -181,7 +181,7 @@ object SecurityNotifier {
         )
         val public = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(Tr.s(R.string.alerte_securite_tessera))
+            .setContentTitle(Tr.s(R.string.alerte_securite_luciole))
             .build()
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)

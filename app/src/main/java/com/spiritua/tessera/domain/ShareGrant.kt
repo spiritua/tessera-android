@@ -41,7 +41,7 @@ fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").di
 
 /**
  * Autorisation de partage signée par l'AUTEUR du contenu : destinataire précis, usage unique,
- * expire 10 min, liée à l'empreinte (SHA-256) du contenu. Rien ne sort de Tessera.
+ * expire 10 min, liée à l'empreinte (SHA-256) du contenu. Rien ne sort de Luciole.
  */
 data class ShareGrant(
     val grantId: String,

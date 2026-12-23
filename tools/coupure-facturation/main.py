@@ -1,4 +1,4 @@
-# Coupure automatique de la facturation de Tessera si le budget est dépassé.
+# Coupure automatique de la facturation de Luciole si le budget est dépassé.
 import base64, json, os
 import functions_framework
 from google.cloud import billing_v1

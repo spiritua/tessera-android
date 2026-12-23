@@ -72,7 +72,7 @@ import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TSwitch
-import com.spiritua.tessera.ui.components.TesseraLogo
+import com.spiritua.tessera.ui.components.LucioleLogo
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
@@ -364,7 +364,7 @@ fun PendingDeviceScreen(container: AppContainer) {
     }
     Backdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
-            TesseraLogo(56.dp)
+            LucioleLogo(56.dp)
             Spacer(Modifier.height(18.dp))
             Text(stringResource(R.string.ce_compte_est_deja_service), style = TType.Title)
             Text(stringResource(R.string.compte_deja_telephone_principal_pour), style = TType.Body)
@@ -517,7 +517,7 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.comment_ca_marche), style = TType.Heading)
                     Text(
-                        stringResource(R.string.personne_chez_tessera_ne_peut) +
+                        stringResource(R.string.personne_chez_luciole_ne_peut) +
                             stringResource(R.string.puis_rescelles_pour_seule_cle) +
                             stringResource(R.string.n10_signalements_par_24_h),
                         style = TType.Body,

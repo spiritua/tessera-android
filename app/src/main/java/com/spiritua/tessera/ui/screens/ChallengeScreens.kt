@@ -121,7 +121,7 @@ fun ChallengesScreen(container: AppContainer, linkId: String, onBack: () -> Unit
             TopBar(stringResource(R.string.defis), stringResource(R.string.avec_photo_reconstituer, name), onBack = onBack)
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!engine.available) {
-                    Text(stringResource(R.string.disponible_avec_compte_tessera_mode), style = TType.Body)
+                    Text(stringResource(R.string.disponible_avec_compte_luciole_mode), style = TType.Body)
                     return@Column
                 }
                 if (!adult) {

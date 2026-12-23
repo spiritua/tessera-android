@@ -26,5 +26,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Tessera"
+rootProject.name = "Luciole"
 include(":app")

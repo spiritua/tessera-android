@@ -1,7 +1,7 @@
 package com.spiritua.tessera.domain
 
 /**
- * Règles métier de Tessera, en Kotlin pur (testées en JVM, sans Android).
+ * Règles métier de Luciole, en Kotlin pur (testées en JVM, sans Android).
  * Toutes les heures sont en millisecondes depuis l'époque Unix.
  */
 

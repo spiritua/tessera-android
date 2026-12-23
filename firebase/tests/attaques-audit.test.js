@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tessera — attaques de l'AUDIT INDÉPENDANT (déc. 2026), absentes de la batterie d'origine.
+ * Luciole — attaques de l'AUDIT INDÉPENDANT (déc. 2026), absentes de la batterie d'origine.
  *   « Xnn » : attaque. Elle DOIT être refusée. Un test en échec = une attaque qui PASSE = une faille.
  *   « Xnn (RÉSIDUEL) » : attaque qu'aucune règle ne peut fermer sans casser une fonction voulue
  *   (justification dans le titre et dans docs/ATTAQUES.md) ; le test vérifie alors les BORNES qui

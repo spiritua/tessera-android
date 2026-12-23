@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 /**
  * Réglages → « Supprimer mon compte » (exigence Google Play) :
  *  1) explication de ce qui est supprimé / conservé ; 2) confirmation écrite « SUPPRIMER » ;
- *  3) code secret Tessera ; 4) réauthentification (mot de passe ou Google) — Firebase exige une
+ *  3) code secret Luciole ; 4) réauthentification (mot de passe ou Google) — Firebase exige une
  *  connexion récente pour supprimer un compte, on la fait AVANT de toucher au serveur ;
  *  5) suppression serveur, suppression du compte de connexion, effacement local total.
  */
@@ -170,7 +170,7 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
                                 provider == GoogleAuthProvider.PROVIDER_ID ->
                                     Text(stringResource(R.string.reconnecte_toi_avec_compte_google), style = TType.Body)
                                 else -> {
-                                    Text(stringResource(R.string.saisis_mot_passe_tessera_pour), style = TType.Body)
+                                    Text(stringResource(R.string.saisis_mot_passe_luciole_pour), style = TType.Body)
                                     Spacer(Modifier.height(10.dp))
                                     TField(password, { password = it }, stringResource(R.string.mot_passe), password = true, imeAction = ImeAction.Done)
                                 }

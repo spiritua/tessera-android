@@ -1,11 +1,11 @@
-# Conditions d'utilisation de Tessera
+# Conditions d'utilisation de Luciole
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.1 du 22 décembre 2026. « Tessera » est un nom provisoire.
+> Version 0.2 du 23 décembre 2026 (nom Luciole, anciennement Tessera ; preuves jointes aux signalements, messages signés).
 
 ## 1. Objet
 
-Les présentes conditions d'utilisation (les « Conditions ») encadrent l'utilisation de l'application mobile Tessera (le « Service »), une messagerie chiffrée de bout en bout éditée par Boris Arnaud TABWE ESSOME, particulier domicilié en France (l'« Éditeur »). Les coordonnées complètes figurent dans les Mentions légales.
+Les présentes conditions d'utilisation (les « Conditions ») encadrent l'utilisation de l'application mobile Luciole (le « Service »), une messagerie chiffrée de bout en bout éditée par Boris Arnaud TABWE ESSOME, particulier domicilié en France (l'« Éditeur »). Les coordonnées complètes figurent dans les Mentions légales.
 
 En créant un compte, vous acceptez les Conditions et la Politique de confidentialité. Si vous ne les acceptez pas, n'utilisez pas le Service.
 
@@ -53,13 +53,14 @@ La licence AGPL-3.0 vous permet d'étudier, de modifier et de redistribuer le co
 ## 6. Contenus et chiffrement
 
 - Vous restez seul titulaire et seul responsable des contenus que vous envoyez. L'Éditeur ne revendique aucun droit sur eux et n'en reçoit aucune licence, sauf ce qui est strictement nécessaire à leur transport sous forme chiffrée.
-- **L'Éditeur ne peut pas lire vos contenus.** Il n'existe aucune modération préalable et aucune garantie que l'Éditeur ait connaissance d'un contenu, même illicite, échangé sur le Service. L'Éditeur ne peut agir que sur la base de signalements et des informations qui lui sont transmises.
+- **L'Éditeur ne peut pas lire vos contenus**, sauf les messages qu'un destinataire choisit de lui transmettre comme preuve dans un signalement (article 7). Il n'existe aucune modération préalable et aucune garantie que l'Éditeur ait connaissance d'un contenu, même illicite, échangé sur le Service. L'Éditeur ne peut agir que sur la base de signalements et des informations qui lui sont transmises.
 - Les protections contre la capture d'écran et l'enregistrement ne peuvent pas empêcher un destinataire de photographier son écran avec un autre appareil. N'envoyez rien que vous ne seriez pas prêt à voir conservé.
 - Le partage d'un contenu à un tiers à l'intérieur de l'application exige l'accord signé de son auteur. Il ne peut pas empêcher la recopie manuelle.
 
 ## 7. Signaler un abus
 
-- **Dans l'application** : depuis la fiche d'un contact, choisissez « Signaler » et un motif (spam, harcèlement, contenu illégal, usurpation, mineur, autre). Le signalement transmet votre identifiant de compte, celui du compte signalé, le motif et la date. **Il ne transmet pas le contenu de vos messages.**
+- **Dans l'application** : depuis un message ouvert (« Signaler ce message ») ou depuis la fiche d'un contact (« Signaler »), choisissez un motif (spam, harcèlement, contenu illégal, usurpation, mineur, autre). Le signalement transmet votre identifiant de compte, celui du compte signalé, le motif et la date. **Vous pouvez y joindre, si vous le souhaitez, 1 à 10 messages reçus de cette personne** et un commentaire : ils sont déchiffrés sur votre téléphone, puis chiffrés à nouveau pour la seule clé de modération de l'Éditeur, conservée hors ligne. Ni Google ni les autres utilisateurs ne peuvent les lire, et aucun autre message n'est transmis (Politique de confidentialité, § 3.5).
+- **Messages signés** : pour empêcher la fabrication de faux messages, chaque message que vous envoyez (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, votre signature (« engagement d'expéditeur »). Son destinataire peut donc prouver à l'Éditeur, dans un signalement, que vous en êtes l'auteur : **un message envoyé n'est pas niable** vis-à-vis de son destinataire.
 - **Par e-mail** : borisessome16@gmail.com (objet « Signalement »). Toute personne, même sans compte, peut ainsi notifier un contenu ou un comportement qu'elle estime illicite, en indiquant le plus précisément possible le @pseudo concerné, la nature du problème et, si elle le souhaite, ses coordonnées.
 - Vous pouvez aussi bloquer un contact à tout moment : il ne peut plus vous écrire.
 - En cas de danger immédiat, contactez le **17** ou le **112**. Contenus illicites : **internet-signalement.gouv.fr** (Pharos). Harcèlement en ligne visant des jeunes : **3018**. Enfance en danger : **119**.
