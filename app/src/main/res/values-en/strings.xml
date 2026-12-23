@@ -1615,6 +1615,7 @@
     <string name="guide_t4_e2">A photo sent as Flash opens only once, then its key is destroyed.</string>
     <string name="guide_t4_e3">To open it, “Reassemble the pieces”: the image comes back together.</string>
     <string name="guide_t4_e4">With reveal under your finger, only the area under your finger shows.</string>
+    <string name="guide_t4_e4b">Pinch with two fingers to enlarge or shrink the reveal circle.</string>
     <string name="guide_t4_e5">In Whisper, it scrambles again by itself after 30 seconds; in Breath, after 60.</string>
     <string name="guide_t4_e6">Voice: tap the mic, speak, then send. Before listening, all you hear is scrambled noise.</string>
     <string name="guide_t4_e7">Video: “Record” or pick one. It arrives sealed and is revealed the same way.</string>

@@ -72,6 +72,12 @@ class GuideCaptureTest {
         compose.onRoot().captureRoboImage(File(out, "$name.png").path, roborazziOptions = options(scale))
     }
 
+    /** Laisse la composition rattraper un changement d'état (plusieurs images : changement d'écran compris). */
+    private fun avancer() {
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
+
     private fun options(scale: Double) = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = scale))
 
     @Test fun g01_bibliotheque() = shot("guide-01-bibliotheque") {
@@ -122,7 +128,7 @@ class GuideCaptureTest {
             for (r in ligne.reperes) {
                 tuto = t
                 cible = r.debut.toFloat()
-                compose.mainClock.advanceTimeBy(64)
+                avancer()
                 compose.onRoot().captureRoboImage(File(out, "guide-etape-${t.id}-${r.index + 1}.png").path, roborazziOptions = options(0.5))
             }
         }
@@ -141,7 +147,7 @@ class GuideCaptureTest {
         val writer = ImageIO.getImageWritersByFormatName("jpg").next()
         for (i in 0..n) {
             l.position = (i * 1000f / fps).coerceAtMost(tuto.dureeMs.toFloat())
-            compose.mainClock.advanceTimeBy(16)
+            avancer()
             compose.onRoot().captureRoboImage(tmp.path, roborazziOptions = options(0.66))
             val img = ImageIO.read(tmp)
             val rgb = java.awt.image.BufferedImage(img.width, img.height, java.awt.image.BufferedImage.TYPE_INT_RGB)

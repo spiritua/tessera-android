@@ -1629,6 +1629,7 @@
     <string name="guide_t4_e2">Une photo en Éclair ne s\'ouvre qu\'une fois, puis sa clé est détruite.</string>
     <string name="guide_t4_e3">Pour l\'ouvrir, « Rassembler les pièces » : l\'image se reconstitue.</string>
     <string name="guide_t4_e4">Avec la révélation sous le doigt, seule la zone sous votre doigt apparaît.</string>
+    <string name="guide_t4_e4b">Pincez à deux doigts pour agrandir ou réduire le cercle de révélation.</string>
     <string name="guide_t4_e5">En Murmure, tout se rebrouille seul après 30 secondes ; en Souffle, après 60.</string>
     <string name="guide_t4_e6">Vocal : touchez le micro, parlez, puis envoyez. Avant l\'écoute, on n\'entend qu\'un bruit brouillé.</string>
     <string name="guide_t4_e7">Vidéo : « Filmer » ou choisissez-en une. Elle arrive scellée, et se révèle de la même façon.</string>

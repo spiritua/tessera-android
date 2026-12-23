@@ -160,7 +160,7 @@ fun DrawScope.miseEnLumiere(zone: Rect, alpha: Float) {
 // ------------------------------------------------------------------------------------------------- Doigt fantôme
 
 /** État du doigt à un instant : position (dp, repère téléphone), visibilité, appui (0..1), onde de touche. */
-class Doigt(val pos: Offset, val alpha: Float, val appui: Float, val onde: Float, val revelation: Boolean)
+class Doigt(val pos: Offset, val alpha: Float, val appui: Float, val onde: Float, val revelation: Boolean, val second: Offset? = null)
 
 private const val ARRIVEE_MS = 650f
 private const val ONDE_MS = 420f
@@ -213,6 +213,17 @@ fun doigtA(geste: Geste, depart: Offset?, t: StepTime): Doigt {
                 Doigt(pos, 1f, appuiA(tI), ondeA(tI), false)
             }
         }
+        is Geste.Pincer -> {
+            if (ms < geste.fromMs - 200f) {
+                Doigt(aller(from, geste.centre, (geste.fromMs - 350f).coerceAtLeast(150f)), entree, 0f, 0f, false)
+            } else {
+                // Deux doigts de part et d'autre du centre, en diagonale (pouce en bas à gauche, index en haut à droite).
+                val e = geste.ecart(t) / 2f
+                val d = Offset(e * 0.6f, -e * 0.8f)
+                val leve = if (ms > geste.toMs + 300f) (1f - (ms - geste.toMs - 300f) / 250f).coerceIn(0f, 1f) else 1f
+                Doigt(geste.centre + d, leve, 1f, 0f, true, second = geste.centre - d)
+            }
+        }
         is Geste.Glisser -> {
             when {
                 ms < geste.fromMs -> Doigt(aller(from, geste.from, (geste.fromMs - 150f).coerceAtLeast(150f)), entree, 0f, 0f, false)
@@ -252,6 +263,7 @@ fun DrawScope.dessinerDoigt(d: Doigt) {
     if (d.appui > 0f) drawCircle(TColors.Ivoire.copy(alpha = 0.10f * d.appui * a), 22f * k, c)
     drawCircle(TColors.Lueur.copy(alpha = 0.95f * a), (7.5f - 1.5f * d.appui) * k, c)
     drawCircle(TColors.Coeur.copy(alpha = a), 3.2f * k, c)
+    d.second?.let { dessinerDoigt(Doigt(it, d.alpha, d.appui, 0f, d.revelation)) }
 }
 
 /** Couche du doigt et de la lumière, dessinée dans le repère du téléphone (au-dessus de l'écran). */

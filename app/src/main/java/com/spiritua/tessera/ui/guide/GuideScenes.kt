@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
@@ -72,7 +73,6 @@ import com.spiritua.tessera.ui.screens.dayLine
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import java.util.Calendar
-import kotlin.math.hypot
 import kotlin.random.Random
 
 // =====================================================================================================
@@ -301,6 +301,7 @@ fun EcranOuverture(
     total: Int,
     rebrouille: Boolean = false,
     image: Int = R.drawable.guide_couv_04,
+    rayon: Float = 62f,
 ) {
     val bmp = ImageBitmap.imageResource(image)
     val bruit = remember { Demo.chiffre(44, 512) }
@@ -321,7 +322,7 @@ fun EcranOuverture(
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp)).background(TColors.Nuit2),
             ) {
                 // Position du doigt rapportée au cadre (20 dp de marge, sous la barre d'en-tête ~ 84 dp).
-                Pieces(bmp, bruit, if (rebrouille) 0f else assemblage, doigt?.let { Offset(it.x - 20f, it.y - CADRE_HAUT) }, sousLeDoigt && !rebrouille)
+                Pieces(bmp, bruit, if (rebrouille) 0f else assemblage, doigt?.let { Offset(it.x - 20f, it.y - CADRE_HAUT) }, sousLeDoigt && !rebrouille, rayon)
             }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Text(statut, style = TType.Body)
@@ -335,11 +336,14 @@ fun EcranOuverture(
 }
 
 /** Haut du cadre de l'image dans l'écran d'ouverture (dp, repère téléphone). */
-const val CADRE_HAUT = 84f
+const val CADRE_HAUT = 70f
 
-/** Le puzzle : 6 × 8 pièces ; image claire seulement là où les pièces sont posées (et sous le doigt si actif). */
+/**
+ * Le puzzle : 6 × 8 pièces. Fond : pièces verrouillées (bruit tiré du chiffré). Assemblage : les pièces claires
+ * arrivent une à une à leur place. Révélation sous le doigt : l'image n'apparaît que dans le cercle.
+ */
 @Composable
-private fun Pieces(bmp: ImageBitmap, bruit: ByteArray, assemblage: Float, doigt: Offset?, sousLeDoigt: Boolean) {
+private fun Pieces(bmp: ImageBitmap, bruit: ByteArray, assemblage: Float, doigt: Offset?, sousLeDoigt: Boolean, rayonDp: Float) {
     Canvas(Modifier.fillMaxSize()) {
         val cols = 6
         val rows = 8
@@ -351,44 +355,55 @@ private fun Pieces(bmp: ImageBitmap, bruit: ByteArray, assemblage: Float, doigt:
         val sw = (sh * srcRatio).toInt().coerceAtMost(bmp.width)
         val sx = (bmp.width - sw) / 2
         val k = sw / size.width
-        val rayon = 62.dp.toPx()
-        val centre = doigt?.let { Offset(it.x * density, it.y * density - rayon * 0.6f) }
+        val forme = piece(cw, ch)
+        fun bloc(c: Int, r: Int, alpha: Float) = drawImage(
+            bmp,
+            srcOffset = IntOffset(sx + (c * cw * k).toInt(), (r * ch * k).toInt()),
+            srcSize = IntSize((cw * k).toInt(), (ch * k).toInt()),
+            dstOffset = IntOffset.Zero, dstSize = IntSize(cw.toInt() + 1, ch.toInt() + 1),
+            alpha = alpha,
+        )
+        // 1) Pièces verrouillées : bruit du chiffré, filet de pièce.
         var i = 0
         for (r in 0 until rows) for (c in 0 until cols) {
             val b = bruit[(i * 7 + 3) % bruit.size].toInt() and 0xFF
             i++
-            // Chaque pièce arrive à son tour (ordre pseudo-aléatoire tiré du bruit).
+            translate(c * cw, r * ch) {
+                drawRect(Color(0xFF2A3550), size = Size(cw, ch))
+                drawRect(TColors.Ivoire.copy(alpha = 0.03f + 0.09f * b / 255f), size = Size(cw, ch))
+                drawPath(forme, TColors.Ivoire.copy(alpha = 0.16f), style = Stroke(1f))
+            }
+        }
+        if (sousLeDoigt && assemblage >= 1f) {
+            // 2a) Révélation sous le doigt : l'image entière, seulement dans le cercle (au-dessus du doigt).
+            val rayon = rayonDp.dp.toPx()
+            val centre = doigt?.let { Offset(it.x * density, it.y * density - rayon * 0.6f) } ?: return@Canvas
+            val cercle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(centre, rayon)) }
+            clipPath(cercle) {
+                for (r in 0 until rows) for (c in 0 until cols) translate(c * cw, r * ch) { bloc(c, r, 1f) }
+            }
+            drawCircle(TColors.Halo.copy(alpha = 0.28f), rayon, centre, style = Stroke(2.dp.toPx()))
+            return@Canvas
+        }
+        // 2b) Assemblage : chaque pièce claire arrive à son tour (ordre tiré du bruit) et se pose à sa place.
+        i = 0
+        for (r in 0 until rows) for (c in 0 until cols) {
+            val b = bruit[(i * 7 + 3) % bruit.size].toInt() and 0xFF
+            i++
             val ordre = (b % 48) / 48f
             val p = ((assemblage - ordre * 0.55f) / 0.45f).coerceIn(0f, 1f)
+            if (p <= 0f) continue
             val e = StepTime.ease(p)
             val dest = Offset(c * cw, r * ch)
-            val loin = Offset(((b % 13) - 6) * cw * 0.5f, ((b % 7) - 3) * ch * 0.7f - size.height * 0.15f)
+            val loin = Offset(((b % 13) - 6) * cw * 0.45f, ((b % 7) - 3) * ch * 0.6f - size.height * 0.12f)
             val pos = dest + loin * (1f - e)
-            val angle = ((b % 9) - 4) * 9f * (1f - e)
             translate(pos.x, pos.y) {
-                rotate(angle, pivot = Offset(cw / 2, ch / 2)) {
-                    val montre = p >= 1f && (!sousLeDoigt || (centre != null && hypot(dest.x + cw / 2 - centre.x, dest.y + ch / 2 - centre.y) < rayon + cw * 0.4f))
-                    if (p > 0f) {
-                        drawImage(
-                            bmp,
-                            srcOffset = IntOffset(sx + (c * cw * k).toInt(), (r * ch * k).toInt()),
-                            srcSize = IntSize((cw * k).toInt(), (ch * k).toInt()),
-                            dstOffset = IntOffset.Zero, dstSize = IntSize(cw.toInt() + 1, ch.toInt() + 1),
-                            alpha = if (montre || !sousLeDoigt) 1f else 0f,
-                        )
-                    }
-                    if (!(p >= 1f && !sousLeDoigt)) {
-                        // Pièce verrouillée : bruit tiré du chiffré (jamais du clair), filet de pièce.
-                        val teinte = Color(0xFF2A3550).copy(alpha = if (p > 0f && montre) 0f else 1f)
-                        drawRect(teinte, size = Size(cw, ch))
-                        drawRect(TColors.Ivoire.copy(alpha = if (p > 0f && montre) 0f else 0.03f + 0.08f * b / 255f), size = Size(cw, ch))
-                    }
-                    drawPath(piece(cw, ch), TColors.Ivoire.copy(alpha = if (p >= 1f && !sousLeDoigt) 0.05f else 0.18f), style = Stroke(1f))
+                rotate(((b % 9) - 4) * 8f * (1f - e), pivot = Offset(cw / 2, ch / 2)) {
+                    bloc(c, r, (0.3f + 0.7f * e))
+                    drawPath(forme, TColors.Ivoire.copy(alpha = 0.18f * (1f - e) + 0.04f), style = Stroke(1f))
                 }
             }
         }
-        // Halo de révélation sous le doigt.
-        if (sousLeDoigt && centre != null) drawCircle(TColors.Halo.copy(alpha = 0.22f), rayon, centre, style = Stroke(2.dp.toPx()))
     }
 }
 

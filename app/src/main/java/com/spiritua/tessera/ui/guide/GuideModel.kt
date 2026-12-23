@@ -66,6 +66,12 @@ sealed interface Geste {
         override val fin: Offset? = to
     }
 
+    /** Pincement à deux doigts autour de [centre] : l'écart passe de [ecartDebut] à [ecartFin] dp entre [fromMs] et [toMs]. */
+    data class Pincer(val centre: Offset, val ecartDebut: Float, val ecartFin: Float, val fromMs: Float = 900f, val toMs: Float = 2_800f) : Geste {
+        override val fin: Offset? = centre
+        fun ecart(t: StepTime): Float = ecartDebut + (ecartFin - ecartDebut) * t.between(fromMs, toMs)
+    }
+
     /** Le doigt se pose et désigne [at] sans toucher (lecture d'une zone). */
     data class Montrer(val at: Offset) : Geste { override val fin: Offset? = at }
 }

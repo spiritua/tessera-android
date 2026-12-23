@@ -193,7 +193,7 @@ fun GuidePlayer(
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val w = minOf(maxWidth * 0.78f, (maxHeight - 16.dp) * (PHONE_W / PHONE_H))
+                val w = minOf(maxWidth * 0.8f, (maxHeight - 8.dp) * (PHONE_W / PHONE_H))
                 val texte = stringResource(repere.etape.texte)
                 val desc = stringResource(R.string.guide_demo_desc, repere.index + 1, n, texte)
                 Box(Modifier.clearAndSetSemantics { contentDescription = desc }) {
@@ -203,7 +203,7 @@ fun GuidePlayer(
             }
             // Sous-titre (toujours présent), annoncé par TalkBack à chaque étape.
             val sousTitre = stringResource(repere.etape.texte)
-            Box(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 21.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 21.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
                 val apparition = if (mouvement) ((lecture.position - repere.debut) / 280f).coerceIn(0f, 1f) else 1f
                 Text(
                     sousTitre,
@@ -260,17 +260,12 @@ private fun Commandes(lecture: LecturePlayer) {
                 drawCircle(TColors.Coeur, 5.dp.toPx(), Offset(x, y))
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            Text(minSec(pos.toInt()), style = TType.Meta)
-            Spacer(Modifier.weight(1f))
-            Text(minSec(ligne.duree), style = TType.Meta)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${minSec(pos.toInt())} / ${minSec(ligne.duree)}", style = TType.Meta, modifier = Modifier.weight(1f))
             Saut(avant = false) { lecture.chercher(pos - 10_000f) }
             val playDesc = stringResource(if (lecture.lecture) R.string.guide_pause else R.string.guide_lecture)
             Box(
-                Modifier.size(64.dp).clip(CircleShape)
+                Modifier.padding(horizontal = 8.dp).size(60.dp).clip(CircleShape)
                     .background(Brush.verticalGradient(listOf(TColors.LueurClaire, TColors.Lueur, TColors.LueurSombre)))
                     .clickable(role = Role.Button, onClick = { lecture.basculer() })
                     .semantics { contentDescription = playDesc },
@@ -279,22 +274,21 @@ private fun Commandes(lecture: LecturePlayer) {
                 TIcon(if (lecture.lecture) TIcons.Pause else TIcons.Play, tint = TColors.Encre, size = 24.dp, filled = true)
             }
             Saut(avant = true) { lecture.chercher(pos + 10_000f) }
-        }
-        Spacer(Modifier.height(5.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             val v = stringResource(if (lecture.vitesse > 1f) R.string.guide_vitesse_15 else R.string.guide_vitesse_1)
             val vDesc = stringResource(R.string.guide_vitesse_desc, v)
-            Box(
-                Modifier.heightIn(min = 48.dp).width(72.dp).clip(RoundedCornerShape(24.dp))
-                    .clickable(role = Role.Button) { lecture.vitesse = if (lecture.vitesse > 1f) 1f else 1.5f }
-                    .semantics { contentDescription = vDesc; stateDescription = v },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    v,
-                    style = TType.T13.copy(color = if (lecture.vitesse > 1f) TColors.Lueur else TColors.Texte2, fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.border(1.dp, TColors.FiletChamp, RoundedCornerShape(13.dp)).padding(horizontal = 13.dp, vertical = 5.dp),
-                )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Box(
+                    Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp))
+                        .clickable(role = Role.Button) { lecture.vitesse = if (lecture.vitesse > 1f) 1f else 1.5f }
+                        .semantics { contentDescription = vDesc; stateDescription = v },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        v,
+                        style = TType.T13.copy(color = if (lecture.vitesse > 1f) TColors.Lueur else TColors.Texte2, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.border(1.dp, TColors.FiletChamp, RoundedCornerShape(13.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
     }
@@ -309,7 +303,7 @@ private fun Saut(avant: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         TIcon(TIcons.Undo, tint = TColors.Texte2, size = 30.dp, stroke = 1.5f, modifier = Modifier.graphicsLayer { if (avant) scaleX = -1f })
-        Text("10", style = TType.Meta.copy(fontSize = 10.sp, color = TColors.Texte2, fontFamily = InterFamily), modifier = Modifier.padding(top = 9.dp))
+        Text("10", style = TType.Meta.copy(fontSize = 10.sp, color = TColors.Texte2, fontFamily = InterFamily), modifier = Modifier.padding(top = 17.dp))
     }
 }
 
@@ -352,5 +346,3 @@ fun rememberMarquerVu(id: String): () -> Unit {
     return remember(id) { { GuidePrefs.marquerVu(context, id) } }
 }
 
-@Suppress("unused")
-private val ZoneVide = Rect.Zero
