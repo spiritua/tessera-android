@@ -156,11 +156,12 @@ L.frame = function (ctx, g, t, splash = true) {
   }
   return st;
 };
+// Fond = composable Backdrop de l'appli (Glass.kt) : lueur jade en haut à gauche, or en bas à droite.
 L.backdrop = function (ctx, w, h) {
   ctx.fillStyle = '#0A0C0B'; ctx.fillRect(0, 0, w, h);
-  let gr = ctx.createRadialGradient(w * 0.5, -h * 0.05, 0, w * 0.5, -h * 0.05, Math.max(w, h) * 0.75);
-  gr.addColorStop(0, 'rgba(46,211,160,0.10)'); gr.addColorStop(1, 'rgba(46,211,160,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
-  gr = ctx.createRadialGradient(w * 0.5, h * 1.05, 0, w * 0.5, h * 1.05, Math.max(w, h) * 0.7);
-  gr.addColorStop(0, 'rgba(216,190,122,0.07)'); gr.addColorStop(1, 'rgba(216,190,122,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+  let gr = ctx.createRadialGradient(w * 0.2, -h * 0.02, 0, w * 0.2, -h * 0.02, w * 0.95);
+  gr.addColorStop(0, 'rgba(46,211,160,0.16)'); gr.addColorStop(1, 'rgba(46,211,160,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+  gr = ctx.createRadialGradient(w * 0.9, h * 1.02, 0, w * 0.9, h * 1.02, w * 0.9);
+  gr.addColorStop(0, 'rgba(216,190,122,0.10)'); gr.addColorStop(1, 'rgba(216,190,122,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
 };
 window.L = L;
