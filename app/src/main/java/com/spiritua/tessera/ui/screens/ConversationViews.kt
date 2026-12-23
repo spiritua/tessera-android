@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.spiritua.tessera.ui.screens
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeNestedScroll
+import androidx.compose.foundation.layout.isImeVisible
 import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -500,7 +505,8 @@ fun ConversationView(
         header()
         banner?.let { b -> Column(Modifier.padding(horizontal = 13.dp)) { b(this) } }
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            // Glisser la liste vers le bas referme le clavier (imeNestedScroll, Android 11+).
+            Modifier.weight(1f).fillMaxWidth().imeNestedScroll(),
             state = listState,
             contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -791,7 +797,9 @@ fun ComposerBar(
     modeLabel: String,
     onMode: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 21.dp)) {
+    // Clavier ouvert : marge basse réduite (l'inset de navigation est déjà absorbé par le clavier).
+    val imeOpen = WindowInsets.isImeVisible
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = if (imeOpen) 8.dp else 21.dp)) {
         val modeDesc = stringResource(R.string.b1_lecture_mode, modeLabel)
         Row(
             Modifier.padding(start = 60.dp, bottom = 8.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(Color(0x80101728))

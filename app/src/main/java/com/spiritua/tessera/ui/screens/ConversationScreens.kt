@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.spiritua.tessera.ui.components.PeekPrefs
@@ -222,6 +224,17 @@ fun ConversationScreen(
     // Toujours le dernier message en vue.
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) { if (motion) listState.animateScrollToItem(messages.size) else listState.scrollToItem(messages.size) }
+    }
+    // Clavier qui s'ouvre (ou panneau d'emojis) : la liste rétrécit, la dernière bulle reste juste au-dessus du composeur.
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(imeBottom > 0) {
+        if (messages.isNotEmpty()) listState.scrollToItem(messages.size)
+    }
+    LaunchedEffect(imeBottom) {
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()
+        // Pendant l'animation du clavier : on reste collé en bas si on y était.
+        if (imeBottom > 0 && messages.isNotEmpty() && last != null && last.index >= info.totalItemsCount - 2) listState.scrollToItem(messages.size)
     }
     LaunchedEffect(sealingId) {
         val id = sealingId ?: return@LaunchedEffect

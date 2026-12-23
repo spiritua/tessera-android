@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.spiritua.tessera.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.stringResource
@@ -133,12 +138,18 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
         OpeningScreen(onDone = { opening = false; fromOpening = true })
         return
     }
-    when {
-        !account.signedIn -> AuthFlow(container, fromOpening)
-        !pinSet -> PinScreen(container, activity, setup = true) { pinSet = true }
-        locked -> PinScreen(container, activity, setup = false) {}
-        deviceRole == DeviceRole.PENDING -> PendingDeviceScreen(container)
-        else -> MainFlow(container, activity)
+    // Clavier : l'appli est bord à bord (adjustResize ne redimensionne plus la fenêtre), donc tout le contenu
+    // est remonté ici au-dessus du clavier (WindowInsets.ime, consommé : les imePadding et
+    // navigationBarsPadding des écrans n'ajoutent pas de seconde marge). Les listes et colonnes défilantes
+    // rétrécissent, et le champ qui a le focus reste visible.
+    Box(Modifier.fillMaxSize().imePadding()) {
+        when {
+            !account.signedIn -> AuthFlow(container, fromOpening)
+            !pinSet -> PinScreen(container, activity, setup = true) { pinSet = true }
+            locked -> PinScreen(container, activity, setup = false) {}
+            deviceRole == DeviceRole.PENDING -> PendingDeviceScreen(container)
+            else -> MainFlow(container, activity)
+        }
     }
 }
 
@@ -206,7 +217,9 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val dest = backStack?.destination?.route.orEmpty()
-    val tab = when {
+    // Barre d'onglets cachée tant que le clavier est ouvert (pas de double marge avec le clavier).
+    val imeOpen = WindowInsets.isImeVisible
+    val tab = if (imeOpen) null else when {
         // Mosaïque et Demandes : la capsule reste, sans onglet allumé (elles s'ouvrent depuis l'accueil).
         dest.contains("MosaicRoute") -> ""
         dest.contains("RequestsRoute") -> ""
