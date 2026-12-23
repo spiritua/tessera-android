@@ -104,7 +104,7 @@ private const val FONDU_LUMIERE_MS = 380f
 fun SceneAt(ligne: LigneDeTemps, ms: Float, width: androidx.compose.ui.unit.Dp, fixe: Boolean = false, modifier: Modifier = Modifier) {
     val rep = ligne.at(ms)
     val etape = rep.etape
-    val local = if (fixe) StepTime.end(etape.dureeMs.toFloat()) else StepTime(ms - rep.debut, etape.dureeMs.toFloat())
+    val local = if (fixe) StepTime(momentFixe(etape), etape.dureeMs.toFloat()) else StepTime(ms - rep.debut, etape.dureeMs.toFloat())
     val prev = ligne.reperes.getOrNull(rep.index - 1)
     val next = ligne.reperes.getOrNull(rep.index + 1)
     val fondu = !fixe && prev != null && prev.etape.ecran.key != etape.ecran.key && local.ms < FONDU_ECRAN_MS
@@ -123,11 +123,22 @@ fun SceneAt(ligne: LigneDeTemps, ms: Float, width: androidx.compose.ui.unit.Dp, 
             val zone = etape.lumiere
             val inA = if (fixe || prev?.etape?.lumiere == zone) 1f else (local.ms / FONDU_LUMIERE_MS).coerceIn(0f, 1f)
             val outA = if (fixe || next == null || next.etape.lumiere == zone) 1f else ((local.duration - local.ms) / 260f).coerceIn(0f, 1f)
-            val doigt = if (fixe) etape.geste.fin?.let { Doigt(it, 1f, 0f, 0f, false) }
-            else doigtA(etape.geste, prev?.etape?.geste?.fin, local)
+            val doigt = doigtA(etape.geste, prev?.etape?.geste?.fin, local)
             CoucheGuide(zone, inA * outA, doigt)
         }
     }
+}
+
+/**
+ * Instant montré par l'image fixe d'une étape (diapositives, relevés) : juste avant le geste, doigt posé sur
+ * sa cible (on voit ce qu'il faut toucher) ; fin de l'étape s'il n'y a pas de geste ponctuel.
+ */
+fun momentFixe(e: Etape): Float = when (val g = e.geste) {
+    is Geste.Toucher -> g.atMs - 40f
+    is Geste.Taper -> g.fromMs + (g.points.size - 1) * g.everyMs + g.everyMs * 0.3f
+    is Geste.Glisser -> g.toMs
+    is Geste.Pincer -> g.toMs
+    else -> e.dureeMs.toFloat()
 }
 
 /** Format « 0:12 ». */
