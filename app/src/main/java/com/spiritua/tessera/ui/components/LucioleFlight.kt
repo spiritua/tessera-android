@@ -4,7 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -145,17 +151,17 @@ object EnvoiTiming {
 /** Une luciole qui emporte un message : point de départ (pixels, repère de la couche) et couleur. */
 class Flight(val id: Long, val start: Offset, val golden: Boolean)
 
-/** Taille d'une unité du repère de la marque pour le vol (1 unité = 1,6 dp) : trait de 0,5 à 2 dp, luciole de 10 dp. */
-private const val UNIT_DP = 1.6f
+/** Taille d'une unité du repère de la marque pour le vol (1 unité = 1,8 dp) : trait de 0,5 à 2,2 dp, luciole de 11 dp. */
+private const val UNIT_DP = 1.8f
 
 /** Courbe de Bézier du vol, du haut de la bulle vers le coin haut droit (hors écran), échantillonnée à pas constant. */
 internal fun flightTrack(start: Offset, widthPx: Float, unitPx: Float): Track {
     val sx = start.x / unitPx; val sy = start.y / unitPx
-    val ex = widthPx / unitPx + 14f
-    val ey = sy - 150f
+    // sortie par le bord droit, un peu plus haut (comme le chemin de la planche : M30 70 C70 60 90 20 140 22 s50-14 60-22)
+    val ex = widthPx / unitPx + 8f
+    val ey = sy - 62f
     val dx = ex - sx; val dy = ey - sy
-    // départ presque horizontal puis montée (comme le chemin de la planche : M30 70 C70 60 90 20 140 22 s50-14 60-22)
-    val p = arrayOf(floatArrayOf(sx, sy), floatArrayOf(sx + 0.30f * dx, sy + 0.10f * dy), floatArrayOf(sx + 0.50f * dx, sy + 0.80f * dy), floatArrayOf(ex, ey))
+    val p = arrayOf(floatArrayOf(sx, sy), floatArrayOf(sx + 0.25f * dx, sy + 0.12f * dy), floatArrayOf(sx + 0.42f * dx, sy + 0.82f * dy), floatArrayOf(ex, ey))
     val m = 240
     val bx = FloatArray(m); val by = FloatArray(m); val acc = FloatArray(m)
     for (i in 0 until m) {
@@ -179,8 +185,15 @@ internal fun flightTrack(start: Offset, widthPx: Float, unitPx: Float): Track {
     return Track(px, py, ds, false)
 }
 
+/**
+ * La traînée est composée en mode additif sur le ciel : seule la lumière s'ajoute (les passages sombres du moteur,
+ * prévus pour un fond de nuit uni, disparaissent au lieu de faire un trait sombre sur les toits ou les bulles).
+ */
+private val ADD_PAINT = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+
 /** Teinte dorée de la luciole rare : luminance vers l'or réverbère, un quart de la couleur d'origine gardée. */
 private val GOLD_PAINT = Paint().apply {
+    xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     colorFilter = ColorMatrixColorFilter(
         ColorMatrix(
             floatArrayOf(
@@ -196,17 +209,37 @@ private val GOLD_PAINT = Paint().apply {
 private fun easeInOutCubic(x: Float): Float { val c = clamp01(x); return if (c < 0.5f) 4 * c * c * c else 1 - (-2 * c + 2).let { it * it * it } / 2 }
 
 /** Une image du vol au temps [t] (ms depuis le scellé). Moteur de LucioleOpening : traînée pulsée, luciole en vol. */
-private fun drawFlightFrame(c: android.graphics.Canvas, r: LucioleRenderer, tr: Track, hd: FloatArray, t: Float, unitPx: Float, golden: Boolean) {
+/** Lueur de la lanterne en vol (cœur chaud et halo, comme le point « luciole » de la planche) : sprite calculé une fois. */
+private class FlightGlow {
+    val sprite: Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { b ->
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = RadialGradient(
+            32f, 32f, 32f,
+            intArrayOf(argb(1f, LucioleMark.HOT), argb(0.85f, LucioleMark.HOT), argb(0.45f, LucioleMark.HALO0), argb(0.12f, LucioleMark.HALO1), argb(0f, LucioleMark.HALO1)),
+            floatArrayOf(0f, 0.07f, 0.16f, 0.45f, 1f), Shader.TileMode.CLAMP,
+        )
+        android.graphics.Canvas(b).drawRect(0f, 0f, 64f, 64f, p)
+    }
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    val dst = RectF()
+}
+
+private fun drawFlightFrame(c: android.graphics.Canvas, r: LucioleRenderer, g: FlightGlow, tr: Track, hd: FloatArray, t: Float, unitPx: Float, golden: Boolean) {
     if (t < EnvoiTiming.SEAL_MS || t > EnvoiTiming.TOTAL_MS) return
     val h = easeInOutCubic((t - EnvoiTiming.SEAL_MS) / EnvoiTiming.FLY_MS)
     val gone = smooth((t - EnvoiTiming.ARRIVAL_MS) / EnvoiTiming.FADE_MS)
-    val layer = if (golden) c.saveLayer(null, GOLD_PAINT) else c.save()
+    val layer = c.saveLayer(null, if (golden) GOLD_PAINT else ADD_PAINT)
     c.scale(unitPx, unitPx)
-    r.drawTrail(c, tr, h, amp = 1f, low = LucioleMark.LOW, floor = 0f, tau = 0.38f, gone = gone)
+    r.drawTrail(c, tr, h, amp = 1f, low = 0.32f, floor = 0.12f, tau = 0.38f, gone = gone)
     if (h < 1f) {
         r.head(tr, h, 1f, hd)
         val a = smooth((t - EnvoiTiming.SEAL_MS) / 90f)
-        r.drawFireflyAtLantern(c, hd[0], hd[1], hd[2] + 0.06f * sin(t * 0.013f), 0f, t, min(1.3f, 0.35f + 0.9f * hd[3]), alpha = a)
+        val lantern = min(1.3f, 0.45f + 0.85f * hd[3])
+        val rad = 6.5f * (0.8f + 0.2f * lantern)
+        g.dst.set(hd[0] - rad, hd[1] - rad, hd[0] + rad, hd[1] + rad)
+        g.paint.alpha = (255f * a * (0.7f + 0.3f * lantern / 1.3f)).toInt().coerceIn(0, 255)
+        c.drawBitmap(g.sprite, null, g.dst, g.paint)
+        r.drawFireflyAtLantern(c, hd[0], hd[1], hd[2] + 0.06f * sin(t * 0.013f), 0f, t, lantern, alpha = a)
     }
     c.restoreToCount(layer)
 }
@@ -223,6 +256,7 @@ fun LucioleFlightLayer(flight: Flight?, onDone: (Flight) -> Unit, modifier: Modi
     val unitPx = with(LocalDensity.current) { UNIT_DP * density }
     val r = remember { LucioleRenderer() }
     val hd = remember { FloatArray(4) }
+    val glow = remember { FlightGlow() }
     var t by remember(flight.id) { mutableFloatStateOf(frameMs ?: 0f) }
     val done = rememberUpdatedState(onDone)
     if (frameMs == null) {
@@ -239,6 +273,6 @@ fun LucioleFlightLayer(flight: Flight?, onDone: (Flight) -> Unit, modifier: Modi
     val trackHolder = remember(flight.id) { arrayOfNulls<Track>(1) }
     Canvas(modifier.fillMaxSize()) {
         val tr = trackHolder[0] ?: flightTrack(flight.start, size.width, unitPx).also { trackHolder[0] = it }
-        withNativeCanvas { c -> drawFlightFrame(c, r, tr, hd, t, unitPx, flight.golden) }
+        withNativeCanvas { c -> drawFlightFrame(c, r, glow, tr, hd, t, unitPx, flight.golden) }
     }
 }

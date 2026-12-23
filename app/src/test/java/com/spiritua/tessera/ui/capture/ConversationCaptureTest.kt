@@ -125,19 +125,19 @@ class ConversationCaptureTest {
     )
 
     @Test fun n07_conversation_envoi() {
-        val now = at(22, 46, 10)
+        val now = at(22, 49, 30)
         val messages = listOf(
             MessageUi("m1", false, Kind.TEXT, ReadMode.MURMURE, at(22, 38), cipher = cipher(1, 120), canOpen = true),
             MessageUi("m2", false, Kind.TEXT, ReadMode.MURMURE, at(22, 41), opened = true, cipher = cipher(2, 90), canOpen = true),
             MessageUi("m3", true, Kind.TEXT, ReadMode.MURMURE, at(22, 43), openedByPeer = true, cipher = cipher(3, 70)),
-            MessageUi("m4", true, Kind.IMAGE, ReadMode.ECLAIR, at(22, 40), cipher = cipher(4, 400)),
+            MessageUi("m4", true, Kind.IMAGE, ReadMode.ECLAIR, at(22, 44), cipher = cipher(4, 400)),
             MessageUi("m5", false, Kind.VOICE, ReadMode.MURMURE, at(22, 45), cipher = cipher(5, 600), size = 18 * 32_000L, canOpen = true),
-            MessageUi("m6", true, Kind.TEXT, ReadMode.MURMURE, at(22, 46), cipher = cipher(6, 60)),
+            MessageUi("m6", true, Kind.TEXT, ReadMode.MURMURE, at(22, 49), cipher = cipher(6, 60)),
         )
         shot("b1-07-conversation-envoi") {
             val bounds = remember { mutableStateMapOf<String, Rect>() }
             val density = LocalDensity.current.density
-            Backdrop {
+            Backdrop(lune = false) {
                 ConversationView(
                     header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
                     readVisible = true, sealingId = "m6", listState = rememberLazyListState(),
@@ -145,7 +145,7 @@ class ConversationCaptureTest {
                 ) { composer() }
                 val b = bounds["m6"]
                 LucioleFlightLayer(
-                    b?.let { Flight(1L, Offset(it.left + 30f * density, it.top), golden = false) },
+                    b?.let { Flight(1L, Offset(it.left + it.width * 0.15f, it.top + 4f * density), golden = false) },
                     onDone = {}, frameMs = 640f, modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -162,14 +162,14 @@ class ConversationCaptureTest {
         shot("b1-07b-luciole-doree") {
             val bounds = remember { mutableStateMapOf<String, Rect>() }
             val density = LocalDensity.current.density
-            Backdrop {
+            Backdrop(lune = false) {
                 ConversationView(
                     header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
                     readVisible = true, sealingId = "m6", listState = rememberLazyListState(),
                     onOpen = {}, onSentTap = {}, onBubbleBounds = { id, r -> bounds[id] = r }, blurred = false,
                 ) { composer() }
                 LucioleFlightLayer(
-                    bounds["m6"]?.let { Flight(2L, Offset(it.left + 30f * density, it.top), golden = true) },
+                    bounds["m6"]?.let { Flight(2L, Offset(it.left + it.width * 0.15f, it.top + 4f * density), golden = true) },
                     onDone = {}, frameMs = 760f, modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -188,11 +188,11 @@ class ConversationCaptureTest {
         shot("b1-08-retrait") {
             val bounds = remember { mutableStateMapOf<String, Rect>() }
             Box(Modifier.fillMaxSize()) {
-                Backdrop {
+                Backdrop(lune = false) {
                     ConversationView(
                         header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
                         readVisible = true, sealingId = null, listState = rememberLazyListState(),
-                        onOpen = {}, onSentTap = {}, onBubbleBounds = { id, r -> bounds[id] = r }, blurred = true,
+                        onOpen = {}, onSentTap = {}, onBubbleBounds = { id, r -> bounds[id] = r }, blurred = true, hiddenId = "r4",
                     ) { composer() }
                     RetractOverlay(
                         message = messages.last(), bounds = bounds["r4"], now = now, peerName = "Léa",

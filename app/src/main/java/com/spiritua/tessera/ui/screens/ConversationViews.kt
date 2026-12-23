@@ -265,7 +265,7 @@ fun ConversationListView(
             }
         }
         bottom?.invoke(this)
-        Text(endLine, style = TType.T13.copy(color = TColors.Texte3), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 13.dp, start = 8.dp, end = 8.dp))
+        Text(endLine, style = TType.T13.copy(color = TColors.Texte3), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 13.dp))
         if (swarm != null && swarm.count > 0) SwarmCard(swarm, Modifier.padding(start = 8.dp, end = 8.dp, top = 21.dp))
     }
 }
@@ -301,7 +301,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
 @Composable
 private fun ProcheItem(label: String, onClick: () -> Unit, avatar: @Composable () -> Unit) {
     Column(
-        Modifier.width(55.dp).clip(RoundedCornerShape(13.dp)).clickable(role = Role.Button, onClick = onClick),
+        Modifier.width(55.dp).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -492,6 +492,7 @@ fun ConversationView(
     onSentTap: (String) -> Unit,
     onBubbleBounds: (String, Rect) -> Unit,
     blurred: Boolean,
+    hiddenId: String? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
@@ -512,7 +513,10 @@ fun ConversationView(
                 )
             }
             items(messages, key = { it.id }) { m ->
-                MessageItem(m, now, readVisible, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) })
+                // La bulle choisie pour un retrait est montrée au-dessus du voile (RetractOverlay) : ici, sa place reste vide.
+                Box(Modifier.graphicsLayer { alpha = if (m.id == hiddenId) 0f else 1f }) {
+                    MessageItem(m, now, readVisible, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) })
+                }
             }
         }
         bottom()
@@ -576,11 +580,17 @@ private fun SealedPhoto(m: MessageUi, label: String) {
 
 @Composable
 private fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier) {
-    val bars = remember(cipher) { NoiseFactory.waveBars(cipher, 21) }
+    // Barres du bruit dérivé du chiffré, étirées sur toute la hauteur (le vocal reste brouillé jusqu'à l'écoute).
+    val bars = remember(cipher) {
+        val b = NoiseFactory.waveBars(cipher, 21)
+        val lo = b.minOrNull() ?: 0f
+        val hi = b.maxOrNull() ?: 1f
+        FloatArray(b.size) { i -> if (hi - lo < 1e-3f) 0.4f else 0.1f + 0.9f * ((b[i] - lo) / (hi - lo)).let { it * it } }
+    }
     Canvas(modifier.width(130.dp).height(28.dp)) {
         val step = size.width / 21f
         for (i in 0 until 21) {
-            val v = if (cipher.isEmpty()) 0.4f else bars[i].coerceIn(0.08f, 1f)
+            val v = if (cipher.isEmpty()) 0.4f else bars[i]
             val h = (2.dp.toPx() + v * (size.height - 4.dp.toPx())).coerceAtMost(size.height)
             val x = step * i + step / 2
             drawLine(TColors.Texte3, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), 2.2.dp.toPx(), cap = StrokeCap.Round)
@@ -684,7 +694,7 @@ private fun MessageMeta(m: MessageUi, now: Long, verdict: RetractionRule.Verdict
             m.openedByPeer -> "$time · ${stringResource(R.string.b1_lu)}" to TColors.Texte3
             retractable -> "$time · ${stringResource(R.string.b1_pas_ouvert)}" to TColors.Texte2
             verdict == RetractionRule.Verdict.READ_STATUS_HIDDEN -> "$time · ${stringResource(R.string.b1_envoye)} · ${stringResource(R.string.retrait_impossible_statut_lu_est)}" to TColors.Texte3
-            else -> "$time · ${stringResource(R.string.b1_envoye)} · ${expiryLabel(m.sentAt, now)}" to TColors.Texte3
+            else -> "$time · ${stringResource(R.string.b1_envoye)}" to TColors.Texte3
         }
         Row(pad, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (retractable) RetractMiniRing(RetractionRule.secondsLeft(m.sentAt, now))
@@ -864,13 +874,13 @@ fun RetractOverlay(
     LaunchedEffect(message.id) { if (motion) enter.animateTo(0f, tween(340, easing = Decelere)) }
     val secondsLeft = RetractionRule.secondsLeft(message.sentAt, now)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - enter.value }.background(Color(0x9E03050A)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onKeep))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - enter.value }.background(if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) Color(0x9E03050A) else Color(0xB803050A)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onKeep))
         if (bounds != null) {
             val d = LocalDensity.current
             Column(
                 Modifier.offset { IntOffset(bounds.left.toInt(), bounds.top.toInt()) }.width(with(d) { bounds.width.toDp() }),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Box(Modifier.scale(1.03f).shadow(21.dp, bulleShape(true), clip = false, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))) {
                     BubbleContent(message, 0f, null, null)

@@ -224,7 +224,7 @@ fun ConversationScreen(
         delay(EnvoiTiming.SEAL_MS.toLong())
         val b = bubbleBounds[id]
         if (motion && b != null) {
-            flight = Flight(System.nanoTime(), Offset(b.left + minOf(30f * view.resources.displayMetrics.density, b.width * 0.25f), b.top), pendingGolden)
+            flight = Flight(System.nanoTime(), Offset(b.left + b.width * 0.15f, b.top + 4f * view.resources.displayMetrics.density), pendingGolden)
         } else {
             delay(EnvoiTiming.FLY_MS.toLong())
             Ambiance.soft(view)
@@ -360,7 +360,7 @@ fun ConversationScreen(
     if (retractId != null && !retractOk) LaunchedEffect(retractId) { retractId = null }
     val retractMsg = if (retractOk) candidate else null
 
-    Backdrop(toits = Toits.Bas) {
+    Backdrop(toits = Toits.Bas, lune = false) {
         ConversationView(
             header = {
                 ConversationHeader(
@@ -399,6 +399,7 @@ fun ConversationScreen(
             onSentTap = { retractId = it },
             onBubbleBounds = { id, r -> bubbleBounds[id] = r },
             blurred = retractMsg != null,
+            hiddenId = retractMsg?.id,
         ) {
             status?.let {
                 Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp))

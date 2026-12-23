@@ -1425,8 +1425,8 @@
     <string name="b1_vous_scelle">Vous : message scellé</string>
     <string name="b1_vous_scelle_lu">Vous : message scellé · lu</string>
     <string name="b1_non_lu">Non lu</string>
-    <string name="b1_c_est_tout_soir">C\'est tout pour ce soir. Chaque message s\'efface après 24 h.</string>
-    <string name="b1_c_est_tout_jour">C\'est tout pour aujourd\'hui. Chaque message s\'efface après 24 h.</string>
+    <string name="b1_c_est_tout_soir">C\'est tout pour ce soir. Chaque message s\'efface après 24 h.</string>
+    <string name="b1_c_est_tout_jour">C\'est tout pour aujourd\'hui. Chaque message s\'efface après 24 h.</string>
     <string name="b1_essaim_titre">Une luciole de plus avec %1$s</string>
     <plurals name="b1_essaim_compte">
         <item quantity="one">Votre essaim compte %1$d luciole. Il ne s\'éteint jamais.</item>
@@ -1440,7 +1440,7 @@
     <string name="b1_ce_soir">Ce soir</string>
     <string name="b1_efface_demain">%1$s · tout s\'efface demain à %2$s</string>
     <string name="b1_efface_aujourdhui">%1$s · tout s\'efface à %2$s</string>
-    <string name="b1_efface_24h">Chaque message s\'efface 24 h après l\'envoi.</string>
+    <string name="b1_efface_24h">Chaque message s\'efface 24 h après l\'envoi.</string>
     <string name="b1_toucher_reveler">Toucher pour révéler</string>
     <string name="b1_lu_rebrouille">lu, rebrouillé</string>
     <string name="b1_toucher_relire">toucher pour relire</string>

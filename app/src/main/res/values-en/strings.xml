@@ -1411,8 +1411,8 @@
     <string name="b1_vous_scelle">You: sealed message</string>
     <string name="b1_vous_scelle_lu">You: sealed message · read</string>
     <string name="b1_non_lu">Unread</string>
-    <string name="b1_c_est_tout_soir">That\'s all for tonight. Every message fades after 24 h.</string>
-    <string name="b1_c_est_tout_jour">That\'s all for today. Every message fades after 24 h.</string>
+    <string name="b1_c_est_tout_soir">That\'s all for tonight. Every message fades after 24 h.</string>
+    <string name="b1_c_est_tout_jour">That\'s all for today. Every message fades after 24 h.</string>
     <string name="b1_essaim_titre">One more firefly with %1$s</string>
     <plurals name="b1_essaim_compte">
         <item quantity="one">Your swarm has %1$d firefly. It never goes out.</item>
@@ -1426,7 +1426,7 @@
     <string name="b1_ce_soir">Tonight</string>
     <string name="b1_efface_demain">%1$s · everything fades tomorrow at %2$s</string>
     <string name="b1_efface_aujourdhui">%1$s · everything fades at %2$s</string>
-    <string name="b1_efface_24h">Each message fades 24 h after it is sent.</string>
+    <string name="b1_efface_24h">Each message fades 24 h after it is sent.</string>
     <string name="b1_toucher_reveler">Tap to reveal</string>
     <string name="b1_lu_rebrouille">read, scrambled again</string>
     <string name="b1_toucher_relire">tap to read again</string>
