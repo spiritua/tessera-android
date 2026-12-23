@@ -54,7 +54,7 @@ class EmojiCatalogTest {
         assertTrue(EmojiCatalog.search("pouce").any { it.code == "pouceleve" })
         assertTrue(EmojiCatalog.search("thumbs up").any { it.code == "pouceleve" })
         assertTrue(EmojiCatalog.search("coeur").any { it.code == "curemboite" })
-        assertTrue(EmojiCatalog.search("Fête").any { it.code == "fetard" })
+        assertTrue(EmojiCatalog.search("Fêtard").any { it.code == "fetard" })
         assertTrue(EmojiCatalog.search("smile coral").any { it.code.startsWith("sourire~") })
     }
 
