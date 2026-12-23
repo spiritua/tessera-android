@@ -30,7 +30,7 @@ import java.io.File
 /**
  * Captures des écrans du parcours d'entrée « Nuit de Paris » (planches 01 à 05), rendues sur JVM
  * (Robolectric, graphismes natifs) avec les données d'exemple des maquettes. Ciel figé : 23 h, 23 déc., croissant.
- * Images : app/build/nuit-captures/*.png (artefact « Luciole-captures » de la CI).
+ * Images : fichiers PNG dans app/build/nuit-captures (artefact « Luciole-captures » de la CI).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
