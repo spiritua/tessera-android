@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -329,7 +330,7 @@ private fun OndeVoix(modifier: Modifier) {
     }
     Canvas(modifier) {
         val k = size.width / 300f
-        androidx.compose.ui.graphics.drawscope.scale(k, k, pivot = Offset.Zero) {
+        scale(k, k, pivot = Offset.Zero) {
             drawPath(
                 path,
                 Brush.horizontalGradient(listOf(TColors.Lueur.copy(alpha = 0f), TColors.Halo, TColors.Lueur.copy(alpha = 0f)), 0f, 300f),

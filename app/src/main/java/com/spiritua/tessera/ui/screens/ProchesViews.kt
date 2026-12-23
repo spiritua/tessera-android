@@ -194,6 +194,7 @@ private fun ProcheRow(p: ProcheLigne, onClick: () -> Unit) {
  */
 @Composable
 fun DemandeProcheView(handle: String, viaQr: Boolean, busy: Boolean, error: String?, onAccept: () -> Unit, onRefuse: () -> Unit, modifier: Modifier = Modifier) {
+    val acceptLabel = stringResource(if (error != null) R.string.diag_reessayer else R.string.accepter)
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -211,7 +212,6 @@ fun DemandeProcheView(handle: String, viaQr: Boolean, busy: Boolean, error: Stri
                         .semantics { contentDescription = com.spiritua.tessera.i18n.Tr.s(R.string.refuser) },
                     contentAlignment = Alignment.Center,
                 ) { TIcon(B2Icons.Croix, tint = TColors.Texte2, size = 18.dp, stroke = 1.8f) }
-                val acceptLabel = stringResource(if (error != null) R.string.diag_reessayer else R.string.accepter)
                 Box(
                     Modifier.size(48.dp)
                         .shadow(if (busy) 0.dp else 13.dp, CircleShape, clip = false, ambientColor = TColors.Lueur.copy(alpha = 0.3f), spotColor = TColors.Lueur.copy(alpha = 0.4f))
