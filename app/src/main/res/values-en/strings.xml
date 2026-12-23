@@ -1314,4 +1314,6 @@
     <string name="handle_err_edge">The username cannot start or end with “_”.</string>
     <string name="handle_err_reserved">This username is reserved. Please choose another one.</string>
     <string name="login_wait">Too many attempts. Try again in %1$d s.</string>
+    <!-- ===== contact request ===== -->
+    <string name="contact_err_refuse">The server refused to send it. Try again; if it keeps happening, send the diagnostic log (Settings).</string>
 </resources>

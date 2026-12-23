@@ -1328,4 +1328,6 @@
     <string name="handle_err_edge">Le pseudo ne peut pas commencer ni finir par « _ ».</string>
     <string name="handle_err_reserved">Ce pseudo est réservé. Choisis-en un autre.</string>
     <string name="login_wait">Trop d\'essais. Réessaie dans %1$d s.</string>
+    <!-- ===== demande de contact ===== -->
+    <string name="contact_err_refuse">Le serveur a refusé l\'envoi. Réessaie ; si cela continue, envoie le journal de diagnostic (Réglages).</string>
 </resources>

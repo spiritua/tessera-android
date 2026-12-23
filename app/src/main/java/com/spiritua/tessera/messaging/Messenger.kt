@@ -19,10 +19,13 @@ import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.transport.Transport
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -107,30 +110,52 @@ class Messenger(
 
     // ================================================================== Demande par @pseudo
 
-    /** Envoie une demande de contact scellée à @pseudo (contact « non vérifié » jusqu'à vérification). */
+    /**
+     * Envoie une demande de contact scellée à @pseudo (contact « non vérifié » jusqu'à vérification).
+     * Chaque étape réseau a un délai ([ContactSteps]) et une trace dans le journal de diagnostic.
+     */
     suspend fun requestByHandle(rawHandle: String): Result<String> = runCatching {
-        val handle = rawHandle.trim().removePrefix("@").lowercase()
-        require(Schema.HANDLE_REGEX.matches(handle)) { Tr.s(R.string.pseudo_invalide_3_20_caracteres) }
-        require(handle != myHandle()) { Tr.s(R.string.c_est_propre_pseudo) }
-        val uid = transport.lookupHandle(handle) ?: throw IllegalStateException(Tr.s(R.string.aucun_compte_ou_reseau_indisponible, handle))
-        val existing = vault.contact(uid)
-        if (existing?.status == Contact.ACTIVE) throw IllegalStateException(Tr.s(R.string.est_deja_dans_liens, handle))
-        if (existing?.status == Contact.RECEIVED) {
-            // Il nous a déjà écrit : accepter suffit.
-            acceptRequest(uid).getOrThrow()
-            return@runCatching handle
+        withTimeout(ContactSteps.TOTAL_MS) {
+            val handle = rawHandle.trim().removePrefix("@").lowercase()
+            require(Schema.HANDLE_REGEX.matches(handle)) { Tr.s(R.string.pseudo_invalide_3_20_caracteres) }
+            require(handle != myHandle()) { Tr.s(R.string.c_est_propre_pseudo) }
+            ContactSteps.log("demande : début")
+            val uid = ContactSteps.run("demande.pseudo", ContactSteps.READ_MS) { transport.lookupHandle(handle) }
+                ?: throw IllegalStateException(Tr.s(R.string.aucun_compte_ou_reseau_indisponible, handle))
+            val existing = vault.contact(uid)
+            if (existing?.status == Contact.ACTIVE) throw IllegalStateException(Tr.s(R.string.est_deja_dans_liens, handle))
+            if (existing?.status == Contact.RECEIVED) {
+                // Il nous a déjà écrit : accepter suffit.
+                acceptRequest(uid).getOrThrow()
+                return@withTimeout handle
+            }
+            val ik = ContactSteps.run("demande.cle", ContactSteps.READ_MS) { transport.fetchIdentityKey(uid) }
+                ?: throw IllegalStateException(Tr.s(R.string.cles_introuvables, handle))
+            sendRequest(uid, handle, ik)
+            ContactSteps.log("demande : envoyée")
+            handle
         }
-        val ik = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.cles_introuvables, handle))
+    }.recoverCatching { throw ContactFailure.of(it) }
+
+    /** Dépose une demande scellée pour [uid] (clé publiée [ik]) et le note « demande envoyée ». */
+    private suspend fun sendRequest(uid: String, handle: String, ik: ByteArray) = withContext(NonCancellable) {
+        // Non interrompu par l'écran (quitter la page ne laisse pas une demande déposée mais non notée) ;
+        // chaque étape garde son délai.
         val content = SealedContent(
             Ids.random(), SealedContent.REQUEST, sentAt = System.currentTimeMillis(),
             handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
         )
-        val env = messages.seal(uid, content, ik, Schema.REQUEST_SIZES)
-        transport.sendContactRequest(uid, env).getOrThrow()
+        // Scellement : paquet de clés (prékeys consommées contre une unité chacune) ou session existante ;
+        // une session ouverte avec une ANCIENNE clé est refaite (MessageService.seal).
+        val env = ContactSteps.run("demande.scellement", ContactSteps.SEND_MS) { messages.seal(uid, content, ik, Schema.REQUEST_SIZES, refreshSession = true) }
+        ContactSteps.run("demande.depot", ContactSteps.SEND_MS) { transport.sendContactRequest(uid, env).getOrThrow() }
+        val previous = vault.contact(uid)
         vault.upsertContact(
-            Contact(uid = uid, handle = handle, ik = b64.encodeToString(ik), status = Contact.SENT, addedAt = System.currentTimeMillis()),
+            Contact(
+                uid = uid, handle = handle, ik = b64.encodeToString(ik), status = Contact.SENT,
+                muted = previous?.muted ?: false, addedAt = previous?.addedAt ?: System.currentTimeMillis(),
+            ),
         )
-        handle
     }
 
     /** Traite les demandes reçues (req/{moi}/items) : authentification, puis suppression du serveur. */
@@ -141,10 +166,16 @@ class Messenger(
                 continue
             }
             val opened = messages.open(item).getOrElse { e ->
-                if (e !is UnverifiableException) {
+                if (e is ForeignEnvelopeException) {
+                    // Scellée pour une autre clé : si ce téléphone n'est plus l'appareil principal du compte
+                    // (clé remplacée ailleurs), elle est pour le nouveau ; on n'y touche pas.
+                    vault.markProcessed(item.id)
+                    if (stillPublished()) transport.deleteContactRequest(item.id)
+                } else if (e !is UnverifiableException) {
                     vault.markProcessed(item.id)
                     transport.deleteContactRequest(item.id)
                 }
+                ContactSteps.log("réception : demande écartée · ${e.javaClass.simpleName}")
                 null
             } ?: continue
             vault.markProcessed(item.id)
@@ -156,40 +187,110 @@ class Messenger(
             val handle = c.handle
             if (c.kind != SealedContent.REQUEST || handle == null || ak == null || ak.size != 32) continue
             // Anti-usurpation : le pseudo annoncé doit appartenir à ce compte.
-            if (transport.lookupHandle(handle) != from) continue
+            if (transport.lookupHandle(handle) != from) {
+                ContactSteps.log("réception : pseudo annoncé refusé")
+                continue
+            }
             val existing = vault.contact(from)
-            if (existing?.blocked == true) continue
-            when {
-                existing != null && existing.status == Contact.SENT -> {
-                    // Demandes croisées : les deux le veulent, on accepte directement.
-                    vault.upsertContact(existing.copy(handle = handle, ak = b64.encodeToString(ak), status = Contact.ACTIVE))
-                    sendControl(from, SealedContent.ACCEPT)
+            val pinned = existing?.ik?.let { runCatching { b64d.decode(it) }.getOrNull() }
+            val decision = ContactPlan.incoming(existing?.status, existing?.blocked == true, pinned, ik)
+            ContactSteps.log("réception : demande · ${decision.name}")
+            when (decision) {
+                ContactPlan.Incoming.IGNORE -> Unit
+                ContactPlan.Incoming.CROSSED_ACCEPT -> {
+                    // Demandes croisées : les deux le veulent, on accepte directement. La clé épinglée devient
+                    // celle de CETTE demande (authentifiée contre keys/{uid}) : il a pu remplacer la sienne
+                    // depuis notre demande ; sinon l'acceptation serait scellée pour l'ancienne et perdue.
+                    vault.upsertContact(existing!!.copy(handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak), status = Contact.ACTIVE))
+                    sendControl(from, SealedContent.ACCEPT).onFailure { ContactSteps.log("acceptation croisée : échec · ${ContactSteps.journalDetail(it)}") }
                 }
-                existing != null && existing.status == Contact.ACTIVE -> vault.upsertContact(existing.copy(ak = b64.encodeToString(ak)))
-                else -> vault.upsertContact(
+                ContactPlan.Incoming.ACTIVE_REACCEPT -> {
+                    vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak)))
+                    // Il nous redemande alors que nous sommes liés (réinstallation, demande croisée perdue) :
+                    // sans réponse, il resterait « demande envoyée » pour toujours.
+                    sendControl(from, SealedContent.ACCEPT).onFailure { ContactSteps.log("réacceptation : échec · ${ContactSteps.journalDetail(it)}") }
+                }
+                ContactPlan.Incoming.ACTIVE_KEY_CHANGED -> {
+                    // Nouvelle identité d'un contact lié : alerte « clé changée » (sceau retiré). Notre acceptation
+                    // repart quand l'utilisateur accepte la nouvelle clé (acceptNewIdentity).
+                    vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak), keyChanged = true, verified = false))
+                }
+                ContactPlan.Incoming.RECEIVED -> vault.upsertContact(
                     Contact(
                         uid = from, handle = handle, ik = b64.encodeToString(ik), ak = b64.encodeToString(ak),
-                        status = Contact.RECEIVED, addedAt = System.currentTimeMillis(),
+                        status = Contact.RECEIVED, addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+                        muted = existing?.muted ?: false,
                     ),
                 )
             }
         }
     }
 
-    /** J'accepte : je lui remets MA clé d'accès (scellée) dans sa boîte. */
+    /**
+     * J'accepte : je lui remets MA clé d'accès (scellée) dans sa boîte.
+     * Demande périmée (il a remplacé la clé de son compte, ou changé sa clé d'accès depuis) : l'acceptation
+     * serait refusée par le serveur à chaque essai ; on lui envoie à la place une demande neuve, qu'il
+     * acceptera automatiquement (demandes croisées). Délai sur chaque étape, trace dans le journal.
+     */
     suspend fun acceptRequest(uid: String): Result<Unit> = runCatching {
-        val c = vault.contact(uid) ?: throw IllegalStateException(Tr.s(R.string.demande_introuvable))
-        require(c.status == Contact.RECEIVED) { Tr.s(R.string.rien_accepter) }
-        vault.upsertContact(c.copy(status = Contact.ACTIVE, viaQr = false))
-        sendControl(uid, SealedContent.ACCEPT).onFailure { e ->
-            vault.upsertContact(c)
-            throw e
+        withTimeout(ContactSteps.TOTAL_MS) {
+            val c = vault.contact(uid) ?: throw IllegalStateException(Tr.s(R.string.demande_introuvable))
+            require(c.status == Contact.RECEIVED) { Tr.s(R.string.rien_accepter) }
+            ContactSteps.log("acceptation : début")
+            val published = ContactSteps.run("acceptation.cle", ContactSteps.READ_MS) { transport.fetchIdentityKey(uid) }
+                ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible))
+            val pinned = b64d.decode(c.ik)
+            var plan = ContactPlan.beforeAccept(pinned, published)
+            ContactSteps.log("acceptation : clé publiée · ${if (plan == ContactPlan.Accept.SEND_ACCEPT) "identique" else "changée"}")
+            if (plan == ContactPlan.Accept.SEND_ACCEPT) {
+                // CAUSE PRINCIPALE du bogue du 23/12/2026 : le contact passait « actif » AVANT l'envoi ; la carte
+                // de la demande (affichée pour les seuls contacts « reçus ») quittait alors l'écran, ce qui
+                // annulait sa coroutine en plein envoi ; l'annulation remettait la demande en attente et la
+                // carte revenait, sans message. Désormais : statut changé APRÈS l'envoi réussi, et l'envoi,
+                // borné par son délai, ne peut plus être interrompu par l'écran.
+                val sent = withContext(NonCancellable) {
+                    runCatching {
+                        ContactSteps.run("acceptation.envoi", ContactSteps.SEND_MS) { sendControl(uid, SealedContent.ACCEPT).getOrThrow() }
+                        vault.upsertContact((vault.contact(uid) ?: c).copy(status = Contact.ACTIVE, viaQr = false, keyChanged = false))
+                    }
+                }
+                if (sent.isSuccess) {
+                    ContactSteps.log("acceptation : terminée")
+                    return@withTimeout
+                }
+                val failure = ContactFailure.of(sent.exceptionOrNull()!!)
+                plan = ContactPlan.afterAcceptFailure(failure.kind) ?: throw failure
+                ContactSteps.log("acceptation : refusée par le serveur, clé d'accès périmée")
+            }
+            // Demande périmée : demande neuve vers sa clé ACTUELLE (il nous a en « demande envoyée »,
+            // ou nous ne sommes plus rien pour lui : dans les deux cas il recevra notre demande).
+            ContactSteps.log("acceptation : demande neuve")
+            sendRequest(uid, c.handle, published)
+            ContactSteps.log("acceptation : demande neuve envoyée")
         }
-    }
+    }.recoverCatching { throw ContactFailure.of(it) }
 
     fun refuseRequest(uid: String) {
         val c = vault.contact(uid) ?: return
         if (c.status == Contact.RECEIVED) vault.removeContact(uid)
+    }
+
+    @Volatile private var publishedCheck: Pair<Long, Boolean>? = null
+
+    /**
+     * Ma clé d'identité est-elle toujours celle publiée (keys/{moi}) ? Faux si le compte a été repris par
+     * un autre téléphone (« Remplacer la clé du compte ») : ce téléphone ne doit plus rien effacer.
+     * Hors ligne : vrai (comportement d'avant). Mis en cache 60 s.
+     */
+    private suspend fun stillPublished(): Boolean {
+        val now = System.currentTimeMillis()
+        publishedCheck?.let { (t, v) -> if (now - t < 60_000L) return v }
+        val mine = runCatching { crypto.publicBundle().identityKey }.getOrNull() ?: return true
+        val published = runCatching { withTimeout(ContactSteps.READ_MS) { transport.fetchIdentityKey(me()) } }.getOrNull() ?: return true
+        val same = MessageDigest.isEqual(mine, published)
+        if (!same) ContactSteps.log("appareil : clé du compte remplacée ailleurs")
+        publishedCheck = now to same
+        return same
     }
 
     private suspend fun sendControl(uid: String, kind: String): Result<Unit> = runCatching {
@@ -199,7 +300,7 @@ class Messenger(
             Ids.random(), kind, sentAt = System.currentTimeMillis(),
             handle = myHandle(), accessKey = b64.encodeToString(myAccessKey()),
         )
-        messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow().let { }
+        messages.sendContent(uid, ak, content, b64d.decode(c.ik), refreshSession = true).getOrThrow().let { }
     }
 
     // ================================================================== Réception
@@ -218,7 +319,11 @@ class Messenger(
 
     private suspend fun receive(item: InboxItem) {
         val opened = messages.open(item).getOrElse { e ->
-            if (e !is UnverifiableException) {
+            if (e is ForeignEnvelopeException) {
+                // Scellé pour une autre clé du compte (clé remplacée sur un autre téléphone) : pas pour nous.
+                vault.markProcessed(item.id)
+                if (stillPublished()) transport.deleteFromInbox(item.id)
+            } else if (e !is UnverifiableException) {
                 vault.markProcessed(item.id)
                 transport.deleteFromInbox(item.id)
             }
@@ -618,6 +723,10 @@ class Messenger(
         crypto.trustPeerIdentity(uid, published)
         vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false) }
         // Sortie de quarantaine : seuls les éléments signés par LA clé acceptée sont rejoués, dans l'ordre.
+        // Il nous avait redemandé avec cette nouvelle clé (réinstallation) : il attend notre acceptation.
+        if (vault.contact(uid)?.status == Contact.ACTIVE && vault.contact(uid)?.ak != null) {
+            sendControl(uid, SealedContent.ACCEPT).onFailure { ContactSteps.log("acceptation (nouvelle clé) : échec · ${ContactSteps.journalDetail(it)}") }
+        }
         val released = quarantine.release(uid, b64.encodeToString(published))
         inboxMutex.withLock {
             for (e in released) {

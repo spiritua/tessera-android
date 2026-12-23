@@ -81,6 +81,13 @@ data class SealedContent(
     }
 }
 
+/** Session Signal à refaire avant un envoi (sans dépendance Android, testée sur la JVM). */
+object SessionPlan {
+    /** Vrai si la clé de la session existante ([sessionIk], null = aucune) n'est pas la clé visée [peerIk]. */
+    fun mustRebuild(sessionIk: ByteArray?, peerIk: ByteArray): Boolean =
+        sessionIk != null && !MessageDigest.isEqual(sessionIk, peerIk)
+}
+
 /** La clé d'identité publiée par le contact ne correspond plus à celle épinglée : envoi bloqué. */
 class IdentityMismatchException : IllegalStateException(Tr.s(R.string.cle_securite_ce_contact_change))
 
@@ -88,7 +95,14 @@ class IdentityMismatchException : IllegalStateException(Tr.s(R.string.cle_securi
 class UnverifiableException(message: String) : IllegalStateException(message)
 
 /** Enveloppe rejetée (usurpation, contenu corrompu) : à supprimer. */
-class RejectedException(message: String) : IllegalStateException(message)
+open class RejectedException(message: String) : IllegalStateException(message)
+
+/**
+ * Enveloppe scellée pour une AUTRE clé d'identité que la mienne : soit un déchet, soit un élément destiné
+ * au téléphone qui a repris le compte (« Remplacer la clé du compte ») ou à l'appareil principal (si je
+ * suis un appareil lié). On ne la supprime du serveur que si ma clé est toujours celle publiée.
+ */
+class ForeignEnvelopeException(message: String) : RejectedException(message)
 
 /**
  * Appareils liés (implémenté par devices/DeviceManager) : clés d'identité des appareils 2 à 5 d'un
@@ -152,10 +166,24 @@ class MessageService(
         content: SealedContent,
         peerIk: ByteArray,
         sizes: IntArray = Schema.ENVELOPE_SIZES,
+        /** Demandes et messages de contrôle des contacts : refaire une session ouverte avec une autre clé. */
+        refreshSession: Boolean = false,
     ): ByteArray = withContext(Dispatchers.Default) {
-        if (!crypto.hasSession(toUid)) {
+        // Session ouverte avec une AUTRE clé que [peerIk] (le contact a remplacé la clé de son compte, ou
+        // une ancienne demande restée sans réponse) : chiffrer avec elle produirait un message illisible
+        // chez lui, scellé pour sa nouvelle clé (perdu sans erreur). On la refait sur le paquet publié,
+        // seulement s'il porte bien [peerIk].
+        val known = if (refreshSession) crypto.peerIdentity(toUid) else null
+        val stale = refreshSession && SessionPlan.mustRebuild(known, peerIk)
+        if (stale) {
+            // Lecture simple d'abord : ne consommer aucune prékey du contact si sa clé publiée n'est pas [peerIk].
+            val published = transport.fetchIdentityKey(toUid) ?: throw IllegalStateException(Tr.s(R.string.cles_contact_introuvables))
+            if (!MessageDigest.isEqual(published, peerIk)) throw IdentityMismatchException()
+        }
+        if (stale || !crypto.hasSession(toUid)) {
             val bundle = transport.fetchKeys(toUid) ?: throw IllegalStateException(Tr.s(R.string.cles_contact_introuvables))
             if (!MessageDigest.isEqual(bundle.identityKey, peerIk)) throw IdentityMismatchException()
+            if (stale) crypto.trustPeerIdentity(toUid, peerIk) // ancienne session effacée, clé épinglée
             crypto.startSession(toUid, bundle)
         }
         val plain = json.encodeToString(SealedContent.serializer(), content).toByteArray()
@@ -173,9 +201,9 @@ class MessageService(
     }
 
     /** Scelle et dépose dans la boîte du contact (clé d'accès [accessKey] exigée par les règles). */
-    suspend fun sendContent(toUid: String, accessKey: ByteArray, content: SealedContent, peerIk: ByteArray): Result<Sent> =
+    suspend fun sendContent(toUid: String, accessKey: ByteArray, content: SealedContent, peerIk: ByteArray, refreshSession: Boolean = false): Result<Sent> =
         runCatching {
-            val envelope = seal(toUid, content, peerIk)
+            val envelope = seal(toUid, content, peerIk, refreshSession = refreshSession)
             val retractSecret = Ids.secret32()
             val retractHash = sha256(retractSecret)
             val messageId = transport.send(toUid, accessKey, envelope, retractHash).getOrThrow()
@@ -235,7 +263,7 @@ class MessageService(
             val padded = try {
                 crypto.openSealed(item.envelope)
             } catch (e: Exception) {
-                throw RejectedException(Tr.s(R.string.enveloppe_illisible))
+                throw ForeignEnvelopeException(Tr.s(R.string.enveloppe_illisible))
             }
             val inner = try {
                 EnvelopeCodec.decode(EnvelopeCodec.unpadExact(padded))

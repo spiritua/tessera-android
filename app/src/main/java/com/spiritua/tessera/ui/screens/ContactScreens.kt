@@ -119,17 +119,28 @@ fun AddContactScreen(container: AppContainer, onBack: () -> Unit, onScan: () -> 
                 GlassCard(Modifier.fillMaxWidth()) {
                     TField(handle, { handle = InputRules.normalizeHandleTyping(it) }, stringResource(R.string.pseudo_exact), imeAction = ImeAction.Done, maxLength = InputRules.HANDLE_FIELD_MAX)
                     Spacer(Modifier.height(10.dp))
-                    JadeButton(if (busy) stringResource(R.string.envoi_scelle) else stringResource(R.string.envoyer_demande), Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3) {
+                    val failed = info?.second == false
+                    JadeButton(
+                        when {
+                            busy -> stringResource(R.string.envoi_scelle)
+                            failed -> stringResource(R.string.diag_reessayer)
+                            else -> stringResource(R.string.envoyer_demande)
+                        },
+                        Modifier.fillMaxWidth(), enabled = !busy && handle.removePrefix("@").length >= 3,
+                    ) {
                         busy = true
                         info = null
                         scope.launch {
-                            val r = container.messenger.requestByHandle(handle)
-                            info = r.fold(
-                                { h -> Tr.s(R.string.demande_scellee_envoyee_lien_ouvrira, h) to true },
-                                { e -> FirebaseErrors.safe(e, Tr.s(R.string.envoi_impossible)) to false },
-                            )
-                            if (r.isSuccess) handle = ""
-                            busy = false
+                            try {
+                                val r = container.messenger.requestByHandle(handle)
+                                info = r.fold(
+                                    { h -> Tr.s(R.string.demande_scellee_envoyee_lien_ouvrira, h) to true },
+                                    { e -> FirebaseErrors.safe(e, Tr.s(R.string.envoi_impossible)) to false },
+                                )
+                                if (r.isSuccess) handle = ""
+                            } finally {
+                                busy = false
+                            }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -352,14 +363,22 @@ fun ContactRequestCard(container: AppContainer, c: Contact) {
         error?.let { Spacer(Modifier.height(6.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            JadeButton(if (busy) "…" else stringResource(R.string.accepter), Modifier.weight(1f), enabled = !busy) {
+            // Après un échec : message clair et « Réessayer » ; l'acceptation a son propre délai (Messenger).
+            JadeButton(
+                if (busy) "…" else if (error != null) stringResource(R.string.diag_reessayer) else stringResource(R.string.accepter),
+                Modifier.weight(1f), enabled = !busy,
+            ) {
                 busy = true
+                error = null
                 scope.launch {
-                    container.messenger.acceptRequest(c.uid).onFailure { error = FirebaseErrors.safe(it, Tr.s(R.string.acceptation_impossible)) }
-                    busy = false
+                    try {
+                        container.messenger.acceptRequest(c.uid).onFailure { error = FirebaseErrors.safe(it, Tr.s(R.string.acceptation_impossible)) }
+                    } finally {
+                        busy = false
+                    }
                 }
             }
-            GhostButton(stringResource(R.string.refuser), Modifier.weight(1f)) { container.messenger.refuseRequest(c.uid) }
+            GhostButton(stringResource(R.string.refuser), Modifier.weight(1f)) { if (!busy) container.messenger.refuseRequest(c.uid) }
         }
     }
 }

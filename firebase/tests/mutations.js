@@ -208,6 +208,12 @@ const MUTATIONS = [
   ['formulaires : jeton FCM de format libre', "\n        && nouv().t.matches('^[A-Za-z0-9_:.-]+$')", ''],
   ['formulaires : profil créé avec un pseudo hors charte', "&& pseudoTexte(nouv().handle)\n        && nouv().age15 == true", '&& nouv().age15 == true'],
   ['formulaires : profil renommé hors charte', "&& changeSeulement(['handle'])\n        && pseudoTexte(nouv().handle)", "&& changeSeulement(['handle'])"],
+  // ===== demande de contact (acceptation) =====
+  ['contacts : demande d\'un compte sans boîte', "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))\n        && exists(/databases/$(database)/documents/mail/$(request.auth.uid))", "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))"],
+  ['contacts : demande d\'un compte sans clés', "&& exists(/databases/$(database)/documents/keys/$(request.auth.uid))\n        && exists(/databases/$(database)/documents/mail/$(request.auth.uid))", "&& exists(/databases/$(database)/documents/mail/$(request.auth.uid))"],
+  ['contacts : demande à soi-même', "allow create: if verifie() && idAlea(rid) && uid != moi()", "allow create: if verifie() && idAlea(rid)"],
+  ['contacts : demande sans unité', "&& unite('q:' + uid + '/' + rid);", ';'],
+  ['contacts : liste des demandes non bornée', "allow list: if estMoi(uid) && request.query.limit <= 50;", "allow list: if estMoi(uid);"],
 
 ];
 

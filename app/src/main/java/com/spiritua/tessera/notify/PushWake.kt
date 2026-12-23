@@ -52,7 +52,11 @@ object PushWake {
         var ringing = false
         if (container.sensitiveReadable) {
             runCatching { container.messenger.processInbox(items) }
-            runCatching { container.messenger.processRequests(transport.contactRequests().first()) }
+            // Les demandes sont scellées pour l'appareil principal : un appareil lié ne les traite pas
+            // (il ne peut pas les ouvrir et les effaçait avant que le principal les voie).
+            if (!container.devices.isLinked) {
+                runCatching { container.messenger.processRequests(transport.contactRequests().first()) }
+            }
             val call = container.calls.state.value
             ringing = call.phase == CallEngine.Phase.RINGING && call.incoming
         }
