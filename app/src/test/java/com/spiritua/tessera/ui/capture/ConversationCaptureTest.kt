@@ -1,0 +1,205 @@
+package com.spiritua.tessera.ui.capture
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.ui.components.Backdrop
+import com.spiritua.tessera.ui.components.Flight
+import com.spiritua.tessera.ui.components.LocalSkyMoment
+import com.spiritua.tessera.ui.components.LucioleFlightLayer
+import com.spiritua.tessera.ui.components.NavCapsule
+import com.spiritua.tessera.ui.screens.ComposerBar
+import com.spiritua.tessera.ui.screens.ConvRowUi
+import com.spiritua.tessera.ui.screens.ConversationHeader
+import com.spiritua.tessera.ui.screens.ConversationListView
+import com.spiritua.tessera.ui.screens.ConversationView
+import com.spiritua.tessera.ui.screens.MessageUi
+import com.spiritua.tessera.ui.screens.PreviewKind
+import com.spiritua.tessera.ui.screens.ProcheUi
+import com.spiritua.tessera.ui.screens.RetractOverlay
+import com.spiritua.tessera.ui.screens.SwarmUi
+import com.spiritua.tessera.ui.screens.b1Label
+import com.spiritua.tessera.ui.screens.dayLine
+import com.spiritua.tessera.ui.theme.LocalMotion
+import com.spiritua.tessera.ui.theme.TesseraTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.Calendar
+import kotlin.random.Random
+
+/**
+ * Captures « Nuit de Paris » B1 : liste des conversations (planche 06), conversation avec l'envoi en cours
+ * (planche 07, vol de la luciole figé à 640 ms) et retrait d'un message (planche 08). Données des maquettes,
+ * ciel figé à 23 h le 23 décembre. Images dans app/build/nuit-captures (artefact « Luciole-captures »).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30], qualifiers = "fr-w412dp-h915dp-xhdpi", application = Application::class)
+class ConversationCaptureTest {
+
+    @get:Rule val compose = createComposeRule()
+
+    private val out = File("build/nuit-captures").apply { mkdirs() }
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Tr.init(LocalContext.current)
+            CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
+                TesseraTheme { content() }
+            }
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.mainClock.advanceTimeBy(200)
+        compose.onRoot().captureRoboImage(File(out, "$name.png").path)
+    }
+
+    private fun at(h: Int, m: Int, s: Int = 0): Long = Calendar.getInstance().apply {
+        set(2026, Calendar.DECEMBER, 23, h, m, s); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun cipher(seed: Int, n: Int) = Random(seed).nextBytes(n)
+
+    @Test fun n06_conversations() = shot("b1-06-conversations") {
+        Backdrop {
+            ConversationListView(
+                greeting = "Bonsoir, Camille",
+                dateLine = "Mardi 23 décembre · lune croissante",
+                meInitial = "C",
+                query = "", onQuery = {},
+                proches = listOf(
+                    ProcheUi("lea", "Léa", Color(0xFF5A7356), true),
+                    ProcheUi("maman", "Maman", Color(0xFF7A5A50), false),
+                    ProcheUi("ines", "Inès", Color(0xFF465A80), false),
+                    ProcheUi("hugo", "Hugo", Color(0xFF6E567A), false),
+                ),
+                showAdd = true, onAdd = {}, onProche = {},
+                rows = listOf(
+                    ConvRowUi("lea", "Léa Martin", Color(0xFF5A7356), "Nouveau message scellé", PreviewKind.Scelle, "22:41", true),
+                    ConvRowUi("bat", "Les Batignolles", Color(0xFF6E567A), "Hugo a réagi à votre photo", PreviewKind.Simple, "21:58", false),
+                    ConvRowUi("maman", "Maman", Color(0xFF7A5A50), "Vocal scellé · 0:42", PreviewKind.Vocal, "20:15", false),
+                    ConvRowUi("ines", "Inès Benali", Color(0xFF465A80), "Vous : message scellé · lu", PreviewKind.Simple, "Hier", false),
+                    ConvRowUi("theo", "Théo Garnier", Color(0xFF4E6070), "Message retiré", PreviewKind.Retire, "Hier", false),
+                ),
+                onRow = {}, onProfile = {},
+                endLine = "C'est tout pour ce soir. Chaque message s'efface après 24 h.",
+                swarm = SwarmUi("Léa", 5),
+            )
+            NavCapsule(current = "coffre", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    @Composable
+    private fun header(title: String = "Léa Martin") = ConversationHeader(
+        title = title, color = Color(0xFF5A7356), sealed = true, alert = null, hint = null,
+        onBack = {}, onContact = {}, onCall = {}, onChallenge = null,
+    )
+
+    @Composable
+    private fun composer() = ComposerBar(
+        draft = "", onDraft = {}, placeholder = "Message scellé…", onAttach = {}, onEmoji = {},
+        ready = false, onSend = {}, micEnabled = true, onMic = {}, modeLabel = ReadMode.MURMURE.b1Label, onMode = {},
+    )
+
+    @Test fun n07_conversation_envoi() {
+        val now = at(22, 46, 10)
+        val messages = listOf(
+            MessageUi("m1", false, Kind.TEXT, ReadMode.MURMURE, at(22, 38), cipher = cipher(1, 120), canOpen = true),
+            MessageUi("m2", false, Kind.TEXT, ReadMode.MURMURE, at(22, 41), opened = true, cipher = cipher(2, 90), canOpen = true),
+            MessageUi("m3", true, Kind.TEXT, ReadMode.MURMURE, at(22, 43), openedByPeer = true, cipher = cipher(3, 70)),
+            MessageUi("m4", true, Kind.IMAGE, ReadMode.ECLAIR, at(22, 40), cipher = cipher(4, 400)),
+            MessageUi("m5", false, Kind.VOICE, ReadMode.MURMURE, at(22, 45), cipher = cipher(5, 600), size = 18 * 32_000L, canOpen = true),
+            MessageUi("m6", true, Kind.TEXT, ReadMode.MURMURE, at(22, 46), cipher = cipher(6, 60)),
+        )
+        shot("b1-07-conversation-envoi") {
+            val bounds = remember { mutableStateMapOf<String, Rect>() }
+            val density = LocalDensity.current.density
+            Backdrop {
+                ConversationView(
+                    header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
+                    readVisible = true, sealingId = "m6", listState = rememberLazyListState(),
+                    onOpen = {}, onSentTap = {}, onBubbleBounds = { id, r -> bounds[id] = r }, blurred = false,
+                ) { composer() }
+                val b = bounds["m6"]
+                LucioleFlightLayer(
+                    b?.let { Flight(1L, Offset(it.left + 30f * density, it.top), golden = false) },
+                    onDone = {}, frameMs = 640f, modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+
+    /** Même instant, luciole dorée (rare : au plus une par jour). */
+    @Test fun n07b_luciole_doree() {
+        val now = at(22, 46, 10)
+        val messages = listOf(
+            MessageUi("m5", false, Kind.VOICE, ReadMode.MURMURE, at(22, 45), cipher = cipher(5, 600), size = 18 * 32_000L, canOpen = true),
+            MessageUi("m6", true, Kind.TEXT, ReadMode.MURMURE, at(22, 46), cipher = cipher(6, 60)),
+        )
+        shot("b1-07b-luciole-doree") {
+            val bounds = remember { mutableStateMapOf<String, Rect>() }
+            val density = LocalDensity.current.density
+            Backdrop {
+                ConversationView(
+                    header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
+                    readVisible = true, sealingId = "m6", listState = rememberLazyListState(),
+                    onOpen = {}, onSentTap = {}, onBubbleBounds = { id, r -> bounds[id] = r }, blurred = false,
+                ) { composer() }
+                LucioleFlightLayer(
+                    bounds["m6"]?.let { Flight(2L, Offset(it.left + 30f * density, it.top), golden = true) },
+                    onDone = {}, frameMs = 760f, modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+
+    @Test fun n08_retrait() {
+        val sent = at(22, 47)
+        val now = sent + 108_000L // 3:12 restantes
+        val messages = listOf(
+            MessageUi("r1", false, Kind.TEXT, ReadMode.MURMURE, at(22, 41), opened = true, cipher = cipher(11, 90), canOpen = true),
+            MessageUi("r2", true, Kind.TEXT, ReadMode.MURMURE, at(22, 43), openedByPeer = true, cipher = cipher(12, 70)),
+            MessageUi("r3", false, Kind.TEXT, ReadMode.MURMURE, at(22, 45), cipher = cipher(13, 80), canOpen = true),
+            MessageUi("r4", true, Kind.TEXT, ReadMode.MURMURE, sent, cipher = cipher(14, 110)),
+        )
+        shot("b1-08-retrait") {
+            val bounds = remember { mutableStateMapOf<String, Rect>() }
+            Box(Modifier.fillMaxSize()) {
+                Backdrop {
+                    ConversationView(
+                        header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
+                        readVisible = true, sealingId = null, listState = rememberLazyListState(),
+                        onOpen = {}, onSentTap = {}, onBubbleBounds = { id, r -> bounds[id] = r }, blurred = true,
+                    ) { composer() }
+                    RetractOverlay(
+                        message = messages.last(), bounds = bounds["r4"], now = now, peerName = "Léa",
+                        onReply = {}, onReact = {}, onRetract = {}, onKeep = {},
+                    )
+                }
+            }
+        }
+    }
+}

@@ -55,6 +55,14 @@ import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
+import androidx.compose.ui.platform.LocalContext
+import com.spiritua.tessera.data.ChatMessage
+import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.ui.components.Essaim
+import com.spiritua.tessera.ui.components.SkyMath
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,103 +77,144 @@ fun TabColumn(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-// ============================================================ 1 · Coffre (accueil)
+// ============================================================ 1 · Conversations (accueil, Nuit de Paris planche 06)
 
 @Composable
 fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: () -> Unit, onSettings: () -> Unit, onCircle: () -> Unit, onMosaic: () -> Unit, onAddContact: () -> Unit = {}) {
     val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
     val contacts by container.vault.contacts.collectAsStateWithLifecycle()
+    val messages by container.vault.messages.collectAsStateWithLifecycle()
     val incoming = contacts.filter { it.status == Contact.RECEIVED && !it.blocked }
     val requests by container.vault.requests.collectAsStateWithLifecycle()
     val account by container.account.state.collectAsStateWithLifecycle()
-    TabColumn {
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("COFFRE", style = TType.Caps)
-                Text("Luciole", style = TType.Display)
-            }
-            Pill(stringResource(R.string.shield_score, 92), TColors.Gold)
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.size(40.dp).clip(CircleShape).background(TColors.Card).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
-                TIcon(TIcons.Gear, tint = TColors.Text2, size = 20.dp)
-            }
-        }
-        if (!container.transport.isRemote) {
-            Spacer(Modifier.height(8.dp)); Pill(stringResource(R.string.mode_demo_hors_ligne_donnees), TColors.Gold)
-        }
-        Spacer(Modifier.height(16.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
-            Box {
-                Rosette(Modifier.size(150.dp).align(Alignment.CenterEnd), alpha = 0.14f)
-                Column {
-                    Text(stringResource(R.string.coffre_2), style = TType.Title)
-                    val sealed = links.sumOf { it.badge }
-                    Text(pluralStringResource(R.plurals.sealed_waiting, sealed, sealed), style = TType.Body)
-                    Spacer(Modifier.height(12.dp))
-                    Text(if (account.handle.isNotBlank()) "@${account.handle}" else "", style = TType.Small.copy(color = TColors.Jade))
-                }
-            }
-        }
-        if (incoming.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.demandes_contact))
-            incoming.forEach { ContactRequestCard(container, it) }
-        }
-        if (!remote) {
-        Spacer(Modifier.height(12.dp))
-        GlassCard(Modifier.fillMaxWidth(), onClick = onMosaic) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MosaicMini(Modifier.size(84.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.mosaique_avec_lea), style = TType.Heading)
-                    Text(stringResource(R.string.n68_posee), style = TType.Body)
-                    Text(stringResource(R.string.n4_pieces_aujourd_hui), style = TType.Small.copy(color = TColors.Gold))
-                }
-                TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
-            }
-        }
-        }
-        SectionTitle(stringResource(R.string.liens))
-        val visible = links.filterNot { it.blocked }
-        if (remote && visible.isEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.aucun_lien_pour_instant), style = TType.Heading)
-                Text(stringResource(R.string.ajoute_quelqu_face_face_qr), style = TType.Body)
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        visible.forEach { LinkRow(it, remote) { onLink(it.id) }; Spacer(Modifier.height(10.dp)) }
-        if (remote) {
-            JadeButton(stringResource(R.string.ajouter_lien), Modifier.fillMaxWidth(), onClick = onAddContact)
-            Spacer(Modifier.height(10.dp))
-            CirclesHomeCards(container, onCircle = onCircle, onRequests = onRequests)
-        }
-        if (!remote) {
-        GlassCard(Modifier.fillMaxWidth(), onClick = onCircle) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TIcon(TIcons.Users, tint = TColors.Lilac)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.cercle_5), style = TType.Label)
-                    Text(stringResource(R.string.coffre_sami_2_cles_sur), style = TType.Small)
-                }
-                TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
-            }
-        }
-        }
-        if (requests.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            GlassCard(Modifier.fillMaxWidth(), onClick = onRequests) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TIcon(TIcons.Requests, tint = TColors.Gold)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.demande_partager_photos, requests.first().from), style = TType.Label, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.voir), style = TType.Label.copy(color = TColors.Jade))
-                }
-            }
-        }
+    val context = LocalContext.current
+    remember { Essaim.init(context) }
+    var query by remember { mutableStateOf("") }
+    val now = System.currentTimeMillis()
+    val visible = links.filterNot { it.blocked }
+    val rows = visible.filter { matchesQuery(it.name, query) }.map { l -> convRow(l, messages.lastOrNull { it.linkId == l.id }, remote) }
+    val swarm = Essaim.latestToday(now)?.let { latest ->
+        visible.firstOrNull { Essaim.keyOf(it.id) == latest.key }?.let { SwarmUi(it.name, latest.count) }
     }
+    val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).let { it >= 18 || it < 5 }
+    ConversationListView(
+        greeting = b1Greeting(account.handle, evening),
+        dateLine = b1DateLine(now),
+        meInitial = account.handle.ifBlank { "L" },
+        query = query,
+        onQuery = { query = it },
+        proches = visible.take(5).map { ProcheUi(it.id, it.name, Color(it.color), it.badge > 0) },
+        showAdd = remote,
+        onAdd = onAddContact,
+        onProche = onLink,
+        rows = rows,
+        onRow = onLink,
+        onProfile = onSettings,
+        endLine = stringResource(if (evening) R.string.b1_c_est_tout_soir else R.string.b1_c_est_tout_jour),
+        swarm = swarm,
+        top = {
+            if (!remote) { Spacer(Modifier.height(8.dp)); Pill(stringResource(R.string.mode_demo_hors_ligne_donnees), TColors.Gold) }
+            if (incoming.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.demandes_contact))
+                incoming.forEach { ContactRequestCard(container, it) }
+            }
+        },
+        empty = {
+            if (query.isNotBlank()) {
+                Text(stringResource(R.string.b1_aucun_resultat, query), style = TType.T13, modifier = Modifier.padding(horizontal = 8.dp, vertical = 13.dp))
+            } else if (remote) {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.aucun_lien_pour_instant), style = TType.Heading)
+                    Text(stringResource(R.string.ajoute_quelqu_face_face_qr), style = TType.Body)
+                    Spacer(Modifier.height(13.dp))
+                    JadeButton(stringResource(R.string.ajouter_lien), Modifier.fillMaxWidth(), onClick = onAddContact)
+                }
+            }
+        },
+        bottom = {
+            if (remote) {
+                Spacer(Modifier.height(13.dp))
+                CirclesHomeCards(container, onCircle = onCircle, onRequests = onRequests)
+            } else {
+                Spacer(Modifier.height(13.dp))
+                GlassCard(Modifier.fillMaxWidth(), onClick = onMosaic) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MosaicMini(Modifier.size(64.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.mosaique_avec_lea), style = TType.Heading)
+                            Text(stringResource(R.string.n68_posee), style = TType.Body)
+                        }
+                        TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
+                    }
+                }
+                Spacer(Modifier.height(13.dp))
+                GlassCard(Modifier.fillMaxWidth(), onClick = onCircle) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TIcon(TIcons.Users, tint = TColors.Lilac)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.cercle_5), style = TType.Label)
+                            Text(stringResource(R.string.coffre_sami_2_cles_sur), style = TType.Small)
+                        }
+                        TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
+                    }
+                }
+            }
+            if (requests.isNotEmpty()) {
+                Spacer(Modifier.height(13.dp))
+                GlassCard(Modifier.fillMaxWidth(), onClick = onRequests) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TIcon(TIcons.Requests, tint = TColors.Gold)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.demande_partager_photos, requests.first().from), style = TType.Label, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.voir), style = TType.Label.copy(color = TColors.Jade))
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** « Bonsoir, Camille » (pseudo du compte). */
+@Composable
+fun b1Greeting(name: String, evening: Boolean): String =
+    if (name.isBlank()) stringResource(if (evening) R.string.b1_salut_soir_seul else R.string.b1_salut_jour_seul)
+    else stringResource(if (evening) R.string.b1_salut_soir else R.string.b1_salut_jour, name.replaceFirstChar { it.titlecase(Locale.getDefault()) })
+
+/** « Mardi 23 décembre · lune croissante » : la Lune comme lumière du décor, jamais comme signe. */
+@Composable
+fun b1DateLine(now: Long): String {
+    val day = SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(now)).replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    val age = SkyMath.moonAge(now)
+    val ill = SkyMath.illumination(age)
+    val moon = stringResource(
+        when {
+            ill > 0.97f -> R.string.b1_pleine_lune
+            ill < 0.03f -> R.string.b1_nouvelle_lune
+            SkyMath.waxing(age) -> R.string.b1_lune_croissante
+            else -> R.string.b1_lune_decroissante
+        },
+    )
+    return stringResource(R.string.b1_date_lune, day, moon)
+}
+
+/** Ligne de la liste : aperçu sans contenu (scellé, vocal, retiré), heure, lueur si non lu. */
+@Composable
+private fun convRow(l: Link, last: ChatMessage?, remote: Boolean): ConvRowUi {
+    val (preview, kind) = when {
+        l.badge > 0 -> stringResource(R.string.b1_nouveau_scelle) to PreviewKind.Scelle
+        last == null -> l.state to PreviewKind.Simple
+        last.retracted -> stringResource(R.string.message_retire) to PreviewKind.Retire
+        last.fromMe -> stringResource(if (last.openedByPeer) R.string.b1_vous_scelle_lu else R.string.b1_vous_scelle) to PreviewKind.Simple
+        last.kind == Kind.VOICE -> stringResource(R.string.b1_vocal_scelle) to PreviewKind.Vocal
+        last.kind == Kind.IMAGE || last.kind == Kind.VIDEO -> stringResource(R.string.b1_photo_scellee) to PreviewKind.Simple
+        last.kind == Kind.FILE -> stringResource(R.string.b1_fichier_scelle) to PreviewKind.Simple
+        else -> l.state to PreviewKind.Simple
+    }
+    val time = l.time.ifBlank { last?.let { b1hhmm(it.sentAt) } ?: "" }
+    return ConvRowUi(l.id, if (remote) "@${l.name}" else l.name, Color(l.color), preview, kind, time, l.badge > 0, l.muted, l.keyChanged)
 }
 
 @Composable

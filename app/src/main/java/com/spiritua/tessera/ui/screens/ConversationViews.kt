@@ -1,0 +1,958 @@
+package com.spiritua.tessera.ui.screens
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.spiritua.tessera.R
+import com.spiritua.tessera.data.ChatMessage
+import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.data.Retract
+import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.domain.RetractionRule
+import com.spiritua.tessera.media.MediaPrep
+import com.spiritua.tessera.puzzle.NoiseFactory
+import com.spiritua.tessera.security.InputRules
+import com.spiritua.tessera.ui.components.Avatar
+import com.spiritua.tessera.ui.components.DangerButton
+import com.spiritua.tessera.ui.components.GlassCard
+import com.spiritua.tessera.ui.components.LinkButton
+import com.spiritua.tessera.ui.components.LuciolePoint
+import com.spiritua.tessera.ui.components.RoundIconButton
+import com.spiritua.tessera.ui.components.Sceau
+import com.spiritua.tessera.ui.components.Separateur
+import com.spiritua.tessera.ui.components.TIcon
+import com.spiritua.tessera.ui.components.TIcons
+import com.spiritua.tessera.ui.components.parseSvgPath
+import com.spiritua.tessera.ui.theme.InterFamily
+import com.spiritua.tessera.ui.theme.SerifFamily
+import com.spiritua.tessera.ui.theme.TColors
+import com.spiritua.tessera.ui.theme.TType
+import com.spiritua.tessera.ui.theme.motionAllowed
+import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.ceil
+
+// =====================================================================================================
+// « Nuit de Paris » B1 : liste des conversations (planche 06), conversation (07) et retrait d'un message (08).
+// Vues sans état (captures JVM) ; la logique reste dans ConversationScreen et HomeScreen.
+// =====================================================================================================
+
+internal fun b1hhmm(t: Long): String = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(t))
+
+private val MetaStyle = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, color = TColors.Texte3)
+private val BulleTexte = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp)
+
+/** Icônes propres à ces écrans (traits de la planche). */
+private object B1Icons {
+    const val Reply = "M10 7 4 12l6 5M4 12h10a6 6 0 0 1 6 6"
+    const val Mic = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3"
+    const val Phone = "M6.5 3.8 9 4.4l1.2 3.9-1.8 1.6a12 12 0 0 0 5.7 5.7l1.6-1.8 3.9 1.2.6 2.5c-.3 1.4-1.6 2.5-3 2.5C10.3 20 4 13.7 4 6.8c0-1.4 1.1-2.7 2.5-3z"
+    const val Video = "M6 6.5h6.5a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3zM15.5 10.5l5-3v9l-5-3"
+    const val Search = "M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM16 16l4 4"
+}
+
+/** Pièce de puzzle de la planche (tuile de 14) : le motif des contenus scellés. */
+private val PIECE by lazy { parseSvgPath("M0 0h5a2 2 0 1 1 4 0h5v5a2 2 0 1 0 0 4v5H9a2 2 0 1 0-4 0H0V9a2 2 0 1 1 0-4Z") }
+
+/** Fond « brouillé en puzzle » : pièces de 14 dp dont l'éclat vient du CHIFFRÉ (jamais du clair). */
+private fun Modifier.puzzleSeal(cipher: ByteArray, base: Brush, baseAlpha: Float = 0.5f): Modifier = drawBehind {
+    drawRect(base, alpha = baseAlpha)
+    val cell = 14.dp.toPx()
+    val k = cell / 14f
+    val cols = ceil(size.width / cell).toInt()
+    val rows = ceil(size.height / cell).toInt()
+    val stroke = Stroke(0.7f)
+    var i = 0
+    for (r in 0 until rows) for (c in 0 until cols) {
+        val b = if (cipher.isEmpty()) 128 else cipher[(i * 7 + 3) % cipher.size].toInt() and 0xFF
+        i++
+        translate(c * cell, r * cell) {
+            if (b > 170) drawRect(TColors.Ivoire.copy(alpha = 0.035f * (b - 170) / 85f), size = androidx.compose.ui.geometry.Size(cell, cell))
+            scale(k, pivot = Offset.Zero) { drawPath(PIECE, TColors.Ivoire.copy(alpha = 0.15f + 0.12f * b / 255f), style = stroke) }
+        }
+    }
+}
+
+private val BrouilleLui = Brush.horizontalGradient(listOf(Color(0xFF2A3550), Color(0xFF3B3A4E), Color(0xFF273248)))
+private val BrouilleMoi = Brush.horizontalGradient(listOf(Color(0xFF4A4436), Color(0xFF5A4E3A), Color(0xFF3E3A33)))
+private val BrouillePhoto = Brush.linearGradient(0f to Color(0xFF3B4560), 0.6f to Color(0xFF6A5A4A), 1f to Color(0xFF2B3248))
+
+// ------------------------------------------------------------------------------------------------- Modèles d'affichage
+
+/** Message tel qu'affiché (aucun clair : seul le chiffré sert aux motifs). */
+class MessageUi(
+    val id: String,
+    val fromMe: Boolean,
+    val kind: Kind,
+    val mode: ReadMode,
+    val sentAt: Long,
+    val opened: Boolean = false,
+    val openedByPeer: Boolean = false,
+    val retracted: Boolean = false,
+    val retractState: Int = Retract.NONE,
+    val cipher: ByteArray = ByteArray(0),
+    val size: Long = 0L,
+    val canOpen: Boolean = false,
+)
+
+fun ChatMessage.toUi(): MessageUi = MessageUi(
+    id, fromMe, kind, mode, sentAt, opened, openedByPeer, retracted, retractState,
+    cipher = media?.ciphertext ?: ByteArray(0), size = size,
+    canOpen = !fromMe && !retracted && media != null && !(opened && mode.singleView),
+)
+
+/** Ce que montre l'aperçu d'une conversation. */
+enum class PreviewKind { Scelle, Vocal, Retire, Simple }
+
+class ConvRowUi(
+    val id: String,
+    val name: String,
+    val color: Color,
+    val preview: String,
+    val kind: PreviewKind,
+    val time: String,
+    val unread: Boolean,
+    val muted: Boolean = false,
+    val alert: Boolean = false,
+)
+
+class ProcheUi(val id: String, val name: String, val color: Color, val unread: Boolean)
+
+class SwarmUi(val name: String, val count: Int)
+
+/** Recherche insensible à la casse et aux accents. */
+fun matchesQuery(name: String, query: String): Boolean {
+    if (query.isBlank()) return true
+    fun norm(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(Locale.ROOT)
+    return norm(name).contains(norm(query.trim()))
+}
+
+// ------------------------------------------------------------------------------------------------- Liste (planche 06)
+
+@Composable
+fun ConversationListView(
+    greeting: String,
+    dateLine: String,
+    meInitial: String,
+    query: String,
+    onQuery: (String) -> Unit,
+    proches: List<ProcheUi>,
+    showAdd: Boolean,
+    onAdd: () -> Unit,
+    onProche: (String) -> Unit,
+    rows: List<ConvRowUi>,
+    onRow: (String) -> Unit,
+    onProfile: () -> Unit,
+    endLine: String,
+    swarm: SwarmUi?,
+    modifier: Modifier = Modifier,
+    top: (@Composable ColumnScope.() -> Unit)? = null,
+    empty: (@Composable ColumnScope.() -> Unit)? = null,
+    bottom: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize().then(modifier).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 13.dp).padding(bottom = 120.dp)) {
+        // En-tête : salutation, date et Lune, profil (à gauche de la Lune du ciel)
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 21.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(greeting, style = TType.T33, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text(dateLine, style = TType.T13)
+            }
+            val profil = stringResource(R.string.b1_profil)
+            Box(Modifier.padding(end = 34.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onProfile).semantics { contentDescription = profil }) {
+                Avatar(meInitial, Color(0xFF5B4E80), size = 48.dp)
+            }
+        }
+        top?.let { t -> Column(Modifier.padding(horizontal = 8.dp)) { t(this) } }
+        SearchField(query, onQuery, Modifier.padding(start = 8.dp, end = 8.dp, top = 21.dp))
+        // Proches
+        if (proches.isNotEmpty() || showAdd) {
+            Row(Modifier.fillMaxWidth().padding(start = 13.dp, end = 13.dp, top = 21.dp, bottom = 13.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                proches.take(if (showAdd) 4 else 5).forEach { p -> ProcheItem(p.name, onClick = { onProche(p.id) }) { ProcheAvatar(p) } }
+                if (showAdd) ProcheItem(stringResource(R.string.b1_ajouter), onClick = onAdd) { AddCircle() }
+            }
+        }
+        if (rows.isEmpty()) {
+            empty?.invoke(this)
+        } else {
+            GlassCard(Modifier.fillMaxWidth(), padding = 0.dp) {
+                Column(Modifier.padding(vertical = 5.dp)) {
+                    rows.forEachIndexed { i, r ->
+                        if (i > 0) Separateur()
+                        ConvRow(r) { onRow(r.id) }
+                    }
+                }
+            }
+        }
+        bottom?.invoke(this)
+        Text(endLine, style = TType.T13.copy(color = TColors.Texte3), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 13.dp, start = 8.dp, end = 8.dp))
+        if (swarm != null && swarm.count > 0) SwarmCard(swarm, Modifier.padding(start = 8.dp, end = 8.dp, top = 21.dp))
+    }
+}
+
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(24.dp)
+    val label = stringResource(R.string.b1_chercher)
+    BasicTextField(
+        value = value,
+        onValueChange = { onChange(InputRules.cleanTyping(it, 64, multiline = false)) },
+        singleLine = true,
+        textStyle = TType.T16.copy(color = TColors.Texte),
+        cursorBrush = SolidColor(TColors.Lueur),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
+        decorationBox = { inner ->
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).clip(shape).background(Color(0x99101728)).border(1.dp, TColors.FiletChamp, shape).padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                TIcon(B1Icons.Search, tint = TColors.Texte3, size = 18.dp, stroke = 1.7f)
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) Text(label, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    inner()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ProcheItem(label: String, onClick: () -> Unit, avatar: @Composable () -> Unit) {
+    Column(
+        Modifier.width(55.dp).clip(RoundedCornerShape(13.dp)).clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        avatar()
+        Text(label, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 14.sp, color = TColors.Texte2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ProcheAvatar(p: ProcheUi) {
+    Box(Modifier.size(55.dp)) {
+        Avatar(p.name, p.color, size = 55.dp)
+        if (p.unread) LuciolePoint(Modifier.align(Alignment.BottomEnd).offset(x = (-1).dp, y = (-1).dp), size = 7.dp)
+    }
+}
+
+@Composable
+private fun AddCircle() {
+    Box(
+        Modifier.size(55.dp).drawBehind {
+            drawCircle(TColors.Lueur.copy(alpha = 0.45f), size.minDimension / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
+        },
+        contentAlignment = Alignment.Center,
+    ) { TIcon(TIcons.Plus, tint = TColors.Lueur, size = 20.dp, stroke = 1.6f) }
+}
+
+@Composable
+private fun ConvRow(r: ConvRowUi, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        Avatar(r.name, r.color, size = 48.dp)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(r.name, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp, color = TColors.Texte), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (r.alert) { Spacer(Modifier.width(6.dp)); TIcon(TIcons.Alert, tint = TColors.Or, size = 14.dp) }
+                if (r.muted) { Spacer(Modifier.width(6.dp)); TIcon(TIcons.BellOff, tint = TColors.Texte3, size = 13.dp) }
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                val base = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = TColors.Texte3)
+                when (r.kind) {
+                    PreviewKind.Scelle -> TIcon(TIcons.Lock2, tint = TColors.Or, size = 13.dp, stroke = 1.8f)
+                    PreviewKind.Vocal -> TIcon(B1Icons.Mic, tint = TColors.Texte3, size = 14.dp, stroke = 1.8f)
+                    else -> Unit
+                }
+                Text(
+                    r.preview,
+                    style = when (r.kind) {
+                        PreviewKind.Scelle -> base.copy(color = TColors.LueurClaire)
+                        PreviewKind.Retire -> base.copy(fontStyle = FontStyle.Italic)
+                        else -> base
+                    },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (r.unread) {
+            val nonLu = stringResource(R.string.b1_non_lu)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(r.time, style = MetaStyle)
+                // Un non-lu est une lueur, jamais un chiffre.
+                Box(Modifier.size(13.dp).semantics { contentDescription = nonLu }, contentAlignment = Alignment.Center) { LuciolePoint(size = 6.dp, breathe = true) }
+            }
+        } else {
+            Text(r.time, style = MetaStyle, modifier = Modifier.align(Alignment.Top).padding(top = 13.dp))
+        }
+    }
+}
+
+/** « Une luciole de plus avec Léa » : l'essaim d'un proche (il grandit, il ne s'éteint jamais, ne se compare pas). */
+@Composable
+private fun SwarmCard(s: SwarmUi, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(21.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape)
+            .background(Brush.radialGradient(listOf(TColors.Or.copy(alpha = 0.10f), TColors.Or.copy(alpha = 0f)), center = Offset(0f, 110f), radius = 520f))
+            .border(1.dp, TColors.Or.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        SwarmGlyph(s.count, Modifier.width(68.dp).height(46.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.b1_essaim_titre, s.name), style = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 22.sp, color = TColors.Ivoire))
+            Text(pluralStringResource(R.plurals.b1_essaim_compte, s.count, s.count), style = TType.T13.copy(color = TColors.Texte2))
+        }
+    }
+}
+
+private val SWARM_PATH by lazy { parseSvgPath("M6 32C14 28 15 20 22 19s10 8 17 6 6-13 13-14 9 6 11 8") }
+private val SWARM_DOTS = arrayOf(floatArrayOf(6f, 32f, 5f, 1.4f), floatArrayOf(22f, 19f, 6f, 1.6f), floatArrayOf(39f, 25f, 5f, 1.3f), floatArrayOf(52f, 11f, 6f, 1.6f), floatArrayOf(62f, 20f, 9f, 2.4f))
+
+@Composable
+private fun SwarmGlyph(count: Int, modifier: Modifier) {
+    Canvas(modifier) {
+        val k = size.width / 68f
+        scale(k, pivot = Offset.Zero) {
+            drawPath(SWARM_PATH, TColors.Lueur.copy(alpha = 0.25f), style = Stroke(0.8f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f))))
+            val n = count.coerceIn(1, SWARM_DOTS.size)
+            // La plus récente (la plus grosse) est toujours dessinée en dernier, au bout du chemin.
+            val dots = SWARM_DOTS.copyOfRange(0, n - 1) + SWARM_DOTS.last()
+            for (d in dots) {
+                val c = Offset(d[0], d[1])
+                drawCircle(Brush.radialGradient(listOf(TColors.Halo.copy(alpha = 0.55f), TColors.HaloVert.copy(alpha = 0f)), c, d[2]), d[2], c)
+                drawCircle(TColors.Coeur, d[3], c)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- Conversation (planche 07)
+
+@Composable
+fun ConversationHeader(
+    title: String,
+    color: Color,
+    sealed: Boolean,
+    alert: String?,
+    hint: String?,
+    onBack: () -> Unit,
+    onContact: () -> Unit,
+    onCall: (Boolean) -> Unit,
+    onChallenge: (() -> Unit)?,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color(0xF2080C18), 0.7f to Color(0xB3080C18), 1f to Color(0x00080C18)))
+            .statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RoundIconButton(TIcons.Back, stringResource(R.string.retour), onClick = onBack)
+        val fiche = stringResource(R.string.b1_fiche)
+        Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(21.dp)).clickable(role = Role.Button, onClick = onContact).semantics { contentDescription = fiche },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Avatar(title.removePrefix("@"), color, size = 42.dp)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp, color = TColors.Texte), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                if (alert != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        TIcon(TIcons.Alert, tint = TColors.Or, size = 13.dp, stroke = 1.8f)
+                        Text(alert, style = MetaStyle.copy(color = TColors.Or), maxLines = 1)
+                    }
+                } else if (sealed) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Sceau(stringResource(R.string.b1_scelle_bout))
+                        if (hint != null) Text(hint, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        RoundIconButton(B1Icons.Phone, stringResource(R.string.b1_appel_audio), tint = TColors.Or2, iconSize = 22.dp) { onCall(false) }
+        RoundIconButton(B1Icons.Video, stringResource(R.string.b1_appel_video), tint = TColors.Or2, iconSize = 22.dp) { onCall(true) }
+        if (onChallenge != null) RoundIconButton(TIcons.Piece, stringResource(R.string.b1_defi), tint = TColors.Or2, iconSize = 21.dp, onClick = onChallenge)
+    }
+}
+
+/** Ligne du jour : « Ce soir · tout s'efface demain à 22:41 » (heure du dernier effacement). */
+@Composable
+fun dayLine(messages: List<MessageUi>, now: Long): String {
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    val label = if (cal.get(java.util.Calendar.HOUR_OF_DAY) >= 18) stringResource(R.string.b1_ce_soir) else stringResource(R.string.today)
+    val last = messages.maxOfOrNull { it.sentAt } ?: return stringResource(R.string.b1_efface_24h)
+    val end = last + com.spiritua.tessera.domain.Expiry.LIFETIME_MS
+    val endCal = java.util.Calendar.getInstance().apply { timeInMillis = end }
+    val tomorrow = endCal.get(java.util.Calendar.DAY_OF_YEAR) != cal.get(java.util.Calendar.DAY_OF_YEAR)
+    return stringResource(if (tomorrow) R.string.b1_efface_demain else R.string.b1_efface_aujourdhui, label, b1hhmm(end))
+}
+
+@Composable
+fun ConversationView(
+    header: @Composable () -> Unit,
+    banner: (@Composable ColumnScope.() -> Unit)?,
+    dayLine: String,
+    messages: List<MessageUi>,
+    now: Long,
+    readVisible: Boolean,
+    sealingId: String?,
+    listState: LazyListState,
+    onOpen: (String) -> Unit,
+    onSentTap: (String) -> Unit,
+    onBubbleBounds: (String, Rect) -> Unit,
+    blurred: Boolean,
+    bottom: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
+        header()
+        banner?.let { b -> Column(Modifier.padding(horizontal = 13.dp)) { b(this) } }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "jour") {
+                Text(
+                    dayLine,
+                    style = TType.T11.copy(letterSpacing = 0.06.em, fontWeight = FontWeight.Medium),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+                )
+            }
+            items(messages, key = { it.id }) { m ->
+                MessageItem(m, now, readVisible, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) })
+            }
+        }
+        bottom()
+    }
+}
+
+private fun bulleShape(moi: Boolean) =
+    if (moi) RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp, bottomEnd = 8.dp, bottomStart = 21.dp)
+    else RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp, bottomEnd = 21.dp, bottomStart = 8.dp)
+
+/**
+ * Bulle de verre fumé (reçue) ou ivoire doré (envoyée). [seal] 0..1 : la bulle se scelle d'or (filet or, halo de lueur).
+ */
+@Composable
+fun Bulle(
+    moi: Boolean,
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
+    seal: Float = 0f,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val shape = bulleShape(moi)
+    val edge = when {
+        seal > 0f -> androidx.compose.ui.graphics.lerp(Color(0x38E8C77E), TColors.Or.copy(alpha = 0.85f), seal)
+        moi -> Color(0x38E8C77E)
+        else -> Color(0x17D6E0F0)
+    }
+    Box(
+        modifier
+            .then(if (seal > 0f) Modifier.shadow((21 * seal).dp, shape, clip = false, ambientColor = TColors.Lueur.copy(alpha = 0.5f), spotColor = TColors.Lueur.copy(alpha = 0.5f)) else Modifier)
+            .clip(shape)
+            .background(if (moi) Color(0x40282828) else Color(0xCC161E32))
+            .background(
+                if (moi) Brush.linearGradient(listOf(Color(0x29F6EEC8), Color(0x12E8C77E)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY))
+                else Brush.linearGradient(listOf(Color(0x0FFFFFFF), Color(0x04FFFFFF)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)),
+            )
+            .border(BorderStroke(1.dp, edge), shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
+            .padding(padding),
+        content = content,
+    )
+}
+
+/** Largeur d'un texte scellé : suit la longueur du chiffré (le clair n'est pas lu). */
+private fun sealedWidth(cipher: ByteArray): Dp = (96f + cipher.size * 0.9f).coerceIn(120f, 250f).dp
+
+@Composable
+private fun SealedText(m: MessageUi) {
+    val w = sealedWidth(m.cipher)
+    Box(Modifier.width(w).height(if (m.cipher.size > 96) 62.dp else 46.dp).puzzleSeal(m.cipher, if (m.fromMe) BrouilleMoi else BrouilleLui, if (m.fromMe) 0.35f else 0.5f))
+}
+
+@Composable
+private fun SealedPhoto(m: MessageUi, label: String) {
+    Box(Modifier.width(180.dp).height(120.dp).clip(RoundedCornerShape(16.dp)).background(BrouillePhoto).puzzleSeal(m.cipher, BrouillePhoto, 0f)) {
+        Sceau(label, Modifier.align(Alignment.BottomStart).padding(8.dp))
+    }
+}
+
+@Composable
+private fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier) {
+    val bars = remember(cipher) { NoiseFactory.waveBars(cipher, 21) }
+    Canvas(modifier.width(130.dp).height(28.dp)) {
+        val step = size.width / 21f
+        for (i in 0 until 21) {
+            val v = if (cipher.isEmpty()) 0.4f else bars[i].coerceIn(0.08f, 1f)
+            val h = (2.dp.toPx() + v * (size.height - 4.dp.toPx())).coerceAtMost(size.height)
+            val x = step * i + step / 2
+            drawLine(TColors.Texte3, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), 2.2.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
+}
+
+/** Durée d'un vocal PCM 16 bits à 16 kHz, si la taille est connue. */
+private fun voiceSeconds(size: Long): Int? = if (size > 0) (size / 32_000L).toInt().coerceAtLeast(1) else null
+
+@Composable
+private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: Boolean, onOpen: () -> Unit, onSentTap: () -> Unit, onBounds: (Rect) -> Unit) {
+    val motion = motionAllowed()
+    val seal = remember(m.id) { Animatable(0f) }
+    LaunchedEffect(sealing) {
+        if (sealing) {
+            if (motion) {
+                seal.snapTo(0f)
+                seal.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 420f))
+            } else seal.snapTo(1f)
+        } else if (motion) seal.animateTo(0f, tween(600)) else seal.snapTo(0f)
+    }
+    val verdict = if (m.fromMe) RetractionRule.senderCheck(m.sentAt, now, senderHidesReadStatus = !readVisible) else null
+    val retractable = m.fromMe && !m.retracted && !m.openedByPeer && m.retractState == Retract.NONE && verdict == RetractionRule.Verdict.ALLOWED
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val click: (() -> Unit)? = when {
+            m.fromMe && retractable -> onSentTap
+            !m.fromMe && m.canOpen -> onOpen
+            else -> null
+        }
+        val clickLabel = if (m.fromMe) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
+        val s = seal.value
+        val scale = if (sealing && motion) 1f + 0.04f * (1f - s).coerceIn(0f, 1f) else 1f
+        Box(
+            Modifier.scale(scale).onGloballyPositioned { if (m.fromMe) onBounds(it.boundsInRoot()) },
+        ) {
+            BubbleContent(m, s, click, clickLabel)
+        }
+        MessageMeta(m, now, verdict, retractable, sealing)
+    }
+}
+
+@Composable
+private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, clickLabel: String?) {
+    val moi = m.fromMe
+    when {
+        m.retracted -> Bulle(moi, Modifier.widthIn(max = 280.dp)) {
+            Text(stringResource(R.string.message_retire), style = BulleTexte.copy(color = TColors.Texte3, fontStyle = FontStyle.Italic))
+        }
+        m.kind == Kind.IMAGE || m.kind == Kind.VIDEO -> {
+            val what = if (m.kind == Kind.IMAGE) R.string.b1_photo_mode else R.string.b1_video_mode
+            val label = stringResource(what, m.mode.b1Label)
+            Bulle(moi, padding = PaddingValues(5.dp), seal = seal, onClick = click, clickLabel = clickLabel) { SealedPhoto(m, label) }
+        }
+        m.kind == Kind.VOICE -> Bulle(moi, padding = PaddingValues(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), seal = seal, onClick = click, clickLabel = clickLabel) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                val listen = stringResource(R.string.b1_ecouter)
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xB3111829))
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.02f))))
+                        .border(1.dp, Color(0x24D6E0F0), CircleShape)
+                        .then(if (click != null) Modifier.clickable(role = Role.Button, onClick = click) else Modifier)
+                        .semantics { contentDescription = listen },
+                    contentAlignment = Alignment.Center,
+                ) { TIcon(TIcons.Play, tint = TColors.Ivoire, size = 16.dp, filled = true) }
+                VoiceBars(m.cipher)
+                voiceSeconds(m.size)?.let { Text(RetractionRule.formatCountdown(it), style = MetaStyle) }
+            }
+        }
+        m.kind == Kind.FILE -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                TIcon(TIcons.File, tint = TColors.Or2, size = 22.dp)
+                Box(Modifier.width(150.dp).height(34.dp).clip(RoundedCornerShape(8.dp)).puzzleSeal(m.cipher, if (moi) BrouilleMoi else BrouilleLui, 0.4f))
+                if (m.size > 0) Text(MediaPrep.humanSize(m.size), style = MetaStyle)
+            }
+        }
+        else -> Bulle(moi, padding = PaddingValues(0.dp), seal = seal, onClick = click, clickLabel = clickLabel) { SealedText(m) }
+    }
+}
+
+/** Libellé court du mode de lecture : « Murmure 30 s », « Éclair, 1 vue ». */
+val ReadMode.b1Label: String
+    get() = if (singleView) com.spiritua.tessera.i18n.Tr.s(R.string.b1_mode_unique, localLabel) else "$localLabel $localDetail"
+
+@Composable
+private fun MessageMeta(m: MessageUi, now: Long, verdict: RetractionRule.Verdict?, retractable: Boolean, sealing: Boolean) {
+    val pad = if (m.fromMe) Modifier.padding(end = 5.dp) else Modifier.padding(start = 5.dp)
+    val time = b1hhmm(m.sentAt)
+    if (sealing) {
+        Row(pad, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            TIcon(TIcons.Lock2, tint = TColors.Or, size = 12.dp, stroke = 2f)
+            Text(stringResource(R.string.b1_scelle_emporte), style = MetaStyle.copy(color = TColors.LueurClaire))
+        }
+        return
+    }
+    if (m.fromMe) {
+        val (text, color) = when {
+            m.retracted -> "$time" to TColors.Texte3
+            m.retractState == Retract.PENDING -> stringResource(R.string.retrait_demande_telephone_contact_decide) to TColors.Or
+            m.retractState == Retract.REFUSED -> stringResource(R.string.retrait_refuse_deja_ouvert) to TColors.Or
+            m.openedByPeer -> "$time · ${stringResource(R.string.b1_lu)}" to TColors.Texte3
+            retractable -> "$time · ${stringResource(R.string.b1_pas_ouvert)}" to TColors.Texte2
+            verdict == RetractionRule.Verdict.READ_STATUS_HIDDEN -> "$time · ${stringResource(R.string.b1_envoye)} · ${stringResource(R.string.retrait_impossible_statut_lu_est)}" to TColors.Texte3
+            else -> "$time · ${stringResource(R.string.b1_envoye)} · ${expiryLabel(m.sentAt, now)}" to TColors.Texte3
+        }
+        Row(pad, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (retractable) RetractMiniRing(RetractionRule.secondsLeft(m.sentAt, now))
+            Text(text, style = MetaStyle.copy(color = color), textAlign = TextAlign.End)
+        }
+        return
+    }
+    val annotated = buildAnnotatedString {
+        append(time)
+        append(" · ")
+        when {
+            m.retracted -> Unit
+            m.kind == Kind.VOICE && m.canOpen -> append(stringResource(R.string.b1_vocal_brouille))
+            m.opened && m.mode.singleView -> append(stringResource(R.string.eclair_deja_vu))
+            m.opened -> {
+                append(stringResource(R.string.b1_lu_rebrouille))
+                append(" · ")
+                withStyle(SpanStyle(color = TColors.Lueur)) { append(stringResource(R.string.b1_toucher_relire)) }
+            }
+            else -> {
+                withStyle(SpanStyle(color = TColors.Lueur)) { append(stringResource(R.string.b1_toucher_reveler)) }
+                append(" · ")
+                append(m.mode.b1Label)
+            }
+        }
+        if (m.kind == Kind.FILE && m.size > 0 && !m.retracted) { append(" · "); append(MediaPrep.humanSize(m.size)) }
+    }
+    Text(annotated, style = MetaStyle, modifier = pad)
+}
+
+/** Petit anneau or : temps restant pour retirer (5 min). */
+@Composable
+private fun RetractMiniRing(seconds: Int) {
+    Canvas(Modifier.size(12.dp)) {
+        val w = 2.dp.toPx()
+        drawCircle(TColors.Zinc2.copy(alpha = 0.25f), size.minDimension / 2 - w / 2, style = Stroke(w))
+        drawArc(TColors.Or, -90f, 360f * seconds / (RetractionRule.WINDOW_MS / 1000f), false, style = Stroke(w, cap = StrokeCap.Round))
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- Composeur
+
+/** Rond lumière (action principale) : même construction Cornsweet que le bouton lumière. */
+@Composable
+private fun LueurRond(size: Dp, description: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        Modifier.size(size)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .shadow(if (enabled) 18.dp else 0.dp, CircleShape, clip = false, ambientColor = TColors.Lueur.copy(alpha = 0.5f), spotColor = TColors.Lueur.copy(alpha = 0.6f))
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(0f to Color(0xFFE6F69A), 0.52f to TColors.Lueur, 1f to TColors.LueurSombre))
+            .drawBehind {
+                drawRect(Brush.radialGradient(listOf(TColors.Coeur.copy(alpha = 0.7f), TColors.Coeur.copy(alpha = 0f)), Offset(this.size.width / 2, -this.size.height * 0.2f), this.size.height * 0.85f))
+            }
+            .border(1.dp, TColors.Coeur.copy(alpha = 0.55f), CircleShape)
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun VerreRond(size: Dp, description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(size)
+            .shadow(8.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+            .clip(CircleShape)
+            .background(Color(0xB3111829))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.02f))))
+            .border(1.dp, Color(0x24D6E0F0), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/**
+ * Composeur de la planche 07 : « + » (pièces jointes), champ « Message scellé… » avec emoji, rond lumière
+ * (micro quand le champ est vide, envoi sinon). Au-dessus : la durée de lecture choisie (Murmure, Souffle, Éclair).
+ */
+@Composable
+fun ComposerBar(
+    draft: String,
+    onDraft: (String) -> Unit,
+    placeholder: String,
+    onAttach: () -> Unit,
+    onEmoji: () -> Unit,
+    ready: Boolean,
+    onSend: () -> Unit,
+    micEnabled: Boolean,
+    onMic: () -> Unit,
+    modeLabel: String,
+    onMode: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 21.dp)) {
+        val modeDesc = stringResource(R.string.b1_lecture_mode, modeLabel)
+        Row(
+            Modifier.padding(start = 60.dp, bottom = 8.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(Color(0x80101728))
+                .border(1.dp, TColors.FiletVerre, RoundedCornerShape(13.dp)).clickable(role = Role.Button, onClick = onMode)
+                .semantics { contentDescription = modeDesc }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TIcon(TIcons.Hourglass, tint = TColors.Or2, size = 13.dp, stroke = 1.6f)
+            Text(modeLabel, style = MetaStyle.copy(color = TColors.Texte2, fontSize = 12.sp))
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VerreRond(52.dp, stringResource(R.string.b1_joindre), onAttach) { TIcon(TIcons.Plus, tint = TColors.Or2, size = 22.dp, stroke = 1.7f) }
+            val shape = RoundedCornerShape(26.dp)
+            BasicTextField(
+                value = draft,
+                onValueChange = { onDraft(InputRules.cleanTyping(it, InputRules.MESSAGE_MAX, multiline = true)) },
+                textStyle = TType.T16.copy(color = TColors.Texte),
+                cursorBrush = SolidColor(TColors.Lueur),
+                maxLines = 5,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
+                decorationBox = { inner ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color(0xCC101728)).border(1.dp, TColors.FiletChamp, shape)
+                            .padding(start = 21.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                            if (draft.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            inner()
+                        }
+                        RoundIconButton(TIcons.Smile, stringResource(R.string.b1_emojis), tint = TColors.Texte3, iconSize = 20.dp, modifier = Modifier.size(40.dp), onClick = onEmoji)
+                    }
+                },
+            )
+            if (draft.isNotBlank()) {
+                LueurRond(52.dp, stringResource(R.string.b1_envoyer), enabled = ready, onClick = onSend) { TIcon(TIcons.Send, tint = TColors.Encre, size = 21.dp, stroke = 1.8f) }
+            } else {
+                LueurRond(52.dp, stringResource(R.string.b1_vocal_enregistrer), enabled = micEnabled, onClick = onMic) { TIcon(B1Icons.Mic, tint = TColors.Encre, size = 22.dp, stroke = 1.8f) }
+            }
+        }
+    }
+}
+
+/** Enregistrement d'un vocal en cours : lanterne qui suit le niveau, durée, rond lumière pour arrêter et envoyer. */
+@Composable
+fun RecordingBar(level: Float, label: String, onStop: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 21.dp, end = 8.dp, bottom = 21.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        LuciolePoint(size = (6f + 6f * level.coerceIn(0f, 1f)).dp)
+        Text(label, style = TType.T13, modifier = Modifier.weight(1f))
+        LueurRond(52.dp, stringResource(R.string.b1_envoyer), enabled = true, onClick = onStop) { TIcon(TIcons.Send, tint = TColors.Encre, size = 21.dp, stroke = 1.8f) }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- Retrait (planche 08)
+
+private val Decelere = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+/**
+ * Retrait d'un message : voile sur la conversation floutée, la bulle choisie en avant (à sa place), et la feuille :
+ * anneau du temps restant, règle, effet, Répondre, Réagir, bouton danger, « Garder le message ».
+ */
+@Composable
+fun RetractOverlay(
+    message: MessageUi,
+    bounds: Rect?,
+    now: Long,
+    peerName: String,
+    onReply: () -> Unit,
+    onReact: () -> Unit,
+    onRetract: () -> Unit,
+    onKeep: () -> Unit,
+) {
+    val motion = motionAllowed()
+    val enter = remember(message.id) { Animatable(if (motion) 1f else 0f) }
+    LaunchedEffect(message.id) { if (motion) enter.animateTo(0f, tween(340, easing = Decelere)) }
+    val secondsLeft = RetractionRule.secondsLeft(message.sentAt, now)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - enter.value }.background(Color(0x9E03050A)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onKeep))
+        if (bounds != null) {
+            val d = LocalDensity.current
+            Column(
+                Modifier.offset { IntOffset(bounds.left.toInt(), bounds.top.toInt()) }.width(with(d) { bounds.width.toDp() }),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.scale(1.03f).shadow(21.dp, bulleShape(true), clip = false, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))) {
+                    BubbleContent(message, 0f, null, null)
+                    Box(Modifier.matchParentSize().border(1.dp, TColors.Or.copy(alpha = 0.35f), bulleShape(true)))
+                }
+                Text("${b1hhmm(message.sentAt)} · ${stringResource(R.string.b1_pas_ouvert)}", style = MetaStyle.copy(color = TColors.Texte2), modifier = Modifier.padding(end = 5.dp))
+            }
+        }
+        RetractSheet(
+            peerName, secondsLeft, onReply, onReact, onRetract, onKeep,
+            Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = enter.value * size.height },
+        )
+    }
+}
+
+@Composable
+fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReact: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(34.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))
+            .clip(shape)
+            .background(Color(0xFF0D1322))
+            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.06f), 0.3f to Color.White.copy(alpha = 0f)))
+            .drawBehind { drawLine(Color(0x1FD6E0F0), Offset(34.dp.toPx(), 0.5.dp.toPx()), Offset(size.width - 34.dp.toPx(), 0.5.dp.toPx()), 1.dp.toPx()) }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .navigationBarsPadding()
+            .padding(start = 21.dp, end = 21.dp, top = 13.dp, bottom = 34.dp),
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).width(34.dp).height(5.dp).clip(RoundedCornerShape(5.dp)).background(TColors.Zinc2.copy(alpha = 0.35f)))
+        Spacer(Modifier.height(21.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            TimeRing(secondsLeft)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.b1_retirer_titre), style = TType.T26)
+                Spacer(Modifier.height(3.dp))
+                Text(stringResource(R.string.b1_retirer_regle, peerName), style = TType.T13)
+            }
+        }
+        Text(
+            stringResource(R.string.b1_retirer_effet, peerName),
+            style = TType.T13.copy(color = TColors.Texte2),
+            modifier = Modifier.padding(top = 21.dp).fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x99060912)).padding(horizontal = 16.dp, vertical = 13.dp),
+        )
+        Spacer(Modifier.height(13.dp))
+        SheetAction(B1Icons.Reply, stringResource(R.string.b1_repondre), onReply)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(0f to TColors.Zinc2.copy(alpha = 0f), 0.2f to TColors.Zinc2.copy(alpha = 0.14f), 0.8f to TColors.Zinc2.copy(alpha = 0.14f), 1f to TColors.Zinc2.copy(alpha = 0f))))
+        SheetAction(TIcons.Smile, stringResource(R.string.b1_reagir), onReact)
+        Spacer(Modifier.height(13.dp))
+        DangerButton(stringResource(R.string.b1_retirer_deux), Modifier.fillMaxWidth(), onClick = onRetract)
+        Spacer(Modifier.height(5.dp))
+        LinkButton(stringResource(R.string.b1_garder), Modifier.fillMaxWidth(), onClick = onKeep)
+    }
+}
+
+@Composable
+private fun SheetAction(icon: String, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 55.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        TIcon(icon, tint = TColors.Texte2, size = 22.dp, stroke = 1.6f)
+        Text(label, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = TColors.Texte))
+    }
+}
+
+/** Anneau or du temps restant (5 min au départ). */
+@Composable
+private fun TimeRing(secondsLeft: Int) {
+    val txt = RetractionRule.formatCountdown(secondsLeft)
+    val desc = stringResource(R.string.b1_encore, txt)
+    Box(Modifier.size(55.dp).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 3.dp.toPx()
+            val r = 23.dp.toPx()
+            drawCircle(TColors.Zinc2.copy(alpha = 0.18f), r, style = Stroke(w))
+            drawArc(
+                TColors.Or, -90f, 360f * secondsLeft / (RetractionRule.WINDOW_MS / 1000f), false,
+                topLeft = Offset(center.x - r, center.y - r), size = androidx.compose.ui.geometry.Size(2 * r, 2 * r), style = Stroke(w, cap = StrokeCap.Round),
+            )
+        }
+        Text(txt, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TColors.Ivoire))
+    }
+}
