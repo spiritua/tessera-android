@@ -26,6 +26,7 @@ import com.spiritua.tessera.ui.emoji.EmojiRenderer
 import com.spiritua.tessera.ui.screens.ComposerBar
 import com.spiritua.tessera.ui.screens.ConversationHeader
 import com.spiritua.tessera.ui.screens.ConversationView
+import com.spiritua.tessera.ui.screens.b1Label
 import com.spiritua.tessera.ui.theme.LocalMotion
 import com.spiritua.tessera.ui.theme.TesseraTheme
 import org.junit.Assert.assertEquals
