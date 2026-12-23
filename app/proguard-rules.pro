@@ -38,3 +38,9 @@
 -keep class androidx.credentials.playservices.** {
   *;
 }
+
+# ---- libwebrtc (ch.threema:webrtc-android, AUD-09) : le code natif appelle des classes et méthodes
+# Java par leur nom (@CalledByNative) ; l'AAR ne fournit pas forcément ses règles : on garde tout.
+-keep class org.webrtc.** { *; }
+-keep interface org.webrtc.** { *; }
+-dontwarn org.webrtc.**
