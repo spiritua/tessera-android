@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
@@ -378,7 +379,7 @@ fun ConversationScreen(
         }
     }
 
-    val direct = rememberDirectEmojis(container, linkId, listState)
+    val direct = rememberDirectEmojis(container.vault, linkId, listState) { if (remote) container.messenger.markOpened(it) }
     val ui = messages.map { it.toUi(direct(it)) }
     val title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien)
     val peerName = link?.name ?: stringResource(R.string.contact)
@@ -520,7 +521,7 @@ fun ConversationScreen(
  * Un message mixte reste scellé jusqu'à son ouverture.
  */
 @Composable
-private fun rememberDirectEmojis(container: AppContainer, linkId: String, listState: LazyListState): (ChatMessage) -> List<LucioleEmoji>? {
+internal fun rememberDirectEmojis(vault: VaultRepository, linkId: String, listState: LazyListState, publishOpened: suspend (ChatMessage) -> Unit): (ChatMessage) -> List<LucioleEmoji>? {
     val catalog = rememberEmojiCatalog()
     val cache = remember(linkId, catalog) { HashMap<String, List<LucioleEmoji>?>() }
     val flashing = remember(linkId) { mutableStateMapOf<String, Boolean>() }
@@ -534,25 +535,25 @@ private fun rememberDirectEmojis(container: AppContainer, linkId: String, listSt
         // Éléments réellement à l'écran seulement (LazyColumn en compose d'autres à l'avance).
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { keys ->
             for (key in keys) {
-                val m = (key as? String)?.let { container.vault.message(it) } ?: continue
+                val m = (key as? String)?.let { vault.message(it) } ?: continue
                 if (m.fromMe || m.opened || direct(m) == null) continue
                 if (m.mode.singleView) {
                     flashing[m.id] = true
                     scope.launch {
                         delay(m.mode.windowMs)
-                        container.vault.consumeSingleView(m.id)
+                        vault.consumeSingleView(m.id)
                         flashing.remove(m.id)
                         cache.remove(m.id)
                     }
                 }
-                container.vault.markOpened(m.id) // tout de suite ; la publication du « lu » suit
-                if (container.transport.isRemote) scope.launch { container.messenger.markOpened(m) }
+                vault.markOpened(m.id) // tout de suite ; la publication du « lu » suit
+                scope.launch { publishOpened(m) }
             }
         }
     }
     DisposableEffect(linkId) {
         // Écran quitté ou appli verrouillée pendant l'unique vue : elle est terminée.
-        onDispose { flashing.keys.toList().forEach { runCatching { container.vault.consumeSingleView(it) } } }
+        onDispose { flashing.keys.toList().forEach { runCatching { vault.consumeSingleView(it) } } }
     }
     return direct
 }
