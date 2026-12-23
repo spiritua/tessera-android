@@ -55,7 +55,7 @@ class EmojiCaptureTest {
 
     @Before fun load() { EmojiCatalog.init(RuntimeEnvironment.getApplication()) }
 
-    private fun sheet(name: String, timeMs: Long?) {
+    private fun sheet(name: String, timeMs: Long?): Bitmap {
         val sel = EmojiCatalog.all.filter { '~' !in it.code }
         assertEquals(135, sel.size)
         val rows = (sel.size + 9) / 10
@@ -69,10 +69,41 @@ class EmojiCaptureTest {
             c.restore()
         }
         File(out, name).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return b
     }
 
-    @Test fun grilleFixe() = sheet("emoji_grille_kotlin.png", null)
-    @Test fun grilleAnimee700() = sheet("emoji_grille_kotlin_t700.png", 700L)
+    @Test fun grilleFixe() = compare(sheet("emoji_grille_kotlin.png", null), "emoji_grille_demo.png")
+    @Test fun grilleAnimee700() = compare(sheet("emoji_grille_kotlin_t700.png", 700L), "emoji_grille_demo_t700.png")
+
+    /**
+     * Comparaison au pixel avec la planche de la démo (tools/emoji/reference) : écart moyen par canal et
+     * part des pixels qui diffèrent nettement (> 64 sur un canal : forme absente, couleur fausse, décalage).
+     * L'anticrénelage diffère un peu entre Chromium et Skia : seuils faits pour lui, pas pour une erreur de dessin.
+     */
+    private fun compare(mine: Bitmap, refName: String) {
+        val f = listOf(File("../tools/emoji/reference/$refName"), File("tools/emoji/reference/$refName")).firstOrNull { it.exists() } ?: return
+        val ref = android.graphics.BitmapFactory.decodeFile(f.path)
+        assertEquals(mine.width, ref.width); assertEquals(mine.height, ref.height)
+        val diff = Bitmap.createBitmap(mine.width, mine.height, Bitmap.Config.ARGB_8888)
+        var sum = 0L; var big = 0
+        for (y in 0 until mine.height) for (x in 0 until mine.width) {
+            val a = mine.getPixel(x, y); val b = ref.getPixel(x, y)
+            val dr = kotlin.math.abs((a shr 16 and 255) - (b shr 16 and 255))
+            val dg = kotlin.math.abs((a shr 8 and 255) - (b shr 8 and 255))
+            val db = kotlin.math.abs((a and 255) - (b and 255))
+            sum += dr + dg + db
+            val m = maxOf(dr, dg, db)
+            if (m > 64) big++
+            diff.setPixel(x, y, android.graphics.Color.rgb(minOf(255, m * 3), minOf(255, m * 3), minOf(255, m * 3)))
+        }
+        File(out, refName.replace("demo", "ecart")).outputStream().use { diff.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val n = mine.width * mine.height
+        val mean = sum.toDouble() / (3.0 * n)
+        val bigShare = big.toDouble() / n
+        File(out, refName.replace(".png", "_ecart.txt")).writeText("ecart moyen %.3f / 255, pixels tres differents %.4f %%\n".format(mean, bigShare * 100))
+        assertTrue("écart moyen $mean", mean < 4.0)
+        assertTrue("pixels très différents $bigShare", bigShare < 0.02)
+    }
 
     /** Toutes les variantes (couleurs, teintes) : rien ne plante, chaque emoji dessine quelque chose. */
     @Test fun toutesLesVariantes() {
