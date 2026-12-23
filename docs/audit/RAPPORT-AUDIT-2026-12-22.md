@@ -369,3 +369,29 @@ Ordre conseillé :
 - `/home/claude/audit/firebase/` : copie des règles et de la batterie.
 - `/home/claude/audit/firebase/tests/attaques-audit.test.js` : 21 nouvelles attaques (X01 à X21). Les 21 réussissent contre les règles actuelles, donc les 21 tests sont en échec.
 - Lancer : `cd /home/claude/audit/firebase && npm test` (résultat : 210 tests, 189 réussis, 21 en échec).
+
+---
+
+## Suivi des corrections côté appli (branche `feat/fix-client`, 23/12/2026)
+
+Les règles Firestore sont corrigées à part (branche `feat/fix-serveur`). Ici : code Kotlin, outils de modération, documentation (`docs/SECURITE.md` § 2.3, 2.4, 11, 14, 15 ; `docs/MODERATION.md` § 6). Tests JVM ajoutés : `CircleRosterTest`, `PinLockoutTest`, `QuarantineTest`, `FrankingTest` ; Python : `tools/moderation/test_franking.py`.
+
+| ID | Statut côté appli | Correction |
+|---|---|---|
+| AUD-03 | **Corrigé** | Composition signée par le responsable (`circles/CircleRoster.kt`) : liste versionnée membres + invités avec la clé d'identité de chacun, signature XEdDSA vérifiée avec la clé épinglée du responsable, plancher de version anti-rejeu, même version = même contenu. Obligatoire dans l'invitation, jointe à chaque message. Fantôme du serveur : emplacement aléatoire, alerte, ses messages refusés. Clés des non-contacts prises dans la liste signée (plus jamais au serveur), « non vérifié » + « Vérifier ce membre ». Coffres refusés si un membre n'est pas signé. Aucune règle à changer. |
+| AUD-04 | **Corrigé** | Attente sur `SystemClock.elapsedRealtime()` + compteur persistant chiffré, essai et attente enregistrés avant la vérification, redémarrage = attente complète ; effacement facultatif après 15 échecs. Coffre local à deux couches : clé de données enveloppée par le code (PBKDF2 + HMAC Keystore non exportable, `setUnlockedDeviceRequired`) et par une clé biométrique `setUserAuthenticationRequired` invalidée à l'ajout d'empreinte. Magasins sensibles illisibles sans le code. Migration des installations existantes. |
+| AUD-08 | **Corrigé** | Quarantaine chiffrée (`messaging/Quarantine.kt`) : rien de ce qu'une clé non acceptée a signé n'est affiché ni traité (types extension compris) ; rejeu à l'acceptation pour la seule clé acceptée ; bandeau avec le nombre retenu. Partage : « auteur non vérifié » quand la clé vient du serveur. |
+| AUD-09 | **Corrigé (risque résiduel)** | `io.getstream:stream-webrtc-android` 1.3.10 (base m125, pas de version plus récente) remplacé par `ch.threema:webrtc-android` 149.0.0 (m149, compilation maintenue par Threema). Encore en retard sur Chrome 150-151 : surface limitée aux contacts après acceptation, réglage « toujours relayer », suivre les versions Threema. |
+| AUD-10 | **Corrigé (limites documentées)** | Engagement d'expéditeur (`moderation/Franking.kt`) : fk + signature XEdDSA de l'expéditeur sur HMAC(fk, empreinte du contenu), expéditeur, destinataire, id, date ; vérifié à la réception, joint aux preuves, vérifié hors ligne par `ouvrir_signalement.py`. Restent déclaratifs : vidéos, transferts, appareils liés du contact, anciens messages. Contrepartie : non-répudiation envers le destinataire. |
+| AUD-13 | **Corrigé** | Toute tâche release échoue sans keystore. |
+| AUD-16 | **Corrigé** | `BiometricPrompt.CryptoObject` : la biométrie déchiffre réellement la clé du coffre local. |
+| AUD-17 | **Corrigé** | Réglage « Appels : toujours relayer » (`IceTransportsType.RELAY`) quand un TURN existe. |
+| AUD-21 | **Atténué** | Une prékey encore en attente n'est jamais remplacée (identifiant sauté). |
+| AUD-22 | Déjà conforme | Contact par @pseudo « non vérifié » jusqu'à la comparaison des numéros (action sur la fiche). |
+| AUD-02 | Non traité ici | Correction côté règles (compteur de version non supprimable). Contrôle client « liste plus ancienne que `ikAt` » non fait : `ikAt` n'est pas exposé par le transport. |
+| AUD-05 | Dépend des règles | Si `grants` passe de `mid` à `mh = sha256(mid)` : adapter `FirebaseCircleBackend.sendForwarded` / `fetchGrant` et `ShareService.onForward` (comparer `sha256(item.id)`). |
+| AUD-12 | Non traité | Identifiants TURN éphémères : exige une fonction serveur (REST TURN HMAC) ; à défaut, quotas sur le serveur TURN. |
+| AUD-14 | Non traité | Une clé d'accès par contact exige un changement du modèle `mail/{uid}.akh` dans les règles. |
+| AUD-15 | Non traité | Retirer `o` de l'en-tête de blob (`oh = sha256(uid ‖ sel)`) et arrondir `at`/`ikAt` exigent des règles nouvelles ; le client suivra. |
+| AUD-20, AUD-23 | Documenté | Limites inchangées, décrites dans `docs/SECURITE.md`. |
+| AUD-01, 06, 07, 11, 18, 19 | Règles | Branche `feat/fix-serveur`. Attention : si les mises à jour exigent `unite()` (AUD-01) ou si les `list` exigent `at` récent (AUD-07), les écritures et requêtes de `FirebaseTransport` / `FirebaseCircleBackend` / `FirebaseDeviceTransport` devront être adaptées dans la même livraison. |
