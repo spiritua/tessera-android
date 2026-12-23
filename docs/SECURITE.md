@@ -556,3 +556,30 @@ Voir § 2.3. Tests JVM : `QuarantineTest`.
 - **AUD-13** : toute tâche release échoue sans keystore (`TS_KEYSTORE_FILE`) : plus jamais de release signée avec la clé debug.
 - **AUD-22** : un contact ajouté par @pseudo reste « non vérifié » (pas de sceau) tant que les numéros de sécurité n'ont pas été comparés ; l'invitation à vérifier est affichée sur sa fiche.
 - Divers : après un effacement total, l'écran de création du code réapparaît à la connexion suivante (état recalculé).
+
+## 17. Fonctions serveur (branche `feat/fonctions`, projet en Blaze)
+
+Code : `functions/src` (Node 22, europe-west1), déploiement par `functions/deployer-cloud-shell.sh` depuis
+Cloud Shell, détails et coûts dans `functions/README.md`.
+
+- **Réveils FCM** (`reveil*`) : déclencheurs sur création dans `mail/{uid}/items`, `dmail/{uid}/d{n}`,
+  `req/{uid}/items`. Le message ne contient que `{ t: "w" }` (data-only, priorité haute) : ni contenu,
+  ni expéditeur, ni type. Ce que Google apprend en plus : l'heure à laquelle un appareil reçoit quelque
+  chose (il le voyait déjà par Firestore). Anti-abus : 1 réveil / 10 s / appareil et par instance, en
+  plus du quota des règles (60 / 10 min).
+- **Jetons** `push/{uid}/tok/{d}` (d = 1 à 5) : lecture et écriture par le seul titulaire, 32 à
+  4096 caractères, heure serveur, une unité de quota par publication, suppression d'un jeton existant
+  seulement (pas d'écriture gratuite répétable). Batterie `firebase/tests/attaques-fonctions.test.js`
+  (FN01-FN10), 15 mutations dans `mutations.js`. Supprimés à l'effacement de l'appareil, à la
+  suppression du compte, et après 60 jours sans renouvellement.
+- **Révocation à distance** (`revoquerSessions`, AUD-02) : Bouclier → Appareils → Révoquer, puis
+  « Couper toutes les autres sessions » après confirmation d'identité ; le téléphone appelant est
+  reconnecté avec la même preuve, les autres perdent l'accès au plus tard 1 h après.
+- **Nettoyage quotidien** : compteurs `rate`/`rcap` orphelins **et neutres** (jamais une remise à zéro
+  de quota), signalements de plus de 12 mois, jetons périmés, documents expirés que le TTL n'a pas encore
+  supprimés (index « groupe de collections » sur `exp`). Coût borné (5 000 suppressions, 15 000 lectures).
+- **App Check** : paramètre `IMPOSER_APP_CHECK` (faux tant que des APK de test circulent).
+- **Limite honnête** : coffre local verrouillé (appli redémarrée, code pas encore saisi), le téléphone
+  ne peut rien déchiffrer : un appel entrant s'affiche comme « Nouveau message scellé » et ne sonne
+  qu'après déverrouillage (dans les 50 s de l'offre).
+

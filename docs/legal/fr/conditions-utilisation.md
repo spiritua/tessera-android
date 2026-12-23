@@ -76,7 +76,7 @@ L'Éditeur examine les signalements avec diligence et de manière non arbitraire
 
 Le Service fonctionne sur l'offre gratuite de Google Firebase, avec des quotas partagés entre tous les utilisateurs. L'Éditeur s'efforce de le maintenir disponible mais ne garantit pas une disponibilité continue. En particulier :
 
-- les notifications peuvent être retardées (jusqu'à 15 minutes environ lorsque l'application est fermée) ;
+- les notifications peuvent être retardées (en général quelques secondes ; jusqu'à 15 minutes environ, application fermée, si le service de notification de Google est indisponible ou si le téléphone restreint l'application) ;
 - certains appels audio ou vidéo peuvent ne pas aboutir selon votre réseau ;
 - le Service peut être interrompu pour maintenance, en cas d'épuisement des quotas ou d'attaque.
 

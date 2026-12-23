@@ -400,7 +400,7 @@
     <string name="depuis_telephone_principal_cet_appareil">From your primary phone (this device is linked)</string>
     <string name="dernier_membre_dissous_cercle">Last member: dissolve the Circle</string>
     <string name="derniere_verification">Final check</string>
-    <string name="desactivee_verification_toutes_15_min">Off: checks every 15 min while the app is closed (no notification server on the free plan).</string>
+    <string name="desactivee_verification_toutes_15_min">Off: instant wake-up from the server (with no content at all) and, as a fallback, a check every 15 min with the app closed.</string>
     <string name="destinataire_doit_etre_liens_actifs">The recipient must be one of your active links</string>
     <string name="details_informations_legales_suppression">Details: Legal information → Account deletion.</string>
     <string name="detenteurs_part">Share holders</string>
@@ -1233,4 +1233,19 @@
     <string name="numeros_correspondent">The numbers match</string>
     <string name="composition_non_signee_banniere">Membership not yet signed by the owner: sending is not possible for now.</string>
     <string name="membres_non_signes_banniere">Not signed by the owner (receive nothing): %1$s</string>
+    <!-- Fonctions serveur (réveils FCM, coupure des sessions) -->
+    <string name="notif_call_channel_name">Incoming calls</string>
+    <string name="notif_call_channel_desc">Rings Tessera when a contact calls you, without showing who.</string>
+    <string name="notif_incoming_call">Incoming call</string>
+    <string name="sessions_titre">Also end its session on the server</string>
+    <string name="sessions_explication">The removed device no longer receives your new messages. If it was lost or stolen, also cut its access to the account: all sessions are closed, this phone stays signed in, your other devices will have to sign in again (fully effective within 1 hour). Confirm your identity to continue.</string>
+    <string name="sessions_bouton">End all other sessions</string>
+    <string name="sessions_en_cours">Ending sessions…</string>
+    <string name="sessions_ok">Sessions ended. This phone stays signed in; the removed device loses access to the account within the hour.</string>
+    <string name="sessions_ok_reconnecte_toi">Sessions ended, including on this phone: please sign in again.</string>
+    <string name="sessions_reconnexion_recente">The server needs a recent sign-in: confirm your identity again and retry.</string>
+    <string name="sessions_refus_serveur">The server refused the request (app not recognised or account not verified).</string>
+    <string name="sessions_service_indisponible">The session service cannot be reached right now (server function not installed yet?). The device stays removed from your signed list.</string>
+    <string name="sessions_plus_tard">Later</string>
+    <string name="sessions_fermer">Close</string>
 </resources>

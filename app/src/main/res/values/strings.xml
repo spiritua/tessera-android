@@ -400,7 +400,7 @@
     <string name="depuis_telephone_principal_cet_appareil">Depuis ton téléphone principal (cet appareil est lié)</string>
     <string name="dernier_membre_dissous_cercle">Dernier membre : dissous le Cercle</string>
     <string name="derniere_verification">Dernière vérification</string>
-    <string name="desactivee_verification_toutes_15_min">Désactivée : vérification toutes les 15 min, appli fermée (aucun serveur de notifications sur le forfait gratuit).</string>
+    <string name="desactivee_verification_toutes_15_min">Désactivée : réveil instantané par le serveur (sans aucun contenu) et, en secours, vérification toutes les 15 min, appli fermée.</string>
     <string name="destinataire_doit_etre_liens_actifs">Le destinataire doit être un de tes liens actifs</string>
     <string name="details_informations_legales_suppression">Détails : Informations légales → Suppression du compte.</string>
     <string name="detenteurs_part">Détenteurs d\'une part</string>
@@ -1247,4 +1247,19 @@
     <string name="numeros_correspondent">Les numéros correspondent</string>
     <string name="composition_non_signee_banniere">Composition pas encore signée par le responsable : envoi impossible pour l\'instant.</string>
     <string name="membres_non_signes_banniere">Non signés par le responsable (ne reçoivent rien) : %1$s</string>
+    <!-- Fonctions serveur (réveils FCM, coupure des sessions) -->
+    <string name="notif_call_channel_name">Appels entrants</string>
+    <string name="notif_call_channel_desc">Fait sonner Tessera quand un contact t\'appelle, sans montrer qui.</string>
+    <string name="notif_incoming_call">Appel entrant</string>
+    <string name="sessions_titre">Couper aussi sa session sur le serveur</string>
+    <string name="sessions_explication">L\'appareil retiré ne reçoit plus tes nouveaux messages. S\'il a été perdu ou volé, coupe aussi sa connexion au compte : toutes les sessions sont fermées, ce téléphone reste connecté, les autres appareils devront se reconnecter (effet complet en 1 h au plus). Confirme ton identité pour continuer.</string>
+    <string name="sessions_bouton">Couper toutes les autres sessions</string>
+    <string name="sessions_en_cours">Coupure des sessions…</string>
+    <string name="sessions_ok">Sessions coupées. Ce téléphone reste connecté ; l\'appareil retiré perd l\'accès au compte dans l\'heure.</string>
+    <string name="sessions_ok_reconnecte_toi">Sessions coupées, y compris sur ce téléphone : reconnecte-toi.</string>
+    <string name="sessions_reconnexion_recente">Le serveur demande une connexion récente : confirme à nouveau ton identité puis recommence.</string>
+    <string name="sessions_refus_serveur">Le serveur a refusé la demande (application non reconnue ou compte non vérifié).</string>
+    <string name="sessions_service_indisponible">Service de coupure des sessions injoignable pour le moment (fonction serveur pas encore installée ?). L\'appareil reste retiré de ta liste signée.</string>
+    <string name="sessions_plus_tard">Plus tard</string>
+    <string name="sessions_fermer">Fermer</string>
 </resources>

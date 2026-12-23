@@ -180,6 +180,22 @@ const MUTATIONS = [
   ['fix : parts d\'une ancienne ouverture listables', "\n          && resource.data.at >= ouverture().at;", ';'],
   ['fix : part sans date de purge', "&& seulement(['env', 'at', 'exp']) && enveloppe(nouv().env) && nouv().at == request.time\n          && nouv().exp == ouverture().exp;", "&& enveloppe(nouv().env) && nouv().at == request.time;"],
   ['fix : part à purge libre', "\n          && nouv().exp == ouverture().exp;", ';'],
+  ['fonctions : jetons lisibles par tous', "match /push/{uid}/tok/{d} {\n      allow get: if estMoi(uid);", "match /push/{uid}/tok/{d} {\n      allow get: if verifie();"],
+  ['fonctions : jetons listables par tous', "allow list: if estMoi(uid) && request.query.limit <= 5;", "allow list: if verifie() && request.query.limit <= 5;"],
+  ['fonctions : liste de jetons non bornée', "allow list: if estMoi(uid) && request.query.limit <= 5;", "allow list: if estMoi(uid);"],
+  ['fonctions : jeton écrit par un tiers', "allow create, update: if estMoi(uid) && d.matches('^[1-5]$')", "allow create, update: if verifie() && d.matches('^[1-5]$')"],
+  ['fonctions : appareil quelconque', "allow create, update: if estMoi(uid) && d.matches('^[1-5]$')", "allow create, update: if estMoi(uid)"],
+  ['fonctions : appareil à plusieurs chiffres', "d.matches('^[1-5]$')", "d.matches('^[1-5]+$')"],
+  ['fonctions : champs libres', "        && seulement(['t', 'at'])\n        && nouv().t is string", "        && nouv().t is string"],
+  ['fonctions : jeton de type libre', "&& nouv().t is string && nouv().t.size() >= 32", "&& nouv().t.size() >= 32"],
+  ['fonctions : jeton trop court', "&& nouv().t.size() >= 32 && nouv().t.size() <= 4096", "&& nouv().t.size() <= 4096"],
+  ['fonctions : jeton sans taille maximale', "&& nouv().t.size() >= 32 && nouv().t.size() <= 4096", "&& nouv().t.size() >= 32"],
+  ['fonctions : date du jeton libre', "&& nouv().t.size() <= 4096\n        && nouv().at == request.time\n", "&& nouv().t.size() <= 4096\n"],
+  ['fonctions : jeton gratuit', "&& nouv().at == request.time\n        && unite('p:' + uid + '/' + d);", "&& nouv().at == request.time;"],
+  ['fonctions : unité sans appareil', "unite('p:' + uid + '/' + d)", "unite('p:' + uid)"],
+  ['fonctions : jeton supprimé par un tiers', "allow delete: if estMoi(uid) && anc().t is string;", "allow delete: if verifie() && anc().t is string;"],
+  ['fonctions : suppression d\'un jeton absent', "allow delete: if estMoi(uid) && anc().t is string;", "allow delete: if estMoi(uid);"],
+
 ];
 
 let survivants = 0;

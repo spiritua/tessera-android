@@ -2,19 +2,22 @@ package com.spiritua.tessera.transport.firebase
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import com.spiritua.tessera.notify.Notifier
+import com.spiritua.tessera.TesseraApp
+import com.spiritua.tessera.notify.PushSetup
+import com.spiritua.tessera.notify.PushWake
 
 /**
- * Réception FCM (pour un futur relais : impossible en Spark, faute de Cloud Functions).
- * Le contenu d'un message FCM est IGNORÉ : seule la notification générique est affichée.
- * Aujourd'hui les notifications viennent de l'écouteur Firestore (appli ouverte) et d'InboxCheckWorker.
+ * Réception FCM. Les fonctions serveur (functions/src/reveil.js) n'envoient qu'un réveil « data-only »
+ * { t: "w" } sans contenu ni expéditeur : le téléphone relève lui-même sa boîte chiffrée (PushWake).
+ * Tout autre message est ignoré (aucune notification affichée sur la foi d'un contenu reçu).
  */
 class TesseraMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        Notifier.showSealed(this)
+        if (message.data["t"] == "w") PushWake.handle(this)
     }
 
     override fun onNewToken(token: String) {
-        // Jeton non publié : aucun serveur d'envoi n'existe en Spark.
+        val app = applicationContext as? TesseraApp ?: return
+        PushSetup.syncAsync(app.container, token)
     }
 }

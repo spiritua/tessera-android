@@ -681,6 +681,26 @@ service cloud.firestore {
       }
     }
 
+    // ===== fonctions =====
+    // Jetons de notification FCM (agent « fonctions serveur ») : push/{uid}/tok/{d}, d = numéro
+    // d'appareil (1 = principal, 2 à 5 = appareils liés). Lus par la fonction reveil* (compte de
+    // service, hors règles) pour envoyer un réveil SANS contenu ; voir functions/src/reveil.js.
+    // Le jeton relie un téléphone au compte : lisible et modifiable par le seul titulaire. Chaque
+    // publication (création, rotation) coûte une unité de quota (écriture répétable, audit AUD-01).
+    match /push/{uid}/tok/{d} {
+      allow get: if estMoi(uid);
+      allow list: if estMoi(uid) && request.query.limit <= 5;
+      allow create, update: if estMoi(uid) && d.matches('^[1-5]$')
+        && seulement(['t', 'at'])
+        && nouv().t is string && nouv().t.size() >= 32 && nouv().t.size() <= 4096
+        && nouv().at == request.time
+        && unite('p:' + uid + '/' + d);
+      // Suppression (déconnexion, suppression du compte) : seulement un jeton existant (supprimer un
+      // document absent serait une écriture gratuite répétable).
+      allow delete: if estMoi(uid) && anc().t is string;
+    }
+    // ===== fin fonctions =====
+
     // Tout le reste est fermé (refus par défaut).
   }
 }

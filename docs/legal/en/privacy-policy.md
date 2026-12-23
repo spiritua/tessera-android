@@ -1,7 +1,7 @@
 # Tessera Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.2, 22 December 2026 (sealed videos, in-app account deletion). "Tessera" is a working name. The French version prevails in case of discrepancy.
+> Version 0.3, 23 December 2026 (content-free notification wake-ups, daily automatic clean-up). "Tessera" is a working name. The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
@@ -53,7 +53,7 @@ Your public identity key, public pre-keys and their signatures, your registratio
 
 - **Connection metadata**: on every request Google sees your device's IP address, your account identifier, the time and volume of traffic;
 - **Firebase App Check / Play Integrity**: a token proving the app is genuine, valid for 7 days at most (30 days at most with replay protection);
-- **Firebase Cloud Messaging**: an installation identifier may be generated on your phone by Google's library. Tessera does not send it to any server and sends no server push notifications.
+- **Firebase Cloud Messaging**: one notification token per device, stored on the server and readable only by your account and by the server function that sends wake-ups. A wake-up contains nothing (no content, no name, no sender, no message type): your phone then fetches its encrypted messages itself. At most one wake-up every 10 seconds per device.
 
 ### 3.7 What stays only on your phone
 
@@ -92,9 +92,10 @@ Your data is never sold or rented.
 - **Messages, requests, attachments**: unreadable 24 hours after sending (the server refuses to serve them), then physically deleted by their owner's app. Limitation: Firebase's free tier does not allow automatic server-side deletion, so expired content — still encrypted and unreadable — may remain stored until its recipient opens the app again.
 - **Sharing authorisations**: valid 10 minutes, then deleted by the app.
 - **Account, profile, @handle, public keys, settings**: as long as your account exists; deleted immediately when you delete your account in the app (Settings → "Delete my account"), or within 30 days of an e-mail request. Google then erases its backups within 180 days at most.
-- **Abuse counter**: deleted with the account if it has not been used for 24 hours. Otherwise, so that an account cannot reset its counter by deleting it, it is kept (numbers and dates only, not linked to any profile or address) and erased by the Publisher within 30 days.
+- **Abuse counter**: deleted with the account if it has not been used for 24 hours. Otherwise, so that an account cannot reset its counter by deleting it, it is kept (numbers and dates only, not linked to any profile or address) and erased automatically by a daily task as soon as all its windows have expired, at the latest 3 days after the account is deleted.
+- **Notification token**: as long as the device is signed in; deleted on sign-out, on account deletion, or automatically if it has not been renewed for 60 days (the app renews it at least every 30 days).
 - **Google's sign-in logs (IP address)**: a few weeks, according to Google.
-- **Reports**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims.
+- **Reports**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims; they are deleted automatically 12 months after they are filed.
 - **On your phone**: messages are erased at the latest 24 hours after sending; everything else until you delete the app or use "Sign out and erase everything from this phone".
 
 ## 8. Security

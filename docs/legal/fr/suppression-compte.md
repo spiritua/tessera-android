@@ -35,6 +35,7 @@ Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone »
 - les pièces jointes chiffrées que vous avez envoyées et les autorisations de partage vous concernant ;
 - les vidéos et fichiers temporaires de l'application sur ce téléphone, ainsi que tout son contenu local (clés, code, contacts, messages) ;
 - vos appareils liés : liste signée, clés publiques et boîtes de ces appareils sur le serveur ;
+- vos jetons de notification (un par appareil) ;
 - vos compteurs anti-abus (envois et plafond de signalements), s'ils n'ont pas servi depuis 24 heures (voir ci-dessous).
 
 **Cercles** : l'application vous fait quitter vos Cercles (ceux dont vous êtes responsable sont dissous, leurs messages effacés) et décline les invitations en attente. Le retrait automatique des coffres de Cercle n'est pas encore disponible : votre part y reste chiffrée et inutilisable sans les autres membres ; faites la demande par e-mail pour qu'elle soit retirée.
@@ -42,8 +43,8 @@ Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone »
 ## 4. Ce qui peut subsister, et combien de temps
 
 - **Messages que vous avez envoyés à d'autres personnes** : ils sont dans la boîte de leurs destinataires, chiffrés ; ils deviennent illisibles 24 heures après l'envoi et sont supprimés par l'application du destinataire.
-- **Compteur anti-abus** (nombres d'envois et dates, sans contenu) : s'il a servi dans les 24 dernières heures, il ne peut pas être supprimé tout de suite — sinon n'importe quel compte pourrait remettre son compteur à zéro en le supprimant pour envoyer du spam. Il n'est alors plus lié à aucun profil ni adresse e-mail et l'Éditeur l'efface **sous 30 jours**.
-- **Signalements** (que vous avez faits ou qui vous visent) : conservés 12 mois au plus après leur traitement, pour la sécurité du Service. Ils peuvent contenir, si la personne qui signale les a jointes, des copies de messages qu'elle a reçus, chiffrées pour la seule équipe de modération.
+- **Compteur anti-abus** (nombres d'envois et dates, sans contenu) : s'il a servi dans les 24 dernières heures, il ne peut pas être supprimé tout de suite — sinon n'importe quel compte pourrait remettre son compteur à zéro en le supprimant pour envoyer du spam. Il n'est alors plus lié à aucun profil ni adresse e-mail et une tâche automatique quotidienne l'efface dès que toutes ses fenêtres sont échues, **au plus tard 3 jours** après la suppression du compte.
+- **Signalements** (que vous avez faits ou qui vous visent) : conservés 12 mois au plus après leur traitement, pour la sécurité du Service, et supprimés automatiquement 12 mois après leur dépôt. Ils peuvent contenir, si la personne qui signale les a jointes, des copies de messages qu'elle a reçus, chiffrées pour la seule équipe de modération.
 - **Sauvegardes et journaux de Google** : Google efface les données supprimées de ses systèmes de sauvegarde dans un délai de 180 jours au plus ; ses journaux de connexion (adresse IP) sont conservés quelques semaines.
 - **Obligation légale** : si une autorité judiciaire a demandé la conservation de certaines données avant votre demande, elles peuvent être conservées le temps exigé par la loi.
 

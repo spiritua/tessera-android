@@ -107,6 +107,7 @@ fun DeviceEffects(container: AppContainer) {
 /** Effacement complet de CE téléphone (révocation, ou demande de l'utilisateur). */
 suspend fun wipeThisDevice(container: AppContainer) {
     runCatching { container.fastDelivery.set(container.appContext, false) }
+    runCatching { com.spiritua.tessera.notify.PushSetup.unregister(container) } // jeton FCM retiré du serveur
     container.transport.signOut()
     container.crypto.wipe()
     container.mailboxKeys.wipe()
@@ -130,6 +131,7 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Int?>(null) }
+    var offerSessions by remember { mutableStateOf(false) } // fonctions : couper aussi la session serveur
     val remote = container.transport.isRemote
     LaunchedEffect(account.uid) {
         if (remote && account.uid.isNotBlank()) runCatching { container.devices.verifiedDevices(account.uid, force = true) }
@@ -157,7 +159,7 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
                             confirm = null
                             scope.launch {
                                 info = container.devices.revoke(id).fold(
-                                    { Tr.s(R.string.appareil_revoque_il_ete_perdu, id) },
+                                    { offerSessions = true; Tr.s(R.string.appareil_revoque_il_ete_perdu, id) },
                                     { it.message ?: Tr.s(R.string.revocation_impossible_pour_moment) },
                                 )
                             }
@@ -178,6 +180,7 @@ fun DevicesCard(container: AppContainer, onLink: () -> Unit) {
         }
         info?.let { Spacer(Modifier.height(8.dp)); Text(it, style = TType.Small.copy(color = TColors.Gold)) }
     }
+    if (offerSessions && remote && !linked) RevokeSessionsCard(container) { offerSessions = false }
     if (alerts.isNotEmpty()) {
         Spacer(Modifier.height(10.dp))
         GlassCard(Modifier.fillMaxWidth()) {

@@ -699,6 +699,8 @@ class FirebaseTransport(
      */
     override suspend fun deleteAccountData(): Result<AccountDeletionReport> = runCatching {
         val uid = me()
+        // Jetons de notification (réveils FCM, functions/) : plus aucun réveil vers ce compte.
+        runCatching { PushTokens(this).removeAll() }
         val inbox = deleteAllListed(db.collection(Schema.MAIL).document(uid).collection(Schema.ITEMS), Schema.INBOX_LIMIT)
         val requests = deleteAllListed(db.collection(Schema.REQ).document(uid).collection(Schema.ITEMS), Schema.REQUEST_LIST_LIMIT)
         val keyRef = db.collection(Schema.KEYS).document(uid)

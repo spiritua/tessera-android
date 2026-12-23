@@ -1,6 +1,16 @@
 # Tessera — notifications : ce qui est fait, et les options pour Boris
 
 > Rédigé le 22/12/2026. Projet Firebase `tessera-7188f` sur le forfait **Spark (gratuit)**.
+>
+> **Mise à jour du 23/12/2026 : option A mise en œuvre** (branche `feat/fonctions`). Le projet est passé en
+> Blaze (budget 1 €, coupure automatique). Fonctions `reveilBoite`, `reveilAppareil`, `reveilDemande`
+> (functions/src) : à chaque création dans `mail/{uid}/items`, `dmail/{uid}/d{n}` ou `req/{uid}/items`,
+> un message FCM « data-only » de haute priorité `{ t: "w" }`, sans contenu ni expéditeur, part vers le
+> jeton de l'appareil visé (`push/{uid}/tok/{d}`, titulaire seul, payé en quota). Au plus 1 réveil / 10 s
+> / appareil ; le téléphone refait une relève 12 s après chaque réveil. La vérification toutes les 15 min
+> reste le filet de secours ; la livraison rapide reste disponible pour qui ne veut pas de Google comme
+> relais. Détails, déploiement et coûts : `functions/README.md`. Les sections ci-dessous décrivent la
+> situation avant ce changement.
 
 ## 1. Le problème
 
