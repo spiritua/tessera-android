@@ -79,6 +79,9 @@ data class Ext(
     val author: String? = null,
     val authorHandle: String? = null,
     val kindName: String? = null,
+    // Composition signée du Cercle (AUD-03), jointe aux invitations et à chaque message de Cercle
+    val sr: String? = null,
+    val ss: String? = null,
 )
 
 /** Contenu du coffre (chiffré par la clé du coffre, jamais en clair sur le serveur). */

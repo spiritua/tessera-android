@@ -60,6 +60,9 @@ data class SealedContent(
     val to: String? = null,
     /** Cercles, défis, partage (module circles) : charge utile JSON propre à ces types. */
     val ext: String? = null,
+    /** Engagement d'expéditeur (AUD-10, moderation/Franking) : clé d'engagement et signature, base64. */
+    val fk: String? = null,
+    val fs: String? = null,
 ) {
     companion object {
         const val TEXT = "text"

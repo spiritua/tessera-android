@@ -1217,4 +1217,34 @@
         <item quantity="many">%1$s messages scellés · maintenir pour ouvrir</item>
         <item quantity="other">%1$s messages scellés · maintenir pour ouvrir</item>
     </plurals>
+    <string name="effacement_apres_echecs">Effacement après 15 codes faux</string>
+    <string name="effacement_apres_echecs_detail">Tout est effacé de ce téléphone (clés, messages, Cercles) après 15 codes faux d\'affilée.</string>
+    <string name="trop_codes_faux_tout_efface">Trop de codes faux : tout a été effacé de ce téléphone.</string>
+    <string name="nouvelle_empreinte_code_puis_bio">Une empreinte ou un visage a été ajouté sur ce téléphone : saisis ton code, puis confirme ta biométrie pour la réactiver.</string>
+    <string name="biometrie_non_concordante">La biométrie n\'a pas déverrouillé la bonne clé : recommence.</string>
+    <string name="confirme_biometrie_pour_ouvrir">Code juste. Confirme ta biométrie pour ouvrir Tessera.</string>
+    <string name="appels_toujours_relayer">Appels : toujours relayer</string>
+    <string name="appels_toujours_relayer_detail">Ton adresse IP n\'est jamais transmise à ton correspondant (qualité parfois moindre).</string>
+    <plurals name="messages_en_quarantaine">
+        <item quantity="one">%d message retenu jusqu\'à ce que tu acceptes la nouvelle clé (non affiché).</item>
+        <item quantity="many">%d messages retenus jusqu\'à ce que tu acceptes la nouvelle clé (non affichés).</item>
+        <item quantity="other">%d messages retenus jusqu\'à ce que tu acceptes la nouvelle clé (non affichés).</item>
+    </plurals>
+    <string name="auteur_non_verifie_cle_serveur">Auteur non vérifié : sa clé vient du serveur (comparez vos numéros de sécurité).</string>
+    <string name="composition_refusee">Composition du Cercle « %1$s » refusée</string>
+    <string name="composition_ma_cle_fausse">Le responsable a signé une autre clé que la tienne pour toi.</string>
+    <string name="composition_ancienne_rejouee">Ancienne composition rejouée (version inférieure) : ignorée.</string>
+    <string name="composition_signature_invalide">Signature du responsable absente ou invalide : composition ignorée.</string>
+    <string name="cle_membre_changee_signee">La clé de %1$s a changé (signée par le responsable). Vérifie ce membre.</string>
+    <string name="membre_non_signe_titre">Cercle « %1$s » : membre non signé</string>
+    <string name="membre_non_signe_detail">%1$s figure sur le serveur sans la signature du responsable : aucun message ne lui est chiffré.</string>
+    <string name="invitation_sans_composition_signee">Invitation sans composition signée valide par le responsable : refusée.</string>
+    <string name="attente_composition_signee">En attente de la composition signée par le responsable du Cercle.</string>
+    <string name="membre_non_verifie">non vérifié</string>
+    <string name="membre_verifie">vérifié</string>
+    <string name="verifier_ce_membre">Vérifier ce membre</string>
+    <string name="verifier_membre_explication">Comparez ce numéro de vive voix ou par un canal sûr. S\'il est identique chez vous deux, la clé est la bonne.</string>
+    <string name="numeros_correspondent">Les numéros correspondent</string>
+    <string name="composition_non_signee_banniere">Composition pas encore signée par le responsable : envoi impossible pour l\'instant.</string>
+    <string name="membres_non_signes_banniere">Non signés par le responsable (ne reçoivent rien) : %1$s</string>
 </resources>

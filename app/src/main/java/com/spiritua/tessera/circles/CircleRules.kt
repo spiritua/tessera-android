@@ -24,12 +24,15 @@ object GroupEnvelope {
     val SLOT_SIZES = intArrayOf(256, 1024, 4096, 16384, 65536)
     private val random = SecureRandom()
 
-    /** Concatène les exemplaires dans l'ordre de [order] ; [mine] reçoit des octets aléatoires. */
-    fun pack(order: List<String>, slots: Map<String, ByteArray>, mine: String, s: Int): ByteArray {
+    /**
+     * Concatène les exemplaires dans l'ordre de [order] ; [mine] et [fillers] (uid absents de la
+     * composition signée, AUD-03) reçoivent des octets aléatoires.
+     */
+    fun pack(order: List<String>, slots: Map<String, ByteArray>, mine: String, s: Int, fillers: Set<String> = emptySet()): ByteArray {
         require(s in SLOT_SIZES) { "palier inconnu : $s" }
         val out = ByteArray(order.size * s)
         order.forEachIndexed { i, uid ->
-            val slot = if (uid == mine) ByteArray(s).also { random.nextBytes(it) } else slots[uid]
+            val slot = if (uid == mine || uid in fillers) ByteArray(s).also { random.nextBytes(it) } else slots[uid]
                 ?: throw IllegalArgumentException("exemplaire manquant")
             require(slot.size == s) { "exemplaire de taille ${slot.size} au lieu de $s" }
             slot.copyInto(out, i * s)

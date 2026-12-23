@@ -58,6 +58,7 @@ import androidx.fragment.app.FragmentActivity
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.puzzle.PuzzleGeometry
 import com.spiritua.tessera.security.BiometricGate
+import com.spiritua.tessera.security.PinLockout
 import com.spiritua.tessera.security.PinManager
 import com.spiritua.tessera.transport.AuthOutcome
 import com.spiritua.tessera.transport.Schema
@@ -362,8 +363,23 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
     val bioAvailable = remember { BiometricGate.isAvailable(activity) }
     val wantsBio = container.account.state.value.biometricEnabled && bioAvailable
 
+    // Biométrie liée à une clé (CryptoObject, AUD-16) : la réussite n'est prise en compte que si la
+    // clé matérielle a réellement déchiffré la clé du coffre local.
+    fun askBio(after: (Boolean) -> Unit) {
+        BiometricGate.prompt(activity) { ok ->
+            if (!ok && BiometricGate.invalidated) message = Tr.s(R.string.nouvelle_empreinte_code_puis_bio)
+            after(ok)
+        }
+    }
+
     LaunchedEffect(setup) {
-        if (!setup && wantsBio) BiometricGate.prompt(activity) { ok -> bioPassed = ok; if (!ok) message = Tr.s(R.string.biometrie_annulee_saisis_code) }
+        if (!setup && wantsBio) {
+            if (BiometricGate.canPrompt(activity)) {
+                askBio { ok -> bioPassed = ok; if (!ok && !BiometricGate.invalidated) message = Tr.s(R.string.biometrie_annulee_saisis_code) }
+            } else {
+                message = Tr.s(R.string.nouvelle_empreinte_code_puis_bio)
+            }
+        }
     }
 
     val title = when {
@@ -392,29 +408,41 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
                     busy = true
                     scope.launch {
                         withContext(Dispatchers.Default) { container.pin.setPin(code) }
-                        if (bioAvailable) BiometricGate.prompt(activity) { ok -> container.account.update { s -> s.copy(biometricEnabled = ok) } }
                         container.sessionLock.unlock()
                         busy = false
                         onDone()
+                        // Inscription de la clé biométrique (coffre ouvert) : exige une vraie authentification.
+                        if (bioAvailable) BiometricGate.prompt(activity) { ok -> container.account.update { s -> s.copy(biometricEnabled = ok) } }
                     }
                 }
             }
         } else {
             busy = true
             scope.launch {
-                val res = withContext(Dispatchers.Default) { container.pin.verify(code) }
+                val wipeAfter = if (container.account.state.value.wipeOnFails) PinLockout.WIPE_THRESHOLD else 0
+                val res = withContext(Dispatchers.Default) { container.pin.verify(code, wipeAfter) }
                 entry = ""
                 when (res) {
                     is PinManager.Result.Ok -> {
-                        if (wantsBio && !bioPassed) {
-                            message = Tr.s(R.string.verifie_abord_empreinte)
-                            BiometricGate.prompt(activity) { ok -> bioPassed = ok }
+                        // Double vérification : la biométrie passée AVANT le code doit avoir ouvert la même clé.
+                        val bioOk = bioPassed && (!container.vaultKeys.hasBioPending() || container.vaultKeys.bioMatchesPending())
+                        if (wantsBio && !bioOk) {
+                            message = Tr.s(R.string.confirme_biometrie_pour_ouvrir)
+                            askBio { ok ->
+                                bioPassed = ok
+                                if (ok) { container.sessionLock.unlock(); onDone() }
+                                else if (!BiometricGate.invalidated) message = Tr.s(R.string.biometrie_non_concordante)
+                            }
                         } else {
                             container.sessionLock.unlock(); onDone()
                         }
                     }
                     is PinManager.Result.Wrong -> message = Tr.s(R.string.code_incorrect_encore_essai_avant, res.attemptsBeforeWait)
                     is PinManager.Result.Wait -> message = Tr.s(R.string.trop_essais_reessaie_dans, res.seconds)
+                    is PinManager.Result.WipeRequired -> {
+                        withContext(Dispatchers.Default) { container.wipeEverything() }
+                        message = Tr.s(R.string.trop_codes_faux_tout_efface)
+                    }
                 }
                 busy = false
             }
@@ -449,7 +477,7 @@ fun PinScreen(container: AppContainer, activity: FragmentActivity, setup: Boolea
                                 .clickable {
                                     when (k) {
                                         "del" -> entry = entry.dropLast(1)
-                                        "bio" -> if (!setup && wantsBio) BiometricGate.prompt(activity) { ok -> bioPassed = ok }
+                                        "bio" -> if (!setup && wantsBio && BiometricGate.canPrompt(activity)) askBio { ok -> bioPassed = ok }
                                         else -> if (entry.length < 12) entry += k
                                     }
                                 },

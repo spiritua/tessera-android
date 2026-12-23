@@ -73,8 +73,9 @@ android {
             // Téléphones uniquement (ARM) : retire les bibliothèques natives x86/x86_64 (libsignal) des émulateurs.
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (tsKeystore != null) signingConfigs.getByName("release")
-                            else signingConfigs.getByName("debug")
+            // AUD-13 : jamais de release signée avec la clé debug (connue de tous). Sans keystore, la
+            // compilation release échoue (voir la vérification plus bas) ; la CI fournit toujours une clé.
+            if (tsKeystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     // Java 21 (comme Signal-Android) : libsignal est compilé en Java 21 et exige le « desugaring »
@@ -172,7 +173,15 @@ dependencies {
     implementation(libs.zxing.core)
 
     // Appels audio/vidéo : WebRTC (DTLS-SRTP), pair-à-pair ; signalisation par messages scellés Signal.
-    implementation(libs.stream.webrtc.android)
+    implementation(libs.webrtc.android)
 
     testImplementation(libs.junit)
+}
+
+// AUD-13 : refuser toute tâche release (APK ou bundle) sans keystore de signature (TS_KEYSTORE_FILE).
+gradle.taskGraph.whenReady {
+    val release = allTasks.any { t -> t.project == project && Regex("^(assemble|bundle|package)Release$").matches(t.name) }
+    if (release && tsKeystore == null) {
+        throw GradleException("Release sans keystore (TS_KEYSTORE_FILE) : signature avec la clé debug refusée (audit AUD-13).")
+    }
 }

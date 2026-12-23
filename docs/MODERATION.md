@@ -54,4 +54,15 @@ python3 tools/moderation/purger_signalements.py --purger           # efface repo
 
 À lancer **au moins une fois par mois** (rappel d'agenda). Le script efface aussi les compteurs `rcap` périmés. Les exports locaux (`signalements/`) doivent suivre la même règle : les supprimer après traitement et au plus tard à 12 mois. Sur Blaze, une politique TTL sur un champ d'expiration pourrait automatiser cette purge.
 
-Formats testés : `python3 -I tools/moderation/test_preuves.py` (Python) et `EvidenceSealerTest` (JVM, CI).
+Formats testés : `python3 -I tools/moderation/test_preuves.py` et `python3 -I tools/moderation/test_franking.py` (Python), `EvidenceSealerTest` et `FrankingTest` (JVM, CI).
+
+## 6. Engagements d'expéditeur : preuves vérifiables (audit AUD-10)
+
+Avant l'audit, un signaleur qui modifiait l'appli pouvait fabriquer des « messages reçus ». Désormais chaque texte, photo, vocal et fichier porte un **engagement signé par son expéditeur** (`moderation/Franking.kt`) ; `ouvrir_signalement.py` le vérifie et affiche, pour chaque message, `"engagement"` :
+
+- **valide** : la personne signalée (clé `targetIdentity`) a signé ce contenu exact, pour ce destinataire (le signaleur), avec cet identifiant et cette date. Vérifier en plus que `targetIdentity` est bien la clé publiée `keys/{target}.ik` (console Firebase ; si elle a changé depuis, regarder `ikAt`).
+- **invalide** : contenu ou signature modifiés, ou pièce jointe non fournie : **preuve fabriquée ou incomplète**, ne pas en tenir compte.
+- **absent** : message sans engagement (vidéo, message transféré, appareil lié du contact, ancienne version de l'appli) : simple déclaration du signaleur.
+
+Règle : **ne jamais sanctionner sur la base de messages sans engagement valide** ; l'heure signée est celle du téléphone de l'expéditeur (indicative), le serveur ne peut pas l'attester.
+

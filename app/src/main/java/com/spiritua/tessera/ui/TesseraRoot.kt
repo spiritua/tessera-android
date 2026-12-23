@@ -121,7 +121,8 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
     var opening by rememberSaveable { mutableStateOf(true) }
     val account by container.account.state.collectAsStateWithLifecycle()
     val locked by container.sessionLock.locked.collectAsStateWithLifecycle()
-    var pinSet by remember { mutableStateOf(container.pin.isSet) }
+    // Recalculé à chaque connexion : après un effacement total, le code n'existe plus.
+    var pinSet by remember(account.signedIn) { mutableStateOf(container.pin.isSet) }
     val deviceRole by container.deviceStore.role.collectAsStateWithLifecycle()
 
     if (opening) {

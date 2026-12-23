@@ -14,7 +14,14 @@ import java.util.Base64
 
 /** Membre connu d'un Cercle : pseudo vérifié (handles/{h}.uid) et clé d'identité épinglée. */
 @Serializable
-data class CircleMember(val uid: String, val handle: String = "", val ik: String = "", val keyChanged: Boolean = false)
+data class CircleMember(
+    val uid: String,
+    val handle: String = "",
+    val ik: String = "",
+    val keyChanged: Boolean = false,
+    /** Numéros de sécurité comparés par l'utilisateur (« vérifier ce membre »), pour la clé [ik] actuelle. */
+    val verified: Boolean = false,
+)
 
 @Serializable
 data class Circle(
@@ -30,6 +37,12 @@ data class Circle(
     val status: String = ACTIVE,
     /** Qui m'a invité (invitation reçue). */
     val invitedBy: String = "",
+    /** Composition signée par le responsable (AUD-03) : octets (base64), signature (base64), version acceptée. */
+    val sr: String = "",
+    val ss: String = "",
+    val sv: Long = 0L,
+    /** uid présents sur le serveur mais absents de la composition signée : ils ne reçoivent rien (alerte). */
+    val unsigned: List<String> = emptyList(),
 ) {
     fun handleOf(uid: String): String = roster[uid]?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: Tr.s(R.string.membre_2, uid.take(4))
 
@@ -148,11 +161,19 @@ class CircleStore(private val store: EncryptedFileStore?) {
     val incoming: StateFlow<List<ShareIncoming>> = _incoming.asStateFlow()
     private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
     val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
-    private val _adult = MutableStateFlow(store?.getString(K_ADULT) == "1")
+    private val _adult = MutableStateFlow(runCatching { store?.getString(K_ADULT) == "1" }.getOrDefault(false))
     val adult: StateFlow<Boolean> = _adult.asStateFlow()
+
+    /** Faux si le coffre local était verrouillé à la lecture (AUD-04) : relu par [ensureLoaded]. */
+    @Volatile private var loadedOk = false
 
     init {
         load()
+    }
+
+    /** Relit le magasin s'il n'a pas pu l'être (déverrouillage du coffre local). */
+    fun ensureLoaded() {
+        if (store != null && !loadedOk) synchronized(lock) { if (!loadedOk) load() }
     }
 
     private fun <T> loadAll(prefix: String, ser: KSerializer<T>): List<T> {
@@ -161,6 +182,14 @@ class CircleStore(private val store: EncryptedFileStore?) {
     }
 
     private fun load() {
+        if (store != null) {
+            try {
+                _adult.value = store.getString(K_ADULT) == "1"
+            } catch (e: com.spiritua.tessera.security.VaultLockedException) {
+                return
+            }
+        }
+        loadedOk = true
         runCatching {
             _circles.value = loadAll(K_CIRCLE, Circle.serializer()).sortedBy { it.createdAt }
             _messages.value = loadAll(K_MSG, StoredCircleMessage.serializer()).map { it.toMessage() }.sortedBy { it.sentAt }
@@ -328,6 +357,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
 
     /** Efface tout contenu de plus de 24 h (messages, défis, demandes, journal) et les ouvertures échues. */
     fun purgeExpired(now: Long) {
+        if (store != null && !loadedOk) return
         synchronized(lock) {
             val day = 24L * 3_600_000
             val (oldMsgs, keptMsgs) = _messages.value.partition { now - it.sentAt >= day }

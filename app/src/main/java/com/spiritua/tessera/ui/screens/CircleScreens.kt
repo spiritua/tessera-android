@@ -186,6 +186,7 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
     var showInvite by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     val inviteSel = remember { mutableStateListOf<String>() }
+    var verifying by remember { mutableStateOf<String?>(null) }
 
     fun act(block: suspend () -> Result<*>, ok: String?, after: () -> Unit = {}) {
         if (busy) return
@@ -217,13 +218,33 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(if (uid == me) stringResource(R.string.toi) else c.handleOf(uid), style = TType.Label)
-                                Text(
-                                    listOfNotNull(
-                                        if (uid == c.owner) "responsable" else null,
-                                        if (m?.keyChanged == true) stringResource(R.string.cle_securite_changee) else null,
-                                    ).joinToString(" · ").ifEmpty { "membre" },
-                                    style = TType.Small.copy(color = if (m?.keyChanged == true) TColors.Gold else TColors.Muted),
-                                )
+                                val isContact = contacts.any { it.uid == uid }
+                                val unsignedHere = uid in c.unsigned
+                                listOfNotNull(
+                                    if (uid == c.owner) "responsable" else null,
+                                    if (m?.keyChanged == true) stringResource(R.string.cle_securite_changee) else null,
+                                    if (unsignedHere) stringResource(R.string.membre_non_verifie) else null,
+                                    if (uid != me && !isContact && !unsignedHere && m?.keyChanged != true) {
+                                        if (m?.verified == true) stringResource(R.string.membre_verifie) else stringResource(R.string.membre_non_verifie)
+                                    } else null,
+                                ).joinToString(" · ").ifEmpty { "membre" }.let { label ->
+                                    Text(
+                                        label,
+                                        style = TType.Small.copy(color = if (m?.keyChanged == true || unsignedHere) TColors.Gold else TColors.Muted),
+                                    )
+                                }
+                                // Membre qui n'est pas un contact : sa clé vient de la signature du responsable (AUD-03).
+                                if (uid != me && !isContact && !unsignedHere && m?.verified != true && m?.ik?.isNotBlank() == true) {
+                                    Text(stringResource(R.string.verifier_ce_membre), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { verifying = uid })
+                                }
+                                if (verifying == uid) {
+                                    val number = remember(uid, m?.ik) { engine.memberSafetyNumber(c.id, uid) }
+                                    Text(number ?: "—", style = TType.Label)
+                                    Text(stringResource(R.string.verifier_membre_explication), style = TType.Small)
+                                    Text(stringResource(R.string.numeros_correspondent), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable {
+                                        engine.markMemberVerified(c.id, uid); verifying = null
+                                    })
+                                }
                             }
                             if (owner && uid != me) {
                                 Text(stringResource(R.string.exclure), style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.clickable {
@@ -235,6 +256,21 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
                     if (c.invited.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))
                         Text(stringResource(R.string.invites_pas_encore_membres) + c.invited.joinToString(", ") { c.handleOf(it) }, style = TType.Small)
+                    }
+                }
+                // Alertes de composition (AUD-03)
+                if (c.sr.isBlank() && !owner) {
+                    GlassCard(Modifier.fillMaxWidth(), selected = true) {
+                        Text(stringResource(R.string.composition_non_signee_banniere), style = TType.Small.copy(color = TColors.Gold))
+                    }
+                }
+                if (c.unsigned.isNotEmpty()) {
+                    GlassCard(Modifier.fillMaxWidth(), selected = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TIcon(TIcons.Alert, tint = TColors.Gold)
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.membres_non_signes_banniere, c.unsigned.joinToString(", ") { c.handleOf(it) }), style = TType.Small.copy(color = TColors.Gold))
+                        }
                     }
                 }
                 if (owner && c.members.size + c.invited.size < CircleRules.MAX) {

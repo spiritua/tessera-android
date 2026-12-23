@@ -157,6 +157,7 @@ fun AccountDeletionScreen(container: AppContainer, onBack: () -> Unit, onLegal: 
                                     is PinManager.Result.Ok -> { pin = ""; step = 3 }
                                     is PinManager.Result.Wrong -> { pin = ""; error = Tr.s(R.string.code_incorrect) }
                                     is PinManager.Result.Wait -> { pin = ""; error = Tr.s(R.string.trop_essais_attends, r.seconds) }
+                                    is PinManager.Result.WipeRequired -> { pin = ""; error = Tr.s(R.string.code_incorrect) }
                                 }
                             }
                         }

@@ -99,6 +99,8 @@ data class ChatMessage(
     val fileName: String? = null,
     val mime: String? = null,
     val size: Long = 0L,
+    /** Engagement d'expéditeur vérifié à la réception (JSON de Franking.Tag), preuve pour un signalement (AUD-10). */
+    val franking: String? = null,
 )
 
 /** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG, PCM, ou description de pièce jointe. */
@@ -146,6 +148,7 @@ private data class StoredMessage(
     val fileName: String? = null,
     val mime: String? = null,
     val size: Long = 0L,
+    val franking: String? = null,
 )
 
 /**
@@ -206,14 +209,31 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
 
     private var seeded = false
 
+    /**
+     * Vrai une fois le magasin lu. Faux si le coffre local était verrouillé (couche 2 sans clé, AUD-04) :
+     * rien n'est alors affiché ni purgé, et [ensureLoaded] relit tout au déverrouillage.
+     */
+    @Volatile private var loadedOk = false
+
     init {
         if (store != null) load()
+    }
+
+    /** Relit le magasin s'il n'a pas pu l'être (appelé au déverrouillage du coffre local). */
+    fun ensureLoaded() {
+        if (store != null && !loadedOk) synchronized(lock) { if (!loadedOk) load() }
     }
 
     // ================================================================== Persistance (mode réel)
 
     private fun load() {
         val s = store ?: return
+        try {
+            s.keys(K_CONTACT)
+        } catch (e: com.spiritua.tessera.security.VaultLockedException) {
+            return // coffre verrouillé : relu par ensureLoaded()
+        }
+        loadedOk = true
         runCatching {
             _contacts.value = s.keys(K_CONTACT).mapNotNull { k ->
                 s.getString(k)?.let { runCatching { json.decodeFromString(Contact.serializer(), it) }.getOrNull() }
@@ -236,7 +256,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         aad = m.media?.let { b64.encodeToString(it.exportAad()) },
         serverId = m.serverId,
         retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
-        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size,
+        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking,
     )
 
     private fun fromStored(s: StoredMessage): ChatMessage {
@@ -252,7 +272,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             expiry = LocalExpiry(s.sentAt, s.receivedWall, s.receivedElapsed),
             opened = s.opened, openedByPeer = s.openedByPeer, retracted = s.retracted, media = media,
             serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
-            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size,
+            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking,
         )
     }
 
@@ -442,6 +462,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
 
     /** Efface du téléphone tout contenu de plus de 24 h (horloge monotone, voir LocalExpiry). */
     fun purgeExpired() {
+        if (store != null && !loadedOk) return // coffre verrouillé : purge au déverrouillage (ensureLoaded)
         val nowElapsed = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
         val gone: List<ChatMessage>

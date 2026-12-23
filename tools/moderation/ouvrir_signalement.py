@@ -7,6 +7,7 @@ Tessera — ouverture HORS LIGNE des preuves d'un signalement.
 preuves.bin = octets du champ « ev » du document reports/{rid} (exporté par purger_signalements.py
 --exporter, ou copié depuis la console Firebase). Affiche le JSON (motif, commentaire, messages) et
 écrit les pièces jointes dans le dossier de sortie. À faire sur la machine hors ligne où vit la clé.
+Chaque message reçoit « engagement » : valide / invalide / absent (voir docs/MODERATION.md § 6).
 """
 import base64
 import getpass
@@ -16,6 +17,7 @@ import sys
 
 from cryptography.hazmat.primitives import serialization
 
+from tessera_franking import verifier_message
 from tessera_preuves import ouvrir
 
 
@@ -31,6 +33,8 @@ def main() -> int:
     out = sys.argv[3] if len(sys.argv) == 4 else None
     for i, m in enumerate(doc.get("messages", []), 1):
         media = m.pop("media", None)
+        # Engagement d'expéditeur (AUD-10) : « valide » = la personne signalée a bien signé ce contenu.
+        m["engagement"] = verifier_message(doc, m, base64.b64decode(media) if media else None)
         if media and out:
             os.makedirs(out, exist_ok=True)
             name = os.path.basename(m.get("name") or f"piece_{i}")

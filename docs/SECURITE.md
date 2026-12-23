@@ -60,18 +60,27 @@ Prékeys à usage unique : `keys/{uid}/otpk/{kid}` (X25519, 33 octets) et `keys/
 - **Numéro de sécurité** : 60 chiffres (format Signal, dérivé des deux `ik` et des uid) et **QR à scanner en face à face**. Un contact vérifié porte un sceau or.
 - **Épinglage** (TOFU) : le téléphone mémorise l'`ik` de chaque contact. Si `keys/{uid}.ik` change, les règles imposent que `ikAt` soit l'heure du serveur : le changement est **daté et visible**. L'appli affiche « La clé de sécurité de @bob a changé » (triangle d'alerte), bloque l'envoi jusqu'à confirmation, et retire le sceau « vérifié ».
 - Personne d'autre que le titulaire du compte ne peut écrire `keys/{uid}` (attaques A12, A13, A16).
+- **Quarantaine (AUD-08, `messaging/Quarantine.kt`)** : un message (texte, média, contrôle, Cercle, défi, partage) signé par une clé différente de la clé épinglée n'est **ni affiché ni traité**. Il est retiré du serveur et mis de côté, chiffré dans le coffre local (couche 2), au plus 200 par contact, 24 h au plus. Le bandeau « clé changée » indique le nombre de messages retenus. À l'acceptation de la nouvelle clé, seuls les éléments signés par **cette** clé sont rejoués, dans l'ordre ; les autres sont détruits, comme tout le lot en cas de blocage. Les signaux d'appel ne sont jamais retenus.
+- Partage avec consentement : si l'auteur n'est pas un contact à la clé épinglée, sa clé vient du serveur et l'appli affiche « auteur non vérifié » au lieu de « signature vérifiée ».
 
-### 2.4 Stockage sur le téléphone
+### 2.4 Stockage sur le téléphone (mis à jour après l'audit, AUD-04 et AUD-16)
+
+Deux couches de chiffrement (`security/EncryptedFileStore.kt`, `security/VaultKeys.kt`, `security/KeystoreVault.kt`) :
 
 | Secret | Où | Protection |
 |---|---|---|
-| Clé maître de l'appli (AES-256-GCM) | Android Keystore, **StrongBox** si disponible (`setIsStrongBoxBacked(true)`, repli TEE) | Non exportable ; `setUserAuthenticationRequired(true)` avec biométrie classe 3 ou code de l'appareil ; `setInvalidatedByBiometricEnrollment(true)` |
-| Clés libsignal (identité, prékeys, sessions) | Base locale **SQLCipher** (AES-256) | Clé de base aléatoire de 256 bits, enveloppée deux fois : par la clé Keystore ET par une clé dérivée du code |
-| Code Tessera (6 chiffres minimum, 8 conseillés) | Jamais stocké | **Argon2id** (m = 64 Mio, t = 3, p = 1, sel 16 octets ; repli PBKDF2-HMAC-SHA256 à 600 000 itérations si Argon2 indisponible). Délai croissant après 3 échecs, **effacement cryptographique après 10 échecs** (suppression de l'alias Keystore : tout devient illisible) |
-| Clé d'accès de boîte, clés des pièces jointes, parts Shamir | SQLCipher | Idem |
-| Messages déchiffrés | Mémoire uniquement, pendant la fenêtre de lecture | Tampons remis à zéro à la fermeture (Murmure 30 s, Souffle 60 s, Éclair 1 vue) |
+| Clé maîtresse de couche 1 (AES-256-GCM) | Android Keystore, StrongBox si disponible (repli TEE) | Non exportable, **sans** authentification : elle sert aussi aux tâches de fond (notifications, purge serveur), qui tournent téléphone verrouillé |
+| Clé du coffre local DK (AES-256, couche 2) | Jamais en clair sur le disque | Enveloppée (1) par le **code** : KEK = HMAC-SHA256 par une clé Keystore non exportable (« poivre », `setUnlockedDeviceRequired(true)` si un verrouillage d'écran existe) de PBKDF2-HMAC-SHA256(code, sel, 120 000 itérations) ; (2) par une clé **biométrique** Keystore `setUserAuthenticationRequired(true)` à chaque usage (biométrie classe 3), `setInvalidatedByBiometricEnrollment(true)` |
+| Clés libsignal, contacts et messages, Cercles, clé d'accès de boîte, quarantaine | Fichiers `noBackupFilesDir/secure/*.bin` | Couche 2 (DK) **à l'intérieur** de la couche 1 : illisibles sans le code, même avec une copie des fichiers ou une exécution de code sous l'uid de l'appli tant que le code n'a pas été saisi depuis le lancement |
+| Réglages, compte, registre de purge, état des notifications, compteur d'échecs du code | Fichiers chiffrés | Couche 1 seulement (rien de secret ; nécessaires en arrière-plan) |
+| Code Tessera (6 chiffres minimum) | Jamais stocké | Il **ouvre** DK : un code faux échoue au déchiffrement (étiquette GCM). Pas d'empreinte à attaquer hors ligne ; chaque essai passe par le Keystore **de ce téléphone** |
 
-Pourquoi la double enveloppe : 6 chiffres = 1 million de possibilités, cassable hors ligne si l'on n'a que le code. Avec le Keystore, la clé enveloppée ne peut être testée **que sur ce téléphone**, au rythme imposé par l'appli et le matériel. La biométrie s'ajoute au code (double déverrouillage), elle ne le remplace pas.
+- **Biométrie liée à une clé** (`BiometricGate`, `BiometricPrompt.CryptoObject`) : la réussite n'est acceptée que si la clé matérielle a réellement déchiffré l'enveloppe biométrique de DK (ou, au premier usage, l'a chiffrée). Un « succès » injecté par instrumentation ne déchiffre rien. Ajout d'une empreinte ou d'un visage : la clé est invalidée par Android, l'enveloppe est effacée et la biométrie est réinscrite après le code. Le déverrouillage reste **double** (biométrie ET code) ; la biométrie passée avant le code doit avoir ouvert la même DK.
+- **Attente après des codes faux** (`PinLockout`) : 5 essais libres puis 30 s, doublée à chaque échec, plafond 32 min. Mesurée avec `SystemClock.elapsedRealtime()` (changer l'heure ne sert à rien) ; compteur persistant chiffré ; l'essai et son attente sont enregistrés **avant** la vérification (tuer l'appli ne fait rien gagner) ; un redémarrage (`Settings.Global.BOOT_COUNT` différent) fait recommencer l'attente en entier. **Effacement facultatif** après 15 codes faux d'affilée (réglage « Effacement après 15 codes faux », désactivé par défaut).
+- **Migration** des installations antérieures : l'ancienne empreinte PBKDF2 est vérifiée une dernière fois au premier déverrouillage, DK est créée et chaque magasin sensible est réécrit en couche 2 ; un marqueur interdit ensuite de relire l'ancien format (pas de retour arrière). Une migration interrompue est terminée au déverrouillage suivant.
+- **DK en mémoire** tant que le processus vit (envois, appel et synchronisation en arrière-plan en ont besoin) ; l'arrêt du processus ou un redémarrage l'efface. Conséquence : après un redémarrage de l'appli, les tâches de fond ne lisent plus les messages locaux ; la purge locale des 24 h est faite au déverrouillage suivant (contenus illisibles entre-temps).
+
+Pourquoi le poivre Keystore : 6 chiffres = 1 million de possibilités, cassable hors ligne si l'on n'a que le code. Avec le HMAC Keystore, l'enveloppe ne peut être testée **que sur ce téléphone**, au rythme de l'appli et du matériel.
 
 Pas de sauvegarde : `android:allowBackup="false"`, `android:fullBackupContent="false"`, `dataExtractionRules` excluant tout ; changer de téléphone = nouvelle clé d'identité (et alerte chez les contacts) ou liaison par QR depuis l'ancien appareil.
 
@@ -357,7 +366,9 @@ Tout le reste est refusé, y compris les requêtes de groupe de collections (A59
 10. **Purge physique** : depuis Blaze, TTL déclaré pour toutes les collections qui expirent (§ 5, § 15) ; tant que les politiques ne sont pas créées dans la console, un document expiré (chiffré, illisible) reste stocké jusqu'à la purge par son propriétaire.
 11. **Fidélité des tests** : dans le bac à sable de développement, l'émulateur officiel n'a pas pu être téléchargé (hôte bloqué) ; la batterie a tourné sur un interpréteur de règles écrit pour l'occasion (`firebase/tests/lib/regles.js`). Elle est prête à tourner contre l'émulateur officiel en CI (`npm run test:emulateur`), qui fait foi. Les deux points où l'interpréteur simplifie : les règles de liste qui portent sur `resource` (messages de Cercle, parts) sont évaluées sur le document « pire cas » permis par les contraintes `where` de la requête (comme la preuve de Firestore, en plus simple) ; le comptage des accès documents est approximatif.
 12. **Appareils liés** : un voleur du mot de passe ne peut pas ajouter d'appareil qui lise les messages (signature), mais il peut supprimer la liste ou les paquets d'appareils (déni de service) ; il ne peut plus **rejouer une ancienne liste** (plancher `devv`, § 15). La révocation ne déconnecte pas la session Firebase de l'appareil révoqué : changer le mot de passe, ou (compte Google) appeler la fonction `revoquerSessions` (`functions/`, à déployer depuis Cloud Shell). Pas d'historique sur un nouvel appareil (choix).
-13. **Preuves de signalement déclaratives** : sans serveur, impossible de prouver qu'un message cité a vraiment été envoyé par la personne signalée (§ 14).
+13. **Preuves de signalement** : depuis l'audit, chaque texte, photo, vocal et fichier porte un engagement signé par son expéditeur (§ 14, AUD-10) ; un signaleur ne peut plus fabriquer de preuve vérifiable. Restent déclaratifs : les vidéos, les messages transférés, ceux d'un appareil lié du contact, ceux d'une ancienne version de l'appli. Contrepartie : ces messages ne sont plus niables vis-à-vis de leur destinataire.
+14. **Coffre local et code** (§ 2.4) : un voleur qui obtient le code (épaule, caméra) a tout ; un téléphone déverrouillé et instrumenté pendant que l'appli est ouverte expose la clé du coffre en mémoire. La clé de couche 1 reste sans authentification (tâches de fond). Les codes faibles (suites, répétitions) sont refusés, pas les dates de naissance.
+15. **libwebrtc** : compilation tierce (Threema, m149) ; les correctifs de Chrome arrivent avec un ou deux jalons de retard (§ 16.4).
 
 ---
 
@@ -481,7 +492,8 @@ Détails et procédures : `docs/MODERATION.md`.
 - 1 à 10 messages **reçus**, choisis par la personne qui signale, déchiffrés sur son téléphone puis **rescellés** pour la clé publique de modération embarquée (X25519 + HKDF-SHA256 + AES-256-GCM, tailles fixes 16 / 64 / 256 / 768 Kio). La clé privée est générée et gardée **hors ligne** par Boris ; tant qu'elle n'est pas installée, aucun contenu n'est envoyé.
 - `reports/{rid}` : illisible et immuable pour tous les clients ; **plafond 10 / 24 h** par compte (`rcap/{uid}`) en plus du quota ; option « bloquer aussi ».
 - **Conservation 12 mois**, purge par le client de modération (`tools/moderation/purger_signalements.py`, compte de service hors de l'appli).
-- Limite : preuves déclaratives (pas de signature serveur des messages) ; la clé d'identité épinglée de la personne signalée est jointe pour relier les preuves à son compte.
+- **Engagement d'expéditeur (AUD-10, `moderation/Franking.kt`)** : l'expéditeur joint à chaque texte, photo, vocal et fichier une clé d'engagement `fk` (32 octets aléatoires) et une signature XEdDSA de sa clé d'identité sur `DOMAINE ‖ expéditeur ‖ destinataire ‖ id ‖ date ‖ HMAC-SHA256(fk, SHA-256(type ‖ 0 ‖ texte | SHA-256(pièce jointe)))`. Le destinataire vérifie (textes) et garde l'étiquette ; un signalement la joint (`EvidenceMessage.franking`), avec `frankingChecked` calculé sur le téléphone. Les modérateurs revérifient avec la clé d'identité publiée de la personne signalée (`targetIdentity`, à comparer à `keys/{uid}`). Procédure : `docs/MODERATION.md` § 6.
+- Limites : vidéos (non jointes), messages transférés, messages d'un appareil lié du contact (autre clé) et messages d'avant cette version restent déclaratifs ; le serveur aveugle ne peut pas attester la date ni l'envoi réel (pas de franking « serveur » à la Facebook, incompatible avec l'expéditeur scellé). Ne jamais sanctionner sur un message sans engagement valide.
 
 ---
 
@@ -505,3 +517,42 @@ Rapport : `docs/audit/RAPPORT-AUDIT-2026-12-22.md` (section « Suivi des correct
 
 **Résiduels** (détail et justification dans le rapport d'audit) : lectures répétées par un lecteur légitime ou par le propriétaire (R1 : App Check + budget + coupure) ; liste d'appareils et paquets d'appareils lisibles par tout compte vérifié (X16, X17) ; composition visible par l'invité (X21) ; prékeys du titulaire supprimables puis recréables (boucle d'écritures bornée par App Check) ; session d'un appareil révoqué valable jusqu'à la révocation des jetons (`functions/` : `revoquerSessions`) ; comptes multiples (Sybil).
 
+---
+
+## 16. Corrections de l'audit du 22/12/2026, côté appli (branche `feat/fix-client`)
+
+Suivi détaillé : `docs/audit/RAPPORT-AUDIT-2026-12-22.md`, section « Suivi des corrections côté appli ».
+
+### 16.1 Composition des Cercles signée (AUD-03, `circles/CircleRoster.kt`)
+
+- Le responsable signe (XEdDSA, clé d'identité) la **liste versionnée** des membres et des invités, chacun avec sa **clé d'identité** : `DOMAINE "tessera/cercle/composition/v1" ‖ JSON canonique {c, o, v, t, p:[{u, k, s}]}` trié par uid.
+- Chaque membre la vérifie avec la clé **épinglée** du responsable (contact qui a envoyé l'invitation, ou responsable de la dernière liste acceptée : une passation est signée par l'ancien responsable). **Plancher de version** : version inférieure refusée ; même version avec un autre contenu refusée.
+- La liste est **obligatoire dans l'invitation** (invitation refusée sinon, ou si ma clé y est fausse) et **jointe à chaque message de Cercle** : les nouveaux venus et les membres hors ligne la reçoivent sans canal supplémentaire.
+- Le responsable ne signe jamais un uid ajouté par le serveur : une nouvelle version ne contient que des personnes déjà signées (ou, pour une première liste, ses contacts) et celles qu'il vient d'inviter lui-même.
+- Envoi : un uid présent sur le serveur mais absent de la liste signée (**membre fantôme**) reçoit un emplacement **aléatoire** (la règle `r == membres` reste satisfaite) ; alerte visible « non signé par le responsable ». Réception : message d'un uid non signé refusé ; clé de session ≠ clé épinglée/signée ⇒ « clé changée », message refusé.
+- Clé d'un membre qui n'est pas un contact : **celle de la liste signée**, plus jamais `keys/{uid}` du serveur. Libellé « non vérifié » et action « Vérifier ce membre » (numéro de sécurité à comparer).
+- Coffres : création et réception d'une part refusées si un membre n'est pas signé.
+- Cercles créés avant cette version : le responsable signe la version 1 à son prochain passage ; en attendant, les autres membres ne peuvent pas envoyer (bandeau).
+- Limite : le responsable lui-même peut toujours inviter un complice (c'est son rôle) ; l'invité apparaît dans la composition visible de tous.
+
+### 16.2 Coffre local, code et biométrie (AUD-04, AUD-16)
+
+Voir § 2.4. Tests JVM : `PinLockoutTest`.
+
+### 16.3 Quarantaine (AUD-08)
+
+Voir § 2.3. Tests JVM : `QuarantineTest`.
+
+### 16.4 libwebrtc (AUD-09)
+
+- Avant : `io.getstream:stream-webrtc-android` 1.3.10 (11 sept. 2025), dernière base annoncée **m125** (correctifs « m125.4 » en 1.3.5) ; pas de version plus récente publiée par GetStream.
+- Après : `ch.threema:webrtc-android` **149.0.0** (Maven Central, « WebRTC m149 builds for Android, with some custom patches », Apache-2.0/MIT), maintenue par l'équipe d'une messagerie chiffrée, publiée à chaque jalon suivi (114, 120, 123, 134, 144, 149). API `org.webrtc` inchangée ; règles R8 `-keep class org.webrtc.**`.
+- Risque résiduel : m149 précède encore des correctifs de Chrome 150-151 (par ex. CVE-2026-17951, corrigée dans Chrome 151). Parade : surface limitée aux **contacts** à clé inchangée et après acceptation de l'appel ; réglage « toujours relayer » ; suivre chaque version Threema (veille des dépendances), et à terme compiler libwebrtc soi-même depuis une branche stable (comme `ringrtc` de Signal).
+
+### 16.5 Autres corrections côté appli
+
+- **AUD-17** : réglage « Appels : toujours relayer » (`iceTransportsType = RELAY`), visible seulement si un TURN est configuré.
+- **AUD-21** : une prékey à usage unique encore en attente n'est jamais remplacée (identifiant sauté).
+- **AUD-13** : toute tâche release échoue sans keystore (`TS_KEYSTORE_FILE`) : plus jamais de release signée avec la clé debug.
+- **AUD-22** : un contact ajouté par @pseudo reste « non vérifié » (pas de sceau) tant que les numéros de sécurité n'ont pas été comparés ; l'invitation à vérifier est affichée sur sa fiche.
+- Divers : après un effacement total, l'écran de création du code réapparaît à la connexion suivante (état recalculé).

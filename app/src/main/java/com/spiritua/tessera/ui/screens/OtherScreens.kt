@@ -358,6 +358,14 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
                     SettingRow(stringResource(R.string.biometrie), stringResource(R.string.empreinte_ou_visage_plus_code), trailing = {
                         TSwitch(account.biometricEnabled, { v -> container.account.update { it.copy(biometricEnabled = v) } })
                     })
+                    SettingRow(stringResource(R.string.effacement_apres_echecs), stringResource(R.string.effacement_apres_echecs_detail), trailing = {
+                        TSwitch(account.wipeOnFails, { v -> container.account.update { it.copy(wipeOnFails = v) } })
+                    })
+                    if (com.spiritua.tessera.calls.CallConfig.hasTurn) {
+                        SettingRow(stringResource(R.string.appels_toujours_relayer), stringResource(R.string.appels_toujours_relayer_detail), trailing = {
+                            TSwitch(account.relayOnly, { v -> container.account.update { it.copy(relayOnly = v) } })
+                        })
+                    }
                 }
                 SectionTitle(stringResource(R.string.anti_capture_toujours_actif))
                 GlassCard(Modifier.fillMaxWidth()) {

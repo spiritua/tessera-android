@@ -100,6 +100,149 @@ class CircleEngine(
             return
         }
         store.updateCircle(cid) { it.copy(owner = sc.owner, members = sc.members, invited = sc.invited) }
+        // Responsable : la composition signée suit le serveur (acceptation, départ, refus), sans jamais
+        // y faire entrer quelqu'un qu'il n'a pas lui-même invité (AUD-03).
+        if (sc.owner == me() && local.status == Circle.ACTIVE) runCatching { ownerSign(cid, sc) }
+        refreshUnsigned(cid, sc.members)
+    }
+
+    // ================================================================== Composition signée (AUD-03)
+
+    private fun myIk(): ByteArray = d.crypto.publicBundle().identityKey
+
+    /** Composition signée DÉJÀ vérifiée (relue du magasin chiffré), ou null. */
+    fun accepted(c: Circle): CircleRoster.Accepted? =
+        if (c.sr.isBlank()) null else runCatching { CircleRoster.structure(c.id, d.b64d.decode(c.sr)) }.getOrNull()
+
+    /** Clé épinglée qui doit avoir signé : responsable de la liste acceptée, sinon responsable/inviteur contact. */
+    private fun signerKey(c: Circle, cur: CircleRoster.Accepted?): ByteArray? {
+        CircleRoster.signerFor(cur)?.let { return it }
+        if (c.owner == me()) return myIk()
+        val who = c.invitedBy.ifBlank { c.owner }
+        return d.vault.contact(who)?.takeIf { !it.keyChanged && it.uid == c.owner }?.ik?.let { d.b64d.decode(it) }
+    }
+
+    /**
+     * Vérifie une composition signée reçue (invitation ou message de Cercle) et la retient si elle est
+     * plus récente. Faux si elle est refusée (signature, rejeu, ma clé absente ou fausse).
+     */
+    private fun acceptRoster(cid: String, srB64: String?, ssB64: String?, fromMessage: Boolean = false): Boolean {
+        val c = store.circle(cid) ?: return false
+        val bytes = srB64?.let { runCatching { d.b64d.decode(it) }.getOrNull() } ?: return false
+        val sig = ssB64?.let { runCatching { d.b64d.decode(it) }.getOrNull() } ?: return false
+        if (c.sr.isNotBlank() && c.sr == srB64) return true // déjà acceptée, rien à vérifier
+        val cur = accepted(c)
+        val key = signerKey(c, cur) ?: return false
+        val prev = if (c.sr.isBlank()) null else d.b64d.decode(c.sr)
+        return when (val v = CircleRoster.verify(cid, bytes, sig, key, cur?.version ?: 0L, prev) { k, m, sg -> d.crypto.verify(k, m, sg) }) {
+            is CircleRoster.Verdict.Valid -> {
+                val mine = v.roster.authorized[me()]
+                if (mine != null && !MessageDigest.isEqual(mine, myIk())) {
+                    store.log(Tr.s(R.string.composition_refusee, c.name), Tr.s(R.string.composition_ma_cle_fausse), 0xFFD8BE7A)
+                    false
+                } else {
+                    applyRoster(cid, v.roster, srB64, ssB64)
+                    true
+                }
+            }
+            is CircleRoster.Verdict.Rollback -> {
+                // Un membre peut légitimement joindre une version plus ancienne que la mienne : on garde la mienne.
+                if (!fromMessage) store.log(Tr.s(R.string.composition_refusee, c.name), Tr.s(R.string.composition_ancienne_rejouee), 0xFFD8BE7A)
+                false
+            }
+            else -> {
+                store.log(Tr.s(R.string.composition_refusee, c.name), Tr.s(R.string.composition_signature_invalide), 0xFFD8BE7A)
+                false
+            }
+        }
+    }
+
+    /** Retient une composition vérifiée : clés signées des membres non-contacts, alerte si une clé change. */
+    private fun applyRoster(cid: String, r: CircleRoster.Accepted, srB64: String, ssB64: String) {
+        val changed = mutableListOf<String>()
+        store.updateCircle(cid) { c ->
+            val roster = c.roster.toMutableMap()
+            for ((uid, k) in r.authorized) {
+                val signed = d.b64.encodeToString(k)
+                val cur = roster[uid] ?: CircleMember(uid)
+                roster[uid] = when {
+                    cur.ik.isBlank() -> cur.copy(ik = signed)
+                    cur.ik != signed -> { changed += uid; cur.copy(ik = signed, keyChanged = false, verified = false) }
+                    else -> cur
+                }
+            }
+            c.copy(sr = srB64, ss = ssB64, sv = r.version)
+        }
+        val c = store.circle(cid) ?: return
+        changed.filter { it != me() && d.vault.contact(it) == null }.forEach { uid ->
+            systemNote(cid, Tr.s(R.string.cle_membre_changee_signee, c.handleOf(uid)))
+        }
+        refreshUnsigned(cid, c.members)
+    }
+
+    /** uid du serveur absents de la composition signée : alerte visible (une fois par uid). */
+    private fun refreshUnsigned(cid: String, serverMembers: List<String>) {
+        val c = store.circle(cid) ?: return
+        val r = accepted(c) ?: return
+        val unsigned = CircleRoster.split(serverMembers, r, me()).unsigned
+        val fresh = unsigned - c.unsigned.toSet()
+        if (unsigned != c.unsigned) store.updateCircle(cid) { it.copy(unsigned = unsigned) }
+        fresh.forEach { uid ->
+            store.log(Tr.s(R.string.membre_non_signe_titre, c.name), Tr.s(R.string.membre_non_signe_detail, c.handleOf(uid)), 0xFFD8BE7A)
+        }
+    }
+
+    /**
+     * Responsable : signe une nouvelle version si la composition du serveur a changé. N'y entrent que
+     * des personnes déjà signées (ou, pour une première liste, des contacts) et les [extraInvited] que
+     * je viens d'inviter : un uid ajouté par le serveur n'est jamais signé.
+     */
+    private fun ownerSign(cid: String, sc: ServerCircle, extraInvited: Collection<String> = emptyList()): CircleRoster.Accepted? {
+        val c = store.circle(cid) ?: return null
+        if (sc.owner != me()) return accepted(c)
+        val prev = accepted(c)
+        fun contactKey(uid: String): ByteArray? =
+            d.vault.contact(uid)?.takeIf { it.status == com.spiritua.tessera.data.Contact.ACTIVE && !it.keyChanged }?.ik?.let { d.b64d.decode(it) }
+        fun keyOf(uid: String): ByteArray? = if (uid == me()) myIk() else contactKey(uid) ?: prev?.authorized?.get(uid)
+        fun allowed(uid: String): Boolean = uid == me() || uid in extraInvited ||
+            (prev?.authorized?.containsKey(uid) ?: (contactKey(uid) != null))
+        val members = LinkedHashMap<String, ByteArray>()
+        for (uid in sc.members.distinct()) if (allowed(uid)) keyOf(uid)?.let { members[uid] = it }
+        val invited = LinkedHashMap<String, ByteArray>()
+        for (uid in (sc.invited + extraInvited).distinct()) if (uid !in members && allowed(uid)) keyOf(uid)?.let { invited[uid] = it }
+        if (me() !in members) return prev
+        if (prev != null && prev.owner == me() && sameKeys(prev.members, members) && sameKeys(prev.invited, invited)) return prev
+        val bytes = CircleRoster.encode(cid, me(), (prev?.version ?: 0L) + 1, System.currentTimeMillis(), members, invited)
+        val sig = d.crypto.sign(CircleRoster.signedMessage(bytes))
+        val r = CircleRoster.structure(cid, bytes) ?: return prev
+        applyRoster(cid, r, d.b64.encodeToString(bytes), d.b64.encodeToString(sig))
+        return r
+    }
+
+    private fun sameKeys(a: Map<String, ByteArray>, b: Map<String, ByteArray>): Boolean =
+        a.keys == b.keys && a.all { (k, v) -> MessageDigest.isEqual(v, b[k]) }
+
+    /** Joint la composition signée actuelle à un contenu de Cercle (chaque message la transporte). */
+    private fun withRoster(cid: String, content: SealedContent): SealedContent {
+        val c = store.circle(cid) ?: return content
+        if (c.sr.isBlank()) return content
+        val e = d.ext(content) ?: Ext()
+        return d.content(content.kind, e.copy(sr = c.sr, ss = c.ss), content)
+    }
+
+    /** Numéro de sécurité avec un membre (clé signée par le responsable, ou clé épinglée du contact). */
+    fun memberSafetyNumber(cid: String, uid: String): String? {
+        val c = store.circle(cid) ?: return null
+        val ik = d.vault.contact(uid)?.ik ?: c.roster[uid]?.ik?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { d.crypto.safetyNumber(me(), uid, d.b64d.decode(ik)) }.getOrNull()
+    }
+
+    /** « Vérifier ce membre » : numéros comparés, la clé actuelle est marquée vérifiée. */
+    fun markMemberVerified(cid: String, uid: String) {
+        store.updateCircle(cid) { c ->
+            val m = c.roster[uid] ?: return@updateCircle c
+            if (m.ik.isBlank() || m.keyChanged) c else c.copy(roster = c.roster + (uid to m.copy(verified = true)))
+        }
     }
 
     // ================================================================== Création, invitations
@@ -116,6 +259,7 @@ class CircleEngine(
             if (uid == me()) CircleMember(uid, d.myHandle()) else d.vault.contact(uid)!!.let { CircleMember(uid, it.handle, it.ik) }
         }
         store.upsertCircle(Circle(cid, clean, me(), listOf(me()), invited, roster, System.currentTimeMillis()))
+        ownerSign(cid, ServerCircle(cid, me(), listOf(me()), invited))
         sendInvites(cid, invited)
         cid
     }
@@ -124,7 +268,7 @@ class CircleEngine(
         val c = store.circle(cid) ?: return
         val roster = c.roster.values.filter { it.handle.isNotBlank() }.map { RosterEntry(it.uid, it.handle) }
         for (uid in uids) {
-            d.send(uid, Kinds.CIRCLE_INVITE, Ext(cid = cid, name = c.name, roster = roster)).onFailure {
+            d.send(uid, Kinds.CIRCLE_INVITE, Ext(cid = cid, name = c.name, roster = roster, sr = c.sr.ifBlank { null }, ss = c.ss.ifBlank { null })).onFailure {
                 store.log(Tr.s(R.string.invitation_non_remise, d.handleOf(uid)), it.message ?: Tr.s(R.string.reseau_ou_quota), 0xFFA4ABA7)
             }
         }
@@ -148,6 +292,12 @@ class CircleEngine(
         store.upsertCircle(
             Circle(cid, (e.name ?: Tr.s(R.string.cercle)).take(40), sc.owner, sc.members, sc.invited, roster, System.currentTimeMillis(), Circle.INVITED, from),
         )
+        // Composition signée par le responsable (AUD-03) : obligatoire, et je dois y figurer avec MA clé.
+        if (!acceptRoster(cid, e.sr, e.ss) || store.circle(cid)?.let { c -> accepted(c)?.authorized?.containsKey(me()) } != true) {
+            store.removeCircle(cid)
+            store.log(Tr.s(R.string.composition_refusee, (e.name ?: Tr.s(R.string.cercle)).take(40)), Tr.s(R.string.invitation_sans_composition_signee), 0xFFD8BE7A)
+            return
+        }
         store.log(Tr.s(R.string.circle_invite_log, d.handleOf(from), (e.name ?: Tr.s(R.string.cercle)).take(40)), Tr.s(R.string.personnes_accepter_dans_demandes, sc.members.size + sc.invited.size), 0xFF9C8CE0)
     }
 
@@ -179,7 +329,10 @@ class CircleEngine(
                 roster = cur.roster + fresh.associateWith { uid -> d.vault.contact(uid)!!.let { CircleMember(uid, it.handle, it.ik) } },
             )
         }
+        ownerSign(cid, sc.copy(invited = sc.invited + fresh), extraInvited = fresh)
         sendInvites(cid, fresh)
+        // Les membres apprennent la nouvelle composition (ils accepteront les nouveaux venus).
+        runCatching { fanOut(cid) { d.content(Kinds.C_ROSTER, Ext(roster = emptyList())) } }
     }
 
     suspend fun exclude(cid: String, uid: String): Result<Unit> = runCatching {
@@ -187,7 +340,9 @@ class CircleEngine(
         require(c.owner == me() && uid != me()) { Tr.s(R.string.seul_responsable_exclut) }
         be().exclude(cid, uid).getOrThrow()
         store.updateCircle(cid) { it.copy(members = it.members - uid) }
+        be().fetchCircle(cid).getOrNull()?.let { sc -> ownerSign(cid, sc) }
         systemNote(cid, Tr.s(R.string.ete_exclu_cercle_il_ne, c.handleOf(uid)))
+        runCatching { fanOut(cid) { d.content(Kinds.C_ROSTER, Ext(roster = emptyList())) } }
     }
 
     suspend fun leave(cid: String): Result<Unit> = runCatching {
@@ -231,18 +386,16 @@ class CircleEngine(
 
     // ================================================================== Envoi (fan-out Signal)
 
-    /** Clé d'identité d'un membre : épinglée (lien, ou première rencontre dans le Cercle), jamais remplacée en silence. */
-    private suspend fun ikFor(cid: String, uid: String): ByteArray {
+    /**
+     * Clé d'identité d'un membre : celle du contact (épinglée) ou, pour un membre qui n'est pas un
+     * contact, celle SIGNÉE par le responsable dans la composition (AUD-03). Jamais celle du serveur.
+     */
+    private fun ikFor(cid: String, uid: String): ByteArray {
         d.vault.contact(uid)?.let { if (!it.keyChanged) return d.b64d.decode(it.ik) else throw IllegalStateException(Tr.s(R.string.cle_change_verifie_avant_ecrire, it.handle)) }
-        val member = store.circle(cid)?.roster?.get(uid)
-        if (member?.keyChanged == true) throw IllegalStateException(Tr.s(R.string.cle_change_ecriture_bloquee, store.circle(cid)?.handleOf(uid)))
-        if (member != null && member.ik.isNotBlank()) return d.b64d.decode(member.ik)
-        val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.cles_membre_introuvables))
-        store.updateCircle(cid) { c ->
-            val cur = c.roster[uid] ?: CircleMember(uid)
-            c.copy(roster = c.roster + (uid to cur.copy(ik = d.b64.encodeToString(published))))
-        }
-        return published
+        val c = store.circle(cid) ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
+        val member = c.roster[uid]
+        if (member?.keyChanged == true) throw IllegalStateException(Tr.s(R.string.cle_change_ecriture_bloquee, c.handleOf(uid)))
+        return accepted(c)?.authorized?.get(uid) ?: throw IllegalStateException(Tr.s(R.string.membre_non_signe_detail, c.handleOf(uid)))
     }
 
     /**
@@ -257,16 +410,22 @@ class CircleEngine(
                 val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.tu_ne_fais_plus_partie_2))
                 if (me() !in sc.members) throw IllegalStateException(Tr.s(R.string.tu_ne_fais_plus_partie_2))
                 if (expected != null && expected != sc.members) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
-                val others = sc.members - me()
+                // Composition signée (AUD-03) : le responsable la met à jour, les autres l'exigent.
+                val roster = (if (sc.owner == me()) ownerSign(cid, sc) else store.circle(cid)?.let { accepted(it) })
+                    ?: throw IllegalStateException(Tr.s(R.string.attente_composition_signee))
+                val split = CircleRoster.split(sc.members, roster, me())
+                refreshUnsigned(cid, sc.members)
+                if (expected != null && split.unsigned.isNotEmpty()) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
+                val others = split.recipients
                 require(others.isNotEmpty()) { Tr.s(R.string.tu_es_seul_dans_ce) }
-                val contents = others.associateWith(contentFor)
+                val contents = others.associateWith { withRoster(cid, contentFor(it)) }
                 val iks = others.associateWith { ikFor(cid, it) }
                 val first = others.associateWith { d.messages.seal(it, contents.getValue(it), iks.getValue(it), GroupEnvelope.SLOT_SIZES) }
                 val s = first.values.maxOf { it.size }
                 val slots = first.mapValues { (uid, env) ->
                     if (env.size == s) env else d.messages.seal(uid, contents.getValue(uid), iks.getValue(uid), intArrayOf(s))
                 }
-                val env = GroupEnvelope.pack(sc.members, slots, me(), s)
+                val env = GroupEnvelope.pack(sc.members, slots, me(), s, fillers = split.unsigned.toSet())
                 val mid = Ids.random()
                 be().postMessage(cid, mid, env, sc.members, s).getOrThrow()
                 store.markSeen(mid)
@@ -300,14 +459,24 @@ class CircleEngine(
             store.markSeen(m.id)
             val from = opened.senderUid
             if (from !in m.order || from == me()) continue
+            if (store.circle(cid) == null) return@withLock
+            // Composition signée jointe au message : vérifiée avec la clé épinglée du responsable.
+            d.ext(opened.content)?.let { e -> if (e.sr != null) acceptRoster(cid, e.sr, e.ss, fromMessage = true) }
             val circle = store.circle(cid) ?: return@withLock
-            // Épinglage de la clé du membre (première rencontre), alerte si elle change.
-            val ik = opened.senderIdentity?.let { d.b64.encodeToString(it) }
-            val known = circle.roster[from]
-            if (ik != null && (known == null || known.ik.isBlank())) {
-                store.updateCircle(cid) { it.copy(roster = it.roster + (from to (known ?: CircleMember(from)).copy(ik = ik))) }
-            } else if (ik != null && known != null && known.ik != ik && !known.keyChanged) {
-                store.updateCircle(cid) { it.copy(roster = it.roster + (from to known.copy(keyChanged = true))) }
+            val roster = accepted(circle)
+            // Expéditeur hors composition signée (fantôme ajouté par le serveur) : message refusé (AUD-03).
+            val signedIk = roster?.authorized?.get(from)
+            if (signedIk == null) {
+                if (from !in circle.unsigned) refreshUnsigned(cid, (circle.members + from).distinct())
+                continue
+            }
+            // La clé de session doit être la clé épinglée (contact) ou la clé signée par le responsable.
+            val expectedIk = d.vault.contact(from)?.ik?.let { d.b64d.decode(it) } ?: signedIk
+            val ik = opened.senderIdentity
+            if (ik == null || !MessageDigest.isEqual(ik, expectedIk)) {
+                val known = circle.roster[from] ?: CircleMember(from)
+                if (!known.keyChanged) store.updateCircle(cid) { it.copy(roster = it.roster + (from to known.copy(keyChanged = true, verified = false))) }
+                continue
             }
             runCatching { handleCircle(cid, m, from, opened.content) }
         }
@@ -361,6 +530,9 @@ class CircleEngine(
         val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
         val members = sc.members
         require(members.size >= 3) { Tr.s(R.string.il_faut_au_moins_3) }
+        val signed = store.circle(cid)?.let { accepted(it) } ?: (if (sc.owner == me()) ownerSign(cid, sc) else null)
+            ?: throw IllegalStateException(Tr.s(R.string.attente_composition_signee))
+        require(members.all { it in signed.authorized }) { Tr.s(R.string.composition_cercle_change_recommence) }
         require(k in 2..members.size) { Tr.s(R.string.seuil_entre_2, members.size) }
         val vid = Ids.random()
         val key = MediaCipher.newKey()
@@ -398,6 +570,8 @@ class CircleEngine(
         val commits = e.commits ?: return
         val k = e.k ?: return
         if (sv.members != members || sv.k != k || from !in members || me() !in members || commits.size != members.size) return
+        val signed = store.circle(cid)?.let { accepted(it) } ?: return
+        if (!members.all { it in signed.authorized }) return
         val x = e.x ?: return
         if (x != members.indexOf(me()) + 1) return
         val shareB64 = e.share ?: return
