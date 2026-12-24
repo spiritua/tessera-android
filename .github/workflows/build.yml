@@ -132,6 +132,11 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease --stacktrace
 
+      # Les tests lisent les fichiers sources ; seul l'APK final montre ce qu'Android a vraiment emballé.
+      - name: Dictionnaire présent dans l'APK
+        run: |
+          for f in app/build/outputs/apk/*/*.apk; do unzip -l "$f" | grep -q ' assets/lex/dict.dat$' || { echo "::error::dictionnaire absent de $f"; exit 1; }; done
+
       - name: Tailles des APK
         run: ls -l app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 

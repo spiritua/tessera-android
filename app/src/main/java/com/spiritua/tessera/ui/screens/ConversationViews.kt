@@ -537,13 +537,18 @@ private fun SuivreLeBas(messages: List<MessageUi>, listState: LazyListState) {
     val dernier by rememberUpdatedState(messages.size)
     val motion = motionAllowed()
     val clavier = LocalSoftwareKeyboardController.current
+    val parDoigt = remember { booleanArrayOf(false) }
     // Seul un défilement change l'intention : on est « en bas » ou on lit plus haut.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (defile, reste) -> if (defile) enBas = !reste }
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (defile, reste) ->
+            // Les défilements lancés par l'appli elle-même ne comptent pas comme une envie de lire plus haut.
+            if (!reste) enBas = true else if (defile && parDoigt[0]) enBas = false
+            if (!defile) parDoigt[0] = false
+        }
     }
     // Le doigt qui fait défiler range le clavier.
     LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) clavier?.hide() }
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) { parDoigt[0] = true; clavier?.hide() } }
     }
     LaunchedEffect(messages.size) {
         val avant = vus
