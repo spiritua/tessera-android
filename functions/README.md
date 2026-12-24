@@ -17,9 +17,9 @@ bash functions/deployer-cloud-shell.sh
 ```
 
 Le script est **idempotent** (on peut le relancer) : il active les API (Cloud Functions, Cloud Run,
-Cloud Build, Artifact Registry, Eventarc, Pub/Sub, Cloud Scheduler, Firestore, FCM…), accorde au compte
+Cloud Build, Artifact Registry, Eventarc, Pub/Sub, Cloud Scheduler, Secret Manager, Firestore, FCM…), accorde au compte
 de service d'exécution les seuls rôles utiles, ajoute les index Firestore du nettoyage, déploie les
-5 fonctions avec leurs limites, pose la politique « images de build gardées 1 jour », puis affiche l'état
+5 fonctions avec leurs limites (6 avec `relaisAppel`, si ses secrets existent), pose la politique « images de build gardées 1 jour », puis affiche l'état
 et **TERMINÉ**. Il ne relance **jamais** `tools/coupure-facturation` (cela remettrait la simulation) et
 ne publie pas les règles Firestore (à publier dans la console, voir plus bas).
 
@@ -32,6 +32,7 @@ Premier déploiement : si le script dit que Firebase n'est pas connecté, lancer
 | Fonction | Déclencheur | Rôle | Limites |
 |---|---|---|---|
 | `revoquerSessions` | appelable | « Couper toutes les sessions » (audit AUD-02) : révoque les jetons de rafraîchissement du compte ; l'appli reconnecte aussitôt le téléphone appelant. Exige un compte vérifié et une connexion de moins de 5 min. Branchée dans Bouclier → Appareils → Révoquer (`ui/screens/RevokeSessions.kt`). | 2 instances, 256 Mio, 1/6 vCPU, 30 s |
+| `relaisAppel` | appelable | Identifiants **temporaires** (6 h) du relais TURN Cloudflare, pour que les appels passent en 4G. Exige un compte vérifié. Déployée seulement si ses secrets existent (voir « Relais des appels »). | 2 instances, 256 Mio, 1/6 vCPU, 30 s ; 10 demandes / h / compte et par instance |
 | `reveilBoite` | création `mail/{uid}/items/{mid}` | Réveil FCM de l'appareil 1 (messages et signaux d'appel, tous scellés) | 3 instances, 256 Mio, 1/6 vCPU, 20 s, sans rejeu |
 | `reveilAppareil` | création `dmail/{uid}/d{n}/{mid}` | Réveil FCM de l'appareil lié n | 2 instances, idem |
 | `reveilDemande` | création `req/{uid}/items/{rid}` | Réveil FCM de tous les appareils du compte (demande de contact) | 1 instance, idem |
@@ -65,11 +66,46 @@ Premier déploiement : si le script dit que Firebase n'est pas connecté, lancer
   depuis le redémarrage de l'appli), « Nouveau message scellé » seulement : rien n'est déchiffrable, un
   appel ne peut donc pas sonner avant le déverrouillage.
 
+## Relais des appels (`relaisAppel`)
+
+Sans relais, deux téléphones en 4G n'arrivent souvent pas à se joindre directement. Le relais TURN de
+Cloudflare transporte alors l'appel, toujours chiffré de bout en bout : il voit les adresses IP, l'heure et
+le volume, jamais le son ni l'image. La fonction demande à Cloudflare des identifiants valables 6 h et les
+rend au téléphone ; l'uid n'est pas transmis et rien n'est écrit en base. Journal : un code d'erreur seul.
+
+### À faire une fois par le propriétaire
+
+1. Tableau de bord Cloudflare → Realtime → TURN : créer une clé TURN. Noter son identifiant et son jeton
+   (le jeton n'est affiché qu'une fois). Ne les mettre ni dans le dépôt, ni dans une conversation.
+2. Dans Cloud Shell, enregistrer les deux secrets (la valeur est demandée, puis masquée) :
+
+   ```bash
+   firebase functions:secrets:set TURN_CLE_ID --project tessera-7188f
+   firebase functions:secrets:set TURN_CLE_JETON --project tessera-7188f
+   ```
+
+   Si la commande dit que l'API Secret Manager n'est pas active, lancer d'abord le script de déploiement
+   (il l'active), puis recommencer.
+3. `bash functions/deployer-cloud-shell.sh` : il doit afficher « Relais des appels (relaisAppel) : oui ».
+
+**Sans ces secrets, rien ne casse** : `firebase deploy` refuse tout le déploiement quand un secret déclaré
+manque, donc la fonction et ses secrets ne sont déclarés que si le script a posé `src/relais.actif` (non
+versionné). L'appli continue alors avec STUN. Après un changement de secret, relancer le script : une
+fonction garde la version connue à son déploiement.
+
+**Couper le relais** : supprimer la clé dans Cloudflare. Pour retirer aussi la fonction,
+`firebase functions:secrets:destroy TURN_CLE_JETON`, puis relancer le script.
+
+**Coût** : Cloudflare facture 0,05 $ par Go envoyé vers les téléphones ; la franchise éventuelle est à lire
+dans son tableau de bord. La coupure automatique de Google **ne protège pas** cette dépense : surveiller
+l'usage TURN chez Cloudflare. Un compte vérifié peut utiliser ses identifiants temporaires pour un autre
+trafic que Luzelle ; le quota borne les demandes, pas le volume.
+
 ## App Check
 
 Paramètre **`IMPOSER_APP_CHECK`** (faux par défaut) : les APK de test, signés hors Play Store, ne passent
-pas Play Integrity. `enforceAppCheck` n'acceptant qu'une constante, `revoquerSessions` vérifie le
-paramètre dans son corps (`request.app` absent → refus). Les réveils et le nettoyage ne sont pas
+pas Play Integrity. `enforceAppCheck` n'acceptant qu'une constante, `revoquerSessions` et `relaisAppel`
+vérifient le paramètre dans leur corps (`request.app` absent → refus). Les réveils et le nettoyage ne sont pas
 appelables par les clients : App Check ne les concerne pas.
 
 Pour l'imposer (appli publiée sur le Play Store, empreinte SHA-256 de la clé Play enregistrée dans

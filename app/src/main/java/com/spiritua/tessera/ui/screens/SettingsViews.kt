@@ -64,6 +64,8 @@ data class ReglagesUi(
     val wipeOnFails: Boolean,
     /** null : relais indisponible (pas de serveur TURN configuré). */
     val relayOnly: Boolean?,
+    /** Relais des appels joignable (sinon, avec [relayOnly], les appels sont refusés). */
+    val relaisPret: Boolean = true,
     val mutedCount: Int,
     val devicesCount: Int,
     val version: String,
@@ -200,7 +202,8 @@ fun SettingsView(
                     ui.relayOnly?.let { relay ->
                         Sep()
                         val r = stringResource(R.string.appels_toujours_relayer)
-                        LigneReglage(r, stringResource(R.string.appels_toujours_relayer_detail), trailing = { Inter(relay, r, onChange = a.onRelayOnly) })
+                        val detail = if (relay && !ui.relaisPret) R.string.appels_relais_indisponible_detail else R.string.appels_toujours_relayer_detail
+                        LigneReglage(r, stringResource(detail), trailing = { Inter(relay, r, onChange = a.onRelayOnly) })
                     }
                     Sep()
                     LigneReglage(stringResource(R.string.captures_enregistrement_ecran), stringResource(R.string.bloques_dans_toute_appli), value = stringResource(R.string.bloque), valueColor = TColors.Or)

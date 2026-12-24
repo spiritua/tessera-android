@@ -97,6 +97,9 @@ class WebRtcCallEngine(
     /** Réglage « toujours relayer » (AUD-17) : seuls les candidats TURN sont utilisés, l'IP reste cachée. Branché par AppContainer. */
     @Volatile var relayOnly: () -> Boolean = { false }
 
+    /** Serveurs TURN utilisables, avec l'attente maximale en ms (vide : pas de relais). Branché par AppContainer ([RelaisAppel]). */
+    @Volatile var relais: suspend (Long) -> List<ServeurIce> = { emptyList() }
+
     private val audio = CallAudio(app)
 
     // ---- WebRTC (fabrique créée au premier appel, gardée ensuite) ----
@@ -113,6 +116,8 @@ class WebRtcCallEngine(
     private var capturer: CameraVideoCapturer? = null
     private var textureHelper: SurfaceTextureHelper? = null
     private var pendingOffer: String? = null
+    /** L'appel courant dispose-t-il d'un relais ? */
+    private var avecRelais = false
     private var offerSdp: String? = null
     private var answerSdp: String? = null
     private val gathering = MutableStateFlow(PeerConnection.IceGatheringState.NEW)
@@ -158,7 +163,14 @@ class WebRtcCallEngine(
         )
         try {
             beginSession(speaker = video, camera = camera)
-            val p = createPeer(callId)
+            val plan = planIce()
+            // Raccroché (ou appel croisé) pendant l'attente du relais : ne rien ouvrir.
+            if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
+            if (plan == null) {
+                finish(Tr.s(R.string.relais_indisponible_appel_refuse), notifyPeer = false)
+                return@withContext
+            }
+            val p = createPeer(callId, plan)
             addLocalTracks(p)
             if (camera && !startCamera()) _state.value = _state.value.copy(cameraOn = false)
             val offer = p.awaitCreate(offer = true)
@@ -166,6 +178,10 @@ class WebRtcCallEngine(
             val sdp = awaitGathered(p)
             if (CallSignal.dtlsFingerprint(sdp) == null || !CallSignal.requiresDtlsSrtp(sdp)) {
                 finish(Tr.s(R.string.appel_impossible_chiffrement_dtls_srtp), notifyPeer = false)
+                return@withContext
+            }
+            if (plan.relaisSeulement && !RelaisAppel.relayeSeulement(sdp)) {
+                finish(Tr.s(R.string.relais_indisponible_appel_refuse), notifyPeer = false)
                 return@withContext
             }
             offerSdp = sdp
@@ -231,6 +247,8 @@ class WebRtcCallEngine(
         _state.value = CallState(Phase.RINGING, callId, from, name, incoming = true, video = c.video, speakerOn = c.video)
         audio.startRinging()
         startInboxWatch()
+        // Relais demandé pendant la sonnerie : prêt quand on décroche.
+        ioScope.launch { relais(RelaisAppel.ATTENTE_MS) }
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
             delay(CallSignal.RING_TIMEOUT_MS)
@@ -258,13 +276,23 @@ class WebRtcCallEngine(
             _state.value = cur.copy(phase = Phase.CONNECTING, cameraOn = camera, message = null)
             try {
                 beginSession(speaker = cur.speakerOn, camera = camera)
-                val p = createPeer(callId)
+                val plan = planIce()
+                if (!isCurrent(callId, Phase.CONNECTING)) return@launch
+                if (plan == null) {
+                    finish(Tr.s(R.string.relais_indisponible_appel_refuse), notifyPeer = true)
+                    return@launch
+                }
+                val p = createPeer(callId, plan)
                 p.awaitSetRemote(SessionDescription(SessionDescription.Type.OFFER, offer))
                 addLocalTracks(p)
                 if (camera && !startCamera()) _state.value = _state.value.copy(cameraOn = false)
                 val answer = p.awaitCreate(offer = false)
                 p.awaitSetLocal(answer)
                 val sdp = awaitGathered(p)
+                if (plan.relaisSeulement && !RelaisAppel.relayeSeulement(sdp)) {
+                    finish(Tr.s(R.string.relais_indisponible_appel_refuse), notifyPeer = true)
+                    return@launch
+                }
                 offerSdp = offer
                 answerSdp = sdp
                 updateVerification()
@@ -464,16 +492,24 @@ class WebRtcCallEngine(
         return f
     }
 
-    private fun createPeer(callId: String): PeerConnection {
+    /** Serveurs du prochain appel ; null si « toujours relayer » est choisi et que le relais manque (appel refusé). */
+    private suspend fun planIce(): PlanIce? {
+        val seulement = relayOnly()
+        val serveurs = relais(if (seulement) RelaisAppel.ATTENTE_RELAIS_SEUL_MS else RelaisAppel.ATTENTE_MS)
+        return RelaisAppel.plan(serveurs, seulement)
+    }
+
+    private fun createPeer(callId: String, plan: PlanIce): PeerConnection {
+        avecRelais = plan.avecRelais
         val f = ensureFactory()
-        val config = PeerConnection.RTCConfiguration(CallConfig.iceServers()).apply {
+        val config = PeerConnection.RTCConfiguration(CallConfig.iceServers(plan)).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
             keyType = PeerConnection.KeyType.ECDSA
             // Ni candidat « host » ni « srflx » : l'adresse IP n'est jamais transmise au correspondant.
-            if (relayOnly() && CallConfig.hasTurn) iceTransportsType = PeerConnection.IceTransportsType.RELAY
+            if (plan.relaisSeulement) iceTransportsType = PeerConnection.IceTransportsType.RELAY
         }
         gathering.value = PeerConnection.IceGatheringState.NEW
         val p = f.createPeerConnection(config, peerObserver(callId)) ?: throw IllegalStateException(Tr.s(R.string.webrtc_indisponible))
@@ -622,7 +658,7 @@ class WebRtcCallEngine(
                 }
             }
             PeerConnection.IceConnectionState.FAILED -> finish(
-                if (CallConfig.hasTurn) Tr.s(R.string.connexion_impossible) else
+                if (avecRelais) Tr.s(R.string.connexion_impossible) else
                     Tr.s(R.string.connexion_impossible_ce_reseau_bloque),
                 notifyPeer = true,
             )
@@ -635,7 +671,7 @@ class WebRtcCallEngine(
         timeoutJob = scope.launch {
             delay(20_000)
             if (isCurrent(callId, Phase.CONNECTING)) {
-                finish(Tr.s(R.string.connexion_impossible_ce_reseau_bloque_2), notifyPeer = true)
+                finish(Tr.s(if (avecRelais) R.string.connexion_impossible else R.string.connexion_impossible_ce_reseau_bloque_2), notifyPeer = true)
             }
         }
     }
@@ -666,7 +702,7 @@ class WebRtcCallEngine(
     private suspend fun awaitGathered(p: PeerConnection): String {
         // Une adresse joignable depuis Internet est indispensable pour relier deux réseaux différents : on l'attend
         // jusqu'à 7 s sur un réseau lent, mais on part dès qu'elle est là (sans attendre les serveurs muets).
-        val utile = if (CallConfig.hasTurn) "typ relay" else "typ srflx"
+        val utile = if (avecRelais) "typ relay" else "typ srflx"
         val debut = SystemClock.elapsedRealtime()
         while (gathering.value != PeerConnection.IceGatheringState.COMPLETE) {
             val ecoule = SystemClock.elapsedRealtime() - debut

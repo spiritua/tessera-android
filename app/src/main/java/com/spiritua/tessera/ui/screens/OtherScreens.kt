@@ -342,6 +342,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
         else android.widget.Toast.makeText(context, com.spiritua.tessera.i18n.Tr.s(R.string.guetteur_sans_camera), android.widget.Toast.LENGTH_LONG).show()
     }
     val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
+    val relaisPret by container.relais.disponible.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { container.relais.obtenir() }
     val scope = rememberCoroutineScope()
     var confirmWipe by remember { mutableStateOf(false) }
     var diagnostic by remember { mutableStateOf(false) }
@@ -362,7 +364,9 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             peek = account.peekReveal,
             biometric = account.biometricEnabled,
             wipeOnFails = account.wipeOnFails,
-            relayOnly = if (com.spiritua.tessera.calls.CallConfig.hasTurn) account.relayOnly else null,
+            // Visible aussi quand le relais manque mais que l'option est active : les appels sont alors refusés, il faut pouvoir la couper.
+            relayOnly = if (relaisPret || account.relayOnly) account.relayOnly else null,
+            relaisPret = relaisPret,
             mutedCount = container.vault.links.value.count { it.muted },
             devicesCount = 1 + (mine?.devices?.size ?: 0),
             version = version,

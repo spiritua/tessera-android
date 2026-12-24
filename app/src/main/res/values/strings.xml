@@ -1225,6 +1225,8 @@
     <string name="confirme_biometrie_pour_ouvrir">Code juste. Confirmez votre biométrie pour ouvrir Luzelle.</string>
     <string name="appels_toujours_relayer">Appels : toujours relayer</string>
     <string name="appels_toujours_relayer_detail">Votre adresse IP n\'est jamais transmise à votre correspondant (qualité parfois moindre).</string>
+    <string name="relais_indisponible_appel_refuse">Relais indisponible : appel non passé, pour ne pas montrer ton adresse IP. Réessaie, ou désactive « Appels : toujours relayer » dans les réglages.</string>
+    <string name="appels_relais_indisponible_detail">Relais indisponible pour le moment : les appels sont bloqués pour ne pas montrer votre adresse IP.</string>
     <plurals name="messages_en_quarantaine">
         <item quantity="one">%d message retenu jusqu\'à ce que vous acceptiez la nouvelle clé (non affiché).</item>
         <item quantity="many">%d messages retenus jusqu\'à ce que vous acceptiez la nouvelle clé (non affichés).</item>

@@ -30,3 +30,6 @@ firebase-debug.log
 node_modules/
 __pycache__/
 firebase/node_modules
+
+# Posé par functions/deployer-cloud-shell.sh quand les secrets du relais existent
+functions/src/relais.actif

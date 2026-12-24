@@ -29,7 +29,7 @@ jobs:
       - name: Test de mutation (la batterie détecte chaque affaiblissement)
         run: node tests/mutations.js
 
-  # Fonctions serveur (functions/src) : syntaxe, chargement des 5 fonctions, tests unitaires (limiteur
+  # Fonctions serveur (functions/src) : syntaxe, chargement des fonctions, tests unitaires (relais, limiteur
   # de réveils, message FCM sans contenu, nettoyage quotidien) et syntaxe du script de déploiement.
   fonctions:
     runs-on: ubuntu-latest

@@ -5,7 +5,9 @@ import com.spiritua.tessera.i18n.Tr
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.spiritua.tessera.BuildConfig
+import com.spiritua.tessera.calls.CallConfig
 import com.spiritua.tessera.calls.CallEngine
+import com.spiritua.tessera.calls.RelaisAppel
 import com.spiritua.tessera.circles.CircleEngine
 import com.spiritua.tessera.circles.CircleStore
 import com.spiritua.tessera.circles.Direct
@@ -43,6 +45,7 @@ import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
 import com.spiritua.tessera.transport.firebase.FirebaseCircleBackend
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
+import com.spiritua.tessera.transport.firebase.ServerFunctions
 import java.io.File
 
 /** Assemblage manuel des dépendances (pas de framework d'injection). */
@@ -125,13 +128,20 @@ class AppContainer(context: Context) {
         MessageService(crypto, transport, { account.state.value.uid }, { deviceStore.deviceId() }).also { it.devices = devices }
     }
     val shorthand: ShorthandDictionary by lazy { ShorthandDictionary(app) }
+    /** Relais TURN des appels : identifiants temporaires, en mémoire seulement. */
+    val relais: RelaisAppel by lazy {
+        RelaisAppel(demander = { if (firebaseEnabled) ServerFunctions.relaisAppel() else null }, fixe = CallConfig.relaisFixe)
+    }
     /** Appels WebRTC (mode serveur) ; signalisation par messages scellés (voir Messenger.onCallSignal). */
     val calls: CallEngine by lazy {
         if (firebaseEnabled) WebRtcCallEngine(app, com.spiritua.tessera.calls.CanalMessagerie(messenger, transport), { account.state.value.uid }) {
             // Signalisation adressée à l'appareil principal seulement : un appareil lié ne sonnerait pas
             // et ne recevrait pas la réponse (docs/SECURITE.md § 13.5).
             if (devices.isLinked) Tr.s(R.string.appareil_lie_appels_passent_par) else null
-        }.also { e -> e.relayOnly = { account.state.value.relayOnly } } else UnavailableCallEngine()
+        }.also { e ->
+            e.relayOnly = { account.state.value.relayOnly }
+            e.relais = { attente -> relais.obtenir(attente) }
+        } else UnavailableCallEngine()
     }
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
     val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) vaultStore else null) }
@@ -145,6 +155,7 @@ class AppContainer(context: Context) {
         runCatching { fastDelivery.set(app, false) }
         // Jeton FCM invalidé chez Google (le document serveur est supprimé par deleteAccountData).
         if (firebaseEnabled) runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken() }
+        runCatching { relais.oublier() }
         runCatching { devices.wipe() }
         runCatching { crypto.wipe() }
         runCatching { mailboxKeys.wipe() }

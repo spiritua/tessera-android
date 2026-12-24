@@ -4,6 +4,8 @@
  * Firestore eur3). Tout reste dans la franchise gratuite : voir ../README.md (« Coût estimé »).
  *
  *  revoquerSessions   appelable  « Couper toutes les sessions » (audit AUD-02), Bouclier → appareils.
+ *  relaisAppel        appelable  identifiants temporaires du relais TURN Cloudflare (appels en 4G) ; déclarée
+ *                                seulement si relais.actif existe (posé par ../deployer-cloud-shell.sh).
  *  reveilBoite        Firestore  création dans mail/{uid}/items        → réveil FCM de l'appareil 1.
  *  reveilAppareil     Firestore  création dans dmail/{uid}/d{n}/{mid}  → réveil FCM de l'appareil n.
  *  reveilDemande      Firestore  création dans req/{uid}/items         → réveil FCM de tous les appareils.
@@ -13,10 +15,12 @@
  * App Check : imposé seulement si le paramètre IMPOSER_APP_CHECK vaut true (false par défaut : les APK
  * de test, signés hors Play, ne passent pas Play Integrity). Passage à true : README, « App Check ».
  */
+const fs = require('node:fs');
+const path = require('node:path');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { defineBoolean } = require('firebase-functions/params');
+const { defineBoolean, defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
@@ -25,6 +29,7 @@ const { getMessaging } = require('firebase-admin/messaging');
 const { Limiteur } = require('./limiteur');
 const { appareilsCibles, Reveilleur } = require('./reveil');
 const { nettoyer } = require('./nettoyage');
+const { demanderRelais, Quota } = require('./relais');
 
 initializeApp();
 
@@ -36,6 +41,20 @@ const IMPOSER_APP_CHECK = defineBoolean('IMPOSER_APP_CHECK', {
 const REGION = 'europe-west1';
 // Réglages communs : une seule instance, jamais d'instance gardée au chaud (0 € au repos).
 const COMMUN = { region: REGION, maxInstances: 1, minInstances: 0 };
+
+/** App Check (si imposé), connexion et compte vérifié : contrôles communs des fonctions appelables. */
+function exigerCompte(request) {
+  if (IMPOSER_APP_CHECK.value() && !request.app) {
+    throw new HttpsError('unauthenticated', 'Application non reconnue (App Check).');
+  }
+  const auth = request.auth;
+  if (!auth) throw new HttpsError('unauthenticated', 'Connexion requise.');
+  const t = auth.token || {};
+  if (t.email_verified !== true || !['password', 'google.com'].includes(t.firebase && t.firebase.sign_in_provider)) {
+    throw new HttpsError('permission-denied', 'Compte vérifié requis.');
+  }
+  return auth;
+}
 
 // ---------------------------------------------------------------- revoquerSessions (AUD-02)
 /*
@@ -51,15 +70,8 @@ exports.revoquerSessions = onCall(
   // enforceAppCheck ne prend qu'une constante : l'imposition est faite dans le corps selon le paramètre.
   { ...COMMUN, maxInstances: 2, memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 30, enforceAppCheck: false },
   async (request) => {
-    if (IMPOSER_APP_CHECK.value() && !request.app) {
-      throw new HttpsError('unauthenticated', 'Application non reconnue (App Check).');
-    }
-    const auth = request.auth;
-    if (!auth) throw new HttpsError('unauthenticated', 'Connexion requise.');
-    const t = auth.token || {};
-    if (t.email_verified !== true || !['password', 'google.com'].includes(t.firebase && t.firebase.sign_in_provider)) {
-      throw new HttpsError('permission-denied', 'Compte vérifié requis.');
-    }
+    const auth = exigerCompte(request);
+    const t = auth.token;
     const maintenant = Math.floor(Date.now() / 1000);
     if (typeof t.auth_time !== 'number' || maintenant - t.auth_time > CONNEXION_RECENTE_S) {
       throw new HttpsError('failed-precondition', 'Reconnecte-toi (connexion de moins de 5 minutes) puis recommence.');
@@ -68,6 +80,37 @@ exports.revoquerSessions = onCall(
     return { ok: true, revoqueA: maintenant };
   },
 );
+
+// ---------------------------------------------------------------- relaisAppel (relais TURN des appels)
+/*
+ * Identifiants TURN temporaires (relais.js). firebase deploy refuse TOUT le déploiement si un secret déclaré
+ * n'existe pas : la fonction et ses secrets ne sont donc déclarés que si relais.actif est présent. Le script
+ * de déploiement pose ce fichier quand les deux secrets existent ; il part avec le code, l'instance le voit aussi.
+ * Quota en mémoire de l'instance : au pire 2 fois QUOTA_MAX par heure (2 instances).
+ */
+if (fs.existsSync(path.join(__dirname, 'relais.actif'))) {
+  const TURN_CLE_ID = defineSecret('TURN_CLE_ID');
+  const TURN_CLE_JETON = defineSecret('TURN_CLE_JETON');
+  const quota = new Quota();
+
+  exports.relaisAppel = onCall(
+    {
+      ...COMMUN, maxInstances: 2, memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 30, enforceAppCheck: false,
+      secrets: [TURN_CLE_ID, TURN_CLE_JETON],
+    },
+    async (request) => {
+      const auth = exigerCompte(request);
+      if (!quota.autoriser(auth.uid)) throw new HttpsError('resource-exhausted', 'Trop de demandes, réessaie plus tard.');
+      try {
+        return await demanderRelais({ cle: TURN_CLE_ID.value(), jeton: TURN_CLE_JETON.value() });
+      } catch (e) {
+        // Code seul (http-401, delai…) : ni compte, ni clé, ni jeton dans les journaux.
+        console.error('relaisAppel', (e && e.code) || 'interne');
+        throw new HttpsError('unavailable', 'Relais indisponible.');
+      }
+    },
+  );
+}
 
 // ---------------------------------------------------------------- Réveils FCM
 /*

@@ -1212,6 +1212,8 @@
     <string name="confirme_biometrie_pour_ouvrir">Code correct. Confirm your biometrics to open Luzelle.</string>
     <string name="appels_toujours_relayer">Calls: always relay</string>
     <string name="appels_toujours_relayer_detail">Your IP address is never sent to the other person (quality may be lower).</string>
+    <string name="relais_indisponible_appel_refuse">Relay unavailable: the call was not made, so your IP address stays hidden. Try again, or turn off “Calls: always relay” in settings.</string>
+    <string name="appels_relais_indisponible_detail">Relay unavailable right now: calls are blocked so your IP address stays hidden.</string>
     <plurals name="messages_en_quarantaine">
         <item quantity="one">%d message held until you accept the new key (not shown).</item>
         <item quantity="other">%d messages held until you accept the new key (not shown).</item>

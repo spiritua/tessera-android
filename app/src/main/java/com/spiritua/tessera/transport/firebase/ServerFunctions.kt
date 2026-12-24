@@ -51,6 +51,10 @@ object ServerFunctions {
         }
     }
 
+    /** Identifiants temporaires du relais des appels (fonction relaisAppel) ; lève si elle est absente, refusée ou injoignable. */
+    suspend fun relaisAppel(): Any? =
+        FirebaseFunctions.getInstance(REGION).getHttpsCallable("relaisAppel").call().await().data
+
     private fun functionError(e: Exception): String {
         val f = e as? FirebaseFunctionsException ?: (e.cause as? FirebaseFunctionsException)
         return when (f?.code) {

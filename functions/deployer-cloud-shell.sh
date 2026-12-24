@@ -11,6 +11,9 @@
 #  Il ne touche JAMAIS à la coupure automatique de la facturation (tools/coupure-facturation) : la
 #  relancer remettrait la simulation en place. Il ne publie pas non plus les règles Firestore.
 #
+#  Relais des appels (relaisAppel) : déployé seulement si les secrets TURN_CLE_ID et TURN_CLE_JETON existent
+#  dans Secret Manager (README, « Relais des appels »). Absents : les autres fonctions sont déployées quand même.
+#
 #  Options (variables d'environnement) :
 #    PROJET=tessera-7188f            projet Firebase
 #    IMPOSER_APP_CHECK=false         true = refuser les appels sans jeton App Check (voir README)
@@ -39,7 +42,7 @@ gcloud services enable \
   artifactregistry.googleapis.com eventarc.googleapis.com pubsub.googleapis.com \
   cloudscheduler.googleapis.com firestore.googleapis.com fcm.googleapis.com \
   firebase.googleapis.com identitytoolkit.googleapis.com storage.googleapis.com \
-  logging.googleapis.com --project "$PROJET"
+  logging.googleapis.com secretmanager.googleapis.com --project "$PROJET"
 echo "  API actives."
 
 etape "Droits minimaux du compte de service d'exécution (sans effet si déjà présents)"
@@ -74,7 +77,33 @@ etape "Dépendances des fonctions"
 printf 'IMPOSER_APP_CHECK=%s\n' "$IMPOSER_APP_CHECK" > "$ICI/src/.env.$PROJET"
 echo "  IMPOSER_APP_CHECK=$IMPOSER_APP_CHECK"
 
-etape "Déploiement des fonctions (codebase tessera : revoquerSessions, reveilBoite, reveilAppareil, reveilDemande, nettoyageQuotidien)"
+etape "Relais des appels (secrets TURN_CLE_ID et TURN_CLE_JETON)"
+# Un secret déclaré mais absent ferait échouer le déploiement de TOUTES les fonctions : relaisAppel n'est déclarée
+# (fichier relais.actif, lu par index.js) que si les deux secrets ont une version active. Aucune valeur n'est lue ici.
+secret_actif() {
+  local r
+  if r="$(gcloud secrets versions describe latest --secret="$1" --project "$PROJET" --format='value(state)' 2>&1)"; then
+    [[ "${r,,}" == *enabled* ]]
+  elif [[ "$r" == *NOT_FOUND* ]]; then
+    return 1
+  else
+    # Dans le doute on s'arrête : continuer sans le relais supprimerait relaisAppel si elle est déjà en ligne.
+    echo "  Secret Manager ne répond pas pour $1. Rien n'a été déployé : relance ce script dans quelques minutes."
+    echo "  $r"
+    exit 1
+  fi
+}
+rm -f "$ICI/src/relais.actif"
+RELAIS="non"
+if secret_actif TURN_CLE_ID && secret_actif TURN_CLE_JETON; then
+  : > "$ICI/src/relais.actif"
+  RELAIS="oui"
+  echo "  secrets présents : relaisAppel sera déployée."
+else
+  avert "secrets absents ou désactivés : relaisAppel n'est pas déployée, les appels restent en direct (STUN). Voir functions/README.md."
+fi
+
+etape "Déploiement des fonctions (codebase tessera : revoquerSessions, relaisAppel si ses secrets existent, reveilBoite, reveilAppareil, reveilDemande, nettoyageQuotidien)"
 deployer() { (cd "$ICI" && firebase deploy --only functions:tessera --project "$PROJET" --non-interactive --force); }
 if ! deployer; then
   # Premier déploiement de déclencheurs Firestore : les droits d'Eventarc mettent parfois quelques
@@ -96,5 +125,6 @@ gcloud scheduler jobs list --location="$REGION" --project "$PROJET" \
   --format='table(name.basename():label=TÂCHE,schedule:label=PLANNING,state:label=ÉTAT)' \
   || avert "liste des tâches planifiées indisponible"
 echo
+echo "Relais des appels (relaisAppel) : $RELAIS"
 echo "App Check imposé aux fonctions : $IMPOSER_APP_CHECK"
 echo "TERMINÉ"

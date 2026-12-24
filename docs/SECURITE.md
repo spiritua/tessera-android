@@ -415,7 +415,7 @@ SDP complet (candidats ICE + a=fingerprint DTLS)
 
 ### 12.4 Limites (honnêtes)
 
-1. **Pas de TURN gratuit fiable** : STUN publics seulement (Google, Cloudflare). Derrière un NAT symétrique (beaucoup de 4G) ou un réseau d'entreprise/hôtel qui bloque l'UDP, l'appel **échoue** (message explicite après 30 s). TURN facultatif : secrets GitHub `TS_TURN_URLS` (virgules, ex. `turns:turn.exemple.fr:443?transport=tcp`), `TS_TURN_USERNAME`, `TS_TURN_PASSWORD` ; le relais ne voit que du SRTP chiffré, mais des identifiants statiques sont extractibles de l'APK (limiter le débit côté TURN, ou identifiants temporaires — exige un serveur).
+1. **Relais TURN** : identifiants Cloudflare temporaires (6 h) délivrés par la fonction `relaisAppel` (`functions/README.md`, `calls/RelaisAppel.kt`), gardés en mémoire seulement ; l'uid n'est pas transmis à Cloudflare. Le relais voit les adresses IP, l'heure et le volume, jamais le contenu (SRTP chiffré de bout en bout). Fonction non déployée ou injoignable : STUN seul, l'appel **échoue** derrière un NAT symétrique (beaucoup de 4G) ou un réseau qui bloque l'UDP. Relais fixe facultatif à défaut : secrets GitHub `TS_TURN_*`, extractibles de l'APK.
 2. **Adresse IP** : en pair-à-pair, chaque correspondant apprend l'adresse IP publique de l'autre (et le serveur STUN la sienne). Seul un relais TURN « relais uniquement » la masquerait.
 3. **Sonnerie** : seulement appli **ouverte et déverrouillée** (écoute Firestore). Appli fermée ou verrouillée : aucun push serveur sur Spark ; la tâche de fond (≤ 15 min) affiche « Nouveau message scellé » (elle ne peut pas savoir que c'est un appel), puis à l'ouverture l'offre trop ancienne devient un bandeau « Appel manqué · @contact · Rappeler ».
 4. **Métadonnées** : Google voit deux dépôts rapprochés entre deux boîtes (comme pour des messages).
@@ -551,7 +551,7 @@ Voir § 2.3. Tests JVM : `QuarantineTest`.
 
 ### 16.5 Autres corrections côté appli
 
-- **AUD-17** : réglage « Appels : toujours relayer » (`iceTransportsType = RELAY`), visible seulement si un TURN est configuré.
+- **AUD-17** : réglage « Appels : toujours relayer » (`iceTransportsType = RELAY`, aucun STUN), visible si un relais répond ou si l'option est déjà active. Relais absent : l'appel est refusé avec un message, jamais passé en direct ; le SDP est revérifié avant envoi (candidats `relay` seulement).
 - **AUD-21** : une prékey à usage unique encore en attente n'est jamais remplacée (identifiant sauté).
 - **AUD-13** : toute tâche release échoue sans keystore (`TS_KEYSTORE_FILE`) : plus jamais de release signée avec la clé debug.
 - **AUD-22** : un contact ajouté par @pseudo reste « non vérifié » (pas de sceau) tant que les numéros de sécurité n'ont pas été comparés ; l'invitation à vérifier est affichée sur sa fiche.
