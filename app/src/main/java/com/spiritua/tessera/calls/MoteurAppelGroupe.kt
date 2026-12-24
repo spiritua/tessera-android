@@ -892,7 +892,7 @@ class MoteurAppelGroupe(
             },
             parle = relie && r?.parole?.parle == true && !r.muet, niveau = if (relie && r?.muet == false) r.parole.niveau else 0f,
             cameraAllumee = relie && r?.camera == true, microCoupe = r?.muet == true,
-            verification = r?.emojis.orEmpty(), relaye = r?.relaye,
+            verification = r?.emojis.orEmpty(), relaye = r?.relaye, animal = canal.animal(cid, l.uid),
             erreur = l.erreur?.let {
                 when (it) {
                     LogiqueAppelGroupe.Erreur.INJOIGNABLE -> AppelsGroupe.Erreur.INJOIGNABLE
@@ -908,7 +908,7 @@ class MoteurAppelGroupe(
     private fun invites(s: LogiqueAppelGroupe.Session): List<Participant> {
         if (!s.engage || !s.lanceur || maintenant() - s.debut >= CallSignal.RING_TIMEOUT_MS) return emptyList()
         return canal.autorises(s.cid).orEmpty().filter { it !in s.liens && !logique.estParti(s.gid, it) }
-            .map { Participant(it, canal.nom(s.cid, it), canal.contact(it), PhaseParticipant.SONNE) }
+            .map { Participant(it, canal.nom(s.cid, it), canal.contact(it), PhaseParticipant.SONNE, animal = canal.animal(s.cid, it)) }
     }
 
     private fun messageDeFin(f: Fin?): String = when (f) {

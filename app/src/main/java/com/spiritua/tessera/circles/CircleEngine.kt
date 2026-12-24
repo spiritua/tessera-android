@@ -652,6 +652,10 @@ class CircleEngine(
     fun nomAppel(cid: String, uid: String): String =
         d.vault.contact(uid)?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: store.circle(cid)?.handleOf(uid) ?: Tr.s(R.string.membre)
 
+    /** Image de profil : celle du contact, sinon celle que le membre a jointe à ses messages de Cercle. */
+    fun animalAppel(cid: String, uid: String): String? =
+        d.vault.contact(uid)?.animal?.takeIf { it.isNotBlank() } ?: store.circle(cid)?.roster?.get(uid)?.animal?.takeIf { it.isNotBlank() }
+
     /** Heure serveur d'un dépôt récent (le mien compris), si elle est connue. */
     fun heureServeur(cid: String, mid: String): Long? = serverTimes[cid]?.get(mid)
 

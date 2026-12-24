@@ -51,7 +51,7 @@ interface AppelsGroupe {
 
     data class Participant(
         val uid: String,
-        /** « @pseudo » vérifié. L'image de profil se lit dans le coffre (contact du même uid). */
+        /** « @pseudo » vérifié. */
         val nom: String,
         val contact: Boolean,
         val phase: PhaseParticipant,
@@ -65,6 +65,8 @@ interface AppelsGroupe {
         /** La connexion passe par un relais ; null tant qu'on ne sait pas. */
         val relaye: Boolean? = null,
         val erreur: Erreur? = null,
+        /** Image de profil : code « animal-tenue » ; null = son initiale. */
+        val animal: String? = null,
     )
 
     data class Etat(
@@ -140,6 +142,8 @@ interface CanalGroupe {
     val compositions: Flow<Any>
     fun nom(cid: String, uid: String): String
     fun nomCercle(cid: String): String
+    /** Image de profil d'un membre ([AppelsGroupe.Participant.animal]). */
+    fun animal(cid: String, uid: String): String?
     fun contact(uid: String): Boolean
     fun bloque(uid: String): Boolean
     /** Écoute le Cercle jusqu'à annulation, même appli verrouillée. */
@@ -155,6 +159,7 @@ class CanalCercle(private val cercles: () -> CircleEngine) : CanalGroupe {
     override val compositions: Flow<Any> get() = c.compositionsAppel().distinctUntilChanged()
     override fun nom(cid: String, uid: String) = c.nomAppel(cid, uid)
     override fun nomCercle(cid: String) = c.store.circle(cid)?.name.orEmpty()
+    override fun animal(cid: String, uid: String) = c.animalAppel(cid, uid)
     override fun contact(uid: String) = c.contactAppel(uid)
     override fun bloque(uid: String) = c.bloqueAppel(uid)
     override suspend fun ecouter(cid: String) = c.ecouterAppel(cid)
