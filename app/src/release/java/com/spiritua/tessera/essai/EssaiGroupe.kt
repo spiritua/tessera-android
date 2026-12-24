@@ -66,6 +66,7 @@ class EssaiGroupe : Activity() {
         override val compositions: Flow<Any> = membres
         override fun nom(cid: String, uid: String) = "@$uid"
         override fun nomCercle(cid: String) = "Essai"
+        override fun animal(cid: String, uid: String): String? = null
         override fun contact(uid: String) = uid !in inconnus && moi !in inconnus
         override fun bloque(uid: String) = false
         override suspend fun ecouter(cid: String) = awaitCancellation()
