@@ -647,8 +647,17 @@ class WebRtcCallEngine(
         _state.value = _state.value.copy(verification = CallSignal.verificationEmojis(_state.value.callId, o, a))
     }
 
+    /**
+     * À appeler après chaque attente : si l'on a raccroché entre-temps, la connexion est déjà détruite et la toucher
+     * ferait fermer l'appli (mémoire native libérée).
+     */
+    private fun encoreLa(p: PeerConnection) {
+        if (pc !== p) throw IllegalStateException("appel terminé")
+    }
+
     private suspend fun awaitGathered(p: PeerConnection): String {
-        withTimeoutOrNull(5_000) { gathering.first { it == PeerConnection.IceGatheringState.COMPLETE } }
+        withTimeoutOrNull(3_000) { gathering.first { it == PeerConnection.IceGatheringState.COMPLETE } }
+        encoreLa(p)
         return p.localDescription?.description ?: throw IllegalStateException("description locale absente")
     }
 
@@ -750,7 +759,15 @@ class WebRtcCallEngine(
 
     // ======================================================================== Outils SDP
 
-    private suspend fun PeerConnection.awaitCreate(offer: Boolean): SessionDescription =
+    /** Attente bornée d'une réponse de WebRTC : une connexion fermée peut ne jamais répondre. */
+    private suspend fun <T : Any> borne(p: PeerConnection, bloc: suspend () -> T): T {
+        encoreLa(p)
+        val r = withTimeoutOrNull(10_000) { bloc() } ?: throw IllegalStateException("WebRTC ne répond pas")
+        encoreLa(p)
+        return r
+    }
+
+    private suspend fun PeerConnection.awaitCreate(offer: Boolean): SessionDescription = borne(this) {
         suspendCancellableCoroutine { cont ->
             val obs = object : SdpObserver {
                 override fun onCreateSuccess(sdp: SessionDescription?) {
@@ -765,10 +782,11 @@ class WebRtcCallEngine(
             }
             if (offer) createOffer(obs, MediaConstraints()) else createAnswer(obs, MediaConstraints())
         }
+    }
 
-    private suspend fun PeerConnection.awaitSetLocal(sdp: SessionDescription) = awaitSet { setLocalDescription(it, sdp) }
+    private suspend fun PeerConnection.awaitSetLocal(sdp: SessionDescription) = borne(this) { awaitSet { setLocalDescription(it, sdp) } }
 
-    private suspend fun PeerConnection.awaitSetRemote(sdp: SessionDescription) = awaitSet { setRemoteDescription(it, sdp) }
+    private suspend fun PeerConnection.awaitSetRemote(sdp: SessionDescription) = borne(this) { awaitSet { setRemoteDescription(it, sdp) } }
 
     private suspend fun awaitSet(call: (SdpObserver) -> Unit): Unit = suspendCancellableCoroutine { cont ->
         call(object : SdpObserver {
