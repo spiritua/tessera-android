@@ -164,6 +164,9 @@ internal object B1Icons {
 /** Pièce de puzzle de la planche (tuile de 14) : le motif des contenus scellés. */
 private val PIECE by lazy { parseSvgPath("M0 0h5a2 2 0 1 1 4 0h5v5a2 2 0 1 0 0 4v5H9a2 2 0 1 0-4 0H0V9a2 2 0 1 1 0-4Z") }
 
+/** Fond d'un fichier encore scellé. */
+internal fun Modifier.fichierScelle(cipher: ByteArray, moi: Boolean): Modifier = puzzleSeal(cipher, if (moi) BrouilleMoi else BrouilleLui, 0.4f)
+
 /** Fond « brouillé en puzzle » : pièces de 14 dp dont l'éclat vient du CHIFFRÉ (jamais du clair). */
 private fun Modifier.puzzleSeal(cipher: ByteArray, base: Brush, baseAlpha: Float = 0.5f): Modifier = drawBehind {
     drawRect(base, alpha = baseAlpha)
@@ -549,10 +552,14 @@ fun ConversationHeader(
 
 /** Ligne du jour : « Ce soir · tout s'efface demain à 22:41 » (heure du dernier effacement). */
 @Composable
-fun dayLine(messages: List<MessageUi>, now: Long): String {
+fun dayLine(messages: List<MessageUi>, now: Long): String = dayLine(messages.maxOfOrNull { it.sentAt }, now)
+
+/** [last] : heure du dernier message, null s'il n'y en a aucun. */
+@Composable
+fun dayLine(last: Long?, now: Long): String {
     val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
     val label = if (cal.get(java.util.Calendar.HOUR_OF_DAY) >= 18) stringResource(R.string.b1_ce_soir) else stringResource(R.string.today)
-    val last = messages.maxOfOrNull { it.sentAt } ?: return stringResource(R.string.b1_efface_24h)
+    if (last == null) return stringResource(R.string.b1_efface_24h)
     val end = last + com.spiritua.tessera.domain.Expiry.LIFETIME_MS
     val endCal = java.util.Calendar.getInstance().apply { timeInMillis = end }
     val tomorrow = endCal.get(java.util.Calendar.DAY_OF_YEAR) != cal.get(java.util.Calendar.DAY_OF_YEAR)
@@ -566,10 +573,10 @@ fun dayLine(messages: List<MessageUi>, now: Long): String {
  *  - remonté dans les anciens messages, ou retour d'une photo : la position ne bouge pas.
  */
 @Composable
-private fun SuivreLeBas(messages: List<MessageUi>, listState: LazyListState) {
+internal fun SuivreLeBas(nombre: Int, dernierDeMoi: Boolean, listState: LazyListState) {
     var enBas by rememberSaveable { mutableStateOf(true) }
     var vus by rememberSaveable { mutableIntStateOf(-1) }
-    val dernier by rememberUpdatedState(messages.size)
+    val dernier by rememberUpdatedState(nombre)
     val motion = motionAllowed()
     val clavier = LocalSoftwareKeyboardController.current
     val parDoigt = remember { booleanArrayOf(false) }
@@ -585,14 +592,14 @@ private fun SuivreLeBas(messages: List<MessageUi>, listState: LazyListState) {
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) { parDoigt[0] = true; clavier?.hide() } }
     }
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(nombre) {
         val avant = vus
-        vus = messages.size
-        if (messages.isEmpty()) return@LaunchedEffect
-        if (avant < 0) { listState.scrollToItem(messages.size); return@LaunchedEffect }
-        if (messages.size > avant && (enBas || messages.last().fromMe)) {
+        vus = nombre
+        if (nombre == 0) return@LaunchedEffect
+        if (avant < 0) { listState.scrollToItem(nombre); return@LaunchedEffect }
+        if (nombre > avant && (enBas || dernierDeMoi)) {
             enBas = true
-            if (motion) listState.animateScrollToItem(messages.size) else listState.scrollToItem(messages.size)
+            if (motion) listState.animateScrollToItem(nombre) else listState.scrollToItem(nombre)
         }
     }
     // Contenu ou clavier qui change la hauteur : recoller au bas, si on y était et qu'aucun doigt ne défile.
@@ -628,7 +635,7 @@ fun ConversationView(
     onModifier: ((String) -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
-    SuivreLeBas(messages, listState)
+    SuivreLeBas(messages.size, messages.lastOrNull()?.fromMe == true, listState)
     var menu by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(menu != null) { menu = null }
     Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
@@ -689,6 +696,8 @@ fun Bulle(
     seal: Float = 0f,
     onClick: (() -> Unit)? = null,
     clickLabel: String? = null,
+    /** Verre plus couvrant de mes bulles : textes fins et sondages lisibles devant les façades. */
+    dense: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = bulleShape(moi)
@@ -702,7 +711,7 @@ fun Bulle(
         modifier
             .then(if (seal > 0f) Modifier.shadow((21 * seal).dp, shape, clip = false, ambientColor = TColors.Lueur.copy(alpha = 0.5f), spotColor = TColors.Lueur.copy(alpha = 0.5f)) else Modifier)
             .clip(shape)
-            .background(if (moi) Color(0x40282828) else Color(0xCC161E32))
+            .background(if (moi) (if (dense) Color(0xD12C2417) else Color(0x40282828)) else Color(0xCC161E32))
             .background(
                 if (moi) Brush.linearGradient(listOf(Color(0x29F6EEC8), Color(0x12E8C77E)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY))
                 else Brush.linearGradient(listOf(Color(0x0FFFFFFF), Color(0x04FFFFFF)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)),
@@ -736,7 +745,7 @@ private fun SealedPhoto(m: MessageUi, label: String) {
 }
 
 @Composable
-private fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier) {
+internal fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier.width(130.dp), lu: Float = 0f) {
     // Barres du bruit dérivé du chiffré, étirées sur toute la hauteur (le vocal reste brouillé jusqu'à l'écoute).
     val bars = remember(cipher) {
         val b = NoiseFactory.waveBars(cipher, 21)
@@ -744,19 +753,19 @@ private fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier) {
         val hi = b.maxOrNull() ?: 1f
         FloatArray(b.size) { i -> if (hi - lo < 1e-3f) 0.4f else 0.1f + 0.9f * ((b[i] - lo) / (hi - lo)).let { it * it } }
     }
-    Canvas(modifier.width(130.dp).height(28.dp)) {
+    Canvas(modifier.height(28.dp)) {
         val step = size.width / 21f
         for (i in 0 until 21) {
             val v = if (cipher.isEmpty()) 0.4f else bars[i]
             val h = (2.dp.toPx() + v * (size.height - 4.dp.toPx())).coerceAtMost(size.height)
             val x = step * i + step / 2
-            drawLine(TColors.Texte3, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), 2.2.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(if (i / 21f < lu) TColors.Lueur else TColors.Texte3, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), 2.2.dp.toPx(), cap = StrokeCap.Round)
         }
     }
 }
 
 /** Durée d'un vocal PCM 16 bits à 16 kHz, si la taille est connue. */
-private fun voiceSeconds(size: Long): Int? = if (size > 0) (size / 32_000L).toInt().coerceAtLeast(1) else null
+internal fun voiceSeconds(size: Long): Int? = if (size > 0) (size / 32_000L).toInt().coerceAtLeast(1) else null
 
 @Composable
 private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: Boolean, onOpen: () -> Unit, onSentTap: () -> Unit, onBounds: (Rect) -> Unit, onShare: (() -> Unit)? = null, onReport: (() -> Unit)? = null, onVoirCite: ((String) -> Unit)? = null, onRepondre: (() -> Unit)? = null) {
@@ -957,7 +966,7 @@ private fun LueurRond(size: Dp, description: String, enabled: Boolean, onClick: 
 }
 
 @Composable
-private fun VerreRond(size: Dp, description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun VerreRond(size: Dp, description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier.size(size)
             .shadow(8.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
@@ -1012,6 +1021,8 @@ fun ComposerBar(
     modeLabel: String,
     onMode: () -> Unit,
     onFieldFocus: () -> Unit = {},
+    /** Ce que lit TalkBack sur le « + ». */
+    joindre: String = stringResource(R.string.b1_joindre),
     /** Boutons Autocollants et Position (null : absents). Ils s'effacent dès qu'on écrit, ou si la place manque ; « + » les garde. */
     onAutocollants: (() -> Unit)? = null,
     onPosition: (() -> Unit)? = null,
@@ -1035,7 +1046,7 @@ fun ComposerBar(
         val place = if (draft.text.isNotEmpty() || LocalDensity.current.fontScale > 1.15f || largeur < 340f) 0 else if (largeur < 400f) 1 else 2
         val raccourcis = place > 0 && (onAutocollants != null || onPosition != null)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(if (raccourcis) 5.dp else 8.dp)) {
-            VerreRond(if (raccourcis) 48.dp else 52.dp, stringResource(R.string.b1_joindre), onAttach) { TIcon(TIcons.Plus, tint = TColors.Or2, size = 22.dp, stroke = 1.7f) }
+            VerreRond(if (raccourcis) 48.dp else 52.dp, joindre, onAttach) { TIcon(TIcons.Plus, tint = TColors.Or2, size = 22.dp, stroke = 1.7f) }
             if (raccourcis) {
                 if (onAutocollants != null) VerreRond(48.dp, stringResource(R.string.autocollants), onAutocollants) { TIcon(MsgIcons.Autocollant, tint = TColors.Or2, size = 21.dp, stroke = 1.7f) }
                 if (onPosition != null && place > 1) VerreRond(48.dp, stringResource(R.string.position_bouton), onPosition) { TIcon(MsgIcons.Lieu, tint = TColors.Or2, size = 21.dp, stroke = 1.7f) }

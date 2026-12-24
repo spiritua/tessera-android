@@ -961,16 +961,31 @@ fun WaveBars(bars: FloatArray, progress: Float, locked: Boolean, modifier: Modif
 
 // ============================================================ 3 · Ouverture d'un message (reconstruction)
 
+/**
+ * Message ouvert en plein écran qui ne vient pas d'une conversation à deux (Cercle) : mêmes règles d'ouverture,
+ * seuls changent l'endroit où il est lu et celui où l'on note qu'il est ouvert.
+ */
+class SourceOuverture(
+    val message: ChatMessage,
+    val de: String,
+    val lire: suspend () -> ByteArray?,
+    val lireVideo: suspend () -> com.spiritua.tessera.media.SealedVideo?,
+    val noterOuvert: () -> Unit,
+    /** Éclair : détruit la clé après l'unique vue. */
+    val consommer: () -> Unit,
+)
+
 @Composable
 fun OpenMessageScreen(
     container: AppContainer,
     activity: FragmentActivity,
     messageId: String,
     onBack: () -> Unit,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?,
     onReport: ((linkId: String, messageId: String) -> Unit)? = null,
+    source: SourceOuverture? = null,
 ) {
-    val found = remember(messageId) { container.vault.message(messageId) }
+    val found = remember(messageId) { source?.message ?: container.vault.message(messageId) }
     val account by container.account.state.collectAsStateWithLifecycle()
     val media = found?.media
     if (found == null || media == null) {
@@ -979,7 +994,7 @@ fun OpenMessageScreen(
     }
     val message: ChatMessage = found
     if (message.kind == Kind.VIDEO) {
-        VideoOpenScreen(container, activity, message, onBack, onShare)
+        VideoOpenScreen(container, activity, message, onBack, onShare, source)
         return
     }
     val remote = container.transport.isRemote
@@ -1020,7 +1035,7 @@ fun OpenMessageScreen(
             phase = 3
             animKey++
             // Éclair : une seule vue, la clé du contenu est détruite au rebrouillage.
-            if (message.mode.singleView) container.vault.consumeSingleView(message.id)
+            if (message.mode.singleView) { if (source != null) source.consommer() else container.vault.consumeSingleView(message.id) }
         }
 
         LaunchedEffect(phase, permanent) {
@@ -1039,11 +1054,13 @@ fun OpenMessageScreen(
 
         /** Clair du message (texte, image, PCM, fichier), déchiffré en mémoire seulement. */
         suspend fun loadPlain(): ByteArray? =
-            if (remote) container.messenger.openPayload(message).getOrNull()
+            if (source != null) source.lire()
+            else if (remote) container.messenger.openPayload(message).getOrNull()
             else withContext(Dispatchers.Default) { runCatching { media.open() }.getOrNull() }
 
         fun markOpened() {
-            if (remote) scope.launch { container.messenger.markOpened(message) } else container.vault.markOpened(message.id)
+            if (source != null) source.noterOuvert()
+            else if (remote) scope.launch { container.messenger.markOpened(message) } else container.vault.markOpened(message.id)
         }
 
         fun startOpen() {
@@ -1112,7 +1129,7 @@ fun OpenMessageScreen(
         val fullScreen = isImage && (phase == 1 || phase == 2)
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
+                val from = source?.de ?: container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
                 TopBar(stringResource(R.string.ouverture_2), stringResource(R.string.dechiffre_sur_telephone, from, hhmm(message.sentAt)), onBack = onBack) {
                     if (phase == 2 && !permanent) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
                 }
@@ -1166,7 +1183,7 @@ fun OpenMessageScreen(
                     if (phase == 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
-                            GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
+                            if (onShare != null) GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
                         }
                     } else {
                         JadeButton(
@@ -1216,7 +1233,7 @@ fun OpenMessageScreen(
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
-                            GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
+                            if (onShare != null) GhostButton(stringResource(R.string.demander_partager), Modifier.weight(1f), onClick = onShare)
                         }
                     }
                 }

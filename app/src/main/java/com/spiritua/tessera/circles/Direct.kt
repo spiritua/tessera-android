@@ -86,6 +86,8 @@ data class Ext(
     val author: String? = null,
     val authorHandle: String? = null,
     val kindName: String? = null,
+    /** Image de profil de l'expéditeur (code « animal-tenue »), pour les membres qui ne sont pas ses contacts. */
+    val animal: String? = null,
     // Composition signée du Cercle (AUD-03), jointe aux invitations et à chaque message de Cercle
     val sr: String? = null,
     val ss: String? = null,
@@ -129,6 +131,7 @@ class Direct(
 
     fun me(): String = account.state.value.uid
     fun myHandle(): String = account.state.value.handle
+    fun myAnimal(): String = account.state.value.animal
 
     fun ext(c: SealedContent): Ext? = c.ext?.let { runCatching { json.decodeFromString(Ext.serializer(), it) }.getOrNull() }
 

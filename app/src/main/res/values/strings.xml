@@ -90,7 +90,6 @@
     <string name="aucun_lien_disponible">Aucun lien disponible.</string>
     <string name="aucun_lien_pour_instant">Aucun lien pour l\'instant</string>
     <string name="aucun_message">Aucun message</string>
-    <string name="aucun_message_chaque_message_est">Aucun message. Chaque message est scellé séparément pour chaque membre.</string>
     <string name="aucun_message_passe_est_transfere">Aucun message passé n\'est transféré à un nouvel appareil.</string>
     <string name="aucun_message_recu_est_encore">Aucun message reçu de %1$s n\'est encore disponible (expirés après 24 h, ou détruits après une vue).</string>
     <string name="aureole">Auréole</string>
@@ -1063,7 +1062,6 @@
     <string name="texte">Texte</string>
     <string name="texte_scelle">Texte scellé</string>
     <string name="texte_scelle_lu_par_3">Texte scellé · lu par 3 sur 5</string>
-    <string name="texte_scelle_touche_pour_ouvrir">Texte scellé · touchez pour ouvrir 30 s</string>
     <string name="the_author">l\'auteur</string>
     <string name="titre_contenu_requis">Titre et contenu requis</string>
     <string name="titre_ex_code_portail">Titre (ex. Code du portail)</string>
@@ -1201,11 +1199,6 @@
         <item quantity="one">%1$s demande à traiter</item>
         <item quantity="many">%1$s demandes à traiter</item>
         <item quantity="other">%1$s demandes à traiter</item>
-    </plurals>
-    <plurals name="seal_for_members">
-        <item quantity="one">Sceller pour %1$s membre</item>
-        <item quantity="many">Sceller pour %1$s membres</item>
-        <item quantity="other">Sceller pour %1$s membres</item>
     </plurals>
     <plurals name="sealed_waiting">
         <item quantity="one">%1$s message scellé vous attend.</item>
@@ -1476,11 +1469,53 @@
     <string name="b3_cercles_sous_titre">De %1$d à %2$d proches. Le coffre s\'ouvre à plusieurs.</string>
     <string name="b3_cercle_calme">calme</string>
     <string name="b3_cercle_message_scelle">message scellé</string>
+    <!-- Conversation d'un Cercle -->
+    <string name="cr_infos">Infos du Cercle</string>
+    <string name="cr_appeler">Appeler le Cercle</string>
+    <string name="cr_vide">Aucun message. Chacun est scellé séparément pour chaque membre.</string>
+    <string name="cr_cite">On vous a cité</string>
+    <string name="cr_ouvrir">Touchez pour ouvrir</string>
+    <string name="cr_rouvrir">Touchez pour rouvrir</string>
+    <string name="cr_a_ecouter">À écouter</string>
+    <string name="cr_referme">Se referme dans %1$s\u00A0s</string>
+    <string name="cr_plein_ecran">Plein écran</string>
+    <string name="cr_ouverture">Ouverture…</string>
+    <string name="cr_position">Position dans le vocal</string>
+    <string name="cr_sondage_titre">Sondage du Cercle</string>
+    <string name="cr_voter">touchez pour voter</string>
+    <string name="cr_changer">vous pouvez changer</string>
+    <string name="cr_clos">sondage clos</string>
+    <string name="cr_vote_visible">Les membres voient qui a voté quoi.</string>
+    <string name="cr_voir_votes">Voir les votes</string>
+    <string name="cr_masquer_votes">Masquer</string>
+    <string name="cr_clore">Clore</string>
+    <string name="cr_clore_confirmer">Clore pour tous ?</string>
+    <string name="cr_question">Votre question</string>
+    <string name="cr_choix_n">Choix %1$d</string>
+    <string name="cr_retirer_choix">Retirer le choix %1$d</string>
+    <string name="cr_ajouter_choix">Ajouter un choix</string>
+    <string name="cr_envoyer">Envoyer</string>
+    <string name="cr_ajouter">Ajouter : photo, vocal, sondage, mention</string>
+    <string name="cr_vocal">Vocal</string>
+    <string name="cr_sondage">Sondage</string>
+    <string name="cr_mention">Mention</string>
+    <string name="cr_autocollant">Autocollant</string>
+    <string name="cr_position_carte">Position</string>
+    <string name="cr_plus_de_8">Au-delà de %1$d personnes, chaque membre doit avoir la dernière version de Luzelle. Sinon, il ne pourra pas échanger avec les nouveaux membres.</string>
+    <string name="cr_membres">Membres</string>
+    <string name="cr_attend">message à ouvrir</string>
+    <string name="cr_exclure_confirmer">Exclure %1$s ? Le serveur lui refusera la lecture et l\'écriture.</string>
+    <string name="cr_voir_cle">Vérifier sa clé</string>
+    <plurals name="cr_votes">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="many">%1$d votes</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+    <!-- Nuit de Paris B3, suite -->
     <string name="b3_coffre_cles">Coffre : %1$d clés sur %2$d</string>
     <string name="b3_cles_presentes">%1$d clés présentes, %2$d nécessaires</string>
     <string name="b3_role_responsable">responsable</string>
     <string name="b3_role_membre">membre</string>
-    <string name="b3_messages_24h">Messages (24 h)</string>
     <string name="b3_bouclier_dessin">Bouclier dessiné par trois lueurs</string>
     <string name="b3_tout_est_scelle">Tout est scellé</string>
     <string name="b3_rien_a_faire">Rien à faire de votre côté.</string>
@@ -1829,7 +1864,6 @@
     <!-- Cercles : pièces jointes, sondages, mentions -->
     <string name="choix_inconnu">Choix inconnu</string>
     <string name="coffre_membres_au_plus">Un coffre réunit %1$d membres au plus.</string>
-    <string name="contenu_cercle_prochaine_version">Ce contenu s\'affichera après une prochaine mise à jour.</string>
     <string name="fichier_vide">Fichier vide</string>
     <string name="seul_auteur_clot_sondage">Seul l\'auteur clôt le sondage</string>
     <string name="sondage_clos">Ce sondage est clos</string>

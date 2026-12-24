@@ -140,7 +140,7 @@ class CircleEngineTest {
 
     private fun phone(uid: String): CircleEngine {
         val account = AccountStore(file("compte-$uid"))
-        account.update { it.copy(uid = uid, handle = HANDLES.getValue(uid)) }
+        account.update { it.copy(uid = uid, handle = HANDLES.getValue(uid), animal = ANIMALS[uid].orEmpty()) }
         val crypto = FakeCrypto(uid)
         val transport = FakeTransport(uid)
         val direct = Direct(crypto, MessageService(crypto, transport, { uid }), { error("inutile ici") }, VaultRepository(file("coffre-$uid")), account)
@@ -196,6 +196,23 @@ class CircleEngineTest {
         assertTrue(b.sendMedia(cid, Kind.FILE, ByteArray(10), null, "x.txt", ReadMode.MURMURE).isFailure)
         assertTrue("rien n'est déposé dans le Cercle", msgs.value.isEmpty())
         assertTrue(b.store.messages.value.none { it.info.isMedia })
+    }
+
+    @Test fun readModeAndProfilePictureTravelSealed() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        b.sendText(cid, "une seule fois", ReadMode.ECLAIR).getOrThrow()
+        for (e in listOf(a, c)) {
+            until("texte reçu") { e.last("text") != null }
+            assertEquals(ReadMode.ECLAIR, e.last("text")!!.mode)
+            assertTrue(e.last("text")!!.awaits(e.store.circle(cid)!!.members.first { it != BOB }))
+            assertEquals("image de profil de l'expéditeur", "tigre-sport", e.store.circle(cid)!!.roster[BOB]!!.animal)
+            assertTrue("clé signée gardée", e.store.circle(cid)!!.roster[BOB]!!.ik.isNotBlank())
+        }
+        // Code malformé (ancien client modifié) : ignoré.
+        a.sendText(cid, "bonjour").getOrThrow()
+        until("texte d'Alice reçu") { c.store.messages.value.any { it.from == ALICE } }
+        assertEquals("", c.store.circle(cid)!!.roster[ALICE]!!.animal)
+        assertEquals(ReadMode.MURMURE, c.store.messages.value.first { it.from == ALICE }.mode)
     }
 
     @Test fun pollVotesAndClosureAgreeOnEveryPhone() = runBlocking {
@@ -295,6 +312,7 @@ class CircleEngineTest {
     }
 
     private companion object {
+        val ANIMALS = mapOf("bob0000001" to "tigre-sport", "alice00001" to "../secret")
         const val ALICE = "alice00001"
         const val BOB = "bob0000001"
         const val CAROL = "carol00001"

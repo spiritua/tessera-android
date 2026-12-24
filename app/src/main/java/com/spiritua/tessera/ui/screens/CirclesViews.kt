@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spiritua.tessera.R
+import com.spiritua.tessera.circles.CircleRules
 import com.spiritua.tessera.ui.components.Avatar
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.GlassCard
@@ -61,7 +62,7 @@ private val TEINTES = listOf(
 fun teinteCercle(key: String): Color = TEINTES[(key.hashCode() and 0x7fffffff) % TEINTES.size]
 
 /** Membre affiché dans une constellation : initiale et teinte. */
-data class MembreUi(val initial: String, val color: Color)
+data class MembreUi(val initial: String, val color: Color, val attend: Boolean = false)
 
 /** Un Cercle tel que la liste l'affiche (aucune donnée sensible : nom choisi, nombre, activité). */
 data class CercleUi(
@@ -72,16 +73,19 @@ data class CercleUi(
     val detail: String,
     /** Coffre du Cercle : clés nécessaires, détenteurs (null : pas de coffre). */
     val vault: Pair<Int, Int>? = null,
+    /** Un message attend d'être ouvert. */
+    val unread: Boolean = false,
 )
 
 /**
  * Constellation : les membres en cercle autour d'une luciole qui respire, sur un anneau pointillé d'or.
- * 4 membres : haut, droite, bas, gauche (comme la planche) ; au-delà, répartis régulièrement (8 au plus).
+ * 4 membres : haut, droite, bas, gauche (comme la planche) ; au-delà, répartis régulièrement, plus petits au-delà de 8.
  */
 @Composable
 fun Constellation(members: List<MembreUi>, modifier: Modifier = Modifier, box: Dp = 178.dp, avatar: Dp = 48.dp) {
-    val shown = members.take(8)
-    val ring = (box - avatar) / 2 - 3.dp
+    val shown = members.take(CircleRules.MAX)
+    val taille = if (shown.size > 8) avatar * 0.68f else avatar
+    val ring = (box - taille) / 2 - 3.dp
     Box(modifier.size(box)) {
         Box(
             Modifier.fillMaxSize().padding(34.dp * (box / 178.dp)).clip(CircleShape)
@@ -101,7 +105,7 @@ fun Constellation(members: List<MembreUi>, modifier: Modifier = Modifier, box: D
             val a = 2 * Math.PI * i / n.coerceAtLeast(1)
             val dx = ring * sin(a).toFloat()
             val dy = -ring * cos(a).toFloat()
-            Box(Modifier.align(Alignment.Center).offset(dx, dy)) { Avatar(m.initial, m.color, size = avatar) }
+            Box(Modifier.align(Alignment.Center).offset(dx, dy)) { Avatar(m.initial, m.color, size = taille, allumee = m.attend) }
         }
     }
 }
@@ -151,7 +155,7 @@ fun CirclesListView(
                     CarteListe(vertical = 5.dp) {
                         rest.forEachIndexed { i, c ->
                             if (i > 0) Sep()
-                            LigneListe(c.name, c.detail, onClick = { onOpen(c.id) }, leading = { Avatar(c.name, teinteCercle(c.id)) })
+                            LigneListe(c.name, c.detail, onClick = { onOpen(c.id) }, leading = { PortraitCercle(c.id, c.name, 52.dp, allumee = c.unread) })
                         }
                     }
                 }

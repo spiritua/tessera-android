@@ -13,7 +13,7 @@
 - **Messages** : *fan-out* Signal. Le texte est chiffré séparément pour chaque membre (session Double Ratchet existante, ou PQXDH avec les prékeys publiées pour un membre qui n'est pas un lien), chaque exemplaire rempli au même palier `s` (256 o à 64 Kio), et le tout déposé en **un seul document** : `env = exemplaire(r[0]) ‖ … ‖ exemplaire(r[n-1])`, mon propre emplacement rempli d'aléa. Les règles imposent `r == m` (composition actuelle, dans l'ordre du serveur) et `|env| == s × |r|` : impossible d'écarter un membre en silence ou d'écrire à un exclu. Une seule unité de quota par message. Pas de champ expéditeur ; le destinataire authentifie l'expéditeur par la session Signal (clé épinglée à la première rencontre, alerte si elle change).
 - Les *Sender Keys* de libsignal n'ont pas été utilisées : sans compilation locale possible, le fan-out (même code que les messages 1-à-1, déjà éprouvé) est plus sûr ; coût : n − 1 chiffrements par message.
 - **Départ** volontaire (le responsable passe d'abord la main), **exclusion** par le responsable seul, **dissolution** par le responsable (messages effacés du serveur). Un exclu ne peut plus ni lister, ni lire, ni écrire (règles), et ne reçoit plus d'exemplaire.
-- **Composition visible** : écran du Cercle (membres, responsable, invités, alerte de clé changée).
+- **Composition visible** : infos du Cercle, ouvertes en touchant l'en-tête de la conversation (membres, responsable, invités, vérification, coffres, départ). Les alertes de sécurité (membre non signé, clé changée, composition non signée) restent aussi affichées dans la conversation.
 - **24 h** : lecture refusée après 24 h ; purge des messages expirés par n'importe quel membre (1×/h, appli ouverte) ; effacement local.
 
 ### Pourquoi 13 personnes au plus
@@ -41,6 +41,15 @@ Tout voyage dans l'exemplaire scellé de chaque membre (`SealedContent.kind` + `
 Limites : le vote n'est **pas anonyme** pour les membres (chacun voit qui a voté quoi). Le serveur, qui horodate, pourrait retarder ou retenir un vote, pas le lire ni le falsifier. Il voit, comme en conversation à deux, qu'un compte dépose un blob, sa taille par tranches de 256 Kio et son nombre de lecteurs. Un auteur malveillant pourrait envoyer un sondage différent à chaque membre. Pas d'engagement d'expéditeur (AUD-10) sur les contenus de Cercle.
 
 **Anciennes versions** : un type inconnu est ignoré sans erreur, une mention s'affiche comme du texte. En revanche une ancienne version refuse toute composition signée de plus de 8 personnes : elle garde l'ancienne liste, n'écrit pas aux nouveaux et ignore leurs messages ; une invitation à un tel Cercle est refusée. Tous les membres doivent donc être à jour avant de dépasser 8. Ordre de mise en ligne : **règles d'abord** (elles acceptent tout ce qu'acceptaient les anciennes), appli ensuite.
+
+### Écran (`ui/screens/CircleRoomScreen.kt`, `CircleRoomViews.kt`, `CircleOpenings.kt`, `CircleInfoScreen.kt`)
+
+- **Ouverture** : mêmes règles qu'à deux (biométrie, durée du mode, Guetteur). Éclair : `CircleStore.consumeSingleView` détruit la clé, en mémoire et sur le disque, après l'unique vue ou en quittant l'écran. Vidéo, fichier, photo Éclair et photo en plein écran passent par `OpenMessageScreen` (`SourceOuverture`).
+- **Texte** : le mode de lecture voyage dans `SealedContent.mode`. Une ancienne version l'ignore : elle rouvre un texte Éclair autant de fois qu'elle veut, 30 s à chaque fois, pendant 24 h.
+- **Fenêtre allumée** : un message de ce membre n'a pas encore été ouvert sur ce téléphone. Rien n'est envoyé : pas de « lu » ni d'« en ligne » dans un Cercle.
+- **Image de profil** : chaque message de Cercle porte, scellé, le code du portrait de l'expéditeur (`Ext.animal`), pour les membres qui ne sont pas ses contacts. L'image du Cercle est tirée de son identifiant, rien n'est envoyé.
+- **Sondage** : question, choix et votes sont lisibles dès l'arrivée, sans brouillage ; le Guetteur ne les masque pas.
+- **Emplacements prêts** : `PanneauPlus(onAutocollant, onPosition)` et `CircleRoomScreen(onAppel)` ; null = rien d'affiché.
 
 ## 2. Coffre de Cercle (Shamir k sur n)
 

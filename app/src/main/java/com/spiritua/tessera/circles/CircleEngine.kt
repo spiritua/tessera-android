@@ -234,7 +234,7 @@ class CircleEngine(
         val c = store.circle(cid) ?: return content
         if (c.sr.isBlank()) return content
         val e = d.ext(content) ?: Ext()
-        return d.content(content.kind, e.copy(sr = c.sr, ss = c.ss), content)
+        return d.content(content.kind, e.copy(sr = c.sr, ss = c.ss, animal = d.myAnimal()), content)
     }
 
     /** Numéro de sécurité avec un membre (clé signée par le responsable, ou clé épinglée du contact). */
@@ -453,12 +453,14 @@ class CircleEngine(
         throw last ?: IllegalStateException(Tr.s(R.string.envoi_impossible_2))
     }
 
-    suspend fun sendText(cid: String, text: String): Result<Unit> = runCatching {
+    suspend fun sendText(cid: String, text: String, mode: ReadMode = ReadMode.MURMURE): Result<Unit> = runCatching {
         val t = com.spiritua.tessera.security.InputRules.cleanText(text, com.spiritua.tessera.security.InputRules.MESSAGE_MAX)
         require(t.isNotEmpty() && t.length <= 4000) { Tr.s(R.string.message_vide_ou_trop_long) }
         val mentions = MentionRules.find(t, mentionable(cid) - me())
-        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t, mentions = mentions.ifEmpty { null })) }
-        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(mentions = mentions)))
+        val base = SealedContent(Ids.random(), Kinds.C_TEXT, mode = mode.name, sentAt = System.currentTimeMillis())
+        val content = d.content(Kinds.C_TEXT, Ext(text = t, mentions = mentions.ifEmpty { null }), base)
+        val mid = fanOut(cid) { content }
+        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(mode = mode.name, mentions = mentions)))
     }
 
     /** Autocollant du catalogue : seul son code part, dans l'exemplaire scellé de chacun. */
@@ -661,8 +663,16 @@ class CircleEngine(
                 if (!known.keyChanged) store.updateCircle(cid) { it.copy(roster = it.roster + (from to known.copy(keyChanged = true, verified = false))) }
                 continue
             }
+            runCatching { d.ext(opened.content)?.animal?.let { noteAnimal(cid, from, it) } }
             runCatching { handleCircle(cid, m, from, opened.content) }
         }
+    }
+
+    /** Image de profil jointe par l'expéditeur (déjà authentifié) : un code de portrait de l'appli, ou vide. */
+    private fun noteAnimal(cid: String, from: String, code: String) {
+        if (code.isNotEmpty() && !ANIMAL.matches(code)) return
+        val known = store.circle(cid)?.roster?.get(from) ?: CircleMember(from)
+        if (known.animal != code) store.updateCircle(cid) { it.copy(roster = it.roster + (from to (it.roster[from] ?: known).copy(animal = code))) }
     }
 
     private suspend fun handleCircle(cid: String, m: ServerCircleMsg, from: String, c: SealedContent) {
@@ -674,7 +684,7 @@ class CircleEngine(
                 val modif = edits.enAttente(cid, m, from, ordinaire = !autocollant)
                 val t = modif?.texte ?: recu
                 val mentions = MentionRules.accept(t, e.mentions, mentionable(cid))
-                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mentions = mentions, autocollant = autocollant, revision = modif?.rev ?: 0)))
+                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mode = ReadMode.fromKey(c.mode).name, mentions = mentions, autocollant = autocollant, revision = modif?.rev ?: 0)))
             }
             Kinds.C_EDIT -> edits.recevoir(cid, m, from, e)
             Kinds.C_MEDIA -> CircleMedia.descriptor(c, e.media)?.let { store.addMessage(mediaMessage(m.id, cid, from, m.at, it)) }
@@ -889,4 +899,9 @@ class CircleEngine(
     }
 
     fun wipe() = store.wipe()
+
+    private companion object {
+        /** Même forme que ui/components/Portraits.CODE. */
+        val ANIMAL = Regex("[a-z]{2,20}-[a-z]{2,12}")
+    }
 }
