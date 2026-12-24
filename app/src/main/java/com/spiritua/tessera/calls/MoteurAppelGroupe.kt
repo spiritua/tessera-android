@@ -58,6 +58,8 @@ import org.webrtc.VideoDecoder
 import org.webrtc.VideoDecoderFactory
 import org.webrtc.VideoEncoder
 import org.webrtc.VideoEncoderFactory
+import org.webrtc.VideoFrame
+import org.webrtc.VideoProcessor
 import org.webrtc.VideoSink
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
@@ -702,7 +704,7 @@ class MoteurAppelGroupe(
         val f = fabrique ?: creerFabrique().also { fabrique = it }
         val a = f.createAudioSource(MediaConstraints()).also { sourceAudio = it }
         pisteAudio = f.createAudioTrack("luzelle-a", a).also { it.setEnabled(true) }
-        val v = f.createVideoSource(false).also { sourceVideo = it }
+        val v = f.createVideoSource(false).also { it.setVideoProcessor(ImageUnique()); sourceVideo = it }
         val piste = f.createVideoTrack("luzelle-v", v).also { it.setEnabled(false) }
         synchronized(verrouImages) {
             pisteVideo = piste
@@ -937,6 +939,24 @@ class MoteurAppelGroupe(
         ecoute = null
         _etat.value = Etat()
         publier()
+    }
+
+    /**
+     * Lit l'image de la caméra une seule fois, déjà réduite, pour tous les encodeurs : sinon chacun des encodeurs
+     * logiciels la relirait depuis la puce graphique, jusqu'à 7 fois par image.
+     */
+    private class ImageUnique : VideoProcessor {
+        @Volatile private var sortie: VideoSink? = null
+        override fun setSink(sink: VideoSink?) { sortie = sink }
+        override fun onCapturerStarted(success: Boolean) {}
+        override fun onCapturerStopped() {}
+        override fun onFrameCaptured(frame: VideoFrame?) {
+            val s = sortie ?: return
+            val f = frame ?: return
+            val copie = f.buffer.toI420() ?: return
+            val image = VideoFrame(copie, f.rotation, f.timestampNs)
+            try { s.onFrame(image) } finally { image.release() }
+        }
     }
 
     /**
