@@ -10,10 +10,10 @@ import androidx.core.content.ContextCompat
 import com.spiritua.tessera.calls.CallEngine.CallState
 import com.spiritua.tessera.calls.CallEngine.MissedCall
 import com.spiritua.tessera.calls.CallEngine.Phase
-import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.messaging.SealedContent
 import com.spiritua.tessera.transport.Ids
-import com.spiritua.tessera.transport.Transport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,7 +59,7 @@ import kotlin.coroutines.resumeWithException
  *
  * - Média : DTLS-SRTP natif de WebRTC (clés négociées par DTLS, jamais vues par le serveur).
  * - Signalisation : offre et réponse SDP complètes (candidats ICE et empreinte DTLS inclus) scellées
- *   dans des messages Signal ([Messenger.sendCallSignal]) : Firestore ne voit qu'une enveloppe opaque.
+ *   dans des messages Signal ([CanalAppel.envoyer]) : Firestore ne voit qu'une enveloppe opaque.
  *   L'empreinte DTLS reçue est donc authentifiée par la session Signal du contact, et WebRTC refuse
  *   tout certificat DTLS qui ne lui correspond pas.
  * - Vérification : 4 emojis dérivés des deux empreintes ([CallSignal.verificationEmojis]).
@@ -70,23 +70,30 @@ import kotlin.coroutines.resumeWithException
  */
 class WebRtcCallEngine(
     context: Context,
-    private val messenger: Messenger,
-    private val transport: Transport,
+    private val canal: CanalAppel,
     private val myUid: () -> String,
     /** Appareil lié (docs/SECURITE.md § 13) : les appels restent sur le téléphone principal (raison affichée), null = autorisé. */
     private val callsBlocked: () -> String? = { null },
 ) : CallEngine {
     private val app = context.applicationContext
     private val dispatcher = Executors.newSingleThreadExecutor { r -> Thread(r, "tessera-appel") }.asCoroutineDispatcher()
-    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    /** Une erreur imprévue termine l'appel avec un message : elle ne ferme jamais l'appli. */
+    private val filet = CoroutineExceptionHandler { _, _ ->
+        runCatching { release() }
+        if (inCall) {
+            _state.value = _state.value.copy(phase = Phase.ENDED, message = Tr.s(R.string.call_failed_reason, Tr.s(R.string.reason_webrtc_error)), cameraOn = false, remoteCameraOn = false)
+            scheduleIdle()
+        }
+    }
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher + filet)
     /** Envois réseau et écoute de la boîte, indépendants du nettoyage de l'appel. */
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
 
     private val _state = MutableStateFlow(CallState())
     override val state: StateFlow<CallState> = _state.asStateFlow()
     private val _missed = MutableStateFlow<List<MissedCall>>(emptyList())
     override val missed: StateFlow<List<MissedCall>> = _missed.asStateFlow()
-    override val isAvailable: Boolean get() = transport.isRemote
+    override val isAvailable: Boolean get() = canal.enLigne
 
     /** Réglage « toujours relayer » (AUD-17) : seuls les candidats TURN sont utilisés, l'IP reste cachée. Branché par AppContainer. */
     @Volatile var relayOnly: () -> Boolean = { false }
@@ -150,8 +157,8 @@ class WebRtcCallEngine(
             Phase.OUTGOING, callId, peerUid, peerName, incoming = false, video = video,
             cameraOn = camera, speakerOn = video,
         )
-        beginSession(speaker = video, camera = camera)
         try {
+            beginSession(speaker = video, camera = camera)
             val p = createPeer(callId)
             addLocalTracks(p)
             if (camera && !startCamera()) _state.value = _state.value.copy(cameraOn = false)
@@ -165,7 +172,7 @@ class WebRtcCallEngine(
             offerSdp = sdp
             if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
             val sent = withContext(Dispatchers.IO) {
-                messenger.sendCallSignal(peerUid, signal(callId, CallSignal.OFFER, sdp = sdp, video = video))
+                canal.envoyer(peerUid, signal(callId, CallSignal.OFFER, sdp = sdp, video = video))
             }
             if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
             sent.onFailure { e ->
@@ -178,7 +185,9 @@ class WebRtcCallEngine(
                 delay(CallSignal.RING_TIMEOUT_MS)
                 if (isCurrent(callId, Phase.OUTGOING)) finish(Tr.s(R.string.pas_reponse), notifyPeer = true, reason = CallSignal.TIMEOUT)
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
             if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_webrtc_error))), notifyPeer = false)
         }
     } }
@@ -199,7 +208,7 @@ class WebRtcCallEngine(
     private suspend fun handleOffer(from: String, callId: String, c: SealedContent, sentAt: Long) {
         val sdp = c.sdp ?: return
         if (sdp.length > CallSignal.MAX_SDP_CHARS || !CallSignal.requiresDtlsSrtp(sdp) || CallSignal.dtlsFingerprint(sdp) == null) return
-        val name = messenger.displayName(from)
+        val name = canal.nom(from)
         val cur = _state.value
         if (cur.callId == callId) return // doublon
         if (!CallSignal.canRing(sentAt, System.currentTimeMillis()) || !isAvailable) {
@@ -212,7 +221,7 @@ class WebRtcCallEngine(
             if (!glare && !(cur.phase == Phase.RINGING && cur.peerUid == from)) {
                 // Occupé avec quelqu'un d'autre.
                 addMissed(from, name, sentAt, c.video)
-                ioScope.launch { messenger.sendCallSignal(from, signal(callId, CallSignal.END, reason = CallSignal.BUSY)) }
+                ioScope.launch { canal.envoyer(from, signal(callId, CallSignal.END, reason = CallSignal.BUSY)) }
                 return
             }
             // Appels croisés perdus, ou nouvelle sonnerie du même contact : on abandonne l'appel courant.
@@ -248,8 +257,8 @@ class WebRtcCallEngine(
             timeoutJob?.cancel()
             val camera = withCamera && granted(Manifest.permission.CAMERA)
             _state.value = cur.copy(phase = Phase.CONNECTING, cameraOn = camera, message = null)
-            beginSession(speaker = cur.speakerOn, camera = camera)
             try {
+                beginSession(speaker = cur.speakerOn, camera = camera)
                 val p = createPeer(callId)
                 p.awaitSetRemote(SessionDescription(SessionDescription.Type.OFFER, offer))
                 addLocalTracks(p)
@@ -262,7 +271,7 @@ class WebRtcCallEngine(
                 updateVerification()
                 if (!isCurrent(callId, Phase.CONNECTING)) return@launch
                 val sent = withContext(Dispatchers.IO) {
-                    messenger.sendCallSignal(cur.peerUid, signal(callId, CallSignal.ANSWER, sdp = sdp))
+                    canal.envoyer(cur.peerUid, signal(callId, CallSignal.ANSWER, sdp = sdp))
                 }
                 if (_state.value.callId != callId) return@launch
                 sent.onFailure { e ->
@@ -270,7 +279,9 @@ class WebRtcCallEngine(
                     return@launch
                 }
                 armConnectTimeout(callId)
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
                 if (_state.value.callId == callId) finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_webrtc_error))), notifyPeer = false)
             }
         }
@@ -280,7 +291,7 @@ class WebRtcCallEngine(
         scope.launch {
             val cur = _state.value
             if (cur.phase != Phase.RINGING) return@launch
-            ioScope.launch { messenger.sendCallSignal(cur.peerUid, signal(cur.callId, CallSignal.END, reason = CallSignal.REJECT)) }
+            ioScope.launch { canal.envoyer(cur.peerUid, signal(cur.callId, CallSignal.END, reason = CallSignal.REJECT)) }
             finish(Tr.s(R.string.appel_refuse), notifyPeer = false)
         }
     }
@@ -302,7 +313,9 @@ class WebRtcCallEngine(
             answerSdp = sdp
             updateVerification()
             armConnectTimeout(callId)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
             finish(Tr.s(R.string.call_failed_reason, com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(e, Tr.s(R.string.reason_answer_refused))), notifyPeer = true)
         }
     }
@@ -335,7 +348,7 @@ class WebRtcCallEngine(
                 Phase.ENDED, Phase.UNAVAILABLE -> _state.value = CallState()
                 Phase.RINGING -> {
                     val cur = _state.value
-                    ioScope.launch { messenger.sendCallSignal(cur.peerUid, signal(cur.callId, CallSignal.END, reason = CallSignal.REJECT)) }
+                    ioScope.launch { canal.envoyer(cur.peerUid, signal(cur.callId, CallSignal.END, reason = CallSignal.REJECT)) }
                     finish(Tr.s(R.string.appel_refuse), notifyPeer = false)
                 }
                 else -> finish(Tr.s(R.string.appel_termine_2), notifyPeer = true)
@@ -652,10 +665,10 @@ class WebRtcCallEngine(
      * l'écoute de l'écran principal s'arrête alors, mais la réponse ou la fin d'appel doivent arriver.
      */
     private fun startInboxWatch() {
-        if (inboxJob?.isActive == true || !transport.isRemote) return
+        if (inboxJob?.isActive == true || !canal.enLigne) return
         inboxJob = ioScope.launch {
             runCatching {
-                transport.inbox().collect { items -> runCatching { messenger.processInbox(items) } }
+                canal.ecouter()
             }
         }
     }
@@ -669,7 +682,7 @@ class WebRtcCallEngine(
             if (sendControl("bye")) {
                 delay(300) // laisse partir le message sur le canal chiffré avant de fermer
             } else {
-                ioScope.launch { messenger.sendCallSignal(cur.peerUid, signal(cur.callId, CallSignal.END, reason = reason)) }
+                ioScope.launch { canal.envoyer(cur.peerUid, signal(cur.callId, CallSignal.END, reason = reason)) }
             }
         }
         release()

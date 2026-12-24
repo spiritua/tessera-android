@@ -44,6 +44,11 @@
 -keep class org.webrtc.** { *; }
 -keep interface org.webrtc.** { *; }
 -dontwarn org.webrtc.**
+# libwebrtc récente passe par jni_zero : le natif charge org.jni_zero.JniZero dès l'ouverture de la bibliothèque.
+# Sans cette règle, R8 la retire et l'appli se ferme au premier appel (24/12/2026).
+-keep class org.jni_zero.** { *; }
+-keep interface org.jni_zero.** { *; }
+-dontwarn org.jni_zero.**
 
 # ---- LiteRT (Guetteur) : le code natif appelle les classes Java par leur nom ----
 -keep class org.tensorflow.lite.** { *; }

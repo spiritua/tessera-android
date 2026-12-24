@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -92,10 +91,9 @@ class CallService : Service() {
         /** Démarre (ou met à jour le type de) service au premier plan. À appeler appli au premier plan. */
         fun start(context: Context, camera: Boolean) {
             val i = Intent(context, CallService::class.java).putExtra(EXTRA_CAMERA, camera)
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ContextCompat.startForegroundService(context, i)
-                else context.startService(i)
-            }
+            // startService et non startForegroundService : l'appli est au premier plan, et un appel qui échoue aussitôt
+            // (service arrêté avant startForeground) ferait fermer l'appli par Android.
+            runCatching { context.startService(i) }
         }
 
         fun stop(context: Context) {

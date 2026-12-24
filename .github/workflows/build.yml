@@ -137,6 +137,15 @@ jobs:
         run: |
           for f in app/build/outputs/apk/*/*.apk; do unzip -l "$f" | grep -q ' assets/lex/dict.dat$' || { echo "::error::dictionnaire absent de $f"; exit 1; }; done
 
+      # Le code natif de libwebrtc cherche ces classes par leur nom : si R8 les retire, l'appli se ferme au premier appel.
+      - name: Classes des appels présentes dans l'APK
+        run: |
+          for f in app/build/outputs/apk/release/*.apk; do
+            for c in 'Lorg/jni_zero/JniZero;' 'Lorg/webrtc/PeerConnectionFactory;'; do
+              unzip -p "$f" 'classes*.dex' | grep -aqF "$c" || { echo "::error::$c absente de $f"; exit 1; }
+            done
+          done
+
       - name: Tailles des APK
         run: ls -l app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 

@@ -127,7 +127,7 @@ class AppContainer(context: Context) {
     val shorthand: ShorthandDictionary by lazy { ShorthandDictionary(app) }
     /** Appels WebRTC (mode serveur) ; signalisation par messages scellés (voir Messenger.onCallSignal). */
     val calls: CallEngine by lazy {
-        if (firebaseEnabled) WebRtcCallEngine(app, messenger, transport, { account.state.value.uid }) {
+        if (firebaseEnabled) WebRtcCallEngine(app, com.spiritua.tessera.calls.CanalMessagerie(messenger, transport), { account.state.value.uid }) {
             // Signalisation adressée à l'appareil principal seulement : un appareil lié ne sonnerait pas
             // et ne recevrait pas la réponse (docs/SECURITE.md § 13.5).
             if (devices.isLinked) Tr.s(R.string.appareil_lie_appels_passent_par) else null
