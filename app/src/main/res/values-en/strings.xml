@@ -1792,4 +1792,25 @@
     <string name="ten_paris">Paris</string>
     <string name="ten_pluie">Rain</string>
     <string name="ten_fete">Party</string>
+    <!-- Sauvegarde chiffrée (sauvegarde/) -->
+    <string name="sauv_err_cle_longueur">The key is incomplete or too long: it has 30 characters, in 6 groups of 5.</string>
+    <string name="sauv_err_cle_caractere">One character of the key is not valid. Check your copy.</string>
+    <string name="sauv_err_cle_somme">The key contains a copying mistake. Check it group by group.</string>
+    <string name="sauv_err_confirmation">This is not the key shown. Check your copy.</string>
+    <string name="sauv_err_cle_fausse">This key does not open this backup. A newer key may have replaced it.</string>
+    <string name="sauv_err_alteree">Backup refused: it is damaged or has been modified.</string>
+    <string name="sauv_err_autre_compte">Backup refused: it belongs to another account.</string>
+    <string name="sauv_err_ancienne">Backup refused: the server is offering an older version than the last one known.</string>
+    <string name="sauv_err_format">This backup comes from a newer version of Luzelle. Update the app.</string>
+    <string name="sauv_err_trop_grosse">The backup exceeds the allowed size.</string>
+    <string name="sauv_err_absente">There is no backup on this account.</string>
+    <string name="sauv_err_deja_presente">This account already has a backup. Replacing it will make its old key useless.</string>
+    <string name="sauv_err_conflit">Another phone has changed the backup. Restore it here or replace it.</string>
+    <string name="sauv_err_inactive">Backup is not turned on on this phone.</string>
+    <string name="sauv_err_appareil_lie">Backup is managed from your main phone.</string>
+    <string name="sauv_err_remplace">This account is now used on another phone: manage the backup there.</string>
+    <string name="sauv_err_refus">The server refused the operation. Try again later.</string>
+    <string name="sauv_cle_explication">Write this key down and keep it away from your phone. It is the only way to open your backup: Luzelle does not know it and cannot recover it.</string>
+    <string name="sauv_restaure_oui">Restored: your contacts, with their verified keys, profile pictures and your blocks, your own picture, your settings and the list of your Circles.</string>
+    <string name="sauv_restaure_non">Not restored: messages, which disappear within 24 hours, and Circle vaults. This phone has a new key: your contacts will see a “key changed” alert, which is normal here, and will need to accept it. You need a new invitation to rejoin each Circle; the ones you ran must be created again.</string>
 </resources>

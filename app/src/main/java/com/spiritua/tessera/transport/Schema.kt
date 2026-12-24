@@ -28,6 +28,9 @@ object Schema {
     const val QR_TOKENS = "qrt"
     const val QR_TOKEN_SLOTS = "t"
 
+    // Sauvegarde chiffrée (docs/SECURITE.md § 21) : sauvegardes/{uid} : env (vide = supprimée), v, at.
+    const val SAUVEGARDES = "sauvegardes"
+
     object Item {
         const val ENV = "env"
         const val ACCESS_KEY = "ak"
@@ -92,6 +95,7 @@ object Schema {
         fun circle(cid: String) = "i:$cid"
         fun vaultLeave(vid: String) = "e:$vid"
         fun blobReaders(bid: String) = "R:$bid"
+        fun sauvegarde(uid: String) = "sv:$uid"
         fun qrToken(uid: String, slot: Int) = "Q:$uid/$slot"
     }
 

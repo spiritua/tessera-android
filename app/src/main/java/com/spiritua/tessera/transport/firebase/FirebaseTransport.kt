@@ -867,7 +867,10 @@ class FirebaseTransport(
         }
 
         val profile = db.collection(Schema.USERS).document(uid).get(Source.SERVER).await()
+        val sauvegarde = FirebaseSauvegarde.aSupprimer(db, uid)
         val batch = db.batch()
+        // Sauvegarde chiffrée : les règles n'acceptent sa suppression qu'avec celle du profil, dans le même lot.
+        sauvegarde?.let { batch.delete(it) }
         if (profile.exists()) {
             batch.delete(profile.reference)
             profile.getString("handle")?.let { h -> batch.delete(db.collection(Schema.HANDLES).document(h)) }

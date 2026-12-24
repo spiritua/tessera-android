@@ -769,6 +769,30 @@ service cloud.firestore {
     }
     // ===== fin qr usage unique =====
 
+    // ===== sauvegarde =====
+    // Sauvegarde chiffrée des contacts (docs/SECURITE.md § 21) : un document privé par compte.
+    //   env = enveloppe AES-256-GCM (paliers 16, 64, 256 Kio ; vide = sauvegarde supprimée) ; la clé de
+    //   récupération ne quitte jamais le téléphone ; v = version, +1 à chaque écriture ; at = heure serveur.
+    // Le document ne s'efface qu'avec le profil : effacer puis recréer à v = 1 permettrait à un voleur du
+    // mot de passe de remettre d'anciennes copies (v est lié au chiffré : une ancienne ne va qu'à son numéro).
+    function sauvegardeValide() {
+      return seulement(['env', 'v', 'at'])
+        && nouv().env is bytes && nouv().env.size() in [0, 16384, 65536, 262144]
+        && nouv().v is int && nouv().at == request.time;
+    }
+    match /sauvegardes/{uid} {
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid) && sauvegardeValide()
+        && nouv().v == 1 && nouv().env.size() > 0
+        && existsAfter(/databases/$(database)/documents/users/$(uid))
+        && unite('sv:' + uid);
+      allow update: if estMoi(uid) && sauvegardeValide() && nouv().v == anc().v + 1
+        && unite('sv:' + uid);
+      allow delete: if estMoi(uid) && anc().v is int
+        && !existsAfter(/databases/$(database)/documents/users/$(uid));
+    }
+    // ===== fin sauvegarde =====
+
     // Tout le reste est fermé (refus par défaut).
   }
 }

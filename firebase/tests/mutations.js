@@ -240,6 +240,25 @@ const MUTATIONS = [
   ['qr : révocation d\'un emplacement absent', "allow delete: if (estMoi(uid) && empreinteJeton(anc().h))", "allow delete: if estMoi(uid)"],
   ['qr : suppression par un tiers sans demande', "\n            && existsAfter(/databases/$(database)/documents/req/$(uid)/items/$(anc().h)));", ');'],
   ['qr : suppression adossée à une demande ancienne', "\n            && !exists(/databases/$(database)/documents/req/$(uid)/items/$(anc().h))", ''],
+
+  // ===== sauvegarde =====
+  ['sauvegarde : lisible par tous', "match /sauvegardes/{uid} {\n      allow get: if estMoi(uid);", "match /sauvegardes/{uid} {\n      allow get: if verifie();"],
+  ['sauvegarde : listable', "match /sauvegardes/{uid} {\n      allow get: if estMoi(uid);", "match /sauvegardes/{uid} {\n      allow read: if estMoi(uid);\n      allow list: if verifie();"],
+  ['sauvegarde : créée chez autrui', "allow create: if estMoi(uid) && sauvegardeValide()", "allow create: if verifie() && sauvegardeValide()"],
+  ['sauvegarde : écrasée par un tiers', "allow update: if estMoi(uid) && sauvegardeValide()", "allow update: if verifie() && sauvegardeValide()"],
+  ['sauvegarde : champs libres', "return seulement(['env', 'v', 'at'])\n        && nouv().env is bytes", "return nouv().env is bytes"],
+  ['sauvegarde : enveloppe de type libre', "&& nouv().env is bytes && nouv().env.size() in [0, 16384, 65536, 262144]", "&& nouv().env.size() in [0, 16384, 65536, 262144]"],
+  ['sauvegarde : taille libre', "nouv().env.size() in [0, 16384, 65536, 262144]", "nouv().env.size() >= 0"],
+  ['sauvegarde : date libre', "&& nouv().v is int && nouv().at == request.time;\n    }\n    match /sauvegardes", "&& nouv().v is int;\n    }\n    match /sauvegardes"],
+  ['sauvegarde : version de création libre', "&& nouv().v == 1 && nouv().env.size() > 0", "&& nouv().env.size() > 0"],
+  ['sauvegarde : création vide', "&& nouv().v == 1 && nouv().env.size() > 0", "&& nouv().v == 1"],
+  ['sauvegarde : création sans profil', "        && existsAfter(/databases/$(database)/documents/users/$(uid))\n        && unite('sv:' + uid);", "        && unite('sv:' + uid);"],
+  ['sauvegarde : création gratuite', "        && existsAfter(/databases/$(database)/documents/users/$(uid))\n        && unite('sv:' + uid);", "        && existsAfter(/databases/$(database)/documents/users/$(uid));"],
+  ['sauvegarde : retour de version', "sauvegardeValide() && nouv().v == anc().v + 1", "sauvegardeValide()"],
+  ['sauvegarde : mise à jour gratuite', "sauvegardeValide() && nouv().v == anc().v + 1\n        && unite('sv:' + uid);", "sauvegardeValide() && nouv().v == anc().v + 1;"],
+  ['sauvegarde : supprimée par un tiers', "allow delete: if estMoi(uid) && anc().v is int\n", "allow delete: if verifie() && anc().v is int\n"],
+  ['sauvegarde : suppression d\'un absent', "allow delete: if estMoi(uid) && anc().v is int\n        && ", "allow delete: if estMoi(uid)\n        && "],
+  ['sauvegarde : supprimable sans le profil', "&& anc().v is int\n        && !existsAfter(/databases/$(database)/documents/users/$(uid));", "&& anc().v is int;"],
 ];
 
 let survivants = 0;

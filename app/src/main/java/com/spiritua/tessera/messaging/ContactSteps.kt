@@ -106,8 +106,11 @@ object ContactPlan {
         ACTIVE_KEY_CHANGED,
     }
 
-    fun incoming(status: String?, blocked: Boolean, pinnedIk: ByteArray?, requestIk: ByteArray): Incoming = when {
+    /** [restaure] : contact revenu d'une sauvegarde ; sa clé épinglée ne change jamais sans alerte, même en demandes croisées. */
+    fun incoming(status: String?, blocked: Boolean, pinnedIk: ByteArray?, requestIk: ByteArray, restaure: Boolean = false): Incoming = when {
         blocked -> Incoming.IGNORE
+        restaure && status == com.spiritua.tessera.data.Contact.SENT &&
+            (pinnedIk == null || !MessageDigest.isEqual(pinnedIk, requestIk)) -> Incoming.ACTIVE_KEY_CHANGED
         status == com.spiritua.tessera.data.Contact.SENT -> Incoming.CROSSED_ACCEPT
         status == com.spiritua.tessera.data.Contact.ACTIVE ->
             if (pinnedIk != null && MessageDigest.isEqual(pinnedIk, requestIk)) Incoming.ACTIVE_REACCEPT else Incoming.ACTIVE_KEY_CHANGED
