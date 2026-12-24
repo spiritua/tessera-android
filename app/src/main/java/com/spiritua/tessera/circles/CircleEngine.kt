@@ -420,7 +420,7 @@ class CircleEngine(
      * @param expected composition attendue (coffre) : refus si elle a changé entre-temps.
      * @param readers destinataires attendus (lecteurs déclarés d'une pièce jointe) : refus s'ils ont changé.
      */
-    private suspend fun fanOut(cid: String, expected: List<String>? = null, readers: Set<String>? = null, contentFor: (String) -> SealedContent): String = sendMutex.withLock {
+    private suspend fun fanOut(cid: String, expected: List<String>? = null, readers: Set<String>? = null, roster: Boolean = true, contentFor: (String) -> SealedContent): String = sendMutex.withLock {
         var last: Throwable? = null
         repeat(2) {
             try {
@@ -429,7 +429,7 @@ class CircleEngine(
                 if (readers != null && readers != split.recipients.toSet()) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
                 if (expected != null && split.unsigned.isNotEmpty()) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
                 val others = split.recipients
-                val contents = others.associateWith { withRoster(cid, contentFor(it)) }
+                val contents = others.associateWith { uid -> contentFor(uid).let { if (roster) withRoster(cid, it) else it } }
                 val iks = others.associateWith { ikFor(cid, it) }
                 val first = others.associateWith { d.messages.seal(it, contents.getValue(it), iks.getValue(it), GroupEnvelope.SLOT_SIZES) }
                 val s = first.values.maxOf { it.size }
@@ -604,10 +604,59 @@ class CircleEngine(
         serverTimes[m.circleId]?.get(mid)?.let { store.settlePollEvent(mid, it) }
     }
 
+    // ================================================================== Appels de groupe (calls/AppelsGroupe.kt)
+
+    /** Signal d'appel authentifié : Cercle, expéditeur, signal, heure du serveur. Branché par AppContainer. */
+    @Volatile var onAppel: ((String, String, com.spiritua.tessera.calls.GroupeWire, Long) -> Unit)? = null
+
+    /**
+     * Qui peut appeler ou rejoindre : membres actuels, présents dans la composition SIGNÉE, clé épinglée inchangée ;
+     * sans moi. null si je n'en fais plus partie.
+     */
+    fun autorisesAppel(cid: String): Set<String>? {
+        val c = store.circle(cid)?.takeIf { it.status == Circle.ACTIVE && me() in it.members } ?: return null
+        val signes = accepted(c)?.authorized?.keys ?: return emptySet()
+        return c.members.filter { it != me() && it in signes && d.vault.contact(it)?.keyChanged != true && c.roster[it]?.keyChanged != true }.toSet()
+    }
+
+    /** Change dès qu'une composition ou une clé de contact change. */
+    fun compositionsAppel(): kotlinx.coroutines.flow.Flow<Any> =
+        kotlinx.coroutines.flow.combine(store.circles, d.vault.contacts) { cercles, contacts ->
+            cercles to contacts.map { Triple(it.uid, it.keyChanged, it.ik) }
+        }
+
+    fun contactAppel(uid: String): Boolean = d.isActiveContact(uid) && d.vault.contact(uid)?.keyChanged != true
+    fun bloqueAppel(uid: String): Boolean = d.vault.contact(uid)?.blocked == true
+    fun nomAppel(cid: String, uid: String): String =
+        d.vault.contact(uid)?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: store.circle(cid)?.handleOf(uid) ?: Tr.s(R.string.membre)
+
+    /** Heure serveur d'un dépôt récent (le mien compris), si elle est connue. */
+    fun heureServeur(cid: String, mid: String): Long? = serverTimes[cid]?.get(mid)
+
+    /** Un seul document : [signal] pour tous, et à chacun sa propre offre ou réponse de [liens]. Renvoie l'identifiant. */
+    suspend fun envoyerAppel(
+        cid: String, signal: com.spiritua.tessera.calls.GroupeWire, liens: Map<String, com.spiritua.tessera.calls.LienWire>,
+    ): Result<String> = runCatching {
+        val sonne = signal.op == com.spiritua.tessera.calls.GroupeSignal.SONNER
+        // La composition signée n'accompagne que la sonnerie : un SDP reste ainsi dans un petit palier.
+        fanOut(cid, roster = sonne) { uid -> d.content(Kinds.C_APPEL, Ext(cid = cid, appel = signal.copy(l = liens[uid]))) }
+    }
+
+    /** Écoute ce Cercle pendant un appel, même quand l'écran principal n'écoute plus (appli verrouillée). Suspend. */
+    suspend fun ecouterAppel(cid: String) {
+        val b = backend ?: return
+        coroutineScope {
+            launch { b.watchCircle(cid).collect { sc -> onCircleDoc(cid, sc) } }
+            launch { b.messagesDepuis(cid, System.currentTimeMillis() - 10 * 60_000L).collect { process(cid, it) } }
+        }
+    }
+
     // ================================================================== Réception
 
     private suspend fun process(cid: String, list: List<ServerCircleMsg>) = processMutex.withLock {
-        serverTimes[cid] = list.associate { it.id to it.at }
+        // Deux écoutes possibles pendant un appel, dont une partielle : on complète au lieu de remplacer.
+        val limite = System.currentTimeMillis() - 25L * 3_600_000
+        serverTimes[cid] = serverTimes[cid].orEmpty().filterValues { it > limite } + list.associate { it.id to it.at }
         for (m in list.sortedBy { it.at }) {
             if (store.isSeen(m.id)) {
                 store.settlePollEvent(m.id, m.at)
@@ -691,6 +740,11 @@ class CircleEngine(
                         store.updateCircle(cid) { it.copy(roster = it.roster + (r.uid to (cur ?: CircleMember(r.uid)).copy(handle = r.handle))) }
                     }
                 }
+            }
+            Kinds.C_APPEL -> {
+                // Le serveur pourrait recopier un exemplaire d'un Cercle dans un autre : le Cercle scellé fait foi.
+                val s = e.appel?.takeIf { e.cid == cid && com.spiritua.tessera.calls.GroupeSignal.valide(it) } ?: return
+                if (from in autorisesAppel(cid).orEmpty()) onAppel?.invoke(cid, from, s, m.at)
             }
             Kinds.V_SHARE -> receiveShare(cid, from, e)
             Kinds.V_ASK -> receiveAsk(from, e)

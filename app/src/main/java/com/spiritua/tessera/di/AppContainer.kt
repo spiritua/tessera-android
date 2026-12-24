@@ -145,8 +145,24 @@ class AppContainer(context: Context) {
         }.also { e ->
             e.relayOnly = { account.state.value.relayOnly }
             e.relais = { attente -> relais.obtenir(attente) }
+            e.occupeAilleurs = { groupeLazy.isInitialized() && appelsGroupe?.occupe == true }
         } else UnavailableCallEngine()
     }
+    private val groupeLazy: Lazy<com.spiritua.tessera.calls.MoteurAppelGroupe?> = lazy {
+        if (!firebaseEnabled) null
+        else com.spiritua.tessera.calls.MoteurAppelGroupe(app, com.spiritua.tessera.calls.CanalCercle { circles }, { account.state.value.uid }) {
+            if (devices.isLinked) Tr.s(R.string.appareil_lie_appels_passent_par) else null
+        }.also { e ->
+            e.relayOnly = { account.state.value.relayOnly }
+            e.relais = { attente -> relais.obtenir(attente) }
+            e.occupeAilleurs = {
+                calls.state.value.phase in setOf(CallEngine.Phase.OUTGOING, CallEngine.Phase.RINGING, CallEngine.Phase.CONNECTING, CallEngine.Phase.ACTIVE)
+            }
+            e.ecransPrets = ECRANS_APPEL_GROUPE
+        }
+    }
+    /** Appels de groupe d'un Cercle (docs/CERCLES.md § 1 ter) ; null en mode démo. */
+    val appelsGroupe: com.spiritua.tessera.calls.MoteurAppelGroupe? by groupeLazy
     /** Mode serveur : vrais contacts et messages, persistés chiffrés. Mode démo : données de démonstration. */
     val vault: VaultRepository by lazy { VaultRepository(if (firebaseEnabled) vaultStore else null) }
 
@@ -194,7 +210,9 @@ class AppContainer(context: Context) {
             CircleStore(if (firebaseEnabled) circlesStore else null),
             transport,
             (transport as? FirebaseTransport)?.let { FirebaseCircleBackend(it) },
-        )
+        ).also { c ->
+            if (ECRANS_APPEL_GROUPE) c.onAppel = { cid, de, signal, at -> appelsGroupe?.recevoir(cid, de, signal, at) }
+        }
     }
     val circles: CircleEngine by circlesLazy
 
@@ -219,4 +237,12 @@ class AppContainer(context: Context) {
     val fastDelivery: FastDelivery by lazy { FastDelivery(store("fast")) }
     /** Jeton FCM publié par CE téléphone (notify/PushSetup) : couche 1, lisible en arrière-plan. */
     val pushState: EncryptedFileStore by lazy { store("push") }
+
+    companion object {
+        /**
+         * À passer à vrai avec les écrans des appels de groupe, pas avant : sans eux le téléphone sonnerait sans rien pour
+         * répondre. Faux : les signaux reçus sont ignorés, comme par une ancienne version.
+         */
+        const val ECRANS_APPEL_GROUPE = false
+    }
 }

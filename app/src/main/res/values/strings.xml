@@ -1837,4 +1837,8 @@
     <string name="seul_auteur_clot_sondage">Seul l\'auteur clôt le sondage</string>
     <string name="sondage_clos">Ce sondage est clos</string>
     <string name="sondage_invalide">Un sondage a une question et de %1$d à %2$d choix différents.</string>
+    <string name="appel_groupe_deja">Un autre appel est déjà en cours.</string>
+    <string name="appel_groupe_seul">Appel terminé : il ne reste que vous.</string>
+    <string name="appel_groupe_exclu">Vous ne faites plus partie de ce Cercle : appel terminé.</string>
+    <string name="appel_groupe_complet">Appel complet : %1$d personnes au plus.</string>
 </resources>

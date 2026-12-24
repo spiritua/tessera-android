@@ -153,8 +153,13 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         }
     }
 
-    override fun messages(cid: String): Flow<List<ServerCircleMsg>> = callbackFlow {
-        val reg = msgs(cid).whereGreaterThan("at", listCutoff()).limit(200).addSnapshotListener { snap, error ->
+    override fun messages(cid: String): Flow<List<ServerCircleMsg>> = ecouterMessages(cid, listCutoff())
+
+    override fun messagesDepuis(cid: String, depuis: Long): Flow<List<ServerCircleMsg>> =
+        ecouterMessages(cid, maxOf(listCutoff(), com.google.firebase.Timestamp(java.util.Date(depuis))))
+
+    private fun ecouterMessages(cid: String, apres: com.google.firebase.Timestamp): Flow<List<ServerCircleMsg>> = callbackFlow {
+        val reg = msgs(cid).whereGreaterThan("at", apres).limit(200).addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
             val now = System.currentTimeMillis()
             val list = snap.documents.mapNotNull { d ->

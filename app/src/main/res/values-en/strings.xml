@@ -1823,4 +1823,8 @@
     <string name="seul_auteur_clot_sondage">Only the author closes the poll</string>
     <string name="sondage_clos">This poll is closed</string>
     <string name="sondage_invalide">A poll has a question and %1$d to %2$d different choices.</string>
+    <string name="appel_groupe_deja">Another call is already in progress.</string>
+    <string name="appel_groupe_seul">Call ended: you are the only one left.</string>
+    <string name="appel_groupe_exclu">You are no longer in this Circle: call ended.</string>
+    <string name="appel_groupe_complet">The call is full: %1$d people at most.</string>
 </resources>

@@ -231,6 +231,66 @@ class CircleEngineTest {
         assertNotEquals(emptyList<String>(), a.last("text")!!.info.mentions)
     }
 
+    // ------------------------------------------------------------------ Appels de groupe
+
+    private class Recu(val cid: String, val de: String, val s: com.spiritua.tessera.calls.GroupeWire, val at: Long)
+    private fun CircleEngine.noter() = java.util.concurrent.CopyOnWriteArrayList<Recu>().also { l -> onAppel = { c, de, s, at -> l += Recu(c, de, s, at) } }
+    private val gid = "G".repeat(22)
+
+    @Test fun appelDeGroupeUnDepotEtAChacunSonLien() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        val rb = b.noter(); val rc = c.noter(); val ra = a.noter()
+        circle.value = circle.value!!.copy(members = listOf(ALICE, BOB, GHOST, CAROL))
+        val sdp = com.spiritua.tessera.calls.GroupeSignal.serrer("v=0\r\n" + (0 until 60).joinToString("") { "a=candidate:$it 1 udp 1 192.0.2.$it 5$it typ host\r\n" })
+        val signal = com.spiritua.tessera.calls.GroupeWire(gid, "in", p = listOf(ALICE))
+        val mid = a.envoyerAppel(cid, signal, mapOf(BOB to com.spiritua.tessera.calls.LienWire("L".repeat(22), "o", sdp))).getOrThrow()
+        until("signal chez Bob") { rb.isNotEmpty() }
+        until("signal chez Carole") { rc.isNotEmpty() }
+        assertEquals("un seul dépôt", 1, msgs.value.size)
+        assertEquals(sdp, rb.single().s.l!!.z)
+        assertEquals("Carole ne reçoit pas l'offre faite à Bob", null, rc.single().s.l)
+        assertEquals(ALICE, rc.single().de)
+        until("heure du serveur de mon dépôt") { a.heureServeur(cid, mid) == msgs.value.single().at }
+        assertTrue(ra.isEmpty())
+        // Éphémère : rien dans la conversation. Le fantôme ne peut ni recevoir ni appeler.
+        assertTrue((a.store.messages.value + b.store.messages.value + c.store.messages.value).isEmpty())
+        assertEquals(setOf(ALICE, CAROL), b.autorisesAppel(cid))
+        // Exclu : plus personne pour lui, et plus lui pour les autres.
+        circle.value = circle.value!!.copy(members = listOf(ALICE, CAROL))
+        until("Bob exclu") { b.autorisesAppel(cid) == null && a.autorisesAppel(cid) == setOf(CAROL) }
+    }
+
+    @Test fun signalDAppelRecopieDansUnAutreCercleRefuse() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB)
+        val rb = b.noter()
+        val autre = "D".repeat(22)
+        // Même exemplaire scellé, déposé par le serveur dans un autre Cercle commun.
+        for (e in listOf(a, b)) e.store.circle(cid)!!.let { c ->
+            val roster = CircleRoster.encode(autre, ALICE, 1, 1, keys, emptyMap())
+            val b64 = Base64.getEncoder()
+            e.store.upsertCircle(c.copy(id = autre, sr = b64.encodeToString(roster), ss = b64.encodeToString(sign(ik(ALICE), CircleRoster.signedMessage(roster)))))
+        }
+        a.envoyerAppel(cid, com.spiritua.tessera.calls.GroupeWire(gid, "ring", p = listOf(ALICE)), emptyMap()).getOrThrow()
+        // Le faux serveur sert les mêmes documents pour tous les Cercles ; seul le bon doit être retenu.
+        a.sendText(cid, "fin").getOrThrow()
+        until("texte reçu") { b.last("text") != null }
+        assertTrue("${rb.map { it.cid }}", rb.all { it.cid == cid })
+    }
+
+    /** Version sans appels de groupe : type inconnu ignoré (même code que onAppel absent), champ inconnu sans effet sur la lecture. */
+    @Test fun ancienClientIgnoreLAppel() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB)
+        a.envoyerAppel(cid, com.spiritua.tessera.calls.GroupeWire(gid, "ring", p = listOf(ALICE)), emptyMap()).getOrThrow()
+        a.sendText(cid, "bonjour").getOrThrow()
+        until("texte reçu après le signal") { b.last("text") != null }
+        assertEquals(1, b.store.messages.value.size)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        val ext = json.encodeToString(Ext.serializer(), Ext(cid = cid, appel = com.spiritua.tessera.calls.GroupeWire(gid, "ring")))
+        assertEquals(cid, json.decodeFromString(AncienExt.serializer(), ext).cid)
+    }
+
+    @kotlinx.serialization.Serializable private data class AncienExt(val cid: String? = null, val text: String? = null)
+
     private companion object {
         const val ALICE = "alice00001"
         const val BOB = "bob0000001"

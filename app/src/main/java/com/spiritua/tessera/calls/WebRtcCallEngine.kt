@@ -100,6 +100,9 @@ class WebRtcCallEngine(
     /** Serveurs TURN utilisables, avec l'attente maximale en ms (vide : pas de relais). Branché par AppContainer ([RelaisAppel]). */
     @Volatile var relais: suspend (Long) -> List<ServeurIce> = { emptyList() }
 
+    /** Un appel de groupe occupe-t-il déjà ce téléphone ? Branché par AppContainer. */
+    @Volatile var occupeAilleurs: () -> Boolean = { false }
+
     private val audio = CallAudio(app)
 
     // ---- WebRTC (fabrique créée au premier appel, gardée ensuite) ----
@@ -148,6 +151,10 @@ class WebRtcCallEngine(
         }
         callsBlocked()?.let { why ->
             _state.value = CallState(Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video, message = why)
+            return@withContext
+        }
+        if (occupeAilleurs()) {
+            _state.value = CallState(Phase.UNAVAILABLE, peerUid = peerUid, peerName = peerName, video = video, message = Tr.s(R.string.appel_groupe_deja))
             return@withContext
         }
         if (!granted(Manifest.permission.RECORD_AUDIO)) {
@@ -228,6 +235,11 @@ class WebRtcCallEngine(
         if (cur.callId == callId) return // doublon
         if (!CallSignal.canRing(sentAt, System.currentTimeMillis()) || !isAvailable) {
             addMissed(from, name, sentAt, c.video)
+            return
+        }
+        if (!inCall && occupeAilleurs()) {
+            addMissed(from, name, sentAt, c.video)
+            ioScope.launch { canal.envoyer(from, signal(callId, CallSignal.END, reason = CallSignal.BUSY)) }
             return
         }
         if (inCall) {

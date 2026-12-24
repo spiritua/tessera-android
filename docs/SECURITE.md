@@ -421,6 +421,10 @@ SDP complet (candidats ICE + a=fingerprint DTLS)
 3. **Sonnerie** : seulement appli **ouverte et déverrouillée** (écoute Firestore). Appli fermée ou verrouillée : aucun push serveur sur Spark ; la tâche de fond (≤ 15 min) affiche « Nouveau message scellé » (elle ne peut pas savoir que c'est un appel), puis à l'ouverture l'offre trop ancienne devient un bandeau « Appel manqué · @contact · Rappeler ».
 4. **Métadonnées** : Google voit deux dépôts rapprochés entre deux boîtes (comme pour des messages).
 
+### 12.5 Appels de groupe
+
+Moteur sans écran, éteint par défaut : `docs/CERCLES.md` § 1 ter (protocole, limite de 8 personnes, adresse IP, limites).
+
 ---
 
 ## 13. Appareils liés (tablette, 2e téléphone)

@@ -42,6 +42,39 @@ Limites : le vote n'est **pas anonyme** pour les membres (chacun voit qui a vot�
 
 **Anciennes versions** : un type inconnu est ignoré sans erreur, une mention s'affiche comme du texte. En revanche une ancienne version refuse toute composition signée de plus de 8 personnes : elle garde l'ancienne liste, n'écrit pas aux nouveaux et ignore leurs messages ; une invitation à un tel Cercle est refusée. Tous les membres doivent donc être à jour avant de dépasser 8. Ordre de mise en ligne : **règles d'abord** (elles acceptent tout ce qu'acceptaient les anciennes), appli ensuite.
 
+## 1 ter. Appels de groupe (moteur, sans écran ; branche `feat/appel-groupe-moteur`)
+
+Code : `calls/GroupeSignal.kt` (format, compression, réglages, limite), `calls/LogiqueAppelGroupe.kt` (décisions, pur), `calls/MoteurAppelGroupe.kt` (WebRTC), `calls/AppelsGroupe.kt` (API de l'écran et lien avec les Cercles). **Éteint** tant que `AppContainer.ECRANS_APPEL_GROUPE` vaut faux : les signaux sont ignorés, le téléphone ne sonne pas.
+
+- **Maillage** : une connexion DTLS-SRTP par paire de personnes. Aucun serveur ne mélange ni ne voit le son ou l'image ; un relais TURN ne transporte que des paquets chiffrés.
+- **Signaux** (`c_appel`) : `ring` (je sonne), `in` (je suis là, avec éventuellement une offre ou une réponse), `out` (je pars). Ils voyagent comme un message de Cercle : un seul document, un exemplaire scellé par membre signé. Chaque exemplaire porte l'offre ou la réponse destinée à ce membre seul. Le serveur ne distingue pas un signal d'un message, mais voit des dépôts rapprochés de plusieurs membres.
+- **Qui** : membres actuels du serveur ET présents dans la composition signée, clé inchangée (`CircleEngine.autorisesAppel`). Le Cercle est répété dans le contenu scellé, ce qui empêche de recopier un signal d'un Cercle à l'autre. Un membre exclu, ou dont la clé change, est coupé dès que le téléphone l'apprend.
+- **Empreintes DTLS** : chaque SDP, empreinte comprise, est scellé par la session Signal de la paire ; WebRTC refuse tout autre certificat. Une réponse cite en plus l'empreinte de l'offre. « Connecté » n'est affiché qu'après la poignée de main DTLS. Quatre emojis par paire.
+- **Adresse IP** : avec un contact, même règle que l'appel à deux. Avec un membre qui n'est pas un contact, relais d'office ; si le relais manque, la connexion attend un accord explicite (`ACCORD_REQUIS`). « Toujours relayer » l'emporte sur tout : sans relais, l'appel est refusé.
+- **Arrivée** : le nouveau venu propose une connexion à tous les présents, en un dépôt ; chacun répond en un dépôt. Offres croisées : l'uid le plus petit l'emporte.
+- **Deux appels lancés ensemble** (moins de 90 s d'écart, heure du serveur) : tous passent sur le premier. Au-delà, un nouvel appel n'emporte personne.
+- **Coupure** : nouvelle connexion automatique, 3 essais, puis échec affiché. **Fin** quand il ne reste qu'une personne. L'appelant laisse sonner 45 s.
+- **Occupé** : un appel à deux en cours empêche la sonnerie de groupe (appel manqué, encore rejoignable) ; un appel de groupe fait répondre « occupé » à un appel à deux.
+- **Appel long** : un seul participant dépose un rappel toutes les 4 min ; après 9 min sans nouvelles, l'appel n'est plus proposé.
+
+### Pourquoi 8 personnes au plus
+
+| Contrainte | Calcul | Personnes |
+|---|---|---|
+| Débit montant visé : 1,4 Mbit/s | à 7 autres : 7 × (140 image + 24 son + 24 en-têtes) = 1 316 kbit/s ; à 8 autres : 1 504 | **8** |
+| Processeur | VP8 logiciel, 7 copies de 320×180 à 12 images/s : 4,8 Mpixels/s encodés, contre 27,6 pour un appel à deux en 720p | sans effet |
+| Quota de 60 unités par 10 min | au pire 1 sonnerie + 7 réponses + 3 rappels + 1 départ = 12 ; le moteur s'arrête à 38 | sans effet |
+| Document de 1 Mio | 13 exemplaires de 16 Kio = 208 Kio (64 Kio par exemplaire : 832 Kio) | sans effet |
+
+1,4 Mbit/s est une hypothèse, pas une mesure : sur un réseau plus faible, WebRTC baisse l'image d'abord. Constante : `GroupeSignal.MAX` ; `GroupeSignalTest` vérifie le calcul. Au-delà, les derniers arrivés (heure du serveur) se retirent.
+
+### Limites
+
+- Sonnerie seulement appli ouverte et déverrouillée, comme l'appel à deux.
+- Les signaux restent chiffrés sur le serveur jusqu'à l'expiration des messages (24 h) : un membre ne peut pas effacer le document commun. Un appel à 8 dépose une quarantaine de documents, téléchargés par chaque membre.
+- `messages()` lit au plus 200 documents sur 24 h, les plus anciens d'abord : un Cercle très actif peut manquer une sonnerie. Pendant un appel, l'écoute ne porte que sur les 10 dernières minutes.
+- Chaque participant relié en direct apprend l'adresse IP des autres (contacts seulement, sauf accord).
+
 ## 2. Coffre de Cercle (Shamir k sur n)
 
 - Création : clé AES-256 aléatoire ; contenu chiffré (`nonce ‖ AES-GCM`, AAD = `vid` + version, taille = un palier) dans `vaults/{vid}` (règles existantes : composition et seuil immuables) ; clé découpée en n parts (n = membres, seuil k choisi, 3 par défaut). **Chaque membre reçoit SA part** dans un exemplaire scellé, avec les engagements SHA-256 de **toutes** les parts. Aucune part sur le serveur.

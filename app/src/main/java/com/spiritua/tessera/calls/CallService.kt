@@ -34,7 +34,7 @@ class CallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_HANG_UP) {
-            (application as? TesseraApp)?.container?.calls?.hangUp()
+            (application as? TesseraApp)?.container?.let { c -> c.calls.hangUp(); if (com.spiritua.tessera.di.AppContainer.ECRANS_APPEL_GROUPE) c.appelsGroupe?.raccrocher() }
             return START_NOT_STICKY
         }
         val wantsCamera = intent?.getBooleanExtra(EXTRA_CAMERA, false) == true

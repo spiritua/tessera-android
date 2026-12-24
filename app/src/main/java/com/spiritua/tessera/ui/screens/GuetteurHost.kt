@@ -51,12 +51,13 @@ fun cameraAutorisee(c: Context): Boolean = ContextCompat.checkSelfPermission(c, 
 internal fun GuetteurHost(container: AppContainer, api: GuetteurApi, onAnnonce: (String) -> Unit) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val appel by container.calls.state.collectAsStateWithLifecycle()
+    val groupe = if (AppContainer.ECRANS_APPEL_GROUPE) container.appelsGroupe?.etat?.collectAsStateWithLifecycle()?.value else null
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = LocalView.current
     if (!account.guetteur || account.simpleMode || api.ouverts.isEmpty()) return
     // Pendant un appel, la caméra appartient à l'appel.
-    val enAppel = appel.phase in setOf(CallEngine.Phase.OUTGOING, CallEngine.Phase.RINGING, CallEngine.Phase.CONNECTING, CallEngine.Phase.ACTIVE)
+    val enAppel = appel.phase in setOf(CallEngine.Phase.OUTGOING, CallEngine.Phase.RINGING, CallEngine.Phase.CONNECTING, CallEngine.Phase.ACTIVE) || groupe?.occupe == true
     val permis = cameraAutorisee(context)
     if (enAppel || !permis) {
         LaunchedEffect(enAppel, permis) { onAnnonce(Tr.s(if (enAppel) R.string.guetteur_pause_appel else R.string.guetteur_sans_camera)) }

@@ -35,6 +35,8 @@ object Kinds {
     const val C_POLL = "c_poll"
     const val C_VOTE = "c_vote"
     const val C_CLOSE = "c_close"
+    /** Signal d'appel de groupe (Ext.appel, calls/GroupeSignal.kt) : éphémère, jamais affiché ni gardé. */
+    const val C_APPEL = "c_appel"
     const val V_SHARE = "v_share"
     const val V_ASK = "v_ask"
 
@@ -93,6 +95,8 @@ data class Ext(
     val poll: String? = null,
     val choice: Int? = null,
     val mentions: List<String>? = null,
+    /** Signal d'appel de groupe ; [cid] y est obligatoire et vérifié. */
+    val appel: com.spiritua.tessera.calls.GroupeWire? = null,
 )
 
 /** Contenu du coffre (chiffré par la clé du coffre, jamais en clair sur le serveur). */
