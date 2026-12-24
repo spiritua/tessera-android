@@ -798,13 +798,14 @@ class MoteurAppelGroupe(
     private fun battre() {
         if (battement?.isActive == true || logique.session.let { it == null || it.phase == LogiqueAppelGroupe.Phase.TERMINE }) return
         battement = scope.launch {
-            var n = 0
+            var tic = maintenant()
             while (true) {
-                delay(NIVEAU_MS)
+                // Chaque mesure interroge toutes les connexions : on espace quand elles sont nombreuses.
+                delay(if (rtcs.size <= 3) NIVEAU_MS else NIVEAU_LENT_MS)
                 val phase = logique.session?.phase
                 if (phase == null || phase == LogiqueAppelGroupe.Phase.TERMINE) break
                 if (mediaOuvert) mesurer()
-                if (++n % 2 == 0) faire(logique.tic(maintenant())) else publier()
+                if (maintenant() - tic >= TIC_MS) { tic = maintenant(); faire(logique.tic(tic)) } else publier()
             }
         }
     }
@@ -959,6 +960,8 @@ class MoteurAppelGroupe(
         const val COUPURE_MS = 8_000L
         const val ADIEU_MS = 300L
         const val NIVEAU_MS = 300L
+        const val NIVEAU_LENT_MS = 500L
+        const val TIC_MS = 500L
         const val CAPTURE_L = 1280
         const val CAPTURE_H = 720
         const val CAPTURE_IPS = 30
