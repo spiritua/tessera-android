@@ -34,7 +34,7 @@ jobs:
       - name: Tests et APK
         run: |
           chmod +x gradlew
-          ./gradlew :guetteur-demo:testReleaseUnitTest :guetteur-demo:assembleRelease :guetteur-demo:assembleDebug --stacktrace
+          ./gradlew :guetteur-demo:testDebugUnitTest :guetteur-demo:assembleRelease :guetteur-demo:assembleDebug --stacktrace
           ./gradlew :guetteur-demo:dependencyInsight --configuration releaseRuntimeClasspath --dependency tasks-vision | grep tasks-vision | head -3
           AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
           $AAPT dump permissions guetteur-demo/build/outputs/apk/release/*.apk | tee /tmp/perm
