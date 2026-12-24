@@ -104,6 +104,15 @@ class EssaiGroupe : Activity() {
             val cinq = arrayOf("u1", "u2", "u3", "u4")
             membres.value = cinq.toSet()
 
+            // Deux téléphones, image filmée par le premier
+            membres.value = setOf("u1", "u2")
+            t(1).lancer(cid, true); jusque("s2") { t(2).etat.value.phase == Phase.SONNE }; t(2).accepter(false); jusque("a 2") { complet("u1", "u2") }
+            val i2 = AtomicInteger(); val l2 = AtomicInteger(); var t2 = ""
+            t(1).imageLocale(VideoSink { l2.incrementAndGet() }); t(2).imageDistante("u1", VideoSink { f -> i2.incrementAndGet(); t2 = "${f.rotatedWidth}x${f.rotatedHeight}" })
+            repeat(4) { delay(4000); dire("a deux : filmees=${l2.get()} recues=${i2.get()} $t2"); t(1).diag(::dire); t(2).diag(::dire) }
+            noter("video a deux", i2.get() > 0); t(1).imageLocale(null); t(2).imageDistante("u1", null)
+            repos(); membres.value = cinq.toSet()
+
             for (x in cinq) launch { val z = System.currentTimeMillis(); var avant = ""; while (System.currentTimeMillis() - z < 40_000) { val e = tels.getValue(x).etat.value; val m = "${e.phase} " + e.participants.joinToString { it.uid + ":" + it.phase }; if (m != avant) { avant = m; dire("  +${System.currentTimeMillis() - z} $x $m") }; delay(50) } }
             // Quatre personnes, vidéo
             val debut = System.currentTimeMillis()
@@ -123,7 +132,7 @@ class EssaiGroupe : Activity() {
             val images = AtomicInteger(); val locales = AtomicInteger(); var taille = ""
             t(1).imageLocale(VideoSink { locales.incrementAndGet() })
             t(2).imageDistante("u1", VideoSink { f -> images.incrementAndGet(); taille = "${f.rotatedWidth}x${f.rotatedHeight}" })
-            delay(6000)
+            repeat(4) { delay(4000); dire("a quatre : filmees=${locales.get()} recues=${images.get()}"); for (x in 1..4) t(x).diag(::dire) }
             t(1).imageLocale(null); dire("images filmees=${locales.get()} recues=${images.get()} taille=$taille camera=${t(1).etat.value.cameraAllumee}")
             noter("video recue", images.get() > 0 && images.get() >= locales.get() / 2 && t(2).etat.value.participants.first { it.uid == "u1" }.cameraAllumee)
             t(2).imageDistante("u1", null)

@@ -812,6 +812,12 @@ class MoteurAppelGroupe(
         }
     }
 
+    /** ESSAI SEULEMENT. */
+    fun diag(dire: (String) -> Unit) { scope.launch { for (r in rtcs.values) r.pc?.getStats { rap ->
+        val v = rap.statsMap.values.filter { (it.type == "outbound-rtp" || it.type == "inbound-rtp") && it.members["kind"] == "video" }
+        dire("  STAT ${moi()}-${r.uid} " + v.joinToString { st -> st.type.take(3) + " " + listOf("framesEncoded", "framesSent", "keyFramesEncoded", "packetsSent", "packetsReceived", "framesReceived", "framesDecoded", "keyFramesDecoded", "framesDropped", "pliCount", "frameWidth", "targetBitrate", "active", "qualityLimitationReason", "encoderImplementation", "decoderImplementation", "totalEncodeTime", "totalDecodeTime").mapNotNull { k -> st.members[k]?.let { k + "=" + it } } })
+    } } }
+
     private fun mesurer() {
         var moiMesure = false
         for (r in rtcs.values) {
