@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Luciole</string>
+    <string name="app_name">Luzelle</string>
     <string name="notif_channel_name">Sealed messages</string>
     <string name="notif_channel_desc">Tells you a sealed message arrived, never showing its content.</string>
     <string name="notif_new_message">New sealed message</string>
@@ -9,7 +9,7 @@
     <string name="call_ongoing">Encrypted call in progress</string>
     <string name="call_ongoing_desc">End-to-end encrypted. Tap to return to the call.</string>
     <string name="call_hang_up">Hang up</string>
-    <string name="biometric_title">Open Luciole</string>
+    <string name="biometric_title">Open Luzelle</string>
     <string name="biometric_subtitle">Confirm with your fingerprint or face</string>
     <string name="biometric_cancel">Use my code</string>
     <!-- ===== i18n (auto) ===== -->
@@ -33,7 +33,7 @@
     <string name="ajouter_contact">Add a contact</string>
     <string name="ajouter_lien">Add a link</string>
     <string name="alerte_securite">Security alert</string>
-    <string name="alerte_securite_luciole">Luciole security alert</string>
+    <string name="alerte_securite_luciole">Luzelle security alert</string>
     <string name="alertes_securite">Security alerts</string>
     <string name="allumer_camera">Turn camera on</string>
     <string name="ancien_telephone_principal_ses_appareils">Your old primary phone and its linked devices will stop receiving your messages. Your contacts will need to re-verify your safety number.</string>
@@ -125,7 +125,7 @@
     <string name="avec_accord_signe">With %1$s\'s signed consent</string>
     <string name="avec_empreinte_code_pieces_se">With your fingerprint and your code, the pieces fall into place one by one. You read, then everything rescrambles on its own.</string>
     <string name="avec_photo_reconstituer">With %1$s · photo to piece together</string>
-    <string name="bienvenue_sur_luciole">Welcome to Luciole</string>
+    <string name="bienvenue_sur_luciole">Welcome to Luzelle</string>
     <string name="biometrie">Biometrics</string>
     <string name="biometrie_annulee_saisis_code">Biometrics cancelled: enter your code.</string>
     <string name="biometrie_forte_code">Strong biometrics + code</string>
@@ -159,13 +159,13 @@
     <string name="ce_compte_google_pas_adresse">This Google account has no verified email address.</string>
     <string name="ce_defi_est_pas_tien">this challenge isn\'t yours</string>
     <string name="ce_defi_etait_pas_pour">this challenge wasn\'t for them</string>
-    <string name="ce_est_pas_qr_liaison">This isn\'t a Luciole linking QR.</string>
+    <string name="ce_est_pas_qr_liaison">This isn\'t a Luzelle linking QR.</string>
     <string name="ce_lien">this link</string>
     <string name="ce_message_ne_peut_pas">This message can\'t be shared (yours, erased or withdrawn).</string>
     <string name="ce_pseudo_est_deja_pris">This username is already taken.</string>
     <string name="ce_qr_deja_servi_affiche">This QR has already been used: show a new one.</string>
     <string name="ce_qr_est_pas_celui">This QR isn\'t @%1$s\'s.</string>
-    <string name="ce_qr_est_pas_qr">This isn\'t a Luciole QR.</string>
+    <string name="ce_qr_est_pas_qr">This isn\'t a Luzelle QR.</string>
     <string name="ce_qr_vient_autre_compte">This QR comes from another account: sign in to the same account as your primary phone.</string>
     <string name="ce_qui_peut_rester">What may remain</string>
     <string name="ce_qui_sera_supprime">What will be deleted</string>
@@ -207,7 +207,7 @@
     <string name="choisir_photo_envoyer">Choose the photo and send</string>
     <string name="choisis_autre_destinataire">Choose another recipient</string>
     <string name="choisis_code_secret">Choose your secret code</string>
-    <string name="choisis_destinataire_recevra_demande_dec">Choose ONE recipient. Your request goes to %1$s, who decides. If they accept: once only, to this person only, within 10 minutes, and nothing leaves Luciole.</string>
+    <string name="choisis_destinataire_recevra_demande_dec">Choose ONE recipient. Your request goes to %1$s, who decides. If they accept: once only, to this person only, within 10 minutes, and nothing leaves Luzelle.</string>
     <string name="choix_messages_joindre_comme_preuve">Choosing messages to attach as evidence: coming soon.</string>
     <string name="ciel">Sky</string>
     <string name="circle_composition">Members: %1$s</string>
@@ -271,7 +271,7 @@
     <string name="compare_ensuite_vos_numeros_securite">then compare your safety numbers, or scan each other\'s QR.</string>
     <string name="comparer_face_face_avec_contacts">Compare face to face with your contacts.</string>
     <string name="comparez_ces_4_emojis_vive">Compare these 4 emojis out loud: if they match on both sides, the encrypted connection goes straight from you to your contact.</string>
-    <string name="comparez_ces_60_chiffres_vive">Compare these 60 digits out loud (identical on both your phones), or scan their Luciole QR.</string>
+    <string name="comparez_ces_60_chiffres_vive">Compare these 60 digits out loud (identical on both your phones), or scan their Luzelle QR.</string>
     <string name="composition">Members</string>
     <string name="composition_cercle_change_recommence">The Circle\'s membership has changed: start again.</string>
     <string name="composition_change_recree_ce_coffre">Membership has changed: recreate this vault.</string>
@@ -305,7 +305,7 @@
     <string name="connexion_impossible">Couldn\'t connect.</string>
     <string name="connexion_impossible_ce_reseau_bloque">Couldn\'t connect: this network blocks peer-to-peer (mobile data, corporate network). A TURN relay would be needed.</string>
     <string name="connexion_impossible_ce_reseau_bloque_2">Couldn\'t connect: this network blocks peer-to-peer. A TURN relay would be needed.</string>
-    <string name="connexion_maintenue_pour_etre_prevenu">Connection kept open so you\'re notified right away (can be turned off in Luciole Settings).</string>
+    <string name="connexion_maintenue_pour_etre_prevenu">Connection kept open so you\'re notified right away (can be turned off in Luzelle Settings).</string>
     <string name="connexion_maintenue_prevenu_tout_suite" formatted="false">Connection kept open: notified right away. Uses battery (a few % per day); a discreet notification stays visible.</string>
     <string name="connexion_perdue">Connection lost.</string>
     <string name="connexion_refusee">Sign-in refused</string>
@@ -341,7 +341,7 @@
     <string name="creer_mon_compte">Create my account</string>
     <string name="croix">Crosses</string>
     <string name="dans_cette_conversation">In this conversation</string>
-    <string name="dans_luciole_uniquement">within Luciole only</string>
+    <string name="dans_luciole_uniquement">within Luzelle only</string>
     <string name="dechiffre_sur_telephone">From %1$s · %2$s · decrypted on your phone</string>
     <string name="dechiffree_sur_telephone_jamais_enregist">From %1$s · decrypted on your phone, never saved</string>
     <string name="dechiffrement_impossible">Couldn\'t decrypt.</string>
@@ -410,7 +410,7 @@
     <string name="dictionnaire_raccourcis">Shortcut dictionary</string>
     <string name="difficulte_inconnue">Unknown difficulty</string>
     <string name="disparait_apres_24_h">Disappears after 24 h</string>
-    <string name="disponible_avec_compte_luciole_mode">Available with a Luciole account (server mode).</string>
+    <string name="disponible_avec_compte_luciole_mode">Available with a Luzelle account (server mode).</string>
     <string name="dissoudre_cercle_pour_tous">Dissolve the Circle for everyone</string>
     <string name="donne_nom_au_cercle">Give the Circle a name</string>
     <string name="donne_part_dans_10_min">Give your share within 10 min, or ignore</string>
@@ -427,7 +427,7 @@
     <string name="eclair_deja_vu">Flash: already seen</string>
     <string name="ecouter_verrouille_bruit">Play locked (noise)</string>
     <string name="ecris_exactement_supprimer">Type exactly DELETE.</string>
-    <string name="ecris_supprimer_majuscules_puis_code">Type DELETE in capital letters, then your Luciole secret code.</string>
+    <string name="ecris_supprimer_majuscules_puis_code">Type DELETE in capital letters, then your Luzelle secret code.</string>
     <string name="ecriture_abregee">Shorthand writing</string>
     <string name="efface_deux_telephones_jamais_exportable">Erased from both phones · never exportable</string>
     <string name="efface_ou_retire">Erased or withdrawn</string>
@@ -435,7 +435,7 @@
     <string name="effacer">Erase</string>
     <string name="effacer_alertes">Clear alerts</string>
     <string name="emojis_animes_jamais_brouilles">%1$s animated emojis · never scrambled</string>
-    <string name="emojis_luciole">Luciole emojis</string>
+    <string name="emojis_luciole">Luzelle emojis</string>
     <string name="emojis_verification">"Verification emojis: "</string>
     <string name="empreinte_differente_celle_autorisee">fingerprint differs from the one allowed</string>
     <string name="empreinte_ou_visage_plus_code">Fingerprint or face, in addition to the code</string>
@@ -495,7 +495,7 @@
     <string name="faire_ce_telephone_principal">Make this phone the primary</string>
     <string name="fermer">Close</string>
     <string name="fichier">File</string>
-    <string name="fichier_brut_reste_dans_espace">The raw file stays in Luciole\'s private storage while it\'s encrypted, then it\'s erased.</string>
+    <string name="fichier_brut_reste_dans_espace">The raw file stays in Luzelle\'s private storage while it\'s encrypted, then it\'s erased.</string>
     <string name="fichier_illisible">Unreadable file.</string>
     <string name="fichier_illisible_2">Unreadable file</string>
     <string name="fichier_scelle">Sealed file</string>
@@ -505,7 +505,7 @@
     <string name="fichiers_pdf_documents">Files (PDFs, documents)</string>
     <string name="file_label">File</string>
     <string name="file_named">File “%1$s”</string>
-    <string name="file_preview_read_only">View only in Luciole.</string>
+    <string name="file_preview_read_only">View only in Luzelle.</string>
     <string name="filigrane_au_nom">Watermark with %1$s\'s name</string>
     <string name="filmer">Record</string>
     <string name="fresque_1_maree_haute">Mural no. 1: “High Tide”</string>
@@ -765,8 +765,8 @@
     <string name="pause">Pause</string>
     <string name="pause_imposee_par_quota_anti">Paused by the anti-spam quota: resuming automatically in a few minutes…</string>
     <string name="pense_regarder_dans_indesirables">Remember to check your spam folder.</string>
-    <string name="personne_chez_luciole_ne_peut">"No one at Luciole can read your messages. The messages you tick (1 to 10) are decrypted on your phone, "</string>
-    <string name="personne_chez_luciole_ne_peut_2">No one at Luciole can read your messages. You choose which messages to send as evidence: they\'re sent decrypted to the moderation team, with your permission, and the contact is blocked.</string>
+    <string name="personne_chez_luciole_ne_peut">"No one at Luzelle can read your messages. The messages you tick (1 to 10) are decrypted on your phone, "</string>
+    <string name="personne_chez_luciole_ne_peut_2">No one at Luzelle can read your messages. You choose which messages to send as evidence: they\'re sent decrypted to the moderation team, with your permission, and the contact is blocked.</string>
     <string name="personne_nouveau_inviter">No one new to invite</string>
     <string name="personnes_accepter_dans_demandes">%1$s people · accept in Requests</string>
     <string name="petits_coeurs">Little hearts</string>
@@ -816,7 +816,7 @@
     <string name="puce_strongbox">StrongBox chip</string>
     <string name="puis_rescelles_pour_seule_cle">"then resealed for the moderation team\'s key only, kept offline. Reports are erased after 12 months. "</string>
     <string name="qr_refuse">QR rejected.</string>
-    <string name="qr_luciole_contact_face_face">Your contact\'s Luciole QR, face to face</string>
+    <string name="qr_luciole_contact_face_face">Your contact\'s Luzelle QR, face to face</string>
     <string name="quitter">Leave “%1$s”?</string>
     <string name="quitter_2">Leave</string>
     <string name="quitter_cercle">Leave the Circle</string>
@@ -893,8 +893,8 @@
     <string name="rien_accepter">Nothing to accept</string>
     <string name="rien_est_enregistre_images_camera">Nothing is saved: camera images stay in memory and are erased immediately.</string>
     <string name="rien_est_perdu_tu_peux">" Nothing is lost: you can try again (steps already done won\'t be repeated)."</string>
-    <string name="rien_ne_circule_sans_accord">Nothing circulates without your consent, and nothing leaves Luciole.</string>
-    <string name="rien_ne_sort_luciole">Nothing leaves Luciole</string>
+    <string name="rien_ne_circule_sans_accord">Nothing circulates without your consent, and nothing leaves Luzelle.</string>
+    <string name="rien_ne_sort_luciole">Nothing leaves Luzelle</string>
     <string name="rien_pour_instant_journal_efface">Nothing yet. The log is erased after 24 h.</string>
     <string name="rire">Laugh</string>
     <string name="rire_langue">Tongue out</string>
@@ -903,9 +903,9 @@
     <string name="sa_cle_est_celle_compte">Its key is your account\'s key (safety numbers)</string>
     <string name="sable">Sand</string>
     <string name="saisis_adresse_compte_nouveau_mot">"Enter your account\'s email address. The new password only gives access to the account: "</string>
-    <string name="saisis_code_pour_ouvrir_luciole">Enter your code to open Luciole</string>
+    <string name="saisis_code_pour_ouvrir_luciole">Enter your code to open Luzelle</string>
     <string name="saisis_mot_passe">Enter your password.</string>
-    <string name="saisis_mot_passe_luciole_pour">Enter your Luciole password to prove it\'s really you.</string>
+    <string name="saisis_mot_passe_luciole_pour">Enter your Luzelle password to prove it\'s really you.</string>
     <string name="sami_voulait_partager_texte">Sami wanted to share your text</string>
     <string name="sas_ampoule">light bulb</string>
     <string name="sas_ancre">anchor</string>
@@ -990,9 +990,9 @@
     <string name="securite">Security</string>
     <string name="segment_illisible">Unreadable segment</string>
     <string name="serveur_indisponible">Server unavailable</string>
-    <string name="serveur_ne_recoit_pieces_chiffrees">The server only receives encrypted pieces. Nothing leaves Luciole, and everything is erased after 24 h.</string>
+    <string name="serveur_ne_recoit_pieces_chiffrees">The server only receives encrypted pieces. Nothing leaves Luzelle, and everything is erased after 24 h.</string>
     <string name="serveur_telephone_double_confirmation_co">Server and phone · double confirmation and code</string>
-    <string name="serveur_luciole_firebase">Luciole server (Firebase)</string>
+    <string name="serveur_luciole_firebase">Luzelle server (Firebase)</string>
     <string name="session_appareil_revoque_ou_remplace">Session from a revoked or replaced device</string>
     <string name="session_google_expiree_recommence">Google session expired. Start again.</string>
     <string name="session_pqxdh_double_ratchet_aes">PQXDH session, Double Ratchet, AES-256-GCM, Shamir 3/5 and signatures, entirely on this phone.</string>
@@ -1011,7 +1011,7 @@
     <string name="shared_with_consent_header">↪ Shared with %1$s\'s consent · signature verified</string>
     <string name="shield_score">Shield %1$s</string>
     <string name="si_ancien_est_perdu_ou">If the old one is lost or replaced. New key: your contacts will see a key-change alert; the old phone and its linked devices will no longer receive anything.</string>
-    <string name="si_compte_luciole_utilise_cette">"If a Luciole account uses this address, a reset email has just been sent to it. "</string>
+    <string name="si_compte_luciole_utilise_cette">"If a Luzelle account uses this address, a reset email has just been sent to it. "</string>
     <string name="si_quelqu_vu_par_erreur">If someone saw it by mistake, block them: your mailbox changes its key.</string>
     <string name="sien_tel_il_partage">Theirs, as they share it</string>
     <string name="signalement_envoye_est_bloque">Report sent. %1$s is blocked.</string>
@@ -1058,7 +1058,7 @@
     <string name="temps_impossible">impossible time</string>
     <string name="temps_non_envoye">Time not sent: %1$s</string>
     <string name="termine">Done</string>
-    <string name="luciole_besoin_micro_pendant_appel">Luciole needs the microphone only during the call. Nothing is recorded: the sound travels end-to-end encrypted to your contact.</string>
+    <string name="luciole_besoin_micro_pendant_appel">Luzelle needs the microphone only during the call. Nothing is recorded: the sound travels end-to-end encrypted to your contact.</string>
     <string name="test_cours">Test running…</string>
     <string name="texte">Text</string>
     <string name="texte_scelle">Sealed text</string>
@@ -1122,7 +1122,7 @@
     <string name="verifier_empreinte_sami_face_face">Verify Sami\'s fingerprint face to face</string>
     <string name="vers">To</string>
     <string name="vers_attente_son_accord">To @%1$s · waiting for their consent</string>
-    <string name="vers_autre_lien_luciole_avec">To another Luciole link, with your consent</string>
+    <string name="vers_autre_lien_luciole_avec">To another Luzelle link, with your consent</string>
     <string name="vers_valable_10_min_signature">To %1$s · valid 10 min · signature verified</string>
     <string name="veut_ouvrir">%1$s wants to open “%2$s”</string>
     <string name="veut_ouvrir_lien_avec_toi">wants to open a link with you</string>
@@ -1209,7 +1209,7 @@
     <string name="trop_codes_faux_tout_efface">Too many wrong codes: everything has been erased from this phone.</string>
     <string name="nouvelle_empreinte_code_puis_bio">A fingerprint or face was added on this phone: enter your code, then confirm your biometrics to re-enable it.</string>
     <string name="biometrie_non_concordante">Biometrics did not unlock the right key: try again.</string>
-    <string name="confirme_biometrie_pour_ouvrir">Code correct. Confirm your biometrics to open Luciole.</string>
+    <string name="confirme_biometrie_pour_ouvrir">Code correct. Confirm your biometrics to open Luzelle.</string>
     <string name="appels_toujours_relayer">Calls: always relay</string>
     <string name="appels_toujours_relayer_detail">Your IP address is never sent to the other person (quality may be lower).</string>
     <plurals name="messages_en_quarantaine">
@@ -1235,7 +1235,7 @@
     <string name="membres_non_signes_banniere">Not signed by the owner (receive nothing): %1$s</string>
     <!-- Fonctions serveur (réveils FCM, coupure des sessions) -->
     <string name="notif_call_channel_name">Incoming calls</string>
-    <string name="notif_call_channel_desc">Rings Luciole when a contact calls you, without showing who.</string>
+    <string name="notif_call_channel_desc">Rings Luzelle when a contact calls you, without showing who.</string>
     <string name="notif_incoming_call">Incoming call</string>
     <string name="sessions_titre">Also end its session on the server</string>
     <string name="sessions_explication">The removed device no longer receives your new messages. If it was lost or stolen, also cut its access to the account: all sessions are closed, this phone stays signed in, your other devices will have to sign in again (fully effective within 1 hour). Confirm your identity to continue.</string>
@@ -1343,7 +1343,7 @@
     <string name="np_lien_attend">A link is waiting for you</string>
     <string name="np_envoye_a">We sent it to</string>
     <string name="np_attente_clic">Waiting for your click…</string>
-    <string name="np_attente_clic_detail">Come back here after opening the link: Luciole notices it by itself.</string>
+    <string name="np_attente_clic_detail">Come back here after opening the link: Luzelle notices it by itself.</string>
     <string name="np_spam_conseil">Nothing received? Look in %1$s or %2$s, then mark the email “Not spam”: the next ones will land in the right place.</string>
     <string name="np_spam">Spam</string>
     <string name="np_promotions">Promotions</string>
@@ -1365,7 +1365,7 @@
     <string name="np_plus_long_detail">The network is slow. Nothing is lost: your messages stay sealed on the server and on this phone.</string>
     <string name="np_arret_titre">Setup has stopped</string>
     <string name="np_revenir">Go back</string>
-    <string name="np_jamais_sans_fin">After 30 s, Luciole stops and tells you why.\nNever an endless spinner.</string>
+    <string name="np_jamais_sans_fin">After 30 s, Luzelle stops and tells you why.\nNever an endless spinner.</string>
     <string name="np_secondes">%1$s s</string>
     <string name="np_code_titre">Your secret code</string>
     <string name="np_code_confirmer">Confirm your code</string>
@@ -1377,7 +1377,7 @@
     <string name="np_empreinte">Fingerprint</string>
     <string name="np_chiffres_saisis">%1$d digits entered out of %2$d</string>
     <string name="np_coffre_scelle">Your vault is sealed</string>
-    <string name="np_saisir_code">Enter your code to open Luciole.</string>
+    <string name="np_saisir_code">Enter your code to open Luzelle.</string>
     <string name="np_empreinte_verifiee">Fingerprint verified · step 2 of 2: your code</string>
     <string name="np_etape1_empreinte">Step 1 of 2: fingerprint or face, then your code</string>
     <string name="np_ambiance">Ambience</string>
@@ -1488,7 +1488,7 @@
     <string name="b3_securite">Security</string>
     <string name="b3_reduire_animations">Reduce animations</string>
     <string name="b3_reduire_animations_detail">Follows Android\'s setting</string>
-    <string name="b3_pied_reglages">Luciole %1$s · made in Paris, at night</string>
+    <string name="b3_pied_reglages">Luzelle %1$s · made in Paris, at night</string>
     <!-- ===== Nuit de Paris B2 : calls, people, QR ===== -->
     <string name="b2_appel_audio_chiffre">Encrypted voice call</string>
     <string name="b2_appel_video_chiffre">Encrypted video call</string>
@@ -1558,10 +1558,10 @@
     <string name="emoji_chercher">Search emoji (English or French)</string>
     <string name="emoji_aucun_resultat">No emoji has this name.</string>
     <!-- ===== guide ===== -->
-    <string name="guide_titre">Learn Luciole</string>
+    <string name="guide_titre">Learn Luzelle</string>
     <string name="guide_sous_titre">Short demos to watch at your own pace.</string>
     <string name="guide_reglage">Guide</string>
-    <string name="guide_reglage_detail">Learn Luciole in short videos</string>
+    <string name="guide_reglage_detail">Learn Luzelle in short videos</string>
     <string name="guide_premiers_pas">First steps</string>
     <string name="guide_premiers_pas_detail">The essentials back to back, in %1$s.</string>
     <string name="guide_tous">All tutorials</string>
@@ -1585,7 +1585,7 @@
     <string name="guide_progression_desc">Playback: %1$s of %2$s</string>
     <string name="guide_diapos">Animations removed: each step is shown as a still image.</string>
     <string name="guide_pied">Come back whenever you like: everything is here, in Settings → Guide.</string>
-    <string name="guide_bienvenue_titre">Discover Luciole in 2 minutes</string>
+    <string name="guide_bienvenue_titre">Discover Luzelle in 2 minutes</string>
     <string name="guide_bienvenue_texte">A few short demos to get started. You will find them again in Settings → Guide.</string>
     <string name="guide_commencer">Start</string>
     <string name="guide_plus_tard">Skip</string>
@@ -1596,7 +1596,7 @@
     <string name="guide_t1_e2">Choose your @username: people can only find you through it, or through your QR.</string>
     <string name="guide_t1_e3">A strong password, then confirm you are 15 or older and accept the terms.</string>
     <string name="guide_t1_e4">Create your secret code: 6 digits or more. It never leaves this phone.</string>
-    <string name="guide_t1_e5">Add your fingerprint: opening Luciole will take both fingerprint and code.</string>
+    <string name="guide_t1_e5">Add your fingerprint: opening Luzelle will take both fingerprint and code.</string>
     <string name="guide_t1_e6">As soon as you leave the app, it locks.</string>
     <string name="guide_t2_titre">Add someone close</string>
     <string name="guide_t2_resume">Single-use QR, “Met in person”, @username.</string>
@@ -1631,12 +1631,12 @@
     <string name="guide_t5_e3">“Withdraw for both of us”: the key is destroyed and the pieces erased on both phones.</string>
     <string name="guide_t5_e4">Your close one only sees “Message withdrawn”.</string>
     <string name="guide_t5_e5">If you hide your “read” status, you cannot withdraw your messages.</string>
-    <string name="guide_t6_titre">Luciole emojis</string>
+    <string name="guide_t6_titre">Luzelle emojis</string>
     <string name="guide_t6_resume">Animated, and never scrambled.</string>
     <string name="guide_t6_e1">Tap the smile in the message field.</string>
-    <string name="guide_t6_e2">Luciole emojis are animated. Tap one to add it.</string>
+    <string name="guide_t6_e2">Luzelle emojis are animated. Tap one to add it.</string>
     <string name="guide_t6_e3">Tap one of your messages: you can also add an emoji from this menu.</string>
-    <string name="guide_t6_e4">The full collection is in the Shield, under “Luciole emojis”.</string>
+    <string name="guide_t6_e4">The full collection is in the Shield, under “Luzelle emojis”.</string>
     <string name="guide_t7_titre">Voice and video calls</string>
     <string name="guide_t7_resume">The 4 words that prove nobody is listening.</string>
     <string name="guide_t7_e1">At the top of the conversation: the handset for a voice call, the camera for video.</string>
@@ -1675,7 +1675,7 @@
     <string name="guide_t12_titre">Delete your account</string>
     <string name="guide_t12_resume">Three steps, and your @username is free again.</string>
     <string name="guide_t12_e1">Settings → Account → “Delete my account”.</string>
-    <string name="guide_t12_e2">Luciole lists what will be deleted, and what may remain.</string>
+    <string name="guide_t12_e2">Luzelle lists what will be deleted, and what may remain.</string>
     <string name="guide_t12_e3">Confirm twice: type DELETE, then your secret code.</string>
     <string name="guide_t12_e4">Final check with your password, then “Delete permanently”.</string>
     <string name="guide_ex_reaction">New sealed message</string>

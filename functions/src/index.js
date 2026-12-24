@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — fonctions serveur (Cloud Functions 2e génération, Node 22, europe-west1, proche de la base
+ * Luzelle — fonctions serveur (Cloud Functions 2e génération, Node 22, europe-west1, proche de la base
  * Firestore eur3). Tout reste dans la franchise gratuite : voir ../README.md (« Coût estimé »).
  *
  *  revoquerSessions   appelable  « Couper toutes les sessions » (audit AUD-02), Bouclier → appareils.

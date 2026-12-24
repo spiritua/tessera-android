@@ -1,11 +1,11 @@
-# Conditions d'utilisation de Luciole
+# Conditions d'utilisation de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.2 du 23 décembre 2026 (nom Luciole, anciennement Tessera ; preuves jointes aux signalements, messages signés).
+> Version 0.3 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; preuves jointes aux signalements, messages signés).
 
 ## 1. Objet
 
-Les présentes conditions d'utilisation (les « Conditions ») encadrent l'utilisation de l'application mobile Luciole (le « Service »), une messagerie chiffrée de bout en bout éditée par Boris Arnaud TABWE ESSOME, particulier domicilié en France (l'« Éditeur »). Les coordonnées complètes figurent dans les Mentions légales.
+Les présentes conditions d'utilisation (les « Conditions ») encadrent l'utilisation de l'application mobile Luzelle (le « Service »), une messagerie chiffrée de bout en bout éditée par Boris Arnaud TABWE ESSOME, particulier domicilié en France (l'« Éditeur »). Les coordonnées complètes figurent dans les Mentions légales.
 
 En créant un compte, vous acceptez les Conditions et la Politique de confidentialité. Si vous ne les acceptez pas, n'utilisez pas le Service.
 

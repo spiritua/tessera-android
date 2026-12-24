@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Préférences locales du guide : tutoriels vus (une lueur sur la carte, jamais de compteur) et proposition
- * « Découvrir Luciole en 2 minutes » déjà faite. Rien ne quitte le téléphone.
+ * « Découvrir Luzelle en 2 minutes » déjà faite. Rien ne quitte le téléphone.
  */
 object GuidePrefs {
     private const val PREFS = "guide"

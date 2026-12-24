@@ -42,7 +42,7 @@ object ContactQr {
 
     sealed class Reading {
         class Valid(val qr: Parsed) : Reading()
-        /** QR Luciole de la version 1 : à refuser avec « QR périmé, demandez-en un nouveau ». */
+        /** QR Luzelle de la version 1 : à refuser avec « QR périmé, demandez-en un nouveau ». */
         object Outdated : Reading()
         object Invalid : Reading()
     }
@@ -72,7 +72,7 @@ object ContactQr {
         }.getOrDefault(Reading.Invalid)
     }
 
-    /** null si ce n'est pas un QR Luciole version 2 valide (préfixe, uid, pseudo, clé, emplacement, jeton). */
+    /** null si ce n'est pas un QR Luzelle version 2 valide (préfixe, uid, pseudo, clé, emplacement, jeton). */
     fun parse(payload: String): Parsed? = (read(payload) as? Reading.Valid)?.qr
 
     fun isOutdated(payload: String): Boolean = read(payload) is Reading.Outdated

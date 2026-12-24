@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — QR de contact à usage unique (docs/SECURITE.md § 16), lots EXACTEMENT comme FirebaseTransport :
+ * Luzelle — QR de contact à usage unique (docs/SECURITE.md § 16), lots EXACTEMENT comme FirebaseTransport :
  *   Bob (affiche son QR)                          Alice (scanne)
  *   1. publishQrToken : lot {rate Q:bob/s, set qrt/{bob}/t/{s} = {h, at, exp}}
  *      watchQrToken  : get qrt/{bob}/t/{s}

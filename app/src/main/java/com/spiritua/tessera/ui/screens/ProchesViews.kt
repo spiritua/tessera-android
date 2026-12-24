@@ -272,7 +272,7 @@ private fun avecValeurOr(template: String, value: String): AnnotatedString = rem
 }
 
 /**
- * « Ajouter un proche » (planche 12) : onglets Mon QR / Scanner, QR sur carte ivoire (logo Luciole au centre),
+ * « Ajouter un proche » (planche 12) : onglets Mon QR / Scanner, QR sur carte ivoire (logo Luzelle au centre),
  * pseudo, « valable une fois · renouvelé dans m:ss », encart « Vu en vrai », puis le bouton lumière « Scanner le QR
  * de mon proche ». [hidden] : nouveau QR impossible (réseau, quota), le code est masqué jusqu'à « Réessayer ».
  */
@@ -325,7 +325,7 @@ fun AjoutQrView(
 
 private val QrEncre = Color(0xFF141B2A)
 
-/** Carte ivoire du QR : dégradé papier, filet or, halo doré ; logo Luciole sur pastille de nuit au centre. */
+/** Carte ivoire du QR : dégradé papier, filet or, halo doré ; logo Luzelle sur pastille de nuit au centre. */
 @Composable
 private fun CarteQr(handle: String, payload: String?, hidden: Boolean, onShowAgain: () -> Unit) {
     val shape = RoundedCornerShape(34.dp)

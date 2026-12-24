@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 /**
  * Réglages → « Supprimer mon compte » (exigence Google Play) :
  *  1) explication de ce qui est supprimé / conservé ; 2) confirmation écrite « SUPPRIMER » ;
- *  3) code secret Luciole ; 4) réauthentification (mot de passe ou Google) — Firebase exige une
+ *  3) code secret Luzelle ; 4) réauthentification (mot de passe ou Google) — Firebase exige une
  *  connexion récente pour supprimer un compte, on la fait AVANT de toucher au serveur ;
  *  5) suppression serveur, suppression du compte de connexion, effacement local total.
  */

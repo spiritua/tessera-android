@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================================
-//  Luciole — règles Firestore (serveur aveugle, forfait Blaze (budget 1 €, coupure automatique), avec Cloud Functions)
+//  Luzelle — règles Firestore (serveur aveugle, forfait Blaze (budget 1 €, coupure automatique), avec Cloud Functions)
 //  Le serveur ne stocke que des enveloppes chiffrées de bout en bout.
 //  Toute la logique serveur tient ici : identité, quotas, délais, retrait, partage.
 //  Voir docs/SECURITE.md et docs/ATTAQUES.md.
@@ -168,7 +168,7 @@ service cloud.firestore {
       allow create: if verifie()
         && h.matches('^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$')
         && !(h in pseudosReserves())
-        && !h.matches('.*([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_)).*')
+        && !h.matches('.*([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[l1i]_*u_*[z2]_*[e3]_*[l1i]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_)).*')
         && seulement(['uid']) && nouv().uid == moi()
         && getAfter(/databases/$(database)/documents/users/$(moi())).data.handle == h;
       // Libérer un pseudo seulement s'il n'est plus celui du profil (après le lot).

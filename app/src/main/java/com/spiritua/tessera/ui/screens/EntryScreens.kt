@@ -94,7 +94,7 @@ import kotlinx.coroutines.withContext
 
 // ============================================================ Animation d'ouverture
 
-/** Ouverture : la luciole trace le logo Luciole (voir LucioleOpening.kt). Un toucher la passe. */
+/** Ouverture : la luciole trace le logo Luzelle (voir LucioleOpening.kt). Un toucher la passe. */
 @Composable
 fun OpeningScreen(onDone: () -> Unit) = LucioleOpening(onDone)
 
@@ -417,7 +417,7 @@ fun VerifyEmailScreen(container: AppContainer, handle: String, onBack: () -> Uni
         }
     }
 
-    // « Luciole le remarque toute seule » : au retour dans l'appli (après avoir ouvert le lien), même
+    // « Luzelle le remarque toute seule » : au retour dans l'appli (après avoir ouvert le lien), même
     // vérification que le bouton « J'ai cliqué sur le lien ».
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {

@@ -182,7 +182,7 @@ class InputRulesTest {
     @Test fun pseudosReserves() {
         for (h in listOf(
             "admin", "administrateur", "admin_luciole", "le_admin", "4dm1n", "support", "luciole", "luc1ole", "l_u_c_i_o_l_e",
-            "lucioleofficiel", "officiel_fr", "tessera", "t3ssera", "moderateur", "moderation", "s3curite", "security_team",
+            "lucioleofficiel", "luzelle", "lu2elle", "l_u_z_e_l_l_e", "luzelle_officiel", "officiel_fr", "tessera", "t3ssera", "moderateur", "moderation", "s3curite", "security_team",
             "staff", "staff_fr", "helpdesk", "root", "system", "noreply", "no_reply", "police", "contact",
         )) assertEquals(h, HandleProblem.RESERVED, handle(h))
     }

@@ -82,7 +82,7 @@ fun rememberEmojiCatalog(): Boolean {
 fun emojiEnglish(): Boolean = stringResource(R.string.emoji_lang) == "en"
 
 /**
- * Un emoji Luciole. Animé (mêmes animations que la démo) seulement si [animated] et si les animations
+ * Un emoji Luzelle. Animé (mêmes animations que la démo) seulement si [animated] et si les animations
  * sont permises (réglage « Supprimer les animations », mouvement réduit du système) ; sinon image fixe
  * mise en cache. Dans une grille paresseuse, seuls les emojis visibles sont composés, donc animés.
  */

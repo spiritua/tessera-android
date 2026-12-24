@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — garde-fous ajoutés par les CORRECTIONS SERVEUR de l'audit du 22/12/2026 (feat/fix-serveur).
+ * Luzelle — garde-fous ajoutés par les CORRECTIONS SERVEUR de l'audit du 22/12/2026 (feat/fix-serveur).
  *   « CSxx » : attaques contre les nouvelles protections, elles DOIVENT être refusées ;
  *   les préparations (okPrep) vérifient au passage que l'usage légitime reste possible.
  * Complète tests/attaques-audit.test.js (X01-X21). Chaque protection a sa mutation (mutations.js).

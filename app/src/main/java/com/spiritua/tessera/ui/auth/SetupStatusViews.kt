@@ -202,7 +202,7 @@ fun SetupJournalDialog(onClose: () -> Unit) {
             copied = copied,
             onCopy = {
                 context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Luciole diagnostic", text))
+                    ?.setPrimaryClip(ClipData.newPlainText("Luzelle diagnostic", text))
                 copied = true
             },
             onClear = { SetupJournal.clear(); copied = false },

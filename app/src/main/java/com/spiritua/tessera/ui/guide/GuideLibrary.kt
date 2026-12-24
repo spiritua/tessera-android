@@ -75,7 +75,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // =====================================================================================================
-// « Apprendre Luciole » : petite bibliothèque de tutoriels (carte « Premiers pas », puis toutes les cartes),
+// « Apprendre Luzelle » : petite bibliothèque de tutoriels (carte « Premiers pas », puis toutes les cartes),
 // et le lecteur. Aucun compteur : un tutoriel vu reçoit seulement une lueur.
 // =====================================================================================================
 
@@ -245,7 +245,7 @@ fun LucioleVagabonde(phase: Int, modifier: Modifier = Modifier) {
 }
 
 /**
- * Proposition unique après la première connexion : « Découvrir Luciole en 2 minutes ». « Passer » la referme pour
+ * Proposition unique après la première connexion : « Découvrir Luzelle en 2 minutes ». « Passer » la referme pour
  * toujours ; le guide reste dans Réglages → Guide.
  */
 @Composable

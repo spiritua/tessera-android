@@ -1,4 +1,4 @@
-# Luciole — journal des attaques
+# Luzelle — journal des attaques
 
 Objectif fixé par Boris : écrire un protocole de sécurité, **tenter soi-même de le pirater, corriger, recommencer** jusqu'à ne plus y arriver.
 

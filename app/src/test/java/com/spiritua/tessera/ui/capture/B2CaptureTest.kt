@@ -32,7 +32,7 @@ import java.io.File
 /**
  * Captures « Nuit de Paris » B2 : appel entrant, appel en cours (4 mots), proches (sceau « Vu en vrai »), ajout par QR
  * (planches 09 à 12), sur JVM avec les données des maquettes. Ciel figé : 23 h, 23 déc., croissant.
- * Images : app/build/nuit-captures/b2-*.png (artefact « Luciole-captures »).
+ * Images : app/build/nuit-captures/b2-*.png (artefact « Luzelle-captures »).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

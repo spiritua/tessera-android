@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — mise en service d'un compte (AccountSetup.finish), lot par lot, EXACTEMENT comme
+ * Luzelle — mise en service d'un compte (AccountSetup.finish), lot par lot, EXACTEMENT comme
  * FirebaseTransport les envoie (bogue « attente infinie » du 23/12/2026) :
  *   1. claimHandle      : rate (h:uid) + users/{uid} + handles/{pseudo}
  *   2. publishKeys      : rate (y:uid) + keys/{uid}

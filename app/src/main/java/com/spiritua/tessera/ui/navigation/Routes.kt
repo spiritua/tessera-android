@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
 
 // Contacts et médias réels (mode serveur)
 @Serializable data object AddContactRoute
-/** Scan d'un QR Luciole : ajout d'un contact, ou vérification d'un contact existant ([linkId]). */
+/** Scan d'un QR Luzelle : ajout d'un contact, ou vérification d'un contact existant ([linkId]). */
 @Serializable data class ScanRoute(val linkId: String? = null)
 @Serializable data class CameraRoute(val linkId: String)
 @Serializable data object ForgotPasswordRoute
@@ -52,5 +52,5 @@ import kotlinx.serialization.Serializable
 /** Ajouter un proche par QR (Nuit de Paris B2). */
 @Serializable data object AddQrRoute
 
-/** Guide « Apprendre Luciole » : [start] null = bibliothèque, "premiers-pas" = parcours, sinon l'id d'un tutoriel. */
+/** Guide « Apprendre Luzelle » : [start] null = bibliothèque, "premiers-pas" = parcours, sinon l'id d'un tutoriel. */
 @Serializable data class GuideRoute(val start: String? = null)

@@ -138,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Luciole-apk
+          name: Luzelle-apk
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
@@ -153,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Luciole-tests
+          name: Luzelle-tests
           path: app/build/reports/tests/
           retention-days: 14
           if-no-files-found: ignore
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Luciole-captures
+          name: Luzelle-captures
           path: app/build/nuit-captures/
           retention-days: 14
           if-no-files-found: ignore
@@ -185,19 +185,20 @@ jobs:
         run: |
           rm -f app/google-services.json
           mkdir -p /tmp/out
-          cp app/build/outputs/apk/release/*.apk /tmp/out/Luciole.apk
-          cp app/build/outputs/apk/debug/*.apk /tmp/out/Luciole-debug.apk
+          cp app/build/outputs/apk/release/*.apk /tmp/out/Luzelle.apk
+          cp app/build/outputs/apk/debug/*.apk /tmp/out/Luzelle-debug.apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan apk
           git rm -rf --cached . > /dev/null
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp /tmp/out/Luciole.apk .
-          # Transition (ancien nom Tessera) : même APK release sous l'ancien nom, pour que les anciens liens marchent.
-          cp /tmp/out/Luciole.apk Tessera.apk
-          FILES="Luciole.apk Tessera.apk"
-          if [ "$(stat -c %s /tmp/out/Luciole-debug.apk)" -lt 99614720 ]; then
-            cp /tmp/out/Luciole-debug.apk . && FILES="$FILES Luciole-debug.apk"
+          cp /tmp/out/Luzelle.apk .
+          # Transition (anciens noms Luciole et Tessera) : même APK release sous les anciens noms, pour que les anciens liens marchent.
+          cp /tmp/out/Luzelle.apk Luciole.apk
+          cp /tmp/out/Luzelle.apk Tessera.apk
+          FILES="Luzelle.apk Luciole.apk Tessera.apk"
+          if [ "$(stat -c %s /tmp/out/Luzelle-debug.apk)" -lt 99614720 ]; then
+            cp /tmp/out/Luzelle-debug.apk . && FILES="$FILES Luzelle-debug.apk"
           else
             echo "APK debug trop gros pour la branche : artefact seulement."
           fi

@@ -1,23 +1,23 @@
-# Suppression du compte et des données — Luciole
+# Suppression du compte et des données — Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.2 du 22 décembre 2026. Application : **Luciole** (anciennement Tessera) — Développeur : **Boris Arnaud TABWE ESSOME**.
+> Version 0.3 du 24 décembre 2026. Application : **Luzelle** (anciennement Luciole et Tessera) — Développeur : **Boris Arnaud TABWE ESSOME**.
 
-Cette page explique comment supprimer votre compte Luciole et les données qui y sont associées, ce qui est supprimé, ce qui est conservé et pendant combien de temps. Vous n'avez pas besoin de réinstaller l'application pour faire votre demande.
+Cette page explique comment supprimer votre compte Luzelle et les données qui y sont associées, ce qui est supprimé, ce qui est conservé et pendant combien de temps. Vous n'avez pas besoin de réinstaller l'application pour faire votre demande.
 
 ## 1. Supprimer votre compte
 
 **Dans l'application (recommandé, immédiat)**
 
-1. Ouvrez Luciole, puis **Réglages → Compte → « Supprimer mon compte »**.
-2. Lisez ce qui sera supprimé, puis confirmez **deux fois** : écrivez « SUPPRIMER », puis saisissez votre **code secret** Luciole.
+1. Ouvrez Luzelle, puis **Réglages → Compte → « Supprimer mon compte »**.
+2. Lisez ce qui sera supprimé, puis confirmez **deux fois** : écrivez « SUPPRIMER », puis saisissez votre **code secret** Luzelle.
 3. Prouvez que c'est bien vous : **mot de passe** du compte, ou nouvelle connexion **Google** selon votre mode de connexion.
 4. L'application supprime alors vos données du serveur, puis votre compte de connexion, puis efface tout ce téléphone. En cas de coupure réseau, recommencez : les étapes déjà faites ne sont pas refaites.
 
 **Par e-mail (si vous n'avez plus accès à l'application)**
 
-1. Écrivez à **borisessome16@gmail.com** **depuis l'adresse e-mail de votre compte Luciole**.
-2. Objet : « Suppression de compte Luciole ».
+1. Écrivez à **borisessome16@gmail.com** **depuis l'adresse e-mail de votre compte Luzelle**.
+2. Objet : « Suppression de compte Luzelle ».
 3. Indiquez votre @pseudo.
 
 Nous pouvons vous demander une confirmation pour éviter qu'un tiers supprime votre compte à votre place. La suppression est effectuée **dans un délai de 30 jours** et vous recevez une confirmation par e-mail.

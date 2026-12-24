@@ -42,7 +42,7 @@ import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
 
 /**
- * Guide « Apprendre Luciole » : bibliothèque, proposition d'accueil, lecteur de 3 tutoriels à 3 instants,
+ * Guide « Apprendre Luzelle » : bibliothèque, proposition d'accueil, lecteur de 3 tutoriels à 3 instants,
  * diapositive « Supprimer les animations », et l'image de fin de chaque étape de chaque tutoriel (relevé des
  * positions) et images de la vidéo de démonstration du tutoriel 3 (12 images/s,
  * JPEG), assemblées ensuite en MP4. Images : app/build/nuit-captures/guide-*.

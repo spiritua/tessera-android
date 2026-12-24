@@ -1,14 +1,16 @@
-# Marque Luciole
+# Marque Luzelle
 
 ## Nom
 
-**Luciole**, le même nom en français et en anglais. On l'écrit toujours avec une majuscule, sans article dans le logo (« Luciole », pas « La Luciole ») et sans traduction (pas de « Firefly »).
+**Luzelle**, le même nom en français et en anglais. On l'écrit toujours avec une majuscule, sans article dans le logo (« Luzelle », pas « La Luzelle ») et sans traduction (pas de « Firefly »).
 
-> Les textes de l'appli, la documentation et les textes légaux portent désormais le nom Luciole (anciennement Tessera) ; les identifiants techniques gardent l'ancien nom (voir `docs/NOM.md`). Ce document couvre la marque : logo, icône, splash et animation d'ouverture.
+> Les textes de l'appli, la documentation et les textes légaux portent désormais le nom Luzelle (anciennement Luciole et Tessera) ; les identifiants techniques gardent l'ancien nom (voir `docs/NOM.md`). Ce document couvre la marque : logo, icône, splash et animation d'ouverture.
 
 ## Sens
 
-Une luciole émet un **code lumineux que seul son partenaire sait lire** : chaque espèce a sa séquence d'éclats, et seul le partenaire y répond. Luciole fait la même chose : un message n'a de sens que pour la personne à qui il est destiné.
+**Luzelle** est un nom inventé : *luz* (« lumière » en espagnol et en portugais) et la terminaison française *-elle*, soit « petite lumière ». La luciole reste le symbole de la marque ; les textes de l'appli disent « la luciole l'emporte », « une luciole de plus ».
+
+Une luciole émet un **code lumineux que seul son partenaire sait lire** : chaque espèce a sa séquence d'éclats, et seul le partenaire y répond. Luzelle fait la même chose : un message n'a de sens que pour la personne à qui il est destiné.
 
 Le logo raconte cette idée : **le vol de la luciole dessine la conversation**, comme sur une photo de lucioles en pose longue. Sa trace lumineuse dessine d'un seul trait une bulle de conversation, puis s'enroule vers l'intérieur et devient un combiné. La luciole se pose au bout du trait. Dans l'animation d'ouverture, sa lanterne émet **deux éclats**, le signal codé, et le nom s'allume à leur rythme.
 
@@ -38,7 +40,7 @@ Le logo raconte cette idée : **le vol de la luciole dessine la conversation**, 
 | Halo | `#E0F296` → `#96CC5C` | halo de la trace et de la lanterne, bokeh |
 | Or pâle | `#D9C38A` | filets des élytres et du pronotum, antennes |
 | Encre | `#0C0E14` | corps de la luciole |
-| Ivoire lumineux | `#F6EEC8` | mot « Luciole » sur fond sombre (avec un halo `#E0F296` discret) |
+| Ivoire lumineux | `#F6EEC8` | mot « Luzelle » sur fond sombre (avec un halo `#E0F296` discret) |
 | Encre claire | `#1C2824` | trait et mot sur fond clair |
 | Papier | `#F6F3EC` | fond clair |
 
@@ -46,7 +48,7 @@ Le rouge `#FF6B6E` n'apparaît jamais dans la marque : il reste réservé au dan
 
 ## Typographie
 
-Le mot « Luciole » est composé en **Cormorant Garamond Regular**, une Garamond française (licence SIL OFL, fichier embarqué dans `app/src/main/res/font/cormorant_garamond_regular.ttf`, copie et licence dans `docs/marque/fonts/`). Casse normale, léger espacement des lettres (0,07 em au repos), 46 sp dans l'animation, sous le logo. Sur fond sombre il est ivoire lumineux, comme éclairé par la luciole, jamais blanc pur.
+Le mot « Luzelle » est composé en **Cormorant Garamond Regular**, une Garamond française (licence SIL OFL, fichier embarqué dans `app/src/main/res/font/cormorant_garamond_regular.ttf`, copie et licence dans `docs/marque/fonts/`). Casse normale, léger espacement des lettres (0,07 em au repos), 46 sp dans l'animation, sous le logo. Sur fond sombre il est ivoire lumineux, comme éclairé par la luciole, jamais blanc pur.
 
 ## Versions
 
@@ -68,7 +70,7 @@ Le mot « Luciole » est composé en **Cormorant Garamond Regular**, une Garamon
 4. **Fond** : la version sombre sur une nuit (de `#030407` à `#141824`), la version claire sur papier. Jamais sur une photo chargée ni sur un dégradé vif.
 5. **Ne pas** changer les couleurs, épaissir le trait en « tube », ajouter une ombre portée, un contour, une 3D ou un effet néon, faire pivoter le logo, l'étirer, ou changer le sens de vol.
 6. **La luciole ne s'utilise pas seule** comme logo. Seule exception : un indicateur d'activité, avec la lanterne qui pulse.
-7. **Le mot « Luciole »** se place sous le logo, centré, en Cormorant Garamond. On ne le met jamais dans la bulle.
+7. **Le mot « Luzelle »** se place sous le logo, centré, en Cormorant Garamond. On ne le met jamais dans la bulle.
 
 ## Animation d'ouverture
 
@@ -81,7 +83,7 @@ Le mot « Luciole » est composé en **Cormorant Garamond Regular**, une Garamon
 | 520–1640 | Sa trace dessine la bulle puis le combiné : vitesse variable, deux courtes pauses, éclats le long du trait, persistance qui s'efface vers la queue. |
 | 1640–2020 | Elle freine et se pose (élytres refermés) ; les oscillations s'amortissent et toute la trace reprend son éclat. |
 | 1900, 2110 | Deux éclats de la lanterne (150 ms chacun) : le signal codé. |
-| 1880–2440 | « Luciole » s'allume au rythme des éclats (un palier au premier, la pleine lumière au second), les lettres se resserrent. |
+| 1880–2440 | « Luzelle » s'allume au rythme des éclats (un palier au premier, la pleine lumière au second), les lettres se resserrent. |
 
 - **On peut la passer d'un toucher**, à tout moment.
 - **« Supprimer les animations »** (échelle d'animation à 0) : l'image finale s'affiche tout de suite, puis l'appli continue après 0,4 s.

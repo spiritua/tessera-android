@@ -1,4 +1,4 @@
-"""Marque Luciole v2 — génère depuis geom.py : géométrie partagée (out/geom.js), logos SVG (sombre, clair,
+"""Marque Luzelle v2 — génère depuis geom.py : géométrie partagée (out/geom.js), logos SVG (sombre, clair,
 monochrome), icône adaptative et logo du splash (VectorDrawables), constante PATH de LucioleMark.kt.
 Repère commun : viewport d'icône adaptative 108 x 108. Les formules (pas, plume, éclats) sont celles de
 luciole.js (L.U, L.calli, L.pulseAt) : le trait statique est le même que la fin de l'animation."""
@@ -152,7 +152,7 @@ DEFS = ('<radialGradient id="lglow"><stop offset="0" stop-color="#FFFBE6" stop-o
         '<linearGradient id="lant" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFBE6"/><stop offset="0.6" stop-color="#D0EC68"/><stop offset="1" stop-color="#96BE50"/></linearGradient>')
 def svg_logo(theme):
     bg = {"dark": None, "light": PAPER, "mono": None}[theme]
-    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VB[0]} {VB[1]} {VB[2]} {VB[3]}" width="1024" height="1024" role="img" aria-label="Luciole">',
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VB[0]} {VB[1]} {VB[2]} {VB[3]}" width="1024" height="1024" role="img" aria-label="Luzelle">',
          f'<defs>{DEFS}<linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{NIGHT0}"/><stop offset="1" stop-color="{NIGHT1}"/></linearGradient>'
          f'<filter id="halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>']
     if theme == "dark": o.append(f'<rect x="{VB[0]}" y="{VB[1]}" width="{VB[2]}" height="{VB[3]}" fill="url(#night)"/>')
@@ -215,7 +215,7 @@ def vd_icon_fg():
     body.append("    <!-- La luciole, réduite à un point de lumière au bout du trait. -->")
     body.append(vradial(END[0], END[1], DOT_R * 3.2, DOT_STOPS))
     body.append(vfill(ell(END[0], END[1], DOT_R * 0.75, DOT_R * 0.75), "#FFFBE6"))
-    return HEAD.format(c=GEN + "\n<!-- Icône Luciole v2 : la trace d'une luciole en pose longue dessine une bulle et un combiné. -->") + "\n".join(body) + "\n</vector>\n"
+    return HEAD.format(c=GEN + "\n<!-- Icône Luzelle v2 : la trace d'une luciole en pose longue dessine une bulle et un combiné. -->") + "\n".join(body) + "\n</vector>\n"
 def vd_icon_mono():
     body = [vfill(d, c, a) for d, c, a in icon_layers(True)] + [vfill(ell(END[0], END[1], DOT_R * 0.9, DOT_R * 0.9), "#FFFFFF")]
     return HEAD.format(c=GEN + "\n<!-- Icône thématique (Android 13+) : seule l'opacité compte, le système teinte. -->") + "\n".join(body) + "\n</vector>\n"
@@ -254,7 +254,7 @@ def vd_splash():
             vfill(ribbon(0, N - 1, lambda i: WID[i] * 2.6), "#A8D468", 0.10)]
     body += [vfill(d, c, a) for d, c, a in trail_layers()]
     body.append(vd_fly())
-    return HEAD.format(c=GEN + "\n<!-- Splash Android 12+ : logo Luciole fin (voir LucioleOpening.kt). -->") + "\n".join(body) + "\n</vector>\n"
+    return HEAD.format(c=GEN + "\n<!-- Splash Android 12+ : logo Luzelle fin (voir LucioleOpening.kt). -->") + "\n".join(body) + "\n</vector>\n"
 if RES.exists():
     (RES / "drawable/ic_launcher_foreground.xml").write_text(vd_icon_fg())
     (RES / "drawable/ic_launcher_monochrome.xml").write_text(vd_icon_mono())

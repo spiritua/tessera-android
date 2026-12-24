@@ -16,10 +16,10 @@ JS = r'''() => {
     const s = px / 66; x.save(); x.scale(s, s); x.translate(-21, -21);
     L.logo(x, g, { light: theme === 'light', mono: theme === 'mono' ? [243, 240, 232] : null }); x.restore();
     if (word) {
-      const fs = px * 0.13; x.font = `400 ${fs}px "Luciole Garamond"`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.letterSpacing = `${0.07 * fs}px`;
+      const fs = px * 0.13; x.font = `400 ${fs}px "Luzelle Garamond"`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.letterSpacing = `${0.07 * fs}px`;
       if (theme === 'dark') { x.shadowColor = 'rgba(224,242,150,0.32)'; x.shadowBlur = fs * 0.22; x.fillStyle = 'rgb(246,238,200)'; }
       else x.fillStyle = theme === 'light' ? `rgb(${L.C.INK_LIGHT})` : 'rgb(243,240,232)';
-      x.fillText('Luciole', px / 2 + 0.035 * fs, px * 1.17);
+      x.fillText('Luzelle', px / 2 + 0.035 * fs, px * 1.17);
     }
     return c.toDataURL();
   };
@@ -31,7 +31,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         pg = await b.new_page(); await pg.goto((HERE / "page.html").as_uri())
-        await pg.evaluate("document.fonts.load('400 64px \"Luciole Garamond\"')"); await pg.wait_for_timeout(300)
+        await pg.evaluate("document.fonts.load('400 64px \"Luzelle Garamond\"')"); await pg.wait_for_timeout(300)
         res = await pg.evaluate(JS); await b.close()
     tmp = {}
     for k, u in res.items():

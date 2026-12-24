@@ -1,4 +1,4 @@
-# Luciole — notifications : ce qui est fait, et les options pour Boris
+# Luzelle — notifications : ce qui est fait, et les options pour Boris
 
 > Rédigé le 22/12/2026. Projet Firebase `tessera-7188f` sur le forfait **Spark (gratuit)**.
 >
@@ -28,7 +28,7 @@ Une notification « tout de suite » sur Android passe normalement par **Firebas
 - Notification permanente **minimale** : canal « Livraison rapide », importance minimale, silencieuse, invisible sur l'écran verrouillé (`VISIBILITY_SECRET`).
 - Type **`specialUse`** (Android 14+), pas `dataSync` : à partir d'Android 15, un service `dataSync` est arrêté après **6 h par 24 h** ([délais des services au premier plan](https://developer.android.com/develop/background-work/services/fgs/timeout)), ce qui ne convient pas à une écoute permanente. Android 15 interdit aussi de lancer un service `dataSync` depuis `BOOT_COMPLETED` ([changements Android 15](https://developer.android.com/about/versions/15/changes/foreground-service-types)) ; `specialUse` n'est pas concerné. Redémarrage après le démarrage du téléphone ou une mise à jour : `FastDeliveryBootReceiver`, seulement si l'option est active.
 - **Play Store** : `specialUse` impose une **déclaration dans la Play Console** (*Contenu de l'appli → Services au premier plan*) avec justification et, souvent, une courte vidéo. La justification est déjà dans le manifeste (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`). Google peut la refuser en recommandant FCM : dans ce cas, garder la vérification toutes les 15 min et passer à une option du § 3.
-- Certains fabricants (Xiaomi, Huawei, Samsung en mode économie) tuent quand même les services : l'utilisateur peut exclure Luciole de l'optimisation de batterie dans les réglages du téléphone.
+- Certains fabricants (Xiaomi, Huawei, Samsung en mode économie) tuent quand même les services : l'utilisateur peut exclure Luzelle de l'optimisation de batterie dans les réglages du téléphone.
 
 ## 3. Options pour de vraies notifications « push »
 
@@ -58,7 +58,7 @@ Dans toutes les options, la notification ne contient **jamais** de contenu, de n
 
 - **Fonctionnement** : [UnifiedPush](https://unifiedpush.org) est un standard libre de notifications sans Google. Un serveur **ntfy** (logiciel libre) tourne chez Boris ; chaque utilisateur installe une appli « distributeur » (ntfy) qui garde **une seule** connexion pour toutes ses applis UnifiedPush. L'appli de l'expéditeur publie un « ping » sur le sujet secret du destinataire (remis chiffré à ses contacts).
 - **Coût** : 0 € sur un matériel existant (Raspberry Pi, vieux PC) ; ~4 €/mois sur un petit VPS ; nom de domaine et certificat HTTPS (Let's Encrypt gratuit).
-- **Vie privée** : **la meilleure** si auto-hébergé — ni Google ni tiers ; le serveur de Boris voit l'heure, l'IP et un sujet opaque. Le serveur public `ntfy.sh` existe mais voit les mêmes métadonnées : déconseillé pour Luciole.
+- **Vie privée** : **la meilleure** si auto-hébergé — ni Google ni tiers ; le serveur de Boris voit l'heure, l'IP et un sujet opaque. Le serveur public `ntfy.sh` existe mais voit les mêmes métadonnées : déconseillé pour Luzelle.
 - **Limites** : l'utilisateur doit installer une 2e appli (ntfy) ; batterie comparable à FCM si le distributeur est déjà utilisé, sinon proche de la « Livraison rapide » ; disponibilité dépendante du serveur de Boris ; pas sur iPhone.
 - **Travail** : moyen (bibliothèque UnifiedPush Android, serveur ntfy, sujets secrets, limitation).
 

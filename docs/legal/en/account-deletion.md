@@ -1,23 +1,23 @@
-# Account and data deletion — Luciole
+# Account and data deletion — Luzelle
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.2, 22 December 2026. App: **Luciole** (formerly Tessera) — Developer: **Boris Arnaud TABWE ESSOME**.
+> Version 0.3, 24 December 2026. App: **Luzelle** (formerly Luciole and Tessera) — Developer: **Boris Arnaud TABWE ESSOME**.
 
-This page explains how to delete your Luciole account and its associated data, what is deleted, what is kept and for how long. You do not need to reinstall the app to make a request.
+This page explains how to delete your Luzelle account and its associated data, what is deleted, what is kept and for how long. You do not need to reinstall the app to make a request.
 
 ## 1. Delete your account
 
 **In the app (recommended, immediate)**
 
-1. Open Luciole, then **Settings → Account → "Delete my account"**.
-2. Read what will be deleted, then confirm **twice**: type "SUPPRIMER" (French for "DELETE"), then enter your Luciole **secret code**.
+1. Open Luzelle, then **Settings → Account → "Delete my account"**.
+2. Read what will be deleted, then confirm **twice**: type "SUPPRIMER" (French for "DELETE"), then enter your Luzelle **secret code**.
 3. Prove it is you: your account **password**, or signing in with **Google** again, depending on how you sign in.
 4. The app then deletes your data from the server, then your sign-in account, then erases this phone entirely. If the network drops, start again: steps already done are not repeated.
 
 **By e-mail (if you no longer have access to the app)**
 
-1. Write to **borisessome16@gmail.com** **from the e-mail address of your Luciole account**.
-2. Subject: "Luciole account deletion".
+1. Write to **borisessome16@gmail.com** **from the e-mail address of your Luzelle account**.
+2. Subject: "Luzelle account deletion".
 3. State your @handle.
 
 We may ask you to confirm, so that nobody else can delete your account. Deletion is carried out **within 30 days** and you receive a confirmation by e-mail.

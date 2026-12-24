@@ -1,7 +1,7 @@
 # Mentions légales
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.2 du 23 décembre 2026 (deux options d'identification de l'Éditeur). Nom du Service : Luciole (anciennement Tessera).
+> Version 0.3 du 24 décembre 2026 (deux options d'identification de l'Éditeur). Nom du Service : Luzelle (anciennement Luciole et Tessera).
 
 ## Éditeur
 

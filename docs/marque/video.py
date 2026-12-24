@@ -18,7 +18,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         pg = await b.new_page(); await pg.goto((HERE / "page.html").as_uri())
-        await pg.evaluate("document.fonts.load('400 64px \"Luciole Garamond\"')"); await pg.wait_for_timeout(300)
+        await pg.evaluate("document.fonts.load('400 64px \"Luzelle Garamond\"')"); await pg.wait_for_timeout(300)
         keys = KEYS
         for a in sys.argv:
             if a.startswith("--t="): keys = [(int(v), "t") for v in a[4:].split(",")]

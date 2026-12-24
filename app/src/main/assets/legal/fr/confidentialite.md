@@ -1,7 +1,7 @@
-# Politique de confidentialité de Luciole
+# Politique de confidentialité de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.4 du 23 décembre 2026 (nom Luciole, anciennement Tessera ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
+> Version 0.5 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
 
 ## 1. En une minute
 
@@ -13,7 +13,7 @@
 
 ## 2. Responsable du traitement
 
-Boris Arnaud TABWE ESSOME, particulier, éditeur de l'application Luciole.
+Boris Arnaud TABWE ESSOME, particulier, éditeur de l'application Luzelle.
 Contact pour toute question relative à vos données : **borisessome16@gmail.com**.
 
 ## 3. Les données que nous traitons

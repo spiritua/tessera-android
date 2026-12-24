@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Emojis maison Luciole : les 1 004 dessins de pe/emoji (TE2 : 12 spéciaux + 74 visages × 12 couleurs ;
+ * Emojis maison Luzelle : les 1 004 dessins de pe/emoji (TE2 : 12 spéciaux + 74 visages × 12 couleurs ;
  * TE3 : 11 gestes × 6 teintes + 38 objets), convertis par tools/emoji/convert.py depuis la démo
  * (assets/emoji/luciole_emoji.json) et rendus sur Canvas par [EmojiRenderer] avec les mêmes animations.
  * Les emojis et les réactions ne sont JAMAIS chiffrés ni brouillés.

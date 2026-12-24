@@ -53,7 +53,7 @@ import kotlin.random.Random
 /**
  * Captures « Nuit de Paris » B1 : liste des conversations (planche 06), conversation avec l'envoi en cours
  * (planche 07, vol de la luciole figé à 640 ms) et retrait d'un message (planche 08). Données des maquettes,
- * ciel figé à 23 h le 23 décembre. Images dans app/build/nuit-captures (artefact « Luciole-captures »).
+ * ciel figé à 23 h le 23 décembre. Images dans app/build/nuit-captures (artefact « Luzelle-captures »).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

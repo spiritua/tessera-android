@@ -1,4 +1,4 @@
-"""Géométrie du logo Luciole : un seul trait continu (traîne de la luciole).
+"""Géométrie du logo Luzelle : un seul trait continu (traîne de la luciole).
 Repère 100 x 100. Toutes les commandes sont absolues (M, L, C) pour PathMeasure / VectorDrawable."""
 import math
 

@@ -7,14 +7,14 @@ font = base64.b64encode((HERE / "fonts/CormorantGaramond-Regular.ttf").read_byte
 icon = (HERE / "out/icone-108.svg").read_text()
 head = s[:s.index("<main>")]
 head = re.sub(r'<link rel="preconnect"[^>]*>(<link[^>]*>)?', '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">', head)
-head = head.replace("</style></head>", f'@font-face{{font-family:"Luciole Garamond";src:url(data:font/ttf;base64,{font}) format("truetype");font-weight:400}}\n</style></head>', 1)
+head = head.replace("</style></head>", f'@font-face{{font-family:"Luzelle Garamond";src:url(data:font/ttf;base64,{font}) format("truetype");font-weight:400}}\n</style></head>', 1)
 head = head.replace('--jade:#2ED3A0', '--jade:#D0EC68').replace('--bg:#0A0C0B', '--bg:#05070B')
-head = head.replace('h1{font:400 44px/1.05 "Instrument Serif",serif', 'h1{font:400 48px/1.05 "Luciole Garamond",serif;color:#F6EEC8;letter-spacing:.05em')
+head = head.replace('h1{font:400 44px/1.05 "Instrument Serif",serif', 'h1{font:400 48px/1.05 "Luzelle Garamond",serif;color:#F6EEC8;letter-spacing:.05em')
 head = head.replace('button.on{background:var(--jade);color:#04140d', 'button.on{background:var(--jade);color:#121506')
 main = '''<main>
-<div class="phone"><canvas id="c" aria-label="Animation d'ouverture de Luciole"></canvas></div>
+<div class="phone"><canvas id="c" aria-label="Animation d'ouverture de Luzelle"></canvas></div>
 <section>
-<h1>Luciole</h1>
+<h1>Luzelle</h1>
 <p>L'animation d'ouverture, au même tracé et au même minutage que dans l'appli : la trace d'une luciole en pose longue. Touche l'écran du téléphone ou « Rejouer ». Ralentis pour juger chaque détail, ou fais glisser la barre.</p>
 <div class="row"><button id="play" class="on">Rejouer</button><button data-s="1" class="on">Vitesse ×1</button><button data-s="0.5">×0,5</button><button data-s="0.2">×0,2</button><button id="loop">Boucle : non</button></div>
 <input id="scrub" type="range" min="0" max="2540" value="0" aria-label="Position dans l'animation"><div id="t">0 ms / 2540 ms</div>
@@ -49,7 +49,7 @@ function logo(id,light){const k=document.getElementById(id),d=devicePixelRatio||
 const ic=document.getElementById('l3');ic.innerHTML=`<div style="width:100%;aspect-ratio:1;border-radius:22px;background:#0b0f18;display:grid;place-items:center"><div style="width:48px;height:48px;border-radius:50%;overflow:hidden"><div style="width:72px;height:72px;margin:-12px">__ICON__</div></div></div>`;
 ic.querySelector('svg').setAttribute('width','72');ic.querySelector('svg').setAttribute('height','72');
 const ro=new ResizeObserver(()=>{size();draw(Math.min(t,END));logo('l1',false);logo('l2',true)});ro.observe(c);
-document.fonts.load('400 46px "Luciole Garamond"').finally(()=>{size();play()});
+document.fonts.load('400 46px "Luzelle Garamond"').finally(()=>{size();play()});
 }
 </script></body></html>'''.replace("__ICON__", icon.replace("`", ""))
 dest.write_text(head + main + f"<script>{geom}</script>\n<script>{eng}</script>\n" + player)

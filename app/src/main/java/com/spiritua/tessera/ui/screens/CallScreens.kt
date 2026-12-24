@@ -252,7 +252,7 @@ fun CallOverlay(container: AppContainer, onCallBack: (uid: String, video: Boolea
                 localVideo = local,
                 localDescription = Tr.s(R.string.video_touche_pour_changer_camera),
                 onLocalClick = { engine.switchCamera() },
-                watermark = (if (me.isNotBlank()) "@$me" else "Luciole") + " · " + stamp,
+                watermark = (if (me.isNotBlank()) "@$me" else "Luzelle") + " · " + stamp,
             )
         }
     }

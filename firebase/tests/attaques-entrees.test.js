@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — attaques par les ENTRÉES (agent « formulaires ») : pseudos invalides ou réservés,
+ * Luzelle — attaques par les ENTRÉES (agent « formulaires ») : pseudos invalides ou réservés,
  * homoglyphes et caractères invisibles, chaînes géantes, types inattendus, clés en trop.
  *   « LExx » : usage légitime, DOIT passer.   « AExx » : attaque, DOIT échouer.
  * La charte du pseudo est identique à app/.../security/InputRules.kt (vérifié en fin de fichier).
@@ -102,7 +102,7 @@ describe('Entrées : pseudos refusés à la réservation', () => {
   });
   it('AE03 mots réservés et leurs variantes (4/a, 3/e, 1/i/l, 0/o, 5/s, 7/t, « _ » intercalés)', async () => {
     for (const p of [
-      'admin', '4dm1n', 'le_admin', 'administrateur', 'admin2', 'luciole', 'luc1ole', 'l_u_c_i_o_l_e', 'lucioleofficiel',
+      'admin', '4dm1n', 'le_admin', 'administrateur', 'admin2', 'luciole', 'luc1ole', 'l_u_c_i_o_l_e', 'lucioleofficiel', 'luzelle', 'lu2elle', 'luzelle_officiel',
       't3ssera', 'tessera_fr', 'moderateur', 'm0derat1on', 'support', 'supp0rt_24', 'officiel', '0ff1c1al', 'helpdesk',
       's3curite', 'security_team', 'staff', 'staff_fr', 'le_staff',
     ]) await ko(inscrire(neuf(), p), `AE03 « ${p} »`);

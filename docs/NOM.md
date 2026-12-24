@@ -1,9 +1,23 @@
-# Nom définitif de l'application : Luciole
+# Nom de l'application : Luzelle
+
+> **Choix final (24 décembre 2026) : Luzelle**, le même nom en français et en anglais (anciennement Luciole, et avant Tessera). Identité visuelle : `docs/MARQUE.md`.
+> Domaine **luzelle.fr** enregistré le 24 décembre 2026 (OVH, échéance le 24 décembre 2027).
+
+- **Sens** : nom inventé, *luz* (« lumière » en espagnol et en portugais) + *-elle* : « petite lumière ». La luciole reste le symbole.
+- **Pourquoi ne plus s'appeler Luciole** : des marques « Luciole » existent déjà en classes 9, 38, 41 et 42.
+- **Vérifications du 24 décembre 2026 (recherche simple, pas une recherche de similitudes)** : aucune marque « Luzelle » dans la base INPI ; aucune appli « Luzelle » dans les résultats du Play Store ; luzelle.app libre ; luzelle.com pris depuis 2011.
+- **Noms proches relevés** : **Lusell** (marque de l'UE n° 018354762, classe 9, « supports adaptés pour tablettes électroniques », enregistrée jusqu'au 15/12/2030) ; « luzellance avocats » (classe 45) ; LUZABELLE (appli de mode).
+- **À faire avant tout dépôt et avant la publication** : recherche de similitudes (INPI, EUIPO) en classes 9, 38 et 42, et avis d'un conseil en propriété industrielle.
+- **Ce qui garde un ancien nom, volontairement** : package `com.spiritua.tessera`, projet Firebase, dépôt `tessera-android`, préfixes cryptographiques, noms de classes `Luciole…`, préfixe des QR de sauvegarde `LUCIOLE-CLE` et nom de fichier `cle-moderation-luciole-…`. Les changer casserait les mises à jour ou les sauvegardes déjà faites.
+
+---
+
+# Historique : choix précédent (23 décembre 2026)
 
 > **Choix final (23 décembre 2026) : Luciole**, le même nom en français et en anglais, sans sous-titre (anciennement Tessera). Identité visuelle : `docs/MARQUE.md`.
 > La recherche ci-dessous (22 décembre 2026) a précédé ce choix ; elle est gardée pour mémoire.
 
-## Choix final : Luciole
+## Choix du 23 décembre : Luciole
 
 - **Pourquoi Luciole** : une luciole émet un code lumineux que seul son partenaire sait lire ; Luciole fait la même chose avec les messages (voir `docs/MARQUE.md`). Le mot se dit et s'écrit de la même façon pour un public francophone et anglophone, et il ne garde rien du vocabulaire « crypto » de Tessera.
 - **Pourquoi pas JustUs** : ce nom, un temps envisagé, a été écarté car il est **déjà pris par une messagerie**.

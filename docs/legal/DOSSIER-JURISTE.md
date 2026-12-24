@@ -1,8 +1,8 @@
-# Dossier pour le juriste — Luciole
+# Dossier pour le juriste — Luzelle
 
 > Préparé le 23 décembre 2026 à partir du code du dépôt (`app/`, `firebase/firestore.rules`, `functions/`, `tools/`), de `docs/SECURITE.md`, `docs/MODERATION.md` et du rapport d'audit `docs/audit/RAPPORT-AUDIT-2026-12-22.md`.
 > But : permettre une relecture **rapide et donc moins chère**. Le juriste trouve ici le service, les données réellement traitées, les sous-traitants, les durées, les choix déjà faits et **la liste des questions à trancher** (§ 9).
-> Nom du service : **Luciole** (anciennement Tessera ; choix expliqué dans `docs/NOM.md`). Ce document n'est pas un avis juridique.
+> Nom du service : **Luzelle** (anciennement Luciole et Tessera ; choix expliqué dans `docs/NOM.md`). Ce document n'est pas un avis juridique.
 
 ## 1. Le service en bref
 
@@ -27,7 +27,7 @@ Vérifié dans le code et les règles de sécurité au 23/12/2026. Collections F
 | Cercles | membres (uid), seuil, coffre chiffré, parts chiffrées | `circles`, `vaults`, `parts`, `vtomb` | durée du Cercle ; messages 24 h |
 | Anti-abus | compteurs par compte (actions sur 10 min / 24 h, volume envoyé, dernier objet créé) ; plafond de 10 signalements / 24 h | `rate`, `rcap` | supprimés avec le compte s'ils sont « neutres », sinon purge par l'éditeur sous 30 jours |
 | **Signalements** | auteur, personne signalée, motif, heure ; **preuves facultatives** : 1 à 10 messages **choisis par le signaleur**, déchiffrés sur son téléphone puis **rescellés pour la clé de modération** (lisible seulement par l'éditeur, hors ligne) : textes, photos, vocaux, fichiers (≤ 768 Kio en tout), pseudos, clé d'identité de la personne signalée, commentaire, **engagements d'expéditeur** | `reports` (aucun client ne peut le lire) | **12 mois** puis purge (script `purger_signalements.py`) |
-| Technique | IP et volume à chaque requête (Google) ; jeton App Check / Play Integrity (≤ 7 j) ; identifiant d'installation FCM (généré par la bibliothèque, non utilisé par Luciole) | Google | selon Google (journaux : quelques semaines) |
+| Technique | IP et volume à chaque requête (Google) ; jeton App Check / Play Integrity (≤ 7 j) ; identifiant d'installation FCM (généré par la bibliothèque, non utilisé par Luzelle) | Google | selon Google (journaux : quelques semaines) |
 | Appels | adresses IP échangées entre pairs (pair-à-pair) ; requêtes STUN vers Google et **Cloudflare** (`stun.cloudflare.com`) ; relais **TURN** facultatif (non configuré à ce jour) qui ne verrait que des flux chiffrés | serveurs STUN/TURN | aucune conservation par l'éditeur |
 | Uniquement sur le téléphone | clés privées, messages déchiffrés, contacts, code (jamais stocké), biométrie (gérée par Android) | téléphone | ≤ 24 h pour les messages |
 
@@ -51,7 +51,7 @@ Messages, demandes, pièces jointes : 24 h. Autorisations de partage : 10 min. C
 
 - Âge minimum **15 ans**, par simple déclaration (case à cocher) ; base : art. 45 de la loi Informatique et Libertés (consentement seul à partir de 15 ans) et exécution du contrat.
 - Contexte législatif : la loi n° 2023-566 (« majorité numérique ») n'est jamais entrée en application ; l'interdiction votée en 2026 a été censurée (décision n° 2026-911 DC du 14 août 2026). Un **nouveau projet de loi, déposé le 17 décembre 2026**, interdit aux moins de 15 ans les réseaux sociaux « présentant un risque » en raison de leurs fonctionnalités, avec un accès possible des 13-15 ans sur autorisation parentale expresse, une vérification d'âge renvoyant au cadre européen, une application au 1er avril 2027 pour les nouveaux comptes et au 1er août 2027 pour tous, jusqu'à l'« EU Kids Act » (au plus tard fin 2028) ([vie-publique.fr](https://www.vie-publique.fr/loi/305805-projet-de-loi-encadrant-lacces-des-mineurs-aux-reseaux-sociaux)). La page officielle ne dit pas si les **messageries privées** sont visées ; débat à l'Assemblée annoncé pour janvier 2027 ([Banque des territoires](https://www.banquedesterritoires.fr/reseaux-sociaux-une-nouvelle-interdiction-pour-les-moins-de-15-ans-debattue-en-janvier-2027)).
-- Luciole n'a ni fil public ni découverte de profils ; mais un utilisateur peut recevoir une **demande de contact** de quelqu'un qui connaît son @pseudo.
+- Luzelle n'a ni fil public ni découverte de profils ; mais un utilisateur peut recevoir une **demande de contact** de quelqu'un qui connaît son @pseudo.
 
 ## 6. Modération et signalements
 
@@ -97,7 +97,7 @@ Restent ouverts :
 10. **Responsabilité de l'éditeur particulier** : limites raisonnables dans les CGU ; intérêt de créer une structure (micro-entreprise, association) avant la publication ? Assurance responsabilité civile ?
 11. **Licence AGPL-3.0** : compatibilité avec les CGU et Google Play ; protection du nom et du logo (marque à déposer ?).
 12. **Clauses DSA** : exposé des motifs des suspensions, voie de recours interne, délais de traitement des notifications.
-13. **Marque « Luciole »** : vérifier la disponibilité du nom à l'**INPI** (data.inpi.fr) et à l'**EUIPO** (TMview) en **classes 9** (logiciels), **38** (télécommunications) et **42** (services informatiques), avant tout dépôt et avant la publication sur Google Play. Aucune recherche d'antériorité n'a encore été faite pour ce nom (`docs/NOM.md`). Faut-il aussi viser la classe 45 (services de sécurité) ?
+13. **Marque « Luzelle »** : vérifier la disponibilité du nom à l'**INPI** (data.inpi.fr) et à l'**EUIPO** (TMview) en **classes 9** (logiciels), **38** (télécommunications) et **42** (services informatiques), avant tout dépôt et avant la publication sur Google Play. Une recherche simple (24 décembre 2026) n'a trouvé aucune marque identique ; la recherche de similitudes reste à faire. Point à examiner en premier : la marque de l'UE **Lusell** (n° 018354762, classe 9, supports pour tablettes), proche à l'oreille (`docs/NOM.md`). Faut-il aussi viser la classe 45 (services de sécurité) ?
 
 ## 10. Pièces fournies (toutes dans le dépôt)
 
@@ -120,7 +120,7 @@ Conseil pratique : envoyer au juriste **ce dossier en premier** (et seulement en
 ### Estimation
 
 - Tarifs constatés en 2026 pour un avocat du numérique : **200 à 500 € HT de l'heure** en consultation ; **1 500 à 8 000 € HT** au forfait pour une mission « rédaction de CGU/CGV, audit RGPD » ([Swim Legal, guide 2026](https://www.swim.legal/blog/avocat-digital-guide-choix-cout-2026)).
-- Pour Luciole, les documents existent déjà et ce dossier prépare les questions : une **relecture ciblée** (4 documents + réponses aux 13 questions) devrait demander **3 à 8 heures**, soit **environ 600 à 4 000 € HT** selon le taux horaire. Estimation indicative, à confirmer par devis ; demander un **forfait** plutôt que du temps passé.
+- Pour Luzelle, les documents existent déjà et ce dossier prépare les questions : une **relecture ciblée** (4 documents + réponses aux 13 questions) devrait demander **3 à 8 heures**, soit **environ 600 à 4 000 € HT** selon le taux horaire. Estimation indicative, à confirmer par devis ; demander un **forfait** plutôt que du temps passé.
 - Ce qui fait monter la facture : une AIPD complète, la création d'une structure, une question pénale (preuves illicites), des allers-retours nombreux.
 
 ### Pistes gratuites ou moins chères
@@ -128,7 +128,7 @@ Conseil pratique : envoyer au juriste **ce dossier en premier** (et seulement en
 1. **Consultations gratuites d'avocats du barreau de Paris** dans **toutes les mairies d'arrondissement**, toute l'année, sur rendez-vous ([barreau de Paris](https://www.avocatparis.org/une-question-juridique-7-jours-pour-consulter-gratuitement-un-avocat-paris)) ; un dispositif dédié aux TPE et à la création d'entreprise propose des consultations de **20 minutes** en mairie, réservées en ligne ([paris.fr](https://www.paris.fr/pages/petits-commerces-et-entreprises-les-avocats-vous-conseillent-gratuitement-15936)). Liste des points d'aide juridique : [paris.fr/aidejuridique](https://www.paris.fr/aidejuridique) et [service-public.gouv.fr](https://www.service-public.gouv.fr/particuliers/vosdroits/F1847). Idéal pour **2 ou 3 questions précises** (par ex. § 9.1, 9.5, 9.6) : venir avec ce dossier imprimé.
 2. **Semaine « L'Avocat dans la Cité »** du barreau de Paris (édition 2026 : 12-18 octobre) : consultations gratuites pour particuliers et entrepreneurs, y compris sur l'entreprise ([barreau de Paris](https://www.avocatparis.org/une-question-juridique-7-jours-pour-consulter-gratuitement-un-avocat-paris)). Prochaine édition à guetter.
 3. **Cliniques juridiques universitaires** : celle de la faculté de droit d'Université Paris Cité propose des consultations gratuites aux particuliers, entreprises et associations ([droit.u-paris.fr](https://droit.u-paris.fr/en/legal-clinic/)). Travail d'étudiants encadrés : bon pour défricher, pas pour valider.
-4. **Programmes d'incubation** : par exemple, le programme startups de Numeum offre aux jeunes entreprises membres (moins de 3 ans) des consultations gratuites avec des avocats en droit du numérique et RGPD ([Numeum](https://numeum.fr/en/offers/startups-from-less-than-3-years-2h-of-legal-advice-offers/)). Suppose une structure ; à envisager si Luciole devient une entreprise ou rejoint un incubateur.
+4. **Programmes d'incubation** : par exemple, le programme startups de Numeum offre aux jeunes entreprises membres (moins de 3 ans) des consultations gratuites avec des avocats en droit du numérique et RGPD ([Numeum](https://numeum.fr/en/offers/startups-from-less-than-3-years-2h-of-legal-advice-offers/)). Suppose une structure ; à envisager si Luzelle devient une entreprise ou rejoint un incubateur.
 5. **CNIL (gratuit)** : [Guide RGPD du développeur](https://www.cnil.fr/fr/technologies/guide-rgpd-du-developpeur), [questions-réponses TPE/PME](https://cnil.fr/fr/appliquer-le-rgpd-dans-une-tpe-ou-pme-les-questionsreponses-de-la-cnil) et [guide du CEPD pour les petites structures](https://cnil.fr/fr/tpe-pme-le-cepd-publie-un-guide-rgpd) ; service « Besoin d'aide » de la CNIL pour une question précise. La CNIL ne relit pas des documents mais oriente.
 6. **Plateformes juridiques en ligne** (forfaits CGU, mises en relation à prix fixe) : moins chères qu'un cabinet, mais vérifier qu'un avocat spécialisé numérique relit vraiment, et que le cas « messagerie chiffrée + mineurs + modération » est compris.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Convertisseur des emojis Luciole : démo HTML (TE2/TE3, pe/emoji) -> données compactes pour l'appli.
+Convertisseur des emojis Luzelle : démo HTML (TE2/TE3, pe/emoji) -> données compactes pour l'appli.
 
   python3 tools/emoji/convert.py [chemin/de/la/demo/index.html]
 

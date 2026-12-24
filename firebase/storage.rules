@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================================
-//  Luciole — règles Cloud Storage (OPTION : forfait Blaze uniquement)
+//  Luzelle — règles Cloud Storage (OPTION : forfait Blaze uniquement)
 //  Depuis le 3 février 2026, un projet Spark n'a plus accès à Cloud Storage.
 //  En Spark, les pièces jointes passent par Firestore (blobs/{bid}/c/{i}).
 //  Ces règles sont prêtes si le projet passe un jour en Blaze.

@@ -74,9 +74,9 @@ private val WORD_IVORY = intArrayOf(246, 238, 200)
 private val WORD_DIM = intArrayOf(150, 160, 92)
 
 /**
- * Ouverture Luciole (2,54 s), « photo en pose longue d'une luciole la nuit » : le logo du splash s'efface, une
+ * Ouverture Luzelle (2,54 s), « photo en pose longue d'une luciole la nuit » : le logo du splash s'efface, une
  * luciole entre par le bas (un éclat qui s'éteint), sa trace lumineuse dessine la bulle puis le combiné avec un vol
- * naturel (vitesse variable, micro-oscillations), elle se pose, la lanterne envoie deux éclats et « Luciole »
+ * naturel (vitesse variable, micro-oscillations), elle se pose, la lanterne envoie deux éclats et « Luzelle »
  * s'allume à leur rythme. Fond de nuit avec quelques lucioles lointaines floues.
  * - Un toucher la passe à tout moment.
  * - « Supprimer les animations » (échelle d'animation à 0) : image finale immédiate.
@@ -110,7 +110,7 @@ fun LucioleOpening(onDone: () -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
             .pointerInput(Unit) { detectTapGestures { end() } }
-            .semantics { contentDescription = "Luciole" },
+            .semantics { contentDescription = "Luzelle" },
     ) {
         val half = maxHeight / 2
         Canvas(Modifier.fillMaxSize()) {
@@ -120,7 +120,7 @@ fun LucioleOpening(onDone: () -> Unit) {
                 c.inViewport108(side, size.width / 2 - side / 2, size.height / 2 - side / 2) { drawOpeningFrame(it, r, head, t, fromSplash) }
             }
         }
-        // « Luciole » : s'allume avec les deux éclats, ivoire chaud teinté de la lueur, halo discret, lettres qui se resserrent.
+        // « Luzelle » : s'allume avec les deux éclats, ivoire chaud teinté de la lueur, halo discret, lettres qui se resserrent.
         val w = wordLight(t)
         if (w.a > 0f) {
             val sp = lerp(0.16f, 0.07f, w.e)
@@ -131,7 +131,7 @@ fun LucioleOpening(onDone: () -> Unit) {
                 (WORD_DIM[2] + (WORD_IVORY[2] - WORD_DIM[2]) * k) / 255f,
             )
             Text(
-                "Luciole",
+                "Luzelle",
                 style = TextStyle(
                     fontFamily = Garamond, fontWeight = FontWeight.Normal, fontSize = 46.sp, letterSpacing = sp.em, color = col,
                     shadow = Shadow(

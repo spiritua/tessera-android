@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Mot de passe oublié : e-mail de réinitialisation (Firebase Auth). Le message est le même que le
- * compte existe ou non : personne ne peut savoir qui a un compte Luciole.
+ * compte existe ou non : personne ne peut savoir qui a un compte Luzelle.
  */
 @Composable
 fun ForgotPasswordScreen(container: AppContainer, onBack: () -> Unit) {

@@ -181,7 +181,7 @@ fun LogoRecadre(box: Dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * En-tête de la connexion : logo, « Luciole » (Garamond, halo), devise italique. Avec [clock] actif, le logo et le
+ * En-tête de la connexion : logo, « Luzelle » (Garamond, halo), devise italique. Avec [clock] actif, le logo et le
  * mot partent de leur place à la fin de l'ouverture (centre de l'écran, 288 dp, mot à 46 sp) et rejoignent la leur.
  */
 @Composable
@@ -215,7 +215,7 @@ fun LucioleHero(clock: IntroClock, modifier: Modifier = Modifier) {
                 },
         )
         Text(
-            "Luciole",
+            "Luzelle",
             style = TType.T42.copy(fontWeight = FontWeight.Normal, letterSpacing = 0.07.em, shadow = HaloTexte),
             modifier = Modifier
                 .padding(top = Fib.S8)

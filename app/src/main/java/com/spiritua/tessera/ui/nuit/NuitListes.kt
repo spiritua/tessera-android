@@ -290,7 +290,7 @@ fun BouclierLueurs(modifier: Modifier = Modifier, ok: Boolean = true) {
     }
 }
 
-/** Pied de page italique (« Luciole 1.0 · fait à Paris, la nuit »). */
+/** Pied de page italique (« Luzelle 1.0 · fait à Paris, la nuit »). */
 @Composable
 fun PiedNuit(text: String, modifier: Modifier = Modifier) {
     Text(

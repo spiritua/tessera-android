@@ -1,7 +1,7 @@
-# Luciole Privacy Policy
+# Luzelle Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.4, 23 December 2026 (name Luciole, formerly Tessera; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
+> Version 0.5, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
@@ -13,7 +13,7 @@
 
 ## 2. Controller
 
-Boris Arnaud TABWE ESSOME, private individual, publisher of the Luciole app.
+Boris Arnaud TABWE ESSOME, private individual, publisher of the Luzelle app.
 Contact for any question about your data: **borisessome16@gmail.com**.
 
 ## 3. Data we process

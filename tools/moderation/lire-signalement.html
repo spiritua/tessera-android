@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Luciole — Lire un signalement (hors ligne)</title>
+<title>Luzelle — Lire un signalement (hors ligne)</title>
 <style>
   :root { --bg:#0A0C0B; --card:#141716; --line:rgba(255,255,255,.08); --jade:#2ED3A0; --jade2:#5FE3B8; --or:#D8BE7A; --acier:#4C8BD6; --rouge:#FF6B6E; --txt:#F3F5F4; --txt2:#A4ABA7; --txt3:#88918C; }
   * { box-sizing: border-box; }
@@ -42,7 +42,7 @@
 <body>
 <main>
   <h1>Lire un signalement</h1>
-  <p class="sous">Outil hors ligne de Luciole. Ouvre les preuves d'un signalement avec la clé privée de modération et vérifie qu'elles viennent bien de la personne signalée. Rien n'est envoyé nulle part.</p>
+  <p class="sous">Outil hors ligne de Luzelle. Ouvre les preuves d'un signalement avec la clé privée de modération et vérifie qu'elles viennent bien de la personne signalée. Rien n'est envoyé nulle part.</p>
 
   <div id="reseau" class="carte alerte"><b class="danger">Internet est encore connecté.</b> Coupez-le (mode Avion) avant d'ouvrir la clé privée (clé USB, fichier ou texte copié du QR code).</div>
   <div id="pasCrypto" class="carte alerte cache"><b class="danger">Ce navigateur ne permet pas la cryptographie nécessaire.</b> Utilisez Microsoft Edge, Google Chrome ou Firefox à jour.</div>
@@ -87,7 +87,7 @@
 <script id="tessera-crypto">
 // <<< crypto.js (copie générée par construire.py : ne pas modifier ici)
 /*
- * Luciole — cryptographie des outils de modération hors ligne (generer-cle.html, lire-signalement.html).
+ * Luzelle — cryptographie des outils de modération hors ligne (generer-cle.html, lire-signalement.html).
  * SOURCE UNIQUE : ce fichier est recopié tel quel dans les deux pages par tools/moderation/web/construire.py
  * (les pages doivent fonctionner seules, en double-cliquant, sans aucun fichier à côté ni réseau).
  *
@@ -309,7 +309,7 @@ const TM = (() => {
     key.fill(0);
     return JSON.stringify({
       format: KEYFILE_FORMAT, v: 1,
-      avertissement: "CLÉ PRIVÉE de modération Luciole (chiffrée par phrase de passe). Ne jamais la partager, l'envoyer ni la mettre dans un cloud.",
+      avertissement: "CLÉ PRIVÉE de modération Luzelle (chiffrée par phrase de passe). Ne jamais la partager, l'envoyer ni la mettre dans un cloud.",
       pub: b64(pub), k: hex(await keyId(pub)),
       kdf: "PBKDF2-HMAC-SHA256", iterations, salt: b64(salt), chiffrement: "AES-256-GCM", nonce: b64(nonce), ct: b64(ct),
       creee: new Date().toISOString(),
@@ -379,7 +379,7 @@ const TM = (() => {
     if (t.startsWith("{")) {
       let j;
       try { j = JSON.parse(t); } catch (e) { throw new Error("fichier de clé illisible"); }
-      if (j.format !== KEYFILE_FORMAT || j.v !== 1) throw new Error("ce fichier n'est pas une clé de modération Luciole");
+      if (j.format !== KEYFILE_FORMAT || j.v !== 1) throw new Error("ce fichier n'est pas une clé de modération Luzelle");
       if (j.kdf !== "PBKDF2-HMAC-SHA256" || !(j.iterations >= 100000)) throw new Error("paramètres de clé non pris en charge");
       const key = await pbkdf2(normPass(passphrase), unb64(j.salt), j.iterations);
       try { priv = await gcm(key, unb64(j.nonce), unb64(j.ct), te.encode(KEYFILE_AAD + j.pub), true); }
@@ -389,7 +389,7 @@ const TM = (() => {
     } else if (t.startsWith("-----BEGIN")) {
       priv = await readPem(t, passphrase);
     } else {
-      throw new Error("ce fichier n'est pas une clé de modération Luciole");
+      throw new Error("ce fichier n'est pas une clé de modération Luzelle");
     }
     const pub = publicFromPrivate(priv);
     return { priv, pub, k: hex(await keyId(pub)) };
@@ -398,7 +398,7 @@ const TM = (() => {
   // ---------- preuves TSV1 ----------
   async function openEvidence(priv, sealed) {
     const pub = publicFromPrivate(priv);
-    if (sealed.length <= OVERHEAD || !equal(sealed.subarray(0, 4), MAGIC)) throw new Error("ce fichier n'est pas un signalement Luciole (format TSV1 attendu)");
+    if (sealed.length <= OVERHEAD || !equal(sealed.subarray(0, 4), MAGIC)) throw new Error("ce fichier n'est pas un signalement Luzelle (format TSV1 attendu)");
     const kid = sealed.slice(4, 12);
     if (!equal(kid, await keyId(pub))) throw new Error("signalement scellé pour une AUTRE clé de modération (repère " + hex(kid) + ", votre clé : " + hex(await keyId(pub)) + ")");
     const eph = sealed.slice(12, 44), nonce = sealed.slice(44, 56);
@@ -449,7 +449,7 @@ if (typeof module !== "undefined") module.exports = TM;
 <script id="luciole-qr">
 // <<< qr.js (copie générée par construire.py : ne pas modifier ici)
 /*
- * Luciole — sauvegarde de la clé de modération par QR code (generer-cle.html, lire-signalement.html).
+ * Luzelle — sauvegarde de la clé de modération par QR code (generer-cle.html, lire-signalement.html).
  * SOURCE UNIQUE : recopié tel quel dans les deux pages par tools/moderation/web/construire.py.
  *
  *  - QR.encoder(texte, niveau, versionMax) : générateur QR (ISO/IEC 18004), mode octets (UTF-8),
@@ -648,7 +648,7 @@ const QR = (() => {
       return JSON.stringify(j).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
     }
     if (t.startsWith("-----BEGIN")) return t.replace(/\r/g, "");
-    throw new Error("ce fichier n'est pas une clé de modération Luciole");
+    throw new Error("ce fichier n'est pas une clé de modération Luzelle");
   }
   /** Coupe en n morceaux de longueur voisine, jamais à côté d'un espace (recoller() enlève les blancs). */
   function couper(t, n) {

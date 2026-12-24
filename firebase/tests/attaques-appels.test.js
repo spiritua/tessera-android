@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — attaques contre la signalisation des APPELS (agent « appels »).
+ * Luzelle — attaques contre la signalisation des APPELS (agent « appels »).
  *
  * Choix : aucune collection nouvelle. Offre, réponse et fin d'appel sont des messages scellés Signal
  * ordinaires déposés dans mail/{uid}/items (palier 16 ou 64 Kio, SDP + candidats ICE + empreinte DTLS

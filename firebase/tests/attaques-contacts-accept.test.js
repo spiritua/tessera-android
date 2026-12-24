@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Luciole — demande de contact par @pseudo, de bout en bout, lot par lot EXACTEMENT comme
+ * Luzelle — demande de contact par @pseudo, de bout en bout, lot par lot EXACTEMENT comme
  * FirebaseTransport les envoie (bogue « demande impossible à accepter » du 23/12/2026) :
  *   Alice (demandeuse)                         Bob (destinataire)
  *   1. lookupHandle  : get handles/{bob}

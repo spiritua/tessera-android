@@ -1,4 +1,4 @@
-# Luciole — signalements et modération
+# Luzelle — signalements et modération
 
 > Code : `app/…/moderation/` (EvidenceSealer, ModerationKey, ReportService), écran `ReportScreen`
 > (`ui/screens/DeviceScreens.kt`), règles `reports` et `rcap` (section « appareils » de
@@ -6,7 +6,7 @@
 
 ## 1. Principe
 
-Luciole ne peut lire aucun message. Pour qu'un signalement serve à quelque chose, **c'est la personne qui signale qui choisit** 1 à 10 messages reçus de la personne signalée (depuis un message ouvert : « Signaler ce message », ou depuis la fiche du contact : « Signaler »).
+Luzelle ne peut lire aucun message. Pour qu'un signalement serve à quelque chose, **c'est la personne qui signale qui choisit** 1 à 10 messages reçus de la personne signalée (depuis un message ouvert : « Signaler ce message », ou depuis la fiche du contact : « Signaler »).
 
 1. Les messages choisis sont déchiffrés **sur son téléphone** (pièces jointes téléchargées et déchiffrées si elles tiennent dans 768 Kio au total ; sinon nom, type et taille seulement).
 2. Ils sont **rescellés** pour la **clé publique de modération** embarquée dans l'appli (X25519 → HKDF-SHA256 → AES-256-GCM, format « TSV1 » détaillé dans `EvidenceSealer.kt`), remplis à une taille fixe (16, 64, 256 ou 768 Kio).

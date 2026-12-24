@@ -5,7 +5,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Règles de saisie de Luciole, en un seul endroit (agent « formulaires »).
+ * Règles de saisie de Luzelle, en un seul endroit (agent « formulaires »).
  *
  * Kotlin pur (aucune dépendance Android) : testé sur la JVM (InputRulesTest). Les écrans n'affichent
  * jamais un message technique : ils traduisent le « problème » renvoyé ici (voir ui/components/InputErrors.kt).
@@ -351,7 +351,7 @@ object InputRules {
      * (« badminton » reste permis). Recopié tel quel dans firestore.rules.
      */
     const val RESERVED_RULES_REGEX =
-        "([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]" +
+        "([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[l1i]_*u_*[z2]_*[e3]_*[l1i]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]" +
             "|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]" +
             "|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y" +
             "|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_))"

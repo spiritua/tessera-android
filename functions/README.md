@@ -1,4 +1,4 @@
-# Fonctions serveur de Luciole
+# Fonctions serveur de Luzelle
 
 Le projet Firebase `tessera-7188f` est en Blaze (budget 1 €/mois, coupure automatique **réelle** de la
 facturation : `tools/coupure-facturation`). Tout ce qui suit est réglé pour rester dans la **franchise

@@ -37,7 +37,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Marque Luciole v2 (docs/MARQUE.md) : la trace d'une luciole photographiée en pose longue dessine, d'un seul
+ * Marque Luzelle v2 (docs/MARQUE.md) : la trace d'une luciole photographiée en pose longue dessine, d'un seul
  * trait, une bulle de conversation puis un combiné. Trait fin et calligraphique (pleins et déliés), pulsé par
  * les éclats de la lanterne, halo doux, persistance qui s'efface vers la queue.
  *
@@ -410,14 +410,14 @@ inline fun android.graphics.Canvas.inViewport108(sidePx: Float, left: Float = 0f
 }
 
 /**
- * Logo Luciole statique. Le carré [size] correspond au viewport 108 de l'icône : le dessin occupe environ
+ * Logo Luzelle statique. Le carré [size] correspond au viewport 108 de l'icône : le dessin occupe environ
  * les deux tiers centraux (comme l'icône du splash).
  */
 @Composable
 fun LucioleLogo(size: Dp, modifier: Modifier = Modifier, light: Boolean = false) {
     val px = with(LocalDensity.current) { size.toPx() }
     val r = remember { LucioleRenderer() }
-    Canvas(modifier.size(size).semantics { contentDescription = "Luciole" }) {
+    Canvas(modifier.size(size).semantics { contentDescription = "Luzelle" }) {
         withNativeCanvas { c -> c.inViewport108(px) { r.drawLogo(it, light = light) } }
     }
 }

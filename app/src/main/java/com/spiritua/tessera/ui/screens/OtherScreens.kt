@@ -416,7 +416,7 @@ fun LexiconScreen(container: AppContainer, onBack: () -> Unit) {
     }
 }
 
-// ============================================================ Emojis Luciole
+// ============================================================ Emojis Luzelle
 
 @Composable
 fun EmojiScreen(onBack: () -> Unit) {

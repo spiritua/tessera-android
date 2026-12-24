@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 
 // =====================================================================================================
-// « Apprendre Luciole » : tutoriels animés joués comme des vidéos.
+// « Apprendre Luzelle » : tutoriels animés joués comme des vidéos.
 //
 // Un tutoriel est une LISTE D'ÉTAPES déclaratives : un écran (vrais composants de l'appli, données d'exemple),
 // un geste du doigt fantôme (la luciole), une zone mise en lumière, un texte court et une durée. Le lecteur

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Active l'effacement automatique (TTL) des données Luciole sur le champ exp.
+# Active l'effacement automatique (TTL) des données Luzelle sur le champ exp.
 # Cloud Shell : curl -sL https://raw.githubusercontent.com/spiritua/tessera-android/main/tools/ttl/activer-ttl.sh | bash
 set -uo pipefail
 P=tessera-7188f

@@ -1,5 +1,5 @@
 /*
- * Luciole — sauvegarde de la clé de modération par QR code (generer-cle.html, lire-signalement.html).
+ * Luzelle — sauvegarde de la clé de modération par QR code (generer-cle.html, lire-signalement.html).
  * SOURCE UNIQUE : recopié tel quel dans les deux pages par tools/moderation/web/construire.py.
  *
  *  - QR.encoder(texte, niveau, versionMax) : générateur QR (ISO/IEC 18004), mode octets (UTF-8),
@@ -198,7 +198,7 @@ const QR = (() => {
       return JSON.stringify(j).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
     }
     if (t.startsWith("-----BEGIN")) return t.replace(/\r/g, "");
-    throw new Error("ce fichier n'est pas une clé de modération Luciole");
+    throw new Error("ce fichier n'est pas une clé de modération Luzelle");
   }
   /** Coupe en n morceaux de longueur voisine, jamais à côté d'un espace (recoller() enlève les blancs). */
   function couper(t, n) {

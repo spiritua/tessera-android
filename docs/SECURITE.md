@@ -1,4 +1,4 @@
-# Luciole — protocole de sécurité
+# Luzelle — protocole de sécurité
 
 > Version 2 des règles (après 3 tours d'attaques). Fichiers : `firebase/firestore.rules`, `firebase/storage.rules`, `firebase/firestore.indexes.json`, batterie d'attaques `firebase/tests/attaques.test.js`. Le compte rendu des attaques est dans `docs/ATTAQUES.md`.
 
@@ -73,7 +73,7 @@ Deux couches de chiffrement (`security/EncryptedFileStore.kt`, `security/VaultKe
 | Clé du coffre local DK (AES-256, couche 2) | Jamais en clair sur le disque | Enveloppée (1) par le **code** : KEK = HMAC-SHA256 par une clé Keystore non exportable (« poivre », `setUnlockedDeviceRequired(true)` si un verrouillage d'écran existe) de PBKDF2-HMAC-SHA256(code, sel, 120 000 itérations) ; (2) par une clé **biométrique** Keystore `setUserAuthenticationRequired(true)` à chaque usage (biométrie classe 3), `setInvalidatedByBiometricEnrollment(true)` |
 | Clés libsignal, contacts et messages, Cercles, clé d'accès de boîte, quarantaine | Fichiers `noBackupFilesDir/secure/*.bin` | Couche 2 (DK) **à l'intérieur** de la couche 1 : illisibles sans le code, même avec une copie des fichiers ou une exécution de code sous l'uid de l'appli tant que le code n'a pas été saisi depuis le lancement |
 | Réglages, compte, registre de purge, état des notifications, compteur d'échecs du code | Fichiers chiffrés | Couche 1 seulement (rien de secret ; nécessaires en arrière-plan) |
-| Code Luciole (6 chiffres minimum) | Jamais stocké | Il **ouvre** DK : un code faux échoue au déchiffrement (étiquette GCM). Pas d'empreinte à attaquer hors ligne ; chaque essai passe par le Keystore **de ce téléphone** |
+| Code Luzelle (6 chiffres minimum) | Jamais stocké | Il **ouvre** DK : un code faux échoue au déchiffrement (étiquette GCM). Pas d'empreinte à attaquer hors ligne ; chaque essai passe par le Keystore **de ce téléphone** |
 
 - **Biométrie liée à une clé** (`BiometricGate`, `BiometricPrompt.CryptoObject`) : la réussite n'est acceptée que si la clé matérielle a réellement déchiffré l'enveloppe biométrique de DK (ou, au premier usage, l'a chiffrée). Un « succès » injecté par instrumentation ne déchiffre rien. Ajout d'une empreinte ou d'un visage : la clé est invalidée par Android, l'enveloppe est effacée et la biométrie est réinscrite après le code. Le déverrouillage reste **double** (biométrie ET code) ; la biométrie passée avant le code doit avoir ouvert la même DK.
 - **Attente après des codes faux** (`PinLockout`) : 5 essais libres puis 30 s, doublée à chaque échec, plafond 32 min. Mesurée avec `SystemClock.elapsedRealtime()` (changer l'heure ne sert à rien) ; compteur persistant chiffré ; l'essai et son attente sont enregistrés **avant** la vérification (tuer l'appli ne fait rien gagner) ; un redémarrage (`Settings.Global.BOOT_COUNT` différent) fait recommencer l'attente en entier. **Effacement facultatif** après 15 codes faux d'affilée (réglage « Effacement après 15 codes faux », désactivé par défaut).
@@ -289,7 +289,7 @@ Réglages → « Supprimer mon compte » : explication, « SUPPRIMER » à écri
 
 ### 7.4 Ce que Spark impose
 
-| Besoin | Sans Spark | Choix Luciole |
+| Besoin | Sans Spark | Choix Luzelle |
 |---|---|---|
 | Logique serveur | Cloud Functions | Règles de sécurité + purge par les clients (TTL refusé sur Spark) |
 | Pièces jointes | Cloud Storage (Blaze obligatoire depuis 2024, accès coupé aux projets Spark le 03/02/2026) | Morceaux chiffrés dans Firestore ; `storage.rules` prêtes si passage en Blaze |
@@ -646,4 +646,4 @@ Client : `ContactQrTest` (format v2 sans `ak`, `TESSERA1` reconnu comme périmé
 
 - **Règles à republier** (console Firebase) : section `req` modifiée et nouvelle section « qr usage unique ».
 - **TTL** : nouveau groupe `t` (champ `exp`) dans `tools/ttl/activer-ttl.sh` et `firebase/firestore.indexes.json` ; relancer le script dans Cloud Shell (les groupes déjà actifs sont simplement redemandés). Nettoyage quotidien (`functions/src/nettoyage.js`) : groupe `t` ajouté, fonctions à redéployer (`deployer-cloud-shell.sh`).
-- **Compatibilité** : une appli antérieure ne lit pas les QR v2 (« ce n'est pas un QR Luciole ») ; une appli v2 refuse les QR v1 avec « QR périmé, demandez-en un nouveau ».
+- **Compatibilité** : une appli antérieure ne lit pas les QR v2 (« ce n'est pas un QR Luzelle ») ; une appli v2 refuse les QR v1 avec « QR périmé, demandez-en un nouveau ».

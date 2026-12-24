@@ -43,7 +43,7 @@ const melanger = (a) => a.map((x, i) => [((i * 7919) % 13), x]).sort((p, q) => p
 
 try {
   // 1. Générateur QR seul : textes de longueurs et versions variées, niveaux M et Q.
-  const essais = [["A", "M"], ["Luciole 🌟 é", "Q"], ["x".repeat(QR.capacite(9, "M")), "M"], ["0123456789".repeat(40), "Q"], ["{}".repeat(250), "M"]];
+  const essais = [["A", "M"], ["Luzelle 🌟 é", "Q"], ["x".repeat(QR.capacite(9, "M")), "M"], ["0123456789".repeat(40), "Q"], ["{}".repeat(250), "M"]];
   for (const [t, niv] of essais) assert.deepEqual(decoderMatrices([t], niv, 40), [t], `QR ${niv} de ${t.length} caractères`);
   ok("générateur QR : mode octets UTF-8, niveaux M et Q, versions 1 à " + QR.encoder("{}".repeat(250), "M").version + " décodées par zbar");
 
@@ -101,7 +101,7 @@ try {
     const erreurs = [];
     page.on("pageerror", (e) => erreurs.push(e.message));
     await page.goto(pathToFileURL(join(MOD, "generer-cle.html")).href);
-    assert.match(await page.title(), /^Luciole/);
+    assert.match(await page.title(), /^Luzelle/);
     for (const c of await page.$$(".pre")) await c.check();
     await page.fill("#p1", PHRASE); await page.fill("#p2", PHRASE);
     const [telechargement] = await Promise.all([page.waitForEvent("download"), page.click("#generer")]);
@@ -138,7 +138,7 @@ try {
 
     // lire-signalement.html : clé collée en morceaux.
     await page.goto(pathToFileURL(join(MOD, "lire-signalement.html")).href);
-    assert.match(await page.title(), /^Luciole/);
+    assert.match(await page.title(), /^Luzelle/);
     await page.fill("#texteCle", melanger(QR.sauvegarde(fichierPage, 13)).join("\n"));
     await page.fill("#phrase", PHRASE);
     await page.click("#ouvrirCle");

@@ -9,7 +9,7 @@ import android.graphics.RectF
 import android.util.LruCache
 
 /**
- * Rendu natif (android.graphics) des emojis Luciole, dans le repère 100 × 100 de la démo.
+ * Rendu natif (android.graphics) des emojis Luzelle, dans le repère 100 × 100 de la démo.
  * - [draw] : image à l'instant [timeMs] (ms depuis l'apparition de l'emoji, comme une animation CSS),
  *   ou image fixe (sans animation, comme « prefers-reduced-motion ») si [timeMs] est null ;
  * - [bitmap] : image fixe mise en cache (grille qui défile, « Supprimer les animations », texte).

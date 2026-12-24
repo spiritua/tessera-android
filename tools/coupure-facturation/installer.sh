@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe la coupure automatique de la facturation de Luciole (mode SIMULATION).
+# Installe la coupure automatique de la facturation de Luzelle (mode SIMULATION).
 # À lancer dans Cloud Shell : curl -sL https://raw.githubusercontent.com/spiritua/tessera-android/main/tools/coupure-facturation/installer.sh | bash
 set -euo pipefail
 P=tessera-7188f

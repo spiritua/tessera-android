@@ -1,4 +1,4 @@
-// Luciole v2 — moteur de référence (canvas 2D) : « photo en pose longue d'une luciole la nuit ».
+// Luzelle v2 — moteur de référence (canvas 2D) : « photo en pose longue d'une luciole la nuit ».
 // LucioleMark.kt / LucioleOpening.kt en sont la transcription : mêmes constantes, même échantillonnage,
 // même minutage. Repère : viewport d'icône 108 x 108. Aucune couche floue : le halo est fait de petits
 // tampons (sprite à dégradé radial), le cœur de segments fins d'épaisseur modulée (plume : pleins et déliés).
@@ -332,7 +332,7 @@ L.backdrop = function (ctx, w, h, dp, t, k = 1) {
     ctx.fillStyle = b; ctx.beginPath(); ctx.arc(x, y, R, 0, 2 * Math.PI); ctx.fill();
   }
 };
-// Scène complète (fond, logo animé dans un carré de 288 dp centré, mot « Luciole »).
+// Scène complète (fond, logo animé dans un carré de 288 dp centré, mot « Luzelle »).
 L.scene = function (ctx, g, W, H, dp, t, splash = true) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const st0 = L.state(t, splash);
@@ -342,7 +342,7 @@ L.scene = function (ctx, g, W, H, dp, t, splash = true) {
   L.word(ctx, W / 2, H / 2 + 94 * dp, dp, t);
   return st;
 };
-// « Luciole » en Cormorant Garamond : le mot s'allume avec les deux éclats de la luciole (un premier palier au
+// « Luzelle » en Cormorant Garamond : le mot s'allume avec les deux éclats de la luciole (un premier palier au
 // premier éclat, la pleine lumière au second), ivoire chaud teinté de la lueur, halo discret ; les lettres se resserrent.
 L.WORD = { size: 46, weight: 400, sp0: 0.16, sp1: 0.07, rise: 4, color: [246, 238, 200], dim: [150, 160, 92], glow: [224, 242, 150] };
 L.wordLight = (t) => {
@@ -352,13 +352,13 @@ L.wordLight = (t) => {
 L.word = function (ctx, x, y, dp, t) {
   const W = L.WORD, w = L.wordLight(t); if (w.a <= 0) return;
   const sp = lerp(W.sp0, W.sp1, w.e), fs = W.size * dp;
-  ctx.save(); ctx.font = `${W.weight} ${fs}px "Luciole Garamond"`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.save(); ctx.font = `${W.weight} ${fs}px "Luzelle Garamond"`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.letterSpacing = `${sp * fs}px`;
   const yy = y + (1 - w.e) * W.rise * dp, xx = x + sp * fs / 2;
   // halo : la lueur de la luciole sur les lettres (plus forte pendant les éclats)
   ctx.shadowColor = `rgba(${W.glow},${Math.min(1, 0.32 * w.a + 0.35 * w.flash)})`; ctx.shadowBlur = (10 + 8 * w.flash) * dp;
   const k = Math.min(1, w.a + 0.15 * w.flash), c = W.color.map((v, j) => Math.round(W.dim[j] + (v - W.dim[j]) * k));
-  ctx.globalAlpha = smooth(w.a * 1.8); ctx.fillStyle = `rgb(${c})`; ctx.fillText('Luciole', xx, yy);
+  ctx.globalAlpha = smooth(w.a * 1.8); ctx.fillStyle = `rgb(${c})`; ctx.fillText('Luzelle', xx, yy);
   ctx.restore();
 };
 window.L = L;

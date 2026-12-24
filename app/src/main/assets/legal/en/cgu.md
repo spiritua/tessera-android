@@ -1,11 +1,11 @@
-# Luciole Terms of Use
+# Luzelle Terms of Use
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.2, 23 December 2026 (name Luciole, formerly Tessera; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
+> Version 0.3, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
 
 ## 1. Purpose
 
-These Terms of Use (the "Terms") govern the use of the Luciole mobile application (the "Service"), an end-to-end encrypted messenger published by Boris Arnaud TABWE ESSOME, a private individual residing in France (the "Publisher"). Full contact details are in the Legal Notice.
+These Terms of Use (the "Terms") govern the use of the Luzelle mobile application (the "Service"), an end-to-end encrypted messenger published by Boris Arnaud TABWE ESSOME, a private individual residing in France (the "Publisher"). Full contact details are in the Legal Notice.
 
 By creating an account, you accept these Terms and the Privacy Policy. If you do not accept them, do not use the Service.
 

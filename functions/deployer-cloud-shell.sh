@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================================================
-#  Luciole — déploiement des fonctions serveur depuis Google Cloud Shell (shell.cloud.google.com),
+#  Luzelle — déploiement des fonctions serveur depuis Google Cloud Shell (shell.cloud.google.com),
 #  connecté avec le compte propriétaire du projet. Aucun identifiant n'est stocké dans le dépôt.
 #
 #    git clone https://github.com/spiritua/tessera-android && cd tessera-android

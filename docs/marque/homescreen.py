@@ -47,7 +47,7 @@ img = Image.blend(img, Image.composite(glow, img, Image.new("L", img.size, 255))
 fT = ImageFont.truetype(str(pathlib.Path(__file__).parent / "fonts/CormorantGaramond-Regular.ttf"), 68 * SS)
 fL = lambda s: ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-Medium.otf", s * SS)
 fS = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", 26 * SS)
-d.text((60 * SS, 70 * SS), "Luciole — icône", font=fT, fill=(243, 245, 244))
+d.text((60 * SS, 70 * SS), "Luzelle — icône", font=fT, fill=(243, 245, 244))
 d.text((62 * SS, 150 * SS), "Icône adaptative Android : 3 tailles, 3 masques, et l'icône thématique (Android 13+)", font=fL(24), fill=(164, 171, 167))
 rows = [("Grande · 168 px · cercle", 168, "cercle"), ("Moyenne · 120 px · squircle", 120, "squircle"), ("Petite · 72 px · carré arrondi", 72, "carré arrondi")]
 y = 240
@@ -55,7 +55,7 @@ cols = [(66, 99, 160), (160, 82, 70), (84, 66, 130), (70, 120, 90)]
 for label, px, shape in rows:
     d.text((60 * SS, y * SS), label, font=fS, fill=(216, 190, 122))
     y += 50
-    items = [("Luciole", icon(px, shape)), ("Photos", dummy(px, shape, cols[0], 0)), ("Agenda", dummy(px, shape, cols[1], 1)), ("Luciole", icon(px, shape, mono=True)), ("Cartes", dummy(px, shape, cols[3], 2))]
+    items = [("Luzelle", icon(px, shape)), ("Photos", dummy(px, shape, cols[0], 0)), ("Agenda", dummy(px, shape, cols[1], 1)), ("Luzelle", icon(px, shape, mono=True)), ("Cartes", dummy(px, shape, cols[3], 2))]
     gap = (W - 120 - 5 * px) / 4
     for i, (name, im) in enumerate(items):
         x = int(60 + i * (px + gap))

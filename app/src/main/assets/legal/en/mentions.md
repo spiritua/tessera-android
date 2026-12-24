@@ -1,7 +1,7 @@
 # Legal Notice
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.2, 23 December 2026 (two options for identifying the Publisher). Service name: Luciole (formerly Tessera). The French version prevails in case of discrepancy.
+> Version 0.3, 24 December 2026 (two options for identifying the Publisher). Service name: Luzelle (formerly Luciole and Tessera). The French version prevails in case of discrepancy.
 
 ## Publisher
 

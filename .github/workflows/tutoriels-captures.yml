@@ -1,6 +1,6 @@
 name: Guide — captures et vidéo
 
-# Captures du guide « Apprendre Luciole » (bibliothèque, lecteur, chaque étape) et images de la vidéo de démonstration
+# Captures du guide « Apprendre Luzelle » (bibliothèque, lecteur, chaque étape) et images de la vidéo de démonstration
 # du tutoriel 3, publiées sur la branche captures/tutoriels (lisibles sans télécharger d'artefact).
 on:
   push:
