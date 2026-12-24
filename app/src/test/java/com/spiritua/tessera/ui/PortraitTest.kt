@@ -36,12 +36,12 @@ class PortraitTest {
     /**
      * Détourage : aucun trou transparent enfermé dans la silhouette (tête qui flotte au-dessus du col, fond visible
      * dans une capuche…). Seuls les jours voulus sont admis : l'espace entre les poings levés et la veste en tenue
-     * de sport sur les dessins d'origine, entre les oreilles du lapin en soirée, entre le bonnet et l'oreille de l'éléphant.
+     * de sport sur les dessins d'origine, entre les oreilles du lapin en soirée.
      */
     @Test fun `aucun portrait n'a de trou dans sa silhouette`() {
         val ctx = RuntimeEnvironment.getApplication()
         val jours = setOf("renard-sport", "chat-sport", "panda-sport", "chien-sport", "lapin-sport", "koala-sport", "tigre-sport",
-            "ours-sport", "singe-sport", "lapin-soiree", "elephant-dodo")
+            "ours-sport", "singe-sport", "lapin-soiree")
         for (i in Portraits.catalogue(ctx)) {
             if (i.code in jours) continue
             val b = Portraits.charger(ctx, i)!!.corps
