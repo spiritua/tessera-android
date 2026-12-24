@@ -412,6 +412,9 @@ class Messenger(
     // ================================================================== Réception
 
     /** Traite ma boîte (écouteur Firestore) : nouveaux messages, contrôle, demandes de retrait. */
+    /** Éléments de la boîte qui étaient des signaux d'appel (en mémoire) : jamais annoncés comme des messages. */
+    val signauxAppel: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+
     suspend fun processInbox(items: List<InboxItem>) = inboxMutex.withLock {
         runCatching { quarantine.purge(System.currentTimeMillis()) }
         for (item in items.sortedBy { it.sentAt }) {
@@ -474,6 +477,7 @@ class Messenger(
             SealedContent.CALL -> {
                 // Signal éphémère : jamais stocké, effacé du serveur dès sa lecture.
                 if (replay) return
+                signauxAppel += item.id
                 transport.deleteFromInbox(item.id)
                 val now = vault.contact(from)
                 if (now != null && now.status == Contact.ACTIVE && !now.blocked && !now.keyChanged) {
@@ -551,6 +555,7 @@ class Messenger(
                 sentAt = item.sentAt, expiry = vault.newExpiry(item.sentAt),
                 media = media, serverId = item.id,
                 remote = kind != Kind.TEXT, fileName = c.name?.let { com.spiritua.tessera.security.InputRules.fileName(it) }, mime = c.mime?.take(80), size = c.size,
+                reponseA = c.re?.takeIf { REPONSE.matches(it) },
                 franking = if (kind == Kind.TEXT) frankingTag(from, c, ByteArray(0), kind) else frankingTagMedia(c),
             ),
         )
@@ -603,10 +608,10 @@ class Messenger(
         return c to ak
     }
 
-    suspend fun sendText(uid: String, text: String, mode: ReadMode): Result<Unit> = runCatching {
+    suspend fun sendText(uid: String, text: String, mode: ReadMode, reponseA: String? = null): Result<Unit> = runCatching {
         require(text.isNotBlank() && text.length <= com.spiritua.tessera.security.InputRules.MESSAGE_MAX) { Tr.s(R.string.message_vide_ou_trop_long) }
         val (c, ak) = ready(uid)
-        val content = frank(uid, SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis()), null)
+        val content = frank(uid, SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis(), re = reponseA), null)
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
         val bytes = text.toByteArray()
         val media = try {
@@ -618,7 +623,7 @@ class Messenger(
             ChatMessage(
                 id = content.id, linkId = uid, fromMe = true, kind = Kind.TEXT, mode = mode,
                 sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
-                serverId = sent.messageId, retractSecret = sent.retractSecret,
+                serverId = sent.messageId, retractSecret = sent.retractSecret, reponseA = reponseA,
             ),
         )
     }
@@ -641,6 +646,7 @@ class Messenger(
         mime: String?,
         name: String?,
         mode: ReadMode,
+        reponseA: String? = null,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Result<Unit> = runCatching {
         require(kind != Kind.TEXT)
@@ -651,7 +657,7 @@ class Messenger(
             Kind.VOICE -> SealedContent.VOICE
             else -> SealedContent.FILE
         }
-        var content = SealedContent(Ids.random(), k, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120))
+        var content = SealedContent(Ids.random(), k, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120), re = reponseA)
         content = messages.attachMedia(content, bytes, listOf(uid), onProgress)
         content = frank(uid, content, Franking.sha256(bytes))
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
@@ -665,7 +671,7 @@ class Messenger(
             ChatMessage(
                 id = content.id, linkId = uid, fromMe = true, kind = kind, mode = mode,
                 sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
-                serverId = sent.messageId, retractSecret = sent.retractSecret, remote = true,
+                serverId = sent.messageId, retractSecret = sent.retractSecret, remote = true, reponseA = reponseA,
                 fileName = content.name, mime = mime, size = bytes.size.toLong(),
             ),
         )
@@ -679,12 +685,13 @@ class Messenger(
         uid: String,
         video: com.spiritua.tessera.media.VideoPrep.Prepared,
         mode: ReadMode,
+        reponseA: String? = null,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Result<Unit> = runCatching {
         val (c, ak) = ready(uid)
         var content = SealedContent(
             Ids.random(), SealedContent.VIDEO, mime = "video/mp4", mode = mode.name, sentAt = System.currentTimeMillis(),
-            durationMs = video.meta.durationMs, width = video.meta.displayWidth, height = video.meta.displayHeight,
+            durationMs = video.meta.durationMs, width = video.meta.displayWidth, height = video.meta.displayHeight, re = reponseA,
         )
         content = messages.attachVideo(content, video.file, listOf(uid), onProgress)
         val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
@@ -698,7 +705,7 @@ class Messenger(
             ChatMessage(
                 id = content.id, linkId = uid, fromMe = true, kind = Kind.VIDEO, mode = mode,
                 sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
-                serverId = sent.messageId, retractSecret = sent.retractSecret, remote = true,
+                serverId = sent.messageId, retractSecret = sent.retractSecret, remote = true, reponseA = reponseA,
                 mime = "video/mp4", size = content.size,
             ),
         )
@@ -872,6 +879,7 @@ class Messenger(
 
     companion object {
         const val ACCESS_KEY = "accessKey"
+        private val REPONSE = Regex("^[A-Za-z0-9_-]{8,64}$")
         /** Empreintes des derniers jetons de QR émis (32 o chacune, [QR_ISSUED_MAX] au plus). */
         private const val QR_ISSUED = "qr.issued"
         private const val QR_ISSUED_MAX = 16

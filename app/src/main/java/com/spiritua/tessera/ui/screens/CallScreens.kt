@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +69,7 @@ import com.spiritua.tessera.ui.components.Rosette
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TopBar
+import com.spiritua.tessera.ui.components.VilleLumiere
 import com.spiritua.tessera.ui.components.glass
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
@@ -196,15 +197,9 @@ fun CallOverlay(container: AppContainer, onCallBack: (uid: String, video: Boolea
     }
 
     val me = container.account.state.value.handle
-    Box(
-        Modifier.fillMaxSize()
-            // Écran opaque : aucun toucher ne traverse vers l'appli en dessous.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
-                }
-            },
-    ) {
+    // Le décor des écrans du dessous s'arrête : tout le téléphone est pour l'appel.
+    DisposableEffect(Unit) { VilleLumiere.couverte = true; onDispose { VilleLumiere.couverte = false } }
+    EcranOpaque {
         if (st.phase == Phase.RINGING) {
             IncomingCallView(
                 name = name, handle = null, video = st.video, note = permissionNote,
@@ -256,6 +251,15 @@ fun CallOverlay(container: AppContainer, onCallBack: (uid: String, video: Boolea
             )
         }
     }
+}
+
+/**
+ * Écran posé au-dessus de l'appli : aucun toucher ne traverse vers ce qui est dessous. Il ne CONSOMME jamais les
+ * gestes : le faire annulait les boutons dès que le doigt bougeait d'un millimètre (24/12/2026).
+ */
+@Composable
+internal fun EcranOpaque(content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }, content = content)
 }
 
 private fun statusLine(st: CallEngine.CallState, now: Long): String = when (st.phase) {

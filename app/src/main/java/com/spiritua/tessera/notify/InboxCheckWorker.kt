@@ -12,7 +12,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.spiritua.tessera.TesseraApp
 import com.spiritua.tessera.transport.Schema
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
@@ -36,7 +35,7 @@ class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // Relève de rattrapage après un réveil FCM : même traitement que le réveil lui-même.
             return if (withTimeoutOrNull(20_000) { PushWake.relever(applicationContext, container) } != null) Result.success() else Result.retry()
         }
-        val items = withTimeoutOrNull(20_000) { transport.inbox().first() } ?: return Result.retry()
+        val items = withTimeoutOrNull(20_000) { runCatching { transport.inboxServeur() }.getOrNull() } ?: return Result.retry()
         notifyNew(applicationContext, container, items)
         return Result.success()
     }
@@ -48,7 +47,10 @@ class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         /** Notification générique « Nouveau message scellé » si un élément scellé n'a pas encore été signalé. */
         fun notifyNew(context: Context, container: com.spiritua.tessera.di.AppContainer, items: List<com.spiritua.tessera.transport.InboxItem>) {
             val sealedIds = items.filter { it.state == Schema.State.SEALED }.map { it.id }.toSet()
-            if (container.notifications.hasUnseen(sealedIds)) Notifier.showSealed(context)
+            // Un signal d'appel (fin, réponse) n'est pas un message : pas de notification pour lui.
+            val aSignaler = sealedIds.filterNot { it in container.messenger.signauxAppel }.toSet()
+            // Coffre encore fermé (téléphone redémarré) : impossible de savoir si c'est un message ou un appel.
+            if (container.notifications.hasUnseen(aSignaler)) Notifier.showSealed(context, lisible = container.sensitiveReadable)
             container.notifications.markSeen(sealedIds)
         }
 

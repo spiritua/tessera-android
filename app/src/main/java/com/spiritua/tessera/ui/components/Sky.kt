@@ -253,13 +253,16 @@ fun SkyBackdrop(
     toits: Toits = Toits.Bas,
     lune: Boolean = true,
     proches: Boolean = true,
+    /** Faux pendant un appel : décor immobile, toute la puissance va au son et à l'image. */
+    anime: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val override = LocalSkyMoment.current
     val motionOk = motionAllowed() && override == null
-    val living by ambianceState(Ambiance.livingSky)
+    val vivant by ambianceState(Ambiance.livingSky)
+    val living = vivant && anime && !VilleLumiere.couverte
     val parallaxOn by ambianceState(Ambiance.parallax)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifeState by lifecycle.currentStateAsState()
@@ -289,7 +292,9 @@ fun SkyBackdrop(
         val base = frame
         while (true) {
             withFrameNanos { now ->
-                frame = base + (now - t0) / 1_000_000L
+                // 30 images par seconde suffisent au ciel ; plein rythme pour une lueur au toucher ou la ronde du soir.
+                val f = base + (now - t0) / 1_000_000L
+                if (f - frame >= 32 || glowing || VilleLumiere.ronde > 0L) frame = f
                 if (override == null) {
                     val b = System.currentTimeMillis() / 300_000L
                     if (b != minuteBucket) minuteBucket = b

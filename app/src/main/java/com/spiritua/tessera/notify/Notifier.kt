@@ -18,21 +18,24 @@ import com.spiritua.tessera.R
 
 /**
  * Notification LOCALE et générique : « Nouveau message scellé », rien d'autre (ni nom, ni aperçu),
- * masquée sur l'écran verrouillé (VISIBILITY_SECRET).
+ * visible aussi sur l'écran verrouillé puisqu'elle ne dit rien d'autre.
  */
 object Notifier {
-    private const val CHANNEL = "sealed"
+    /** Nouveaux canaux (24/12/2026) : bannière, son et écran verrouillé ; Android ne permet pas de relever un ancien canal. */
+    private const val CHANNEL = "messages"
     private const val NOTIF_ID = 7
 
-    fun showSealed(context: Context) {
+    fun showSealed(context: Context, lisible: Boolean = true) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            val ch = NotificationChannel(CHANNEL, Tr.s(R.string.notif_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+            val ch = NotificationChannel(CHANNEL, Tr.s(R.string.notif_channel_name), NotificationManager.IMPORTANCE_HIGH)
             ch.description = Tr.s(R.string.notif_channel_desc)
-            ch.lockscreenVisibility = Notification.VISIBILITY_SECRET
+            ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            ch.enableVibration(true)
+            runCatching { nm.deleteNotificationChannel("sealed") }
             nm.createNotificationChannel(ch)
         }
         val intent = Intent(context, MainActivity::class.java)
@@ -41,15 +44,19 @@ object Notifier {
         val notif = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(Tr.s(R.string.app_name))
-            .setContentText(Tr.s(R.string.notif_new_message))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setContentText(Tr.s(if (lisible) R.string.notif_new_message else R.string.notif_message_ou_appel))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID, notif) }
     }
 
-    private const val CALL_CHANNEL = "calls"
+    /** Distinct du canal silencieux « calls » de l'appel en cours (CallService). */
+    private const val CALL_CHANNEL = "appels-entrants"
     private const val CALL_NOTIF_ID = 8
 
     /**
@@ -65,7 +72,7 @@ object Notifier {
         if (nm.getNotificationChannel(CALL_CHANNEL) == null) {
             val ch = NotificationChannel(CALL_CHANNEL, Tr.s(R.string.notif_call_channel_name), NotificationManager.IMPORTANCE_HIGH)
             ch.description = Tr.s(R.string.notif_call_channel_desc)
-            ch.lockscreenVisibility = Notification.VISIBILITY_SECRET
+            ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             nm.createNotificationChannel(ch)
         }
         val intent = Intent(context, MainActivity::class.java)
@@ -77,13 +84,18 @@ object Notifier {
             .setContentText(Tr.s(R.string.notif_incoming_call))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setFullScreenIntent(pi, true)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setTimeoutAfter(com.spiritua.tessera.calls.CallSignal.RING_TIMEOUT_MS)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(CALL_NOTIF_ID, notif) }
+    }
+
+    /** Appli ouverte et déverrouillée : les messages sont sous les yeux, la notification n'a plus lieu d'être. */
+    fun cancelSealed(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(NOTIF_ID) }
     }
 
     fun cancelIncomingCall(context: Context) {

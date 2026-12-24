@@ -1730,4 +1730,15 @@
     <string name="guide_t13_e4">Green dot: the camera is watching. No image is kept or sent.</string>
     <string name="guide_ex_secret">The gate code has changed. See you at 8 pm.</string>
     <string name="guide_t13_e5">It may miss someone to the side or in the dark: stay alert.</string>
+    <string name="notif_message_ou_appel">New message or call: open Luzelle</string>
+    <string name="rep_toi">You</string>
+    <string name="rep_efface">Message erased</string>
+    <string name="rep_scelle">Sealed message</string>
+    <string name="rep_photo">Sealed photo</string>
+    <string name="rep_video">Sealed video</string>
+    <string name="rep_vocal">Sealed voice note</string>
+    <string name="rep_fichier">Sealed file</string>
+    <string name="rep_reponse_a">Reply to %1$s</string>
+    <string name="rep_annuler">Cancel the reply</string>
+    <string name="rep_voir">See the original message</string>
 </resources>

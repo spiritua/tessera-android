@@ -46,9 +46,10 @@ object PushWake {
         val foreground = withContext(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         }
-        if (foreground) return
+        // Appli ouverte ET déverrouillée : l'écran principal écoute déjà. Verrouillée, personne n'écoute : on continue.
+        if (foreground && !container.sessionLock.locked.value) return
         val transport = container.transport
-        val items = transport.inbox().first()
+        val items = transport.inboxServeur()
         var ringing = false
         if (container.sensitiveReadable) {
             runCatching { container.messenger.processInbox(items) }

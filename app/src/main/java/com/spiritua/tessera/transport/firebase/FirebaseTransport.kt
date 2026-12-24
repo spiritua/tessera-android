@@ -544,19 +544,27 @@ class FirebaseTransport(
             .limit(Schema.INBOX_LIMIT)
             .addSnapshotListener { snap, error ->
                 if (error != null || snap == null) return@addSnapshotListener
-                val now = System.currentTimeMillis()
-                val items = snap.documents.mapNotNull { d ->
-                    val env = d.getBlob(Schema.Item.ENV)?.toBytes() ?: return@mapNotNull null
-                    InboxItem(
-                        id = d.id,
-                        envelope = env,
-                        sentAt = d.getTimestamp(Schema.Item.AT)?.toDate()?.time ?: System.currentTimeMillis(),
-                        state = d.getString(Schema.Item.STATE) ?: Schema.State.SEALED,
-                    )
-                }.filterNot { Expiry.isExpired(it.sentAt, now) } // expiré, en attente de purge
-                trySend(items)
+                trySend(lireBoite(snap.documents))
             }
         awaitClose { registration.remove() }
+    }
+
+    override suspend fun inboxServeur(): List<InboxItem> {
+        val uid = auth.currentUser?.uid ?: return emptyList()
+        return lireBoite(myBox(uid).limit(Schema.INBOX_LIMIT).get(Source.SERVER).await().documents)
+    }
+
+    private fun lireBoite(docs: List<com.google.firebase.firestore.DocumentSnapshot>): List<InboxItem> {
+        val now = System.currentTimeMillis()
+        return docs.mapNotNull { d ->
+            val env = d.getBlob(Schema.Item.ENV)?.toBytes() ?: return@mapNotNull null
+            InboxItem(
+                id = d.id,
+                envelope = env,
+                sentAt = d.getTimestamp(Schema.Item.AT)?.toDate()?.time ?: now,
+                state = d.getString(Schema.Item.STATE) ?: Schema.State.SEALED,
+            )
+        }.filterNot { Expiry.isExpired(it.sentAt, now) } // expiré, en attente de purge
     }
 
     private fun item(uid: String, mid: String) =

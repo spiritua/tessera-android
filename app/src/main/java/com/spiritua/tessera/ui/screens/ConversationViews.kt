@@ -208,20 +208,22 @@ class MessageUi(
     val photo: PhotoClaire? = null,
     /** Mode simple : actions du message (partager, signaler) dépliées. */
     val actions: Boolean = false,
+    /** Message auquel celui-ci répond. */
+    val citation: Citation? = null,
 ) {
     /** Lisible sans compte à rebours (mode simple). */
     val permanent: Boolean get() = photo != null || (clair != null && secondes < 0)
 }
 
 /** [emojis] : emojis à montrer directement (déjà filtrés par EmojiOnly.visible), ou null. */
-fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null, photo: PhotoClaire? = null, actions: Boolean = false): MessageUi = MessageUi(
+fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null, photo: PhotoClaire? = null, actions: Boolean = false, citation: Citation? = null): MessageUi = MessageUi(
     id, fromMe, kind, mode, sentAt, opened, openedByPeer, retracted, retractState,
     cipher = ouvert?.cipher ?: media?.ciphertext ?: ByteArray(0), size = size,
     // Mes propres textes se relisent aussi sur place (jamais un Éclair : une seule vue, pour le destinataire).
     canOpen = emojis == null && !retracted && media != null &&
         (if (fromMe) kind == Kind.TEXT && !mode.singleView else !(opened && mode.singleView)),
     emojis = emojis, clair = ouvert?.clair, secondes = ouvert?.secondes ?: 0,
-    photo = photo, actions = actions,
+    photo = photo, actions = actions, citation = citation,
 )
 
 /** Texte en cours de lecture dans la conversation. [clair] null : il se remélange. [secondes] < 0 : mode simple, sans fin. */
@@ -592,6 +594,8 @@ fun ConversationView(
     hiddenId: String? = null,
     onShareText: ((String) -> Unit)? = null,
     onReportText: ((String) -> Unit)? = null,
+    onRepondre: ((String) -> Unit)? = null,
+    onVoirCite: ((String) -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     SuivreLeBas(messages, listState)
@@ -615,7 +619,9 @@ fun ConversationView(
             items(messages, key = { it.id }) { m ->
                 // La bulle choisie pour un retrait est montrée au-dessus du voile (RetractOverlay) : ici, sa place reste vide.
                 Box(Modifier.graphicsLayer { alpha = if (m.id == hiddenId) 0f else 1f }) {
-                    MessageItem(m, now, readVisible, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) }, onShare = onShareText?.let { f -> { f(m.id) } }, onReport = onReportText?.let { f -> { f(m.id) } })
+                    GlisserPourRepondre(onRepondre != null && !m.retracted, { onRepondre?.invoke(m.id) }) {
+                    MessageItem(m, now, readVisible, onVoirCite = onVoirCite, onRepondre = onRepondre?.let { f -> { f(m.id) } }, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) }, onShare = onShareText?.let { f -> { f(m.id) } }, onReport = onReportText?.let { f -> { f(m.id) } })
+                    }
                 }
             }
         }
@@ -702,7 +708,7 @@ private fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier) {
 private fun voiceSeconds(size: Long): Int? = if (size > 0) (size / 32_000L).toInt().coerceAtLeast(1) else null
 
 @Composable
-private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: Boolean, onOpen: () -> Unit, onSentTap: () -> Unit, onBounds: (Rect) -> Unit, onShare: (() -> Unit)? = null, onReport: (() -> Unit)? = null) {
+private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: Boolean, onOpen: () -> Unit, onSentTap: () -> Unit, onBounds: (Rect) -> Unit, onShare: (() -> Unit)? = null, onReport: (() -> Unit)? = null, onVoirCite: ((String) -> Unit)? = null, onRepondre: (() -> Unit)? = null) {
     val motion = motionAllowed()
     val seal = remember(m.id) { Animatable(0f) }
     LaunchedEffect(sealing) {
@@ -724,6 +730,7 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
             else -> null
         }
         val clickLabel = if (m.clair != null && !m.permanent) stringResource(R.string.rebrouiller) else if (m.permanent && !m.fromMe) stringResource(R.string.mode_simple_actions) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
+        m.citation?.let { c -> CitationView(c, Modifier.widthIn(max = 284.dp), onClick = if (c.id != null && onVoirCite != null) ({ onVoirCite(c.id) }) else null) }
         val s = seal.value
         val scale = if (sealing && motion) 1f + 0.04f * (1f - s).coerceIn(0f, 1f) else 1f
         Box(
@@ -733,18 +740,19 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
         }
         if (m.permanent && !m.fromMe) {
             Text(b1hhmm(m.sentAt), style = MetaStyle, modifier = Modifier.padding(start = 5.dp))
-            if (m.actions) ActionsTexte(onShare, onReport)
+            if (m.actions) ActionsTexte(onShare, onReport, onRepondre)
         } else if (m.clair != null && !m.permanent) {
             Text("${b1hhmm(m.sentAt)} · ${stringResource(R.string.tri_rebrouillage_dans, m.secondes)}", style = MetaStyle.copy(color = TColors.Texte2), modifier = Modifier.padding(horizontal = 5.dp))
-            if (!m.fromMe) ActionsTexte(onShare, onReport)
+            if (!m.fromMe) ActionsTexte(onShare, onReport, onRepondre)
         } else MessageMeta(m, now, verdict, retractable, sealing)
     }
 }
 
 @Composable
-private fun ActionsTexte(onShare: (() -> Unit)?, onReport: (() -> Unit)?) {
-    if (onShare == null && onReport == null) return
+private fun ActionsTexte(onShare: (() -> Unit)?, onReport: (() -> Unit)?, onRepondre: (() -> Unit)? = null) {
+    if (onShare == null && onReport == null && onRepondre == null) return
     Row(Modifier.padding(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(21.dp)) {
+        if (onRepondre != null) LinkButton(stringResource(R.string.b1_repondre), onClick = onRepondre)
         if (onShare != null) LinkButton(stringResource(R.string.demander_partager), onClick = onShare)
         if (onReport != null) LinkButton(stringResource(R.string.tri_signaler), color = TColors.DangerVif, onClick = onReport)
     }

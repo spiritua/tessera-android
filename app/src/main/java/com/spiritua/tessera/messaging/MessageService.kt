@@ -69,6 +69,8 @@ data class SealedContent(
      * valide sur une autre enveloppe serait démasqué (docs/SECURITE.md § 16).
      */
     val qrToken: String? = null,
+    /** Réponse : identifiant (celui du serveur, commun aux deux téléphones) du message cité. Jamais son contenu. */
+    val re: String? = null,
 ) {
     companion object {
         const val TEXT = "text"

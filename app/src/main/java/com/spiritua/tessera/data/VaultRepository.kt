@@ -101,6 +101,8 @@ data class ChatMessage(
     val size: Long = 0L,
     /** Engagement d'expéditeur vérifié à la réception (JSON de Franking.Tag), preuve pour un signalement (AUD-10). */
     val franking: String? = null,
+    /** Réponse à ce message (identifiant serveur) : le texte cité n'est jamais recopié, il s'efface avec l'original. */
+    val reponseA: String? = null,
 )
 
 /** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG, PCM, ou description de pièce jointe. */
@@ -149,6 +151,8 @@ private data class StoredMessage(
     val mime: String? = null,
     val size: Long = 0L,
     val franking: String? = null,
+    /** Réponse à ce message (identifiant serveur) : le texte cité n'est jamais recopié, il s'efface avec l'original. */
+    val reponseA: String? = null,
 )
 
 /**
@@ -256,7 +260,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         aad = m.media?.let { b64.encodeToString(it.exportAad()) },
         serverId = m.serverId,
         retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
-        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking,
+        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking, reponseA = m.reponseA,
     )
 
     private fun fromStored(s: StoredMessage): ChatMessage {
@@ -272,7 +276,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             expiry = LocalExpiry(s.sentAt, s.receivedWall, s.receivedElapsed),
             opened = s.opened, openedByPeer = s.openedByPeer, retracted = s.retracted, media = media,
             serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
-            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking,
+            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking, reponseA = s.reponseA,
         )
     }
 

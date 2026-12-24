@@ -131,6 +131,7 @@ suspend fun sendVideo(
     linkId: String,
     input: Uri,
     mode: ReadMode,
+    reponseA: String? = null,
     onStatus: (String?) -> Unit,
 ): Result<Unit> {
     var prepared: VideoPrep.Prepared? = null
@@ -138,7 +139,7 @@ suspend fun sendVideo(
         onStatus(Tr.s(R.string.compression_video))
         prepared = VideoPrep.prepare(context, input) { pct -> onStatus(Tr.s(R.string.compression_video_2, pct)) }
         if (prepared.clipped) onStatus(Tr.s(R.string.video_coupee_60_chiffrement)) else onStatus(Tr.s(R.string.chiffrement))
-        container.messenger.sendVideo(linkId, prepared, mode) { done, total -> onStatus(progressLabel(done, total)) }
+        container.messenger.sendVideo(linkId, prepared, mode, reponseA) { done, total -> onStatus(progressLabel(done, total)) }
     } catch (e: Exception) {
         Result.failure(e)
     } finally {

@@ -68,6 +68,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -192,6 +193,10 @@ fun ConversationScreen(
     val canSend = !remote || (contact != null && contact.status == Contact.ACTIVE && !contact.keyChanged && !contact.blocked && contact.ak != null)
     remember { Ambiance.init(context); Essaim.init(context) }
 
+    // Réponse à un message précis (identifiant local), gardée jusqu'à l'envoi ou l'annulation.
+    var reponse by rememberSaveable(linkId) { mutableStateOf<String?>(null) }
+    fun refReponse(): String? = reponse?.let { id -> container.vault.message(id)?.takeUnless { it.retracted }?.refCommune }
+
     // Envoi : la bulle se scelle d'or (200 ms), puis une luciole l'emporte (700 ms), vibration douce à l'arrivée.
     var sealingId by remember { mutableStateOf<String?>(null) }
     var flight by remember { mutableStateOf<Flight?>(null) }
@@ -255,11 +260,11 @@ fun ConversationScreen(
         status = Tr.s(R.string.chiffrement)
         val before = mineIds()
         scope.launch {
-            val r = container.messenger.sendMedia(linkId, kind, bytes, mime, name, mode) { done, total -> status = progressLabel(done, total) }
+            val r = container.messenger.sendMedia(linkId, kind, bytes, mime, name, mode, refReponse()) { done, total -> status = progressLabel(done, total) }
             bytes.fill(0)
             status = if (r.isSuccess) null else (FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible)))
             sending = false
-            if (r.isSuccess) celebrate(before)
+            if (r.isSuccess) { reponse = null; celebrate(before) }
         }
     }
 
@@ -283,10 +288,10 @@ fun ConversationScreen(
             sending = true
             val before = mineIds()
             scope.launch {
-                val r = sendVideo(container, context, linkId, uri, mode) { status = it }
+                val r = sendVideo(container, context, linkId, uri, mode, refReponse()) { status = it }
                 status = if (r.isSuccess) null else (FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible)))
                 sending = false
-                if (r.isSuccess) celebrate(before)
+                if (r.isSuccess) { reponse = null; celebrate(before) }
             }
         }
     }
@@ -343,8 +348,8 @@ fun ConversationScreen(
             sending = true
             status = Tr.s(R.string.scellement)
             scope.launch {
-                val r = container.messenger.sendText(linkId, text, mode)
-                if (r.isSuccess) { draft = TextFieldValue(); status = null } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
+                val r = container.messenger.sendText(linkId, text, mode, refReponse())
+                if (r.isSuccess) { draft = TextFieldValue(); reponse = null; status = null } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
                 sending = false
                 if (r.isSuccess) celebrate(before)
             }
@@ -360,9 +365,16 @@ fun ConversationScreen(
 
     val direct = rememberDirectEmojis(container.vault, linkId, listState) { if (remote) container.messenger.markOpened(it) }
     val textes = rememberTextesOuverts(container, linkId, account.biometricEnabled, account.simpleMode, listState) { status = it }
-    val ui = messages.map { it.toUi(direct(it), textes.ouverts[it.id], textes.photos[it.id].takeIf { account.simpleMode }, textes.choisi == it.id) }
     val title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien)
     val peerName = link?.name ?: stringResource(R.string.contact)
+    val parRef = messages.associateBy { it.refCommune }
+    fun citer(m: ChatMessage) = m.enCitation(peerName, textes.ouverts[m.id]?.clair)
+    val ui = messages.map { m ->
+        m.toUi(
+            direct(m), textes.ouverts[m.id], textes.photos[m.id].takeIf { account.simpleMode }, textes.choisi == m.id,
+            citation = m.reponseA?.takeUnless { m.retracted }?.let { ref -> parRef[ref]?.let { citer(it) } ?: citationEffacee() },
+        )
+    }
     // Feuille de retrait : se ferme d'elle-même si le retrait n'est plus possible (ouvert, délai passé).
     val candidate = retractId?.let { id -> ui.firstOrNull { it.id == id } }
     val retractOk = candidate != null && !candidate.retracted && !candidate.openedByPeer && candidate.retractState == Retract.NONE &&
@@ -409,6 +421,11 @@ fun ConversationScreen(
             onOpen = { id -> if (messages.any { it.id == id && it.kind == Kind.TEXT }) textes.basculer(id) else onOpen(id) },
             onShareText = onShareText,
             onReportText = if (remote) onReportText else null,
+            onRepondre = if (canSend) ({ id -> reponse = id }) else null,
+            onVoirCite = { id ->
+                val i = ui.indexOfFirst { it.id == id }
+                if (i >= 0) scope.launch { listState.animateScrollToItem(i + 1, -160) }
+            },
             onSentTap = { retractId = it },
             onBubbleBounds = { id, r -> bubbleBounds[id] = r },
             blurred = retractMsg != null,
@@ -449,6 +466,7 @@ fun ConversationScreen(
                     AttachAction(TIcons.Piece, stringResource(R.string.b1_sceller)) { showAttach = false; onSeal() }
                 }
             }
+            reponse?.let { id -> messages.firstOrNull { it.id == id } }?.let { m -> ReponseEnCours(citer(m)) { reponse = null } }
             if (recording) {
                 RecordingBar(recLevel, stringResource(R.string.vocal_1_00_enregistre_memoire, RetractionRule.formatCountdown(recSeconds))) { recStop.set(true) }
             } else {
@@ -485,7 +503,7 @@ fun ConversationScreen(
                 bounds = bubbleBounds[retractMsg.id],
                 now = now,
                 peerName = peerName,
-                onReply = { retractId = null },
+                onReply = { reponse = retractMsg.id; retractId = null },
                 onReact = { retractId = null; showEmoji = true; showAttach = false },
                 onRetract = { val id = retractMsg.id; retractId = null; retract(id) },
                 onKeep = { retractId = null },

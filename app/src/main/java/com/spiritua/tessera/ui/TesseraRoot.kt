@@ -241,6 +241,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         // (pas de TTL sur le forfait Spark). Au plus une fois par heure.
         runCatching { container.transport.purgeServer(minIntervalMs = 60L * 60 * 1000) }
     }
+    LaunchedEffect(Unit) { Notifier.cancelSealed(activity) }
     // Appli ouverte : écoute de la boîte (Firestore) ; chaque nouvelle enveloppe est authentifiée,
     // déchiffrée (Signal) puis rescellée localement. Notification locale générique si nouveaux éléments.
     LaunchedEffect(container.transport) {

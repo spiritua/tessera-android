@@ -5,6 +5,7 @@ import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.domain.ShareGrant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /** Élément de la boîte aux lettres tel que le serveur le connaît : un blob scellé et un état. */
 data class InboxItem(
@@ -122,6 +123,9 @@ interface Transport {
     suspend fun configureMailbox(accessKeyHash: ByteArray, readVisible: Boolean): Result<Unit>
     suspend fun send(toUid: String, accessKey: ByteArray, envelope: ByteArray, retractHash: ByteArray): Result<String>
     fun inbox(): Flow<List<InboxItem>>
+
+    /** Boîte lue MAINTENANT sur le serveur (réveil en arrière-plan) : jamais la copie locale, qui ignore les nouveautés. */
+    suspend fun inboxServeur(): List<InboxItem> = inbox().first()
     /** À n'appeler que si le statut « lu » est visible (RetractionRule.mayPublishOpened). */
     suspend fun markOpened(messageId: String): Result<Unit>
     suspend fun requestRetraction(toUid: String, messageId: String, retractSecret: ByteArray): Result<Unit>

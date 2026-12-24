@@ -95,8 +95,9 @@ fun Backdrop(
     toits: Toits = Toits.Bas,
     lune: Boolean = true,
     proches: Boolean = true,
+    anime: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
-) = SkyBackdrop(modifier, toits, lune, proches, content)
+) = SkyBackdrop(modifier, toits, lune, proches, anime, content)
 
 /** Verre fumé : #101728 à 78 %, reflet à 158°, filet zinc 10 %, liseré clair en haut, ombre douce. */
 private val VerreFond = Color(0xC7101728)

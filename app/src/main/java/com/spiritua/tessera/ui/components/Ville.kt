@@ -147,6 +147,8 @@ object VilleLumiere {
     /** Alerte du Guetteur : tout Paris s'éteint. */
     var eteinte by mutableStateOf(false)
         private set
+    /** Un appel occupe l'écran : les décors du dessous ne bougent plus. */
+    var couverte by mutableStateOf(false)
     /** Fenêtre éclairée quelques secondes par la luciole qui vient d'y porter un message. */
     internal val visites = mutableStateMapOf<Int, Long>()
     internal val niveaux = FloatArray(VilleMath.lumieres.size)

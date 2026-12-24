@@ -1744,4 +1744,15 @@
     <string name="guide_t13_e4">Point vert : la caméra regarde. Aucune image n\'est gardée ni envoyée.</string>
     <string name="guide_ex_secret">Le code du portail a changé. On se voit à 20 h.</string>
     <string name="guide_t13_e5">Il peut manquer quelqu\'un sur le côté ou dans le noir : restez attentif.</string>
+    <string name="notif_message_ou_appel">Nouveau message ou appel : ouvre Luzelle</string>
+    <string name="rep_toi">Toi</string>
+    <string name="rep_efface">Message effacé</string>
+    <string name="rep_scelle">Message scellé</string>
+    <string name="rep_photo">Photo scellée</string>
+    <string name="rep_video">Vidéo scellée</string>
+    <string name="rep_vocal">Vocal scellé</string>
+    <string name="rep_fichier">Fichier scellé</string>
+    <string name="rep_reponse_a">Réponse à %1$s</string>
+    <string name="rep_annuler">Annuler la réponse</string>
+    <string name="rep_voir">Voir le message d\'origine</string>
 </resources>
