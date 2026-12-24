@@ -286,7 +286,7 @@ fun ConversationListView(
                 Text(dateLine, style = TType.T13)
             }
             val profil = stringResource(R.string.b1_profil)
-            Box(Modifier.padding(end = 34.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onProfile).semantics { contentDescription = profil }) {
+            Box(Modifier.padding(end = 55.dp).clip(com.spiritua.tessera.ui.components.formeFenetre(48.dp)).clickable(role = Role.Button, onClick = onProfile).semantics { contentDescription = profil }) {
                 Avatar(meInitial, Color(0xFF5B4E80), size = 48.dp)
             }
         }
@@ -312,7 +312,11 @@ fun ConversationListView(
             }
         }
         bottom?.invoke(this)
-        Text(endLine, style = TType.T13.copy(color = TColors.Texte3), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 13.dp))
+        // Posé sur un verre : jamais de texte à même les façades.
+        Text(
+            endLine, style = TType.T13.copy(color = TColors.Texte2), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 13.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xC70B1120)).padding(horizontal = 13.dp, vertical = 8.dp),
+        )
         if (swarm != null && swarm.count > 0) SwarmCard(swarm, Modifier.padding(start = 8.dp, end = 8.dp, top = 21.dp))
     }
 }
@@ -428,7 +432,7 @@ private fun ConvRow(r: ConvRowUi, onFenetre: ((String, Offset) -> Unit)? = null,
 private fun SwarmCard(s: SwarmUi, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(21.dp)
     Row(
-        modifier.fillMaxWidth().clip(shape)
+        modifier.fillMaxWidth().clip(shape).background(Color(0xD10B1120))
             .background(Brush.radialGradient(listOf(TColors.Or.copy(alpha = 0.10f), TColors.Or.copy(alpha = 0f)), center = Offset(0f, 110f), radius = 520f))
             .border(1.dp, TColors.Or.copy(alpha = 0.18f), shape)
             .padding(horizontal = 13.dp, vertical = 8.dp),

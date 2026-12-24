@@ -116,7 +116,10 @@ object SkyMath {
     /** Froid de saison : 1 mi-janvier, −1 mi-juillet. */
     fun winter(doy: Int): Float = cos(2 * PI.toFloat() * (doy - 15) / 365f)
 
-    fun now(deviceSeed: Long, nowMs: Long = System.currentTimeMillis(), tz: TimeZone = TimeZone.getDefault()): SkyMoment {
+    /** Horloge (remplacée dans les tests). */
+    internal var horloge: () -> Long = System::currentTimeMillis
+
+    fun now(deviceSeed: Long, nowMs: Long = horloge(), tz: TimeZone = TimeZone.getDefault()): SkyMoment {
         val c = Calendar.getInstance(tz).apply { timeInMillis = nowMs }
         val hour = c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f
         val day = c.get(Calendar.YEAR) * 1000L + c.get(Calendar.DAY_OF_YEAR)
@@ -166,7 +169,7 @@ object SkyMath {
         Color(0xFF283668), Color(0xFF86699A), Color(0xFFEDAF98), Color(0xFFFFD9C4), 0.85f, 0.15f, 0f, 1f, 0.12f, Color3(1.5f, 1.34f, 1.32f, 5f),
     )
     private val DAY = SkyPalette(
-        Color(0xFF235088), Color(0xFF4A82B8), Color(0xFFA9C8DE), Color(0xFFFFFFFF), 0.85f, 0f, 1f, 1f, 0.24f, Color3(1.85f, 1.72f, 1.52f, 8f),
+        Color(0xFF235088), Color(0xFF4A82B8), Color(0xFFA9C8DE), Color(0xFFFFFFFF), 0.85f, 0f, 1f, 1f, 0.24f, Color3(2.1f, 1.95f, 1.72f, 9f),
     )
 
     /** Nombre de lucioles lointaines : 5 à 9, plus rares à la pleine Lune. */
@@ -228,7 +231,7 @@ data class FarFirefly(
  * Place de la ville : [Aucun] (vidéo), [Bas] (écrans de lecture et réglages, sous un voile), [Conversation] (voile
  * intermédiaire), [Haut] (accueil, liste des messages, connexion, appels : la ville en pleine lumière).
  */
-enum class Toits(val voile: Float, val voileJour: Float) { Aucun(0f, 0f), Bas(0.46f, 0.56f), Conversation(0.34f, 0.50f), Haut(0f, 0.12f) }
+enum class Toits(val voile: Float, val voileJour: Float) { Aucun(0f, 0f), Bas(0.46f, 0.56f), Conversation(0.34f, 0.50f), Haut(0f, 0.05f) }
 
 private class Glow(val x: Float, val y: Float, val t0: Long)
 
