@@ -156,7 +156,7 @@ class B3CaptureTest {
     @Test fun n15b_reglages_complet() = shot("15b-reglages-complet", motion = true) { settings() }
 
     /** Choix de l'animal de profil : animaux animés, figés à un instant. */
-    @Test fun n18_animal() = shot("18-animal", settle = { compose.waitUntil(8_000) { com.spiritua.tessera.ui.components.Portraits.enMemoire("renard-fete") != null }; compose.mainClock.advanceTimeBy(300) }) {
+    @Test fun n18_animal() = shot("18-animal", settle = { compose.waitUntil(8_000) { com.spiritua.tessera.ui.components.Portraits.enMemoire("renard-soiree") != null }; compose.mainClock.advanceTimeBy(300) }) {
         com.spiritua.tessera.ui.screens.AnimalView("camille_r", "renard-paris", {}, {}, instantFige = 33.3f)
     }
 
