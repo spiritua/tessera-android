@@ -45,6 +45,10 @@ import kotlinx.serialization.Serializable
 @Serializable data class ReportRoute(val linkId: String, val messageId: String? = null)
 // Cercles, coffres de Cercle, défis puzzle, partage avec consentement (module circles)
 @Serializable data class CircleRoomRoute(val circleId: String)
+/** Infos du Cercle : membres, vérifications, invitations, coffres, départ. */
+@Serializable data class CircleInfoRoute(val circleId: String)
+/** Pièce jointe d'un Cercle en plein écran (sans « Circle » dans le nom : le geste du mode simple y est coupé, comme pour OpenMessageRoute). */
+@Serializable data class PieceCercleRoute(val messageId: String)
 @Serializable data object CircleNewRoute
 @Serializable data class VaultRoute(val vaultId: String)
 @Serializable data class VaultNewRoute(val circleId: String)

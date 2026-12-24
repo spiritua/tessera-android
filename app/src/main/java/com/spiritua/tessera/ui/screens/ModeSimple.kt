@@ -249,7 +249,7 @@ internal fun PhotoOuverte(photo: PhotoClaire, cipher: ByteArray) {
     PuzzleCanvas(moteur, moteur, modifier) { montee = true }
 }
 
-private fun rogner(b: Bitmap, w: Int, h: Int): Bitmap {
+internal fun rogner(b: Bitmap, w: Int, h: Int): Bitmap {
     val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val k = maxOf(w / b.width.toFloat(), h / b.height.toFloat())
     val m = android.graphics.Matrix().apply { setScale(k, k); postTranslate((w - b.width * k) / 2f, (h - b.height * k) / 2f) }

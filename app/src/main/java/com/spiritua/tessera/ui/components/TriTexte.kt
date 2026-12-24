@@ -122,7 +122,7 @@ private class Glyphes(private val mesureur: TextMeasurer, private val style: Tex
  * [etapeMs] fixe l'instant de l'animation (captures, tutoriels).
  */
 @Composable
-fun TriTexte(cipher: ByteArray, clair: String?, modifier: Modifier = Modifier, style: TextStyle, etapeMs: Float? = null) {
+fun TriTexte(cipher: ByteArray, clair: String?, modifier: Modifier = Modifier, style: TextStyle, etapeMs: Float? = null, accents: List<IntRange> = emptyList()) {
     val cle = remember(cipher) { cipher.contentHashCode() }
     val motion = motionAllowed()
     val catalogue = rememberEmojiCatalog()
@@ -149,7 +149,7 @@ fun TriTexte(cipher: ByteArray, clair: String?, modifier: Modifier = Modifier, s
         val t = if (etapeMs != null) clair else texte
         val ouvert by remember(cle) { derivedStateOf { (fige ?: ms.value) >= TriLettres.DUREE_MS } }
         if (t != null && ouvert) {
-            EmojiText(t, style.copy(color = TColors.Texte), Modifier.fillMaxWidth())
+            EmojiText(t, style.copy(color = TColors.Texte), Modifier.fillMaxWidth(), accents = accents)
             return@BoxWithConstraints
         }
         val scene = remember(cle, t, largeur, style, mesureur, catalogue) { t?.let { composer(it, faux, mf, mesureur, glyphes, style, largeur, cle) } }

@@ -60,6 +60,11 @@ object CircleRules {
     const val MAX = Schema.MAX_BLOB_READERS + 1
     fun canCreate(invited: Collection<String>, me: String): Boolean =
         invited.size + 1 in MIN..MAX && me !in invited && invited.toSet().size == invited.size
+    /** Taille maximale acceptée par les anciennes versions de l'appli (docs/CERCLES.md § 1 bis). */
+    const val OLD_MAX = 8
+
+    /** Vrai si passer de [before] à [after] personnes laisse de côté les membres restés sur une ancienne version. */
+    fun needsUpdateWarning(before: Int, after: Int): Boolean = before <= OLD_MAX && after > OLD_MAX
     fun canInvite(members: Int, invited: Int, adding: Int): Boolean = members + invited + adding <= MAX
 }
 
