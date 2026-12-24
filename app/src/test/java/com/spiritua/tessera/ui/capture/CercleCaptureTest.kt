@@ -374,7 +374,8 @@ class CercleCaptureTest {
     @Test fun quiAVoteQuoi() {
         montrer { Ecran(listOf(sondage(3, "Léa", quand(1)))) }
         compose.onNodeWithText("Les membres voient qui a voté quoi.").performClick()
-        compose.mainClock.advanceTimeBy(300)
+        // Horloge à l'arrêt : laisser passer le changement d'état avant de redessiner.
+        repeat(2) { compose.waitForIdle(); compose.mainClock.advanceTimeBy(300) }
         compose.onNodeWithText("@Inès, @Maman, @Nadia, Vous").assertIsDisplayed()
         photo("15-qui-a-vote-quoi")
     }

@@ -195,6 +195,23 @@ class CircleEngineTest {
         assertTrue(b.store.messages.value.none { it.info.isMedia })
     }
 
+    @Test fun readModeAndProfilePictureTravelSealed() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        b.sendText(cid, "une seule fois", ReadMode.ECLAIR).getOrThrow()
+        for (e in listOf(a, c)) {
+            until("texte reçu") { e.last("text") != null }
+            assertEquals(ReadMode.ECLAIR, e.last("text")!!.mode)
+            assertTrue(e.last("text")!!.awaits(e.store.circle(cid)!!.members.first { it != BOB }))
+            assertEquals("image de profil de l'expéditeur", "tigre-sport", e.store.circle(cid)!!.roster[BOB]!!.animal)
+            assertTrue("clé signée gardée", e.store.circle(cid)!!.roster[BOB]!!.ik.isNotBlank())
+        }
+        // Code malformé (ancien client modifié) : ignoré.
+        a.sendText(cid, "bonjour").getOrThrow()
+        until("texte d'Alice reçu") { c.store.messages.value.any { it.from == ALICE } }
+        assertEquals("", c.store.circle(cid)!!.roster[ALICE]!!.animal)
+        assertEquals(ReadMode.MURMURE, c.store.messages.value.first { it.from == ALICE }.mode)
+    }
+
     @Test fun pollVotesAndClosureAgreeOnEveryPhone() = runBlocking {
         val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
         val all = listOf(a, b, c)
@@ -229,23 +246,6 @@ class CircleEngineTest {
         assertTrue(b.mentionsMe(b.last("text")!!))
         assertFalse(c.mentionsMe(c.last("text")!!))
         assertNotEquals(emptyList<String>(), a.last("text")!!.info.mentions)
-    }
-
-    @Test fun readModeAndProfilePictureTravelSealed() = runBlocking {
-        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
-        b.sendText(cid, "une seule fois", ReadMode.ECLAIR).getOrThrow()
-        for (e in listOf(a, c)) {
-            until("texte reçu") { e.last("text") != null }
-            assertEquals(ReadMode.ECLAIR, e.last("text")!!.mode)
-            assertTrue(e.last("text")!!.awaits(e.store.circle(cid)!!.members.first { it != BOB }))
-            assertEquals("image de profil de l'expéditeur", "tigre-sport", e.store.circle(cid)!!.roster[BOB]!!.animal)
-            assertTrue("clé signée gardée", e.store.circle(cid)!!.roster[BOB]!!.ik.isNotBlank())
-        }
-        // Code malformé (ancien client modifié) : ignoré.
-        a.sendText(cid, "bonjour").getOrThrow()
-        until("texte d'Alice reçu") { c.store.messages.value.any { it.from == ALICE } }
-        assertEquals("", c.store.circle(cid)!!.roster[ALICE]!!.animal)
-        assertEquals(ReadMode.MURMURE, c.store.messages.value.first { it.from == ALICE }.mode)
     }
 
     private companion object {

@@ -295,12 +295,12 @@ class CircleStore(private val store: EncryptedFileStore?) {
     fun addMessage(m: CircleMessage) {
         synchronized(lock) {
             if (_messages.value.any { it.id == m.id }) return
-            putMessage(m)
+            persist(m)
             _messages.value = (_messages.value + m).sortedBy { it.sentAt }
         }
     }
 
-    private fun putMessage(m: CircleMessage) {
+    private fun persist(m: CircleMessage) {
         val media = m.media
         put(
             K_MSG, m.id, StoredCircleMessage.serializer(),
@@ -319,7 +319,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
             val cur = message(id) ?: return
             val next = transform(cur)
             if (next === cur) return
-            putMessage(next)
+            persist(next)
             _messages.value = _messages.value.map { if (it.id == id) next else it }
         }
     }

@@ -169,7 +169,7 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
     }
 }
 
-/** Au-delà de 8 personnes, une ancienne version refuse la composition : ses membres seraient coupés du Cercle. */
+/** Au-delà de 8 personnes, une ancienne version refuse la composition : ce téléphone ne parlerait plus avec les nouveaux membres. */
 @Composable
 internal fun AvertissementVersion() = EncartOr {
     Text(stringResource(R.string.cr_plus_de_8, CircleRules.OLD_MAX), style = TType.Small.copy(color = TColors.OrTexte))
