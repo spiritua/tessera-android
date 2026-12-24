@@ -252,7 +252,13 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         // (pas de TTL sur le forfait Spark). Au plus une fois par heure.
         runCatching { container.transport.purgeServer(minIntervalMs = 60L * 60 * 1000) }
     }
-    LaunchedEffect(Unit) { Notifier.cancelSealed(activity) }
+    // À chaque retour dans l'appli, la notification en attente disparaît.
+    val cycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(cycle) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_START) Notifier.cancelSealed(activity) }
+        cycle.addObserver(o)
+        onDispose { cycle.removeObserver(o) }
+    }
     // Appli ouverte : écoute de la boîte (Firestore) ; chaque nouvelle enveloppe est authentifiée,
     // déchiffrée (Signal) puis rescellée localement. Notification locale générique si nouveaux éléments.
     LaunchedEffect(container.transport) {
@@ -280,11 +286,14 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     // Mon image de profil : envoyée scellée aux proches qui ne l'ont pas encore (nouveau choix, nouveau proche).
     val monCompte by container.account.state.collectAsStateWithLifecycle()
     val proches by container.vault.contacts.collectAsStateWithLifecycle()
-    val sansMonAnimal = proches.count { it.status == com.spiritua.tessera.data.Contact.ACTIVE && !it.blocked && !it.keyChanged && it.animalEnvoye.orEmpty() != monCompte.animal }
+    val sansMonAnimal = proches.count { it.status == com.spiritua.tessera.data.Contact.ACTIVE && !it.blocked && !it.keyChanged && com.spiritua.tessera.messaging.Messenger.animalAEnvoyer(it, monCompte.animal) }
     LaunchedEffect(container.transport, monCompte.animal, sansMonAnimal > 0) {
         if (container.transport.isRemote && !container.devices.isLinked && sansMonAnimal > 0) {
-            delay(2_500)
-            container.messenger.partagerAnimal(monCompte.animal)
+            // Recommence tant qu'un proche ne l'a pas (réseau coupé, clé en cours de vérification…).
+            for (pause in longArrayOf(2_500, 60_000, 300_000, 900_000)) {
+                delay(pause)
+                container.messenger.partagerAnimal(monCompte.animal)
+            }
         }
     }
 

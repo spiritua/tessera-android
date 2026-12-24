@@ -23,7 +23,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -172,7 +171,7 @@ class WebRtcCallEngine(
             offerSdp = sdp
             if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
             val sent = withContext(Dispatchers.IO) {
-                canal.envoyer(peerUid, signal(callId, CallSignal.OFFER, sdp = sdp, video = video))
+                envoyerSur(peerUid, signal(callId, CallSignal.OFFER, sdp = sdp, video = video))
             }
             if (!isCurrent(callId, Phase.OUTGOING)) return@withContext
             sent.onFailure { e ->
@@ -271,7 +270,7 @@ class WebRtcCallEngine(
                 updateVerification()
                 if (!isCurrent(callId, Phase.CONNECTING)) return@launch
                 val sent = withContext(Dispatchers.IO) {
-                    canal.envoyer(cur.peerUid, signal(callId, CallSignal.ANSWER, sdp = sdp))
+                    envoyerSur(cur.peerUid, signal(callId, CallSignal.ANSWER, sdp = sdp))
                 }
                 if (_state.value.callId != callId) return@launch
                 sent.onFailure { e ->
@@ -634,7 +633,7 @@ class WebRtcCallEngine(
     private fun armConnectTimeout(callId: String) {
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
-            delay(30_000)
+            delay(20_000)
             if (isCurrent(callId, Phase.CONNECTING)) {
                 finish(Tr.s(R.string.connexion_impossible_ce_reseau_bloque_2), notifyPeer = true)
             }
@@ -655,8 +654,27 @@ class WebRtcCallEngine(
         if (pc !== p) throw IllegalStateException("appel terminé")
     }
 
+    /**
+     * Envoi borné d'un signal d'appel : sans réseau, l'écriture au serveur attendrait indéfiniment et l'écran d'appel
+     * resterait figé. Deuxième essai si le premier n'aboutit pas (un doublon est ignoré : même identifiant d'appel).
+     */
+    private suspend fun envoyerSur(uid: String, s: SealedContent): Result<Unit> {
+        repeat(2) { withTimeoutOrNull(9_000) { canal.envoyer(uid, s) }?.let { return it } }
+        return Result.failure(java.io.IOException("délai dépassé"))
+    }
+
     private suspend fun awaitGathered(p: PeerConnection): String {
-        withTimeoutOrNull(3_000) { gathering.first { it == PeerConnection.IceGatheringState.COMPLETE } }
+        // Une adresse joignable depuis Internet est indispensable pour relier deux réseaux différents : on l'attend
+        // jusqu'à 7 s sur un réseau lent, mais on part dès qu'elle est là (sans attendre les serveurs muets).
+        val utile = if (CallConfig.hasTurn) "typ relay" else "typ srflx"
+        val debut = SystemClock.elapsedRealtime()
+        while (gathering.value != PeerConnection.IceGatheringState.COMPLETE) {
+            val ecoule = SystemClock.elapsedRealtime() - debut
+            if (ecoule > 7_000) break
+            if (ecoule > 1_200 && p.localDescription?.description?.contains(utile) == true) break
+            delay(100)
+            encoreLa(p)
+        }
         encoreLa(p)
         return p.localDescription?.description ?: throw IllegalStateException("description locale absente")
     }

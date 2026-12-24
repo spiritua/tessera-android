@@ -303,8 +303,8 @@
     <string name="connexion_google_indisponible_mode_demo">Connexion Google indisponible en mode démo hors ligne.</string>
     <string name="connexion_google_indisponible_sur_cet">Connexion Google indisponible sur cet appareil.</string>
     <string name="connexion_impossible">Connexion impossible.</string>
-    <string name="connexion_impossible_ce_reseau_bloque">Connexion impossible : ce réseau bloque le pair-à-pair (4G, entreprise). Un relais TURN serait nécessaire.</string>
-    <string name="connexion_impossible_ce_reseau_bloque_2">Connexion impossible : ce réseau bloque le pair-à-pair. Un relais TURN serait nécessaire.</string>
+    <string name="connexion_impossible_ce_reseau_bloque">Vos deux réseaux n\'arrivent pas à se relier directement. Réessaie avec le Wi-Fi sur l\'un des deux téléphones.</string>
+    <string name="connexion_impossible_ce_reseau_bloque_2">Vos deux réseaux n\'arrivent pas à se relier directement. Réessaie avec le Wi-Fi sur l\'un des deux téléphones.</string>
     <string name="connexion_maintenue_pour_etre_prevenu">Connexion maintenue pour être prévenu tout de suite (désactivable dans les Réglages de Luzelle).</string>
     <string name="connexion_maintenue_prevenu_tout_suite" formatted="false">Connexion maintenue : prévenu tout de suite. Consomme de la batterie (quelques % par jour) ; une notification discrète reste affichée.</string>
     <string name="connexion_perdue">Connexion perdue.</string>

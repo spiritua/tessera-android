@@ -62,6 +62,8 @@ data class Contact(
     val animal: String? = null,
     /** Mon image de profil telle que ce contact l'a reçue ; null = jamais envoyée. */
     val animalEnvoye: String? = null,
+    /** Ce contact a reçu ma demande « envoie-moi aussi ton image » (0 : pas encore). */
+    val animalDemande: Int = 0,
 ) {
     companion object {
         const val ACTIVE = "active"

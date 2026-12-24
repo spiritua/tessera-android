@@ -53,7 +53,13 @@ object Notifier {
         bmp
     }.getOrNull()
 
+    /** L'appli est à l'écran (même verrouillée) : le message s'y voit déjà, aucune notification. */
+    private fun appliVisible(): Boolean = runCatching {
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    }.getOrDefault(false)
+
     fun showSealed(context: Context, lisible: Boolean = true) {
+        if (appliVisible()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return

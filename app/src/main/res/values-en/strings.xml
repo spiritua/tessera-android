@@ -303,8 +303,8 @@
     <string name="connexion_google_indisponible_mode_demo">Google sign-in is unavailable in offline demo mode.</string>
     <string name="connexion_google_indisponible_sur_cet">Google sign-in isn\'t available on this device.</string>
     <string name="connexion_impossible">Couldn\'t connect.</string>
-    <string name="connexion_impossible_ce_reseau_bloque">Couldn\'t connect: this network blocks peer-to-peer (mobile data, corporate network). A TURN relay would be needed.</string>
-    <string name="connexion_impossible_ce_reseau_bloque_2">Couldn\'t connect: this network blocks peer-to-peer. A TURN relay would be needed.</string>
+    <string name="connexion_impossible_ce_reseau_bloque">Your two networks can\'t reach each other directly. Try again with Wi-Fi on one of the phones.</string>
+    <string name="connexion_impossible_ce_reseau_bloque_2">Your two networks can\'t reach each other directly. Try again with Wi-Fi on one of the phones.</string>
     <string name="connexion_maintenue_pour_etre_prevenu">Connection kept open so you\'re notified right away (can be turned off in Luzelle Settings).</string>
     <string name="connexion_maintenue_prevenu_tout_suite" formatted="false">Connection kept open: notified right away. Uses battery (a few % per day); a discreet notification stays visible.</string>
     <string name="connexion_perdue">Connection lost.</string>

@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import com.spiritua.tessera.R
 import com.spiritua.tessera.ui.components.LucioleMark
 import com.spiritua.tessera.ui.components.LucioleRenderer
-import com.spiritua.tessera.ui.components.VilleLumiere
 import com.spiritua.tessera.ui.components.bump
 import com.spiritua.tessera.ui.components.clamp01
 import com.spiritua.tessera.ui.components.easeOutCubic
@@ -90,9 +89,8 @@ fun LucioleOpening(onDone: () -> Unit) {
     }
     // Android 12+ : le splash système affiche le logo fin (ic_splash_logo) ; l'animation part de cette image.
     val fromSplash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    // Complète au premier lancement de la journée ; ensuite, seulement les deux éclats et le nom (0,75 s).
-    val depart = remember { if (VilleLumiere.premiereOuverture(context)) 0f else 1_790f }
-    var t by remember { mutableFloatStateOf(if (reduceMotion) OT.END else depart) }
+    // Toujours complète, à chaque lancement (demande de Boris) ; un toucher la passe.
+    var t by remember { mutableFloatStateOf(if (reduceMotion) OT.END else 0f) }
     val finish = rememberUpdatedState(onDone)
     val done = remember { booleanArrayOf(false) }
     fun end() { if (!done[0]) { done[0] = true; finish.value() } }
@@ -102,7 +100,7 @@ fun LucioleOpening(onDone: () -> Unit) {
         val start = withFrameNanos { it }
         while (t < OT.END) {
             val now = withFrameNanos { it }
-            t = depart + (now - start) / 1_000_000f
+            t = (now - start) / 1_000_000f
         }
         end()
     }

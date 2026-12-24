@@ -496,7 +496,10 @@ class Messenger(
                 if (!replay) transport.deleteFromInbox(item.id)
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) return
                 val code = c.text?.takeIf { CODE_ANIMAL.matches(it) }
-                vault.updateContact(from) { it.copy(animal = code) }
+                // « Moi aussi » : ce proche vient d'installer une version qui connaît les animaux ; celui que je lui avais
+                // envoyé avant a été ignoré par son ancienne version, il faut le lui renvoyer.
+                val renvoyer = c.reason == ANIMAL_AUSSI
+                vault.updateContact(from) { it.copy(animal = code, animalEnvoye = if (renvoyer) null else it.animalEnvoye) }
             }
             in SealedContent.MESSAGE_KINDS -> {
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) {
@@ -631,12 +634,12 @@ class Messenger(
     suspend fun partagerAnimal(code: String) = animalMutex.withLock {
         if (code.isNotEmpty() && !CODE_ANIMAL.matches(code)) return@withLock
         for (c in vault.contacts.value.filter { it.status == Contact.ACTIVE && !it.blocked && !it.keyChanged && it.ak != null }) {
-            if (c.animalEnvoye.orEmpty() == code) continue
+            if (!animalAEnvoyer(c, code)) continue
             runCatching {
                 val (pret, ak) = ready(c.uid)
-                val content = SealedContent(Ids.random(), SealedContent.ANIMAL, text = code, sentAt = System.currentTimeMillis())
+                val content = SealedContent(Ids.random(), SealedContent.ANIMAL, text = code, sentAt = System.currentTimeMillis(), reason = if (c.animalDemande < DEMANDE_ANIMAL) ANIMAL_AUSSI else null)
                 messages.sendContent(c.uid, ak, content, b64d.decode(pret.ik)).getOrThrow()
-                vault.updateContact(c.uid) { it.copy(animalEnvoye = code) }
+                vault.updateContact(c.uid) { it.copy(animalEnvoye = code, animalDemande = DEMANDE_ANIMAL) }
             }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
     }
@@ -930,6 +933,11 @@ class Messenger(
     companion object {
         const val ACCESS_KEY = "accessKey"
         private val CODE_EMOJI = Regex("^[a-z0-9_~-]{1,48}$")
+        private const val ANIMAL_AUSSI = "aussi"
+        private const val DEMANDE_ANIMAL = 1
+
+        /** Vrai si ce contact n'a pas encore mon image [code], ou n'a jamais été invité à m'envoyer la sienne. */
+        fun animalAEnvoyer(c: Contact, code: String): Boolean = c.animalEnvoye.orEmpty() != code || c.animalDemande < DEMANDE_ANIMAL
         private val CODE_ANIMAL = Regex("[a-z]{2,20}-[a-z]{2,12}")
         private val REPONSE = Regex("^[A-Za-z0-9_-]{8,64}$")
         /** Empreintes des derniers jetons de QR émis (32 o chacune, [QR_ISSUED_MAX] au plus). */
