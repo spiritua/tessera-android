@@ -984,7 +984,7 @@
     <string name="se_connecter">Sign in</string>
     <string name="se_deconnecter">Sign out</string>
     <string name="se_deconnecter_tout_effacer_ce">Sign out and erase everything from this phone</string>
-    <string name="se_referme_dans_cle_effacee">Closes in %1$s s · key wiped from memory</string>
+    <string name="se_referme_dans_cle_effacee">Closes in %1$s\u00A0s · key wiped from memory</string>
     <string name="secret_retrait_absent">Withdrawal secret missing</string>
     <string name="securite">Security</string>
     <string name="segment_illisible">Unreadable segment</string>
@@ -1823,7 +1823,7 @@
     <string name="cr_ouvrir">Tap to open</string>
     <string name="cr_rouvrir">Tap to reopen</string>
     <string name="cr_a_ecouter">New voice message</string>
-    <string name="cr_referme">Closes in %1$s s</string>
+    <string name="cr_referme">Closes in %1$s\u00A0s</string>
     <string name="cr_plein_ecran">Full screen</string>
     <string name="cr_ouverture">Opening…</string>
     <string name="cr_position">Position in the voice message</string>

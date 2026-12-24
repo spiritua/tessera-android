@@ -672,6 +672,8 @@ fun Bulle(
     seal: Float = 0f,
     onClick: (() -> Unit)? = null,
     clickLabel: String? = null,
+    /** Verre plus couvrant de mes bulles : textes fins et sondages lisibles devant les façades. */
+    dense: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = bulleShape(moi)
@@ -685,7 +687,7 @@ fun Bulle(
         modifier
             .then(if (seal > 0f) Modifier.shadow((21 * seal).dp, shape, clip = false, ambientColor = TColors.Lueur.copy(alpha = 0.5f), spotColor = TColors.Lueur.copy(alpha = 0.5f)) else Modifier)
             .clip(shape)
-            .background(if (moi) Color(0x40282828) else Color(0xCC161E32))
+            .background(if (moi) (if (dense) Color(0xD12C2417) else Color(0x40282828)) else Color(0xCC161E32))
             .background(
                 if (moi) Brush.linearGradient(listOf(Color(0x29F6EEC8), Color(0x12E8C77E)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY))
                 else Brush.linearGradient(listOf(Color(0x0FFFFFFF), Color(0x04FFFFFF)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)),
@@ -712,12 +714,8 @@ private fun SealedText(m: MessageUi) {
 }
 
 @Composable
-private fun SealedPhoto(m: MessageUi, label: String) = PhotoScellee(m.cipher, label, Modifier.width(180.dp).height(120.dp))
-
-/** Photo ou vidéo encore scellée : pièces dessinées d'après le chiffré. */
-@Composable
-internal fun PhotoScellee(cipher: ByteArray, label: String, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(16.dp)).background(BrouillePhoto).puzzleSeal(cipher, BrouillePhoto, 0f)) {
+private fun SealedPhoto(m: MessageUi, label: String) {
+    Box(Modifier.width(180.dp).height(120.dp).clip(RoundedCornerShape(16.dp)).background(BrouillePhoto).puzzleSeal(m.cipher, BrouillePhoto, 0f)) {
         Sceau(label, Modifier.align(Alignment.BottomStart).padding(8.dp))
     }
 }

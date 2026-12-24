@@ -984,7 +984,7 @@
     <string name="se_connecter">Se connecter</string>
     <string name="se_deconnecter">Se déconnecter</string>
     <string name="se_deconnecter_tout_effacer_ce">Se déconnecter et tout effacer de ce téléphone</string>
-    <string name="se_referme_dans_cle_effacee">Se referme dans %1$s s · clé effacée de la mémoire</string>
+    <string name="se_referme_dans_cle_effacee">Se referme dans %1$s\u00A0s · clé effacée de la mémoire</string>
     <string name="secret_retrait_absent">Secret de retrait absent</string>
     <string name="securite">Sécurité</string>
     <string name="segment_illisible">Segment illisible</string>
@@ -1836,7 +1836,7 @@
     <string name="cr_ouvrir">Touchez pour ouvrir</string>
     <string name="cr_rouvrir">Touchez pour rouvrir</string>
     <string name="cr_a_ecouter">À écouter</string>
-    <string name="cr_referme">Se referme dans %1$s s</string>
+    <string name="cr_referme">Se referme dans %1$s\u00A0s</string>
     <string name="cr_plein_ecran">Plein écran</string>
     <string name="cr_ouverture">Ouverture…</string>
     <string name="cr_position">Position dans le vocal</string>

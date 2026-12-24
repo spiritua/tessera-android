@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,6 +90,7 @@ import com.spiritua.tessera.ui.components.LocalPortraits
 import com.spiritua.tessera.ui.components.Portraits
 import com.spiritua.tessera.ui.components.PuzzleCanvas
 import com.spiritua.tessera.ui.components.RoundIconButton
+import com.spiritua.tessera.ui.components.Sceau
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
@@ -312,7 +314,7 @@ private fun BulleCercle(m: MessageCercleUi, a: ActionsCercle, modifier: Modifier
         m.clair != null || m.photo != null -> stringResource(R.string.rebrouiller)
         else -> stringResource(R.string.cr_ouvrir)
     }
-    Bulle(m.moi, modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), onClick = click, clickLabel = label) {
+    Bulle(m.moi, modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), onClick = click, clickLabel = label, dense = true) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (m.genre != GenreCercle.Sondage) Auteur(m)
             if (m.cite) Text("@ " + stringResource(R.string.cr_cite), style = TType.T13.copy(color = TColors.Lueur, fontWeight = FontWeight.SemiBold))
@@ -361,6 +363,30 @@ private fun legende(m: MessageCercleUi): String? {
     }
 }
 
+private val TeintesPieces = listOf(0xFF24324F, 0xFF33476B, 0xFF1B2740, 0xFF5B5148, 0xFF8A6E4C, 0xFF3E4C63, 0xFF2B3A55, 0xFFB08A55).map { Color(it) }
+
+/** Photo encore scellée : vingt pièces mélangées, teintées par le CHIFFRÉ seul (rien ne vient de la vraie photo). */
+private fun Modifier.piecesMelangees(cipher: ByteArray): Modifier = drawBehind {
+    val l = size.width / 5
+    val h = size.height / 4
+    fun octet(i: Int) = if (cipher.isEmpty()) i * 37 and 0xFF else cipher[(i * 11 + 5) % cipher.size].toInt() and 0xFF
+    drawRect(Color(0xFF111829))
+    for (i in 0 until 20) {
+        val coin = Offset(i % 5 * l, i / 5 * h)
+        val a = TeintesPieces[octet(i) and 7]
+        val b = TeintesPieces[octet(i) shr 3 and 7]
+        val sens = octet(i + 20)
+        val fin = if (sens and 1 == 0) Offset(coin.x + l, coin.y + h) else Offset(coin.x + (if (sens and 2 == 0) 0f else l), coin.y + h)
+        drawRect(Brush.linearGradient(listOf(a, b), start = coin, end = fin), coin, Size(l, h))
+        // Un trait clair ou une fenêtre allumée, à une place tirée du chiffré.
+        val x = coin.x + l * (0.12f + 0.6f * octet(i + 40) / 255f)
+        val y = coin.y + h * (0.12f + 0.5f * octet(i + 60) / 255f)
+        if (sens and 4 == 0) drawRect(Color(0xCCF2CE86), Offset(x, y), Size(l * 0.12f, h * 0.22f))
+        else drawLine(Color(0x40D6E0F0), Offset(coin.x, y), Offset(coin.x + l, y + h * 0.25f), 1.5.dp.toPx())
+        drawRect(Color(0xCC0A0F1C), coin, Size(l, h), style = Stroke(1.dp.toPx()))
+    }
+}
+
 @Composable
 private fun PhotoCercle(m: MessageCercleUi) {
     val photo = stringResource(R.string.photo)
@@ -369,7 +395,9 @@ private fun PhotoCercle(m: MessageCercleUi) {
     when {
         m.photoSimple != null -> PhotoOuverte(m.photoSimple, m.cipher)
         p != null -> PuzzleCanvas(p.moteur, p, cadre.aspectRatio(p.ratio).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = photo })
-        else -> PhotoScellee(m.cipher, stringResource(if (m.genre == GenreCercle.Photo) R.string.photo else R.string.video), cadre.aspectRatio(230f / 150f))
+        else -> Box(cadre.aspectRatio(230f / 150f).clip(RoundedCornerShape(14.dp)).piecesMelangees(m.cipher)) {
+            Sceau(if (m.genre == GenreCercle.Photo) photo else stringResource(R.string.video), Modifier.align(Alignment.BottomStart).padding(8.dp))
+        }
     }
 }
 
@@ -402,7 +430,7 @@ private fun Vocal(m: MessageCercleUi, a: ActionsCercle) {
                 .then(
                     if (saut) Modifier.pointerInput(m.id) { detectTapGestures { p -> a.sauter(m.id, p.x / size.width) } }.semantics {
                         contentDescription = position
-                        progressBarRangeInfo = ProgressBarRangeInfo(v!!.avance, 0f..1f)
+                        progressBarRangeInfo = ProgressBarRangeInfo(v.avance, 0f..1f)
                         setProgress { a.sauter(m.id, it); true }
                     } else Modifier,
                 ),
@@ -429,14 +457,17 @@ private fun Sondage(m: MessageCercleUi, s: SondageUi, a: ActionsCercle) {
         }
         val suite = stringResource(if (s.clos) R.string.cr_clos else if (s.monChoix == null) R.string.cr_voter else R.string.cr_changer)
         Text(pluralStringResource(R.plurals.cr_votes, total, total) + ", " + suite, style = TType.T13)
-        Text(stringResource(R.string.cr_vote_visible), style = TType.T13.copy(color = TColors.Texte3))
-        if (total > 0 || (s.auteur && !s.clos)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(21.dp)) {
-                if (total > 0) LinkButton(stringResource(if (detail) R.string.cr_masquer_votes else R.string.cr_voir_votes)) { detail = !detail }
-                if (s.auteur && !s.clos) LinkButton(stringResource(if (confirmer) R.string.cr_clore_confirmer else R.string.cr_clore), color = if (confirmer) TColors.DangerVif else TColors.Texte2) {
-                    if (confirmer) { confirmer = false; a.clore(m.id) } else confirmer = true
-                }
-            }
+        // La même ligne prévient que le vote est visible et montre qui a voté quoi.
+        val voir = stringResource(if (detail) R.string.cr_masquer_votes else R.string.cr_voir_votes)
+        Row(
+            Modifier.fillMaxWidth().then(if (total > 0) Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = voir) { detail = !detail }.heightIn(min = 48.dp) else Modifier),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(stringResource(R.string.cr_vote_visible), style = TType.T13, modifier = Modifier.weight(1f, fill = false))
+            if (total > 0) TIcon(if (detail) "M6 15l6-6 6 6" else "M6 9l6 6 6-6", tint = TColors.Texte2, size = 16.dp, stroke = 1.8f)
+        }
+        if (s.auteur && !s.clos) LinkButton(stringResource(if (confirmer) R.string.cr_clore_confirmer else R.string.cr_clore), color = if (confirmer) TColors.DangerVif else TColors.Texte2) {
+            if (confirmer) { confirmer = false; a.clore(m.id) } else confirmer = true
         }
     }
 }
@@ -563,9 +594,9 @@ fun PanneauPlus(
                     ligne.forEach { (nom, action) ->
                         Box(
                             Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xBD090F1D)).border(1.dp, Color(0x24D6E0F0), RoundedCornerShape(14.dp))
-                                .clickable(role = Role.Button, onClick = action).padding(4.dp),
+                                .clickable(role = Role.Button, onClick = action).padding(horizontal = 2.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Text(nom, style = TType.T13.copy(color = TColors.Texte), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        ) { Text(nom, style = TType.T13.copy(color = TColors.Texte, fontSize = if (nom.length > 10) 12.sp else 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     repeat(colonnes - ligne.size) { Spacer(Modifier.weight(1f)) }
                 }

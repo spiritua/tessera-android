@@ -388,6 +388,10 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<PieceCercleRoute> { e ->
                 val id = e.toRoute<PieceCercleRoute>().messageId
+                // Éclair ouvert puis quitté avant la fin : la clé est détruite tout de suite.
+                androidx.compose.runtime.DisposableEffect(id) {
+                    onDispose { container.circles.store.run { if (message(id)?.let { it.opened && it.mode.singleView } == true) consumeSingleView(id) } }
+                }
                 OpenMessageScreen(container, activity, id, onBack = { nav.popBackStack() }, onShare = null, source = remember(id) { sourceCercle(container, id) })
             }
             composable<VaultNewRoute> { e ->

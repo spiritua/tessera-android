@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -50,6 +52,7 @@ import com.spiritua.tessera.ui.components.Portraits
 import com.spiritua.tessera.ui.components.Toits
 import com.spiritua.tessera.ui.screens.ActionsCercle
 import com.spiritua.tessera.ui.screens.ActionsInfos
+import com.spiritua.tessera.ui.screens.AvertissementVersion
 import com.spiritua.tessera.ui.screens.CercleConversationView
 import com.spiritua.tessera.ui.screens.CercleEnTete
 import com.spiritua.tessera.ui.screens.CercleUi
@@ -292,6 +295,10 @@ class CercleCaptureTest {
     @Config(qualifiers = "fr-w390dp-h2000dp-xhdpi")
     @Test fun c21_infos_13_alertes() = shot("21-infos-13-alertes") { Infos(13, alerte = true) }
 
+    @Test fun c23_avertissement_version() = shot("23-avertissement-version") {
+        Backdrop { Box(Modifier.fillMaxSize().padding(21.dp), contentAlignment = Alignment.Center) { AvertissementVersion() } }
+    }
+
     @Test fun c22_liste() = shot("22-liste") {
         CirclesListView(
             listOf(
@@ -362,6 +369,14 @@ class CercleCaptureTest {
         compose.onNodeWithContentDescription("Écouter le vocal").performClick()
         compose.onNode(hasText("Samedi midi")).performClick()
         assertEquals(listOf("infos", "ouvre m2", "vote m3 1"), faits)
+    }
+
+    @Test fun quiAVoteQuoi() {
+        montrer { Ecran(listOf(sondage(3, "Léa", quand(1)))) }
+        compose.onNodeWithText("Les membres voient qui a voté quoi.").performClick()
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("@Inès, @Maman, @Nadia, Vous").assertIsDisplayed()
+        photo("15-qui-a-vote-quoi")
     }
 
     @Test fun sondageClosEtVoteLus() {
