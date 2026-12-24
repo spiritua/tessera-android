@@ -178,8 +178,8 @@
     <string name="cercle_5_membres_acceptes_par">Circle · 5 members accepted by all</string>
     <string name="cercle_dissous">Circle “%1$s” dissolved</string>
     <string name="cercle_introuvable">Circle not found</string>
-    <string name="cercle_reunit_3_8_liens">A Circle brings together 3 to 8 of your links. Each message is sealed for each member; the server only sees a list of accounts. A Circle vault opens only with several people.</string>
-    <string name="cercle_reunit_3_8_personnes">A Circle brings together 3 to 8 people (including you).</string>
+    <string name="cercle_reunit_3_8_liens">A Circle brings together 3 to 13 of your links. Each message is sealed for each member; the server only sees a list of accounts. A Circle vault opens only with several people.</string>
+    <string name="cercle_reunit_3_8_personnes">A Circle brings together 3 to 13 people (including you).</string>
     <string name="cercles">Circles</string>
     <string name="cercles_2">Circles · %1$s</string>
     <string name="cercles_tu_quittes_ceux_dont">• your Circles: you leave them (those you manage are dissolved)\n</string>
@@ -514,8 +514,8 @@
     <string name="glisse_chaque_piece_sa_place">Drag each piece into place: it snaps when it\'s close.</string>
     <string name="google_bientot_disponible">Google · coming soon</string>
     <string name="grands_yeux">Big eyes</string>
-    <string name="groupes_3_8_chiffres_bout">Groups of 3 to 8 · end-to-end encrypted</string>
-    <string name="groupes_3_8_coffre_plusieurs">Groups of 3 to 8, multi-key vault</string>
+    <string name="groupes_3_8_chiffres_bout">Groups of 3 to 13 · end-to-end encrypted</string>
+    <string name="groupes_3_8_coffre_plusieurs">Groups of 3 to 13, multi-key vault</string>
     <string name="harcelement">Harassment</string>
     <string name="haut_parleur_active">Speaker on</string>
     <string name="hier">Yesterday</string>
@@ -697,7 +697,7 @@
     <string name="n2_membres_ont_commence">2 members have started</string>
     <string name="n2_scanne_ce_qr_avec">2. Scan this QR with it. It expires in 10 minutes.</string>
     <string name="n3_20_caracteres_lettres_chiffres">3 to 20 characters: a-z, 0-9 and _ (not at the start or end)</string>
-    <string name="n3_8_personnes_toi_compris">3 to 8 people, including you</string>
+    <string name="n3_8_personnes_toi_compris">3 to 13 people, including you</string>
     <string name="n3_codes_faux_liaison_annulee">3 wrong codes: linking cancelled. Start again face to face.</string>
     <string name="n3_doivent_rester_connectes_pendant">All 3 must stay connected while opening.</string>
     <string name="n4_appareils_lies_au_plus">4 linked devices at most</string>
@@ -707,7 +707,7 @@
     <string name="n68_posee" formatted="false">68% placed</string>
     <string name="n6_chiffres_minimum">At least 6 digits.</string>
     <string name="n6_chiffres_minimum_il_ne">At least 6 digits. It never leaves this phone.</string>
-    <string name="n8_personnes_au_plus_dans">8 people at most in a Circle</string>
+    <string name="n8_personnes_au_plus_dans">%1$d people at most in a Circle</string>
     <string name="n_invited_suffix">" · %1$s invited"</string>
     <string name="ne_montre_personne_autre_il">Don\'t show it to anyone else: it contains a one-time secret. Screenshots are blocked.</string>
     <string name="neutre">Neutral</string>
@@ -1648,7 +1648,7 @@
     <string name="guide_t7_e5">When someone calls: Answer, Decline, or a quick reply.</string>
     <string name="guide_t8_titre">Circles and shared vault</string>
     <string name="guide_t8_resume">A vault that only opens together.</string>
-    <string name="guide_t8_e1">A Circle brings together 3 to 8 close ones. Each message is sealed for each of them.</string>
+    <string name="guide_t8_e1">A Circle brings together 3 to 13 close ones. Each message is sealed for each of them.</string>
     <string name="guide_t8_e2">Nobody joins a Circle without accepting the invitation.</string>
     <string name="guide_t8_e3">A Circle vault: its key is split into shares, one per member.</string>
     <string name="guide_t8_e4">To open it, you need a number of shares chosen in advance, here 3 of 5. With fewer, the key stays wrong.</string>
@@ -1815,4 +1815,12 @@
     <string name="sauv_cle_explication">Write this key down and keep it away from your phone. It is the only way to open your backup: Luzelle does not know it and cannot recover it.</string>
     <string name="sauv_restaure_oui">Restored: your contacts, with their verified keys, profile pictures and your blocks, your own picture, your settings and the list of your Circles.</string>
     <string name="sauv_restaure_non">Not restored: messages, which disappear within 24 hours, and Circle vaults. This phone has a new key: your contacts will see a “key changed” alert, which is normal here, and will need to accept it. You need a new invitation to rejoin each Circle; the ones you ran must be created again.</string>
+    <!-- Cercles : pièces jointes, sondages, mentions -->
+    <string name="choix_inconnu">Unknown choice</string>
+    <string name="coffre_membres_au_plus">A vault has %1$d members at most.</string>
+    <string name="contenu_cercle_prochaine_version">This content will be shown after an upcoming update.</string>
+    <string name="fichier_vide">Empty file</string>
+    <string name="seul_auteur_clot_sondage">Only the author closes the poll</string>
+    <string name="sondage_clos">This poll is closed</string>
+    <string name="sondage_invalide">A poll has a question and %1$d to %2$d different choices.</string>
 </resources>

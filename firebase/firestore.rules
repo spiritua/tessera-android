@@ -586,21 +586,24 @@ service cloud.firestore {
     // ===== fin appareils =====
 
     // ===== cercles =====
-    // Cercles (groupes de 3 à 8 personnes), messages de groupe, ouverture d'un coffre de Cercle.
+    // Cercles (groupes de 3 à 13 personnes), messages de groupe, ouverture d'un coffre de Cercle.
     // Voir docs/CERCLES.md. Le contenu est chiffré de bout en bout sur les téléphones (Signal, un
     // exemplaire scellé par membre) ; le serveur ne connaît que la composition (uid) du Cercle.
     function cercleDe(cid) { return get(/databases/$(database)/documents/circles/$(cid)).data; }
     function coffreDe(vid) { return get(/databases/$(database)/documents/vaults/$(vid)).data; }
+    // 13 = 12 lecteurs déclarés d'une pièce jointe (lecteurs()) + l'expéditeur. Au plus grand palier, un
+    // message fait 13 × 64 Kio = 832 Kio : sous la limite d'un document (1 Mio). Les coffres gardent leur
+    // propre limite (12 membres). Calcul : docs/CERCLES.md § 1.
     function sansDoublon(l) { return l is list && l.toSet().size() == l.size(); }
 
     // circles/{cid} : o = responsable, m = membres (acceptés), inv = invités (pas encore acceptés).
     match /circles/{cid} {
       allow get: if verifie() && (moi() in anc().m || moi() in anc().inv);
-      // Création : le responsable seul membre, 2 à 7 invités (Cercle de 3 à 8 personnes).
+      // Création : le responsable seul membre, 2 à 12 invités (Cercle de 3 à 13 personnes).
       allow create: if verifie() && idAlea(cid)
         && seulement(['o', 'm', 'inv', 'at'])
         && nouv().o == moi() && nouv().m == [moi()]
-        && sansDoublon(nouv().inv) && nouv().inv.size() >= 2 && nouv().inv.size() <= 7
+        && sansDoublon(nouv().inv) && nouv().inv.size() >= 2 && nouv().inv.size() <= 12
         && !(moi() in nouv().inv)
         && nouv().at == request.time
         && unite('o:' + cid);
@@ -626,11 +629,11 @@ service cloud.firestore {
         return moi() == anc().o && changeSeulement(['m', 'o'])
           && nouv().m == anc().m.removeAll([moi()]) && nouv().o in nouv().m;
       }
-      // Invitations : responsable seul, 8 personnes au plus en tout, jamais un membre déjà présent.
+      // Invitations : responsable seul, 13 personnes au plus en tout, jamais un membre déjà présent.
       function inviter() {
         return moi() == anc().o && changeSeulement(['inv'])
           && sansDoublon(nouv().inv) && !nouv().inv.hasAny(anc().m)
-          && anc().m.size() + nouv().inv.size() <= 8;
+          && anc().m.size() + nouv().inv.size() <= 13;
       }
       // Exclusion : responsable seul ; personne n'est ajouté ; il reste membre.
       function exclure() {

@@ -30,6 +30,11 @@ object Kinds {
     const val C_TEXT = "c_text"
     const val C_JOIN = "c_join"
     const val C_ROSTER = "c_roster"
+    /** Pièce jointe (type réel dans Ext.media), sondage, vote, clôture. Types inconnus d'un ancien client : ignorés. */
+    const val C_MEDIA = "c_media"
+    const val C_POLL = "c_poll"
+    const val C_VOTE = "c_vote"
+    const val C_CLOSE = "c_close"
     const val V_SHARE = "v_share"
     const val V_ASK = "v_ask"
 
@@ -82,6 +87,12 @@ data class Ext(
     // Composition signée du Cercle (AUD-03), jointe aux invitations et à chaque message de Cercle
     val sr: String? = null,
     val ss: String? = null,
+    // Contenus de Cercle (CircleContents.kt) : type de pièce jointe, sondage (question = text), vote, mentions (uid)
+    val media: String? = null,
+    val options: List<String>? = null,
+    val poll: String? = null,
+    val choice: Int? = null,
+    val mentions: List<String>? = null,
 )
 
 /** Contenu du coffre (chiffré par la clé du coffre, jamais en clair sur le serveur). */

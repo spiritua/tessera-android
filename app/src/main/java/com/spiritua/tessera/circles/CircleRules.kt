@@ -3,6 +3,7 @@ package com.spiritua.tessera.circles
 import com.spiritua.tessera.R
 import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.Shamir
+import com.spiritua.tessera.transport.Schema
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.security.MessageDigest
@@ -49,10 +50,14 @@ object GroupEnvelope {
     }
 }
 
-/** Composition d'un Cercle (identique aux règles : 3 à 8 personnes). */
+/**
+ * Composition d'un Cercle (identique aux règles : 3 à 13 personnes). Limite : une pièce jointe a au plus
+ * [Schema.MAX_BLOB_READERS] lecteurs déclarés, plus l'expéditeur. Un message au plus grand palier tient alors dans un
+ * document Firestore (13 × 64 Kio = 832 Kio sur 1 Mio). Calcul complet : docs/CERCLES.md § 1.
+ */
 object CircleRules {
     const val MIN = 3
-    const val MAX = 8
+    const val MAX = Schema.MAX_BLOB_READERS + 1
     fun canCreate(invited: Collection<String>, me: String): Boolean =
         invited.size + 1 in MIN..MAX && me !in invited && invited.toSet().size == invited.size
     fun canInvite(members: Int, invited: Int, adding: Int): Boolean = members + invited + adding <= MAX
@@ -143,6 +148,9 @@ object VaultCrypto {
 }
 
 object VaultRules {
+    /** Membres d'un coffre (règle vaults : m de 3 à 12) : limite propre, inférieure à celle des Cercles. */
+    const val MAX_MEMBERS = 12
+
     enum class Verdict { OK, WRONG_OPENING, NOT_MEMBER, WRONG_INDEX, DUPLICATE, BAD_COMMITMENT }
 
     /** Part reçue pour une ouverture. */

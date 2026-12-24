@@ -54,12 +54,39 @@ data class Circle(
 }
 
 /** Message de Cercle : le clair reste scellé localement (AES-GCM, clé propre) jusqu'à l'ouverture. */
-data class CircleMessage(val id: String, val circleId: String, val from: String, val sentAt: Long, val media: SealedMedia?, val system: Boolean = false)
+data class CircleMessage(
+    val id: String, val circleId: String, val from: String, val sentAt: Long, val media: SealedMedia?, val system: Boolean = false,
+    val info: CircleMessageInfo = CircleMessageInfo(),
+)
+
+/**
+ * Ce qu'il faut savoir d'un message avant de l'ouvrir. Absent des messages enregistrés par une ancienne version :
+ * valeurs par défaut = texte simple.
+ */
+@Serializable
+data class CircleMessageInfo(
+    /** [TEXT], [POLL], ou type de pièce jointe ([CircleMedia.TYPES]). */
+    val kind: String = TEXT,
+    /** Pièce jointe. */
+    val mode: String? = null, val mime: String? = null, val fileName: String? = null, val size: Long = 0L, val durationMs: Long = 0L,
+    /** Sondage : référence ([PollRules.ref]). */
+    val poll: String? = null,
+    /** uid mentionnés (membres signés, vérifiés). */
+    val mentions: List<String> = emptyList(),
+) {
+    val isMedia: Boolean get() = kind in CircleMedia.TYPES
+
+    companion object {
+        const val TEXT = "text"
+        const val POLL = "poll"
+    }
+}
 
 @Serializable
 private data class StoredCircleMessage(
     val id: String, val circleId: String, val from: String, val sentAt: Long,
     val ct: String? = null, val key: String? = null, val nonce: String? = null, val aad: String? = null, val system: Boolean = false,
+    val info: CircleMessageInfo = CircleMessageInfo(),
 )
 
 /** Coffre de Cercle tel que je le connais : MA part seulement (jamais celles des autres). */
@@ -149,6 +176,9 @@ class CircleStore(private val store: EncryptedFileStore?) {
     val circles: StateFlow<List<Circle>> = _circles.asStateFlow()
     private val _messages = MutableStateFlow<List<CircleMessage>>(emptyList())
     val messages: StateFlow<List<CircleMessage>> = _messages.asStateFlow()
+    private val _pollEvents = MutableStateFlow<List<PollEvent>>(emptyList())
+    /** Votes et clôtures des sondages (résultat : [PollRules.tally]). */
+    val pollEvents: StateFlow<List<PollEvent>> = _pollEvents.asStateFlow()
     private val _vaults = MutableStateFlow<List<VaultEntry>>(emptyList())
     val vaults: StateFlow<List<VaultEntry>> = _vaults.asStateFlow()
     private val _opens = MutableStateFlow<List<OpenRequest>>(emptyList())
@@ -193,6 +223,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         runCatching {
             _circles.value = loadAll(K_CIRCLE, Circle.serializer()).sortedBy { it.createdAt }
             _messages.value = loadAll(K_MSG, StoredCircleMessage.serializer()).map { it.toMessage() }.sortedBy { it.sentAt }
+            _pollEvents.value = loadAll(K_POLL, PollEvent.serializer())
             _vaults.value = loadAll(K_VAULT, VaultEntry.serializer()).sortedBy { it.createdAt }
             _opens.value = loadAll(K_OPEN, OpenRequest.serializer())
             _challenges.value = loadAll(K_CHAL, ChallengeRecord.serializer()).sortedBy { it.sentAt }
@@ -209,7 +240,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         } else {
             null
         }
-        return CircleMessage(id, circleId, from, sentAt, media, system)
+        return CircleMessage(id, circleId, from, sentAt, media, system, info)
     }
 
     private fun <T> put(prefix: String, id: String, ser: KSerializer<T>, value: T) {
@@ -243,6 +274,8 @@ class CircleStore(private val store: EncryptedFileStore?) {
             _circles.value = _circles.value.filterNot { it.id == id }
             _messages.value.filter { it.circleId == id }.forEach { it.media?.destroy(); store?.remove(K_MSG + it.id) }
             _messages.value = _messages.value.filterNot { it.circleId == id }
+            _pollEvents.value.filter { it.circleId == id }.forEach { store?.remove(K_POLL + it.id) }
+            _pollEvents.value = _pollEvents.value.filterNot { it.circleId == id }
         }
     }
 
@@ -255,10 +288,28 @@ class CircleStore(private val store: EncryptedFileStore?) {
                 StoredCircleMessage(
                     m.id, m.circleId, m.from, m.sentAt,
                     media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
-                    media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system,
+                    media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info,
                 ),
             )
             _messages.value = (_messages.value + m).sortedBy { it.sentAt }
+        }
+    }
+
+    fun addPollEvent(e: PollEvent) {
+        synchronized(lock) {
+            if (_pollEvents.value.any { it.id == e.id }) return
+            put(K_POLL, e.id, PollEvent.serializer(), e)
+            _pollEvents.value = _pollEvents.value + e
+        }
+    }
+
+    /** Mon vote (ou ma clôture) [id] relu sur le serveur : son heure devient celle que voient les autres membres. */
+    fun settlePollEvent(id: String, serverAt: Long) {
+        if (_pollEvents.value.none { it.id == id && it.pending }) return
+        synchronized(lock) {
+            val next = _pollEvents.value.firstOrNull { it.id == id && it.pending }?.copy(at = serverAt, pending = false) ?: return
+            put(K_POLL, id, PollEvent.serializer(), next)
+            _pollEvents.value = _pollEvents.value.map { if (it.id == id) next else it }
         }
     }
 
@@ -363,6 +414,9 @@ class CircleStore(private val store: EncryptedFileStore?) {
             val (oldMsgs, keptMsgs) = _messages.value.partition { now - it.sentAt >= day }
             oldMsgs.forEach { it.media?.destroy(); store?.remove(K_MSG + it.id) }
             _messages.value = keptMsgs
+            val (oldPoll, keptPoll) = _pollEvents.value.partition { now - it.at >= day }
+            oldPoll.forEach { store?.remove(K_POLL + it.id) }
+            _pollEvents.value = keptPoll
             val (oldCh, keptCh) = _challenges.value.partition { now - it.sentAt >= day }
             oldCh.forEach { store?.remove(K_CHAL + it.id) }
             _challenges.value = keptCh
@@ -391,6 +445,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
             _messages.value.forEach { it.media?.destroy() }
             _circles.value = emptyList(); _messages.value = emptyList(); _vaults.value = emptyList(); _opens.value = emptyList()
             _challenges.value = emptyList(); _asks.value = emptyList(); _incoming.value = emptyList(); _logs.value = emptyList()
+            _pollEvents.value = emptyList()
             _adult.value = false
             store?.wipe()
         }
@@ -399,6 +454,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
     private companion object {
         const val K_CIRCLE = "c."
         const val K_MSG = "m."
+        const val K_POLL = "p."
         const val K_SEEN = "s."
         const val K_VAULT = "v."
         const val K_OPEN = "o."
