@@ -719,7 +719,7 @@ private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, click
                 if (m.size > 0) Text(MediaPrep.humanSize(m.size), style = MetaStyle)
             }
         }
-        else -> Bulle(moi, seal = if (m.clair != null) maxOf(seal, 0.45f) else seal, onClick = click, clickLabel = clickLabel) { SealedText(m) }
+        else -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) { SealedText(m) }
     }
 }
 
