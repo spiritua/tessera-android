@@ -9,7 +9,7 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "com.spiritua.guetteur.demo"
-        minSdk = 26
+        minSdk = 28 // exigé par MediaPipe tasks-vision 1.5.0
         targetSdk = 37
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "demo"
@@ -39,6 +39,6 @@ dependencies {
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
-    implementation("com.google.mediapipe:tasks-vision:latest.release")
+    implementation("com.google.mediapipe:tasks-vision:1.5.0")
     testImplementation(libs.junit)
 }
