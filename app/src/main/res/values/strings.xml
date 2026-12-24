@@ -1808,4 +1808,25 @@
     <string name="ten_paris">Paris</string>
     <string name="ten_pluie">Pluie</string>
     <string name="ten_fete">Fête</string>
+    <!-- Sauvegarde chiffrée (sauvegarde/) -->
+    <string name="sauv_err_cle_longueur">Clé incomplète ou trop longue : elle compte 30 caractères, en 6 groupes de 5.</string>
+    <string name="sauv_err_cle_caractere">Un caractère de la clé n’est pas valable. Vérifiez votre copie.</string>
+    <string name="sauv_err_cle_somme">La clé contient une faute de copie. Relisez-la groupe par groupe.</string>
+    <string name="sauv_err_confirmation">Ce n’est pas la clé affichée. Vérifiez votre copie.</string>
+    <string name="sauv_err_cle_fausse">Cette clé n’ouvre pas cette sauvegarde. Une clé plus récente l’a peut-être remplacée.</string>
+    <string name="sauv_err_alteree">Sauvegarde refusée : elle est abîmée ou a été modifiée.</string>
+    <string name="sauv_err_autre_compte">Sauvegarde refusée : elle appartient à un autre compte.</string>
+    <string name="sauv_err_ancienne">Sauvegarde refusée : le serveur présente une version plus ancienne que la dernière connue.</string>
+    <string name="sauv_err_format">Cette sauvegarde vient d’une version plus récente de Luzelle. Mettez l’appli à jour.</string>
+    <string name="sauv_err_trop_grosse">La sauvegarde dépasse la taille permise.</string>
+    <string name="sauv_err_absente">Aucune sauvegarde sur ce compte.</string>
+    <string name="sauv_err_deja_presente">Une sauvegarde existe déjà sur ce compte. La remplacer rendra son ancienne clé inutile.</string>
+    <string name="sauv_err_conflit">Un autre téléphone a modifié la sauvegarde. Restaurez-la ici ou remplacez-la.</string>
+    <string name="sauv_err_inactive">La sauvegarde n’est pas activée sur ce téléphone.</string>
+    <string name="sauv_err_appareil_lie">La sauvegarde se gère depuis votre téléphone principal.</string>
+    <string name="sauv_err_remplace">Ce compte est désormais utilisé sur un autre téléphone : la sauvegarde se gère là-bas.</string>
+    <string name="sauv_err_refus">Le serveur a refusé l’opération. Réessayez plus tard.</string>
+    <string name="sauv_cle_explication">Notez cette clé et gardez-la hors du téléphone. Elle seule ouvre votre sauvegarde : Luzelle ne la connaît pas et ne pourra pas la retrouver.</string>
+    <string name="sauv_restaure_oui">Retrouvés : vos contacts, avec leurs clés vérifiées, leurs images de profil et vos blocages, votre propre image, vos réglages et la liste de vos Cercles.</string>
+    <string name="sauv_restaure_non">Non retrouvés : les messages, qui disparaissent en 24 h, et les coffres de Cercle. Ce téléphone a une nouvelle clé : vos contacts verront une alerte « clé changée », normale dans ce cas, et devront l’accepter. Chaque Cercle est à rejoindre sur nouvelle invitation ; ceux que vous dirigiez sont à recréer.</string>
 </resources>

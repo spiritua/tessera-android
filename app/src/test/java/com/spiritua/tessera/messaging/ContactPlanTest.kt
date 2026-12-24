@@ -27,6 +27,12 @@ class ContactPlanTest {
     private val ikA = ByteArray(33) { 1 }
     private val ikA2 = ByteArray(33) { 2 }
 
+    @Test fun restoredContactNeverChangesKeySilently() {
+        assertEquals(ContactPlan.Incoming.ACTIVE_KEY_CHANGED, ContactPlan.incoming(Contact.SENT, false, ikA, ikA2, restaure = true))
+        assertEquals(ContactPlan.Incoming.CROSSED_ACCEPT, ContactPlan.incoming(Contact.SENT, false, ikA, ikA.copyOf(), restaure = true))
+        assertEquals(ContactPlan.Incoming.IGNORE, ContactPlan.incoming(Contact.SENT, true, ikA, ikA2, restaure = true))
+    }
+
     @Test fun acceptSendsAcceptWhenPublishedKeyIsThePinnedOne() {
         assertEquals(ContactPlan.Accept.SEND_ACCEPT, ContactPlan.beforeAccept(ikA, ikA.copyOf()))
     }

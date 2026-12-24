@@ -64,8 +64,15 @@ data class Contact(
     val animalEnvoye: String? = null,
     /** Ce contact a reçu ma demande « envoie-moi aussi ton image » (0 : pas encore). */
     val animalDemande: Int = 0,
+    /** Contact revenu d'une sauvegarde chiffrée : [A_RENOUER] puis [RENOUE] ; [PAS_RESTAURE] sinon. */
+    val restauration: Int = PAS_RESTAURE,
 ) {
     companion object {
+        const val PAS_RESTAURE = 0
+        /** Aucune demande n'est encore repartie vers lui. */
+        const val A_RENOUER = 1
+        /** Nouvelle demande envoyée, en attente de sa réponse. */
+        const val RENOUE = 2
         const val ACTIVE = "active"
         const val SENT = "sent"
         const val RECEIVED = "received"

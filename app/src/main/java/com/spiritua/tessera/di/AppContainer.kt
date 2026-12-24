@@ -31,6 +31,8 @@ import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.ui.auth.AccountSetup
 import com.spiritua.tessera.notify.NotificationMemory
+import com.spiritua.tessera.sauvegarde.SauvegardeService
+import com.spiritua.tessera.sauvegarde.SourceLuzelle
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.security.PinManager
@@ -44,6 +46,7 @@ import com.spiritua.tessera.transport.LocalDemoTransport
 import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
 import com.spiritua.tessera.transport.firebase.FirebaseCircleBackend
+import com.spiritua.tessera.transport.firebase.FirebaseSauvegarde
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
 import com.spiritua.tessera.transport.firebase.ServerFunctions
 import java.io.File
@@ -67,6 +70,7 @@ class AppContainer(context: Context) {
     private val vaultStore by lazy { sealedStore("vault") }
     private val circlesStore by lazy { sealedStore("circles") }
     private val quarantineStore by lazy { sealedStore("quarantine") }
+    private val sauvegardeStore by lazy { sealedStore("sauvegarde") }
 
     val account: AccountStore by lazy { AccountStore(store("account")) }
     val pin: PinManager by lazy {
@@ -77,7 +81,7 @@ class AppContainer(context: Context) {
         ).also { p ->
             p.migrate = {
                 // Réécriture en couche 2 de chaque magasin sensible (les fichiers absents sont ignorés).
-                listOf(signalStore, vaultStore, circlesStore, mailboxKeys, quarantineStore).forEach { it.rewrite() }
+                listOf(signalStore, vaultStore, circlesStore, mailboxKeys, quarantineStore, sauvegardeStore).forEach { it.rewrite() }
             }
         }
     }
@@ -163,6 +167,7 @@ class AppContainer(context: Context) {
         runCatching { circles.wipe() }
         runCatching { quarantine.clear() }
         runCatching { quarantineStore.wipe() }
+        runCatching { sauvegardeStore.wipe() }
         runCatching { pin.clear() }
         runCatching { store("purge").wipe() }
         runCatching { store("notif").wipe() }
@@ -199,6 +204,16 @@ class AppContainer(context: Context) {
     }
     val devices: DeviceManager by lazy {
         DeviceManager(crypto, transport, deviceTransport, deviceStore, vault, account, mailboxKeys) { SecurityNotifier.show(app, it) }
+    }
+    /** Sauvegarde chiffrée des contacts (docs/SECURITE.md § 21) ; null en mode démo. */
+    val sauvegarde: SauvegardeService? by lazy {
+        (transport as? FirebaseTransport)?.let { t ->
+            SauvegardeService(
+                sauvegardeStore, FirebaseSauvegarde(t),
+                SourceLuzelle(vault, account, { circles.store }, crypto, t, devices, { messenger }, mailboxKeys),
+                { account.state.value.uid },
+            )
+        }
     }
     val reports: ReportService by lazy { ReportService(transport, vault, messenger, account) }
     val fastDelivery: FastDelivery by lazy { FastDelivery(store("fast")) }

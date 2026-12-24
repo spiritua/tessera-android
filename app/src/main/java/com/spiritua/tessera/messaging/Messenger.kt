@@ -220,6 +220,10 @@ class Messenger(
                 ?: throw IllegalStateException(Tr.s(R.string.aucun_compte_ou_reseau_indisponible, handle))
             val existing = vault.contact(uid)
             if (existing?.status == Contact.ACTIVE) throw IllegalStateException(Tr.s(R.string.est_deja_dans_liens, handle))
+            if (existing?.restauration == Contact.A_RENOUER) {
+                if (!renouer(uid).getOrThrow()) throw IdentityMismatchException()
+                return@withTimeout handle
+            }
             if (existing?.status == Contact.RECEIVED) {
                 // Il nous a déjà écrit : accepter suffit.
                 acceptRequest(uid).getOrThrow()
@@ -246,12 +250,34 @@ class Messenger(
         val env = ContactSteps.run("demande.scellement", ContactSteps.SEND_MS) { messages.seal(uid, content, ik, Schema.REQUEST_SIZES, refreshSession = true) }
         ContactSteps.run("demande.depot", ContactSteps.SEND_MS) { transport.sendContactRequest(uid, env).getOrThrow() }
         val previous = vault.contact(uid)
+        if (previous?.restauration == Contact.A_RENOUER && previous.ik == b64.encodeToString(ik)) {
+            // Contact restauré, même clé : son sceau et son image sont gardés.
+            vault.upsertContact(previous.copy(status = Contact.SENT, restauration = Contact.RENOUE))
+            return@withContext
+        }
         vault.upsertContact(
             Contact(
                 uid = uid, handle = handle, ik = b64.encodeToString(ik), status = Contact.SENT,
                 muted = previous?.muted ?: false, addedAt = previous?.addedAt ?: System.currentTimeMillis(),
             ),
         )
+    }
+
+    /**
+     * Contact restauré d'une sauvegarde : nouvelle demande vers sa clé ÉPINGLÉE. Faux si la clé publiée a
+     * changé depuis : alerte, rien n'est envoyé avant que l'utilisateur l'accepte ([acceptNewIdentity]).
+     */
+    suspend fun renouer(uid: String): Result<Boolean> = runCatching {
+        val c = vault.contact(uid)?.takeIf { it.restauration == Contact.A_RENOUER && it.status == Contact.SENT && !it.blocked }
+            ?: throw IllegalStateException(Tr.s(R.string.contact_inconnu))
+        val published = ContactSteps.run("renouer.cle", ContactSteps.READ_MS) { transport.fetchIdentityKey(uid) }
+            ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible))
+        if (c.keyChanged || !MessageDigest.isEqual(published, b64d.decode(c.ik))) {
+            vault.updateContact(uid) { it.copy(keyChanged = true, verified = false) }
+            return@runCatching false
+        }
+        sendRequest(uid, c.handle, published)
+        true
     }
 
     /** Traite les demandes reçues (req/{moi}/items) : authentification, puis suppression du serveur. */
@@ -291,7 +317,7 @@ class Messenger(
             if (item.qrToken != null && !viaQr) ContactSteps.log("réception : preuve de QR non reconnue, demande sans sceau")
             val existing = vault.contact(from)
             val pinned = existing?.ik?.let { runCatching { b64d.decode(it) }.getOrNull() }
-            val decision = ContactPlan.incoming(existing?.status, existing?.blocked == true, pinned, ik)
+            val decision = ContactPlan.incoming(existing?.status, existing?.blocked == true, pinned, ik, (existing?.restauration ?: 0) != Contact.PAS_RESTAURE)
             ContactSteps.log("réception : demande${if (viaQr) " par QR" else ""} · ${decision.name}")
             when (decision) {
                 ContactPlan.Incoming.IGNORE -> Unit
@@ -316,7 +342,7 @@ class Messenger(
                 ContactPlan.Incoming.ACTIVE_KEY_CHANGED -> {
                     // Nouvelle identité d'un contact lié : alerte « clé changée » (sceau retiré). Notre acceptation
                     // repart quand l'utilisateur accepte la nouvelle clé (acceptNewIdentity).
-                    vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak), keyChanged = true, verified = false))
+                    vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak), status = Contact.ACTIVE, keyChanged = true, verified = false))
                 }
                 ContactPlan.Incoming.RECEIVED -> vault.upsertContact(
                     Contact(

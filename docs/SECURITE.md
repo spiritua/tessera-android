@@ -82,7 +82,7 @@ Deux couches de chiffrement (`security/EncryptedFileStore.kt`, `security/VaultKe
 
 Pourquoi le poivre Keystore : 6 chiffres = 1 million de possibilités, cassable hors ligne si l'on n'a que le code. Avec le HMAC Keystore, l'enveloppe ne peut être testée **que sur ce téléphone**, au rythme de l'appli et du matériel.
 
-Pas de sauvegarde : `android:allowBackup="false"`, `android:fullBackupContent="false"`, `dataExtractionRules` excluant tout ; changer de téléphone = nouvelle clé d'identité (et alerte chez les contacts) ou liaison par QR depuis l'ancien appareil.
+Pas de sauvegarde **Android** (la sauvegarde chiffrée des contacts, facultative, est décrite au § 21) : `android:allowBackup="false"`, `android:fullBackupContent="false"`, `dataExtractionRules` excluant tout ; changer de téléphone = nouvelle clé d'identité (et alerte chez les contacts) ou liaison par QR depuis l'ancien appareil.
 
 ---
 
@@ -318,6 +318,7 @@ Réglages → « Supprimer mon compte » : explication, « SUPPRIMER » à écri
 | `keys/{uid}/dev/{d}` | paquet libsignal d'un appareil lié (d = 2 à 5) | tout compte vérifié | titulaire |
 | `dmail/{uid}/d{n}/{mid}` | comme `mail/{uid}/items` (sans `g`) | titulaire (liste ≤ 200) ; expéditeur par l'identifiant secret ; < 24 h | dépôt avec clé d'accès + 1 unité ; transitions s→o, s→r, r→x/n |
 | `links/{uid}` | e, at [r, a] | titulaire, < 10 min | titulaire : e puis r une fois, puis a une fois |
+| `sauvegardes/{uid}` | env, v, at | titulaire | titulaire : version + 1, paliers fixes, 1 unité ; suppression seulement avec le profil (§ 21) |
 | `rate/{uid}` | ws, n, ds, dn, m [cs, cn] | titulaire | titulaire, selon § 7.3 ; suppression seulement si neutre |
 
 Tout le reste est refusé, y compris les requêtes de groupe de collections (A59) et l'énumération (A04, A05, A17).
@@ -654,3 +655,54 @@ Client : `ContactQrTest` (format v2 sans `ak`, `TESSERA1` reconnu comme périmé
 - **Guetteur** (`guetteur/`, désactivé au départ) : caméra avant allumée seulement pendant qu'un contenu est ouvert. Un téléphone ou un deuxième visage vu deux images de suite rebrouille ; un point infrarouge clignotant (essai) ne fait qu'augmenter la sensibilité. Un Éclair rebrouillé par le Guetteur est consommé : une seule vue.
 - **Aucune image ne sort** : analyse en mémoire puis effacement. Le moteur est LiteRT 1.4.2 (aucune dépendance, aucune permission). MediaPipe Tasks 1.5.0 a été écarté car il embarque `datatransport` et `TasksStatsLogger` (statistiques envoyées à Google). Décodage maison comparé à MediaPipe sur les mêmes images : écarts de score de quelques centièmes.
 - **Limites, à ne jamais masquer** : angle mort sur les côtés, pénombre, téléphone caché, contact qui filme son propre écran. Le Guetteur réduit le risque, il ne le supprime pas. S'il ne peut pas surveiller (permission, appel, caméra occupée), l'appli le dit.
+
+## 21. Sauvegarde chiffrée des contacts (moteur, sans écran ; branche `feat/sauvegarde-moteur`)
+
+Code : `sauvegarde/` (`SauvegardeService` = interface des écrans, `CleRecuperation`, `EnveloppeSauvegarde`, `ContenuSauvegarde`, `SourceLuzelle`), `transport/firebase/FirebaseSauvegarde.kt`. **Rien ne se déclenche tout seul** : sans écran, aucune sauvegarde n'est créée.
+
+### 21.1 Contenu
+
+- **Dedans** : contacts (pseudo, uid, clé épinglée, sceau, alerte « clé changée », blocage, sourdine, image de profil), ma propre image, réglages sans lien avec l'appareil (abrégé, « lu », cercle, relais), liste des Cercles actifs (identifiant, nom, responsable, nombre de membres).
+- **Jamais** : messages, clés privées, sessions Signal, code, clé d'accès d'une boîte (la mienne ou celle d'un contact), parts de coffre, demandes reçues non acceptées. Réglages laissés de côté : biométrie, effacement sur codes faux, mode simple, Guetteur (propres au téléphone, ou qui affaibliraient l'affichage sans vérification).
+
+### 21.2 Clé et chiffrement
+
+- **Clé de récupération** : 128 bits aléatoires, 30 symboles base32 de Crockford en 6 groupes de 5, dont 22 bits de somme de contrôle. Montrée une fois, retapée pour confirmer, ni enregistrée ni envoyée. Le téléphone garde les clés **dérivées** dans le coffre local (couche 2) pour les mises à jour ; perdue, la clé ne se retrouve pas : on en crée une autre.
+- **Dérivation** : HKDF-SHA256, un « info » par usage (`contenu`, `temoin`), uid compris.
+- **Enveloppe** : `LZB1 ‖ compte(8) ‖ version(8) ‖ témoin(16) ‖ nonce(12) ‖ AES-256-GCM`, en-tête et uid en données associées, remplissage ISO 7816-4 jusqu'à 16, 64 ou 256 Kio.
+- **Refus nets** : clé fausse, octet modifié, autre compte, version inférieure à la dernière connue, ancien contenu présenté sous un numéro neuf, format inconnu.
+
+### 21.3 Stockage : fichier exporté ou document privé ?
+
+| | Fichier exporté | Document Firestore privé (retenu) |
+|---|---|---|
+| Téléphone perdu | perdu avec lui s'il n'a pas été copié ailleurs | retrouvé après connexion au compte |
+| Fraîcheur | figé au jour de l'export | peut être mis à jour sans geste |
+| Retour arrière | indétectable | numéro de version imposé par les règles |
+| Ce que Google apprend | rien si le fichier reste local | qu'une sauvegarde existe, sa date, son palier de taille |
+| Qui peut l'obtenir | quiconque trouve le fichier | le compte connecté (et Google) : inutilisable sans la clé |
+
+Le document privé est retenu : c'est le seul qui résout le cas de départ (téléphone perdu) sans discipline particulière.
+
+### 21.4 Règles `sauvegardes/{uid}` (`firebase/tests/attaques-sauvegarde.test.js`, 17 affaiblissements dans `mutations.js`)
+
+Titulaire seul, jamais de liste ; paliers exacts ; heure du serveur ; une unité `sv:<uid>` par écriture ; version 1 à la création puis + 1. « Supprimer » vide `env` et garde le numéro. L'effacement réel n'est accepté qu'avec celui du profil, dans le même lot (suppression du compte) : sinon un voleur du mot de passe effacerait le document pour rejouer d'anciennes copies depuis la version 1. Suppression manuelle d'un compte par l'Éditeur : effacer aussi `sauvegardes/{uid}`.
+
+### 21.5 Restauration
+
+Sur un nouveau téléphone devenu principal, l'**identité Signal est neuve**. Donc :
+1. les contacts reviennent en « demande envoyée », clé épinglée et sceau conservés ; `renouer()` leur envoie une demande (3 unités chacun, soit une vingtaine par tranche de 10 min) ;
+2. **chaque contact voit l'alerte « clé changée »**, normale ici ; quand il l'accepte, le lien et les images de profil repartent. Mieux vaut comparer à nouveau le numéro de sécurité ;
+3. si la clé publiée d'un contact n'est plus celle épinglée, rien ne part avant accord ; une demande croisée signée d'une autre clé n'est jamais acceptée en silence (`ContactPlan.incoming(restaure = true)`) ;
+4. **Cercles** : la composition signée porte l'ancienne clé, le Cercle est donc inutilisable tel quel. Il est seulement listé « à rejoindre » : le responsable exclut l'ancienne entrée puis réinvite. Un Cercle dont on était responsable est à recréer. Les parts de coffre sont perdues.
+
+### 21.6 Limites
+
+- **Téléphone neuf** : il ne connaît aucune version. Contre un voleur du mot de passe, les règles suffisent ; un **serveur compromis** peut lui présenter un ancien document entier et cohérent. Les écrans doivent montrer la date de la sauvegarde avant de restaurer.
+- Un voleur du mot de passe peut vider ou écraser la sauvegarde (perte, pas de fuite).
+- Clé de récupération **et** accès au compte : la liste des contacts est lisible. Clé de contenu extraite d'un téléphone déverrouillé et instrumenté : idem (§ 11, point 14).
+- Appareils liés : seul le téléphone principal, dont la clé est celle publiée, crée, met à jour ou restaure.
+
+### 21.7 Avant toute mise en service
+
+Publier les règles ; corriger la politique de confidentialité, les conditions et la page de suppression (elles disent que la liste de contacts reste sur le téléphone et qu'aucune sauvegarde n'existe) ; brancher `mettreAJour()` (sans changement : aucun accès réseau).
