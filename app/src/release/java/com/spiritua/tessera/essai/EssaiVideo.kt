@@ -33,7 +33,7 @@ import java.io.File
 class EssaiVideo : FragmentActivity() {
     private fun dire(s: String) { Log.i("APPELS", s) }
     private suspend fun traiter(nom: String, uri: Uri): Boolean = try {
-        val p = withTimeoutOrNull(120_000) { VideoPrep.prepare(this, uri) } ?: error("delai depasse")
+        val p = withTimeoutOrNull(120_000) { VideoPrep.prepare(this@EssaiVideo, uri) } ?: error("delai depasse")
         val key = MediaCipher.newKey(); val nonce = SegmentedCipher.newNonce(); val aad = "x".toByteArray()
         val taille = p.size
         val ct = withContext(Dispatchers.IO) { p.file.inputStream().buffered(SegmentedCipher.SEGMENT).use { SegmentedCipher.encrypt(it, taille, key, nonce, aad) } }
