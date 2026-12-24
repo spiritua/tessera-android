@@ -146,7 +146,7 @@ private val MetaStyle = TextStyle(fontFamily = InterFamily, fontWeight = FontWei
 private val BulleTexte = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp)
 
 /** Icônes propres à ces écrans (traits de la planche). */
-private object B1Icons {
+internal object B1Icons {
     const val Reply = "M10 7 4 12l6 5M4 12h10a6 6 0 0 1 6 6"
     const val Mic = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3"
     const val Phone = "M6.5 3.8 9 4.4l1.2 3.9-1.8 1.6a12 12 0 0 0 5.7 5.7l1.6-1.8 3.9 1.2.6 2.5c-.3 1.4-1.6 2.5-3 2.5C10.3 20 4 13.7 4 6.8c0-1.4 1.1-2.7 2.5-3z"
