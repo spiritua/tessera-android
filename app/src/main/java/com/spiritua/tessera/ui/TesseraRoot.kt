@@ -107,17 +107,21 @@ import com.spiritua.tessera.ui.screens.SignupScreen
 import com.spiritua.tessera.ui.screens.VerifyEmailScreen
 import com.spiritua.tessera.ui.navigation.ChallengePlayRoute
 import com.spiritua.tessera.ui.navigation.ChallengesRoute
+import com.spiritua.tessera.ui.navigation.CircleInfoRoute
 import com.spiritua.tessera.ui.navigation.CircleNewRoute
+import com.spiritua.tessera.ui.navigation.PieceCercleRoute
 import com.spiritua.tessera.ui.navigation.CircleRoomRoute
 import com.spiritua.tessera.ui.navigation.ShareAskRoute
 import com.spiritua.tessera.ui.navigation.VaultNewRoute
 import com.spiritua.tessera.ui.navigation.VaultRoute
 import com.spiritua.tessera.ui.screens.ChallengePlayScreen
 import com.spiritua.tessera.ui.screens.ChallengesScreen
+import com.spiritua.tessera.ui.screens.CircleInfoScreen
 import com.spiritua.tessera.ui.screens.CircleNewScreen
 import com.spiritua.tessera.ui.screens.CircleRoomScreen
 import com.spiritua.tessera.ui.screens.CirclesListScreen
 import com.spiritua.tessera.ui.screens.ShareAskScreen
+import com.spiritua.tessera.ui.screens.sourceCercle
 import com.spiritua.tessera.ui.screens.VaultNewScreen
 import com.spiritua.tessera.ui.screens.VaultScreen
 
@@ -273,6 +277,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     }
     // Appareils liés (surveillance de ma liste signée, synchronisation), livraison rapide.
     DeviceEffects(container)
+    // Sauvegarde des proches : mises à jour regroupées, demandes renvoyées par tranches, restauration proposée sur un nouveau téléphone.
+    com.spiritua.tessera.ui.screens.SauvegardeEffects(container, accueil = dest.contains("HomeRoute")) { nav.navigate(com.spiritua.tessera.ui.navigation.SauvegardeRoute(proposer = true)) }
     // Demandes de contact reçues (req/{moi}/items), traitées puis effacées du serveur.
     // Un appareil lié ne les traite pas : c'est le téléphone principal qui gère les contacts.
     LaunchedEffect(container.transport) {
@@ -371,7 +377,24 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<CircleRoomRoute> { e ->
                 val r = e.toRoute<CircleRoomRoute>()
-                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onVault = { nav.navigate(VaultRoute(it)) }, onNewVault = { nav.navigate(VaultNewRoute(r.circleId)) })
+                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onInfos = { nav.navigate(CircleInfoRoute(r.circleId)) }, onOpen = { nav.navigate(PieceCercleRoute(it)) })
+            }
+            composable<CircleInfoRoute> { e ->
+                val r = e.toRoute<CircleInfoRoute>()
+                CircleInfoScreen(
+                    container, r.circleId, onBack = { nav.popBackStack() },
+                    onQuitte = { if (!nav.popBackStack<CircleRoomRoute>(inclusive = true)) nav.popBackStack() },
+                    onVault = { nav.navigate(VaultRoute(it)) }, onNewVault = { nav.navigate(VaultNewRoute(r.circleId)) },
+                    onContact = { nav.navigate(ContactRoute(it)) },
+                )
+            }
+            composable<PieceCercleRoute> { e ->
+                val id = e.toRoute<PieceCercleRoute>().messageId
+                // Éclair ouvert puis quitté avant la fin : la clé est détruite tout de suite.
+                androidx.compose.runtime.DisposableEffect(id) {
+                    onDispose { container.circles.store.run { if (message(id)?.let { it.opened && it.mode.singleView } == true) consumeSingleView(id) } }
+                }
+                OpenMessageScreen(container, activity, id, onBack = { nav.popBackStack() }, onShare = null, source = remember(id) { sourceCercle(container, id) })
             }
             composable<VaultNewRoute> { e ->
                 val r = e.toRoute<VaultNewRoute>()
@@ -426,7 +449,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<CameraRoute>()
                 CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }, onAnimal = { nav.navigate(com.spiritua.tessera.ui.navigation.AnimalRoute) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }, onAnimal = { nav.navigate(com.spiritua.tessera.ui.navigation.AnimalRoute) }, onSauvegarde = { nav.navigate(com.spiritua.tessera.ui.navigation.SauvegardeRoute()) }) }
+            composable<com.spiritua.tessera.ui.navigation.SauvegardeRoute> { e -> com.spiritua.tessera.ui.screens.SauvegardeScreen(container, e.toRoute<com.spiritua.tessera.ui.navigation.SauvegardeRoute>().proposer, onBack = { nav.popBackStack() }) }
             composable<com.spiritua.tessera.ui.navigation.AnimalRoute> { com.spiritua.tessera.ui.screens.AnimalScreen(container, onBack = { nav.popBackStack() }) }
             composable<com.spiritua.tessera.ui.navigation.GuideRoute> { e -> com.spiritua.tessera.ui.guide.GuideScreen(e.toRoute<com.spiritua.tessera.ui.navigation.GuideRoute>().start, onBack = { nav.popBackStack() }) }
             composable<DeleteAccountRoute> { AccountDeletionScreen(container, onBack = { nav.popBackStack() }, onLegal = { nav.navigate(LegalRoute(LegalDoc.DELETION.name)) }) }

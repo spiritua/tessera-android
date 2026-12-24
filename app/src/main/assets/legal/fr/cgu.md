@@ -1,7 +1,7 @@
 # Conditions d'utilisation de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.3 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; preuves jointes aux signalements, messages signés).
+> Version 0.4 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; sauvegarde chiffrée facultative ; relais des appels ; Cercles jusqu'à 13 personnes ; preuves jointes aux signalements, messages signés).
 
 ## 1. Objet
 
@@ -12,7 +12,10 @@ En créant un compte, vous acceptez les Conditions et la Politique de confidenti
 ## 2. Le Service en bref
 
 - **Chiffrement de bout en bout.** Vos messages, images, vocaux, fichiers et appels sont chiffrés sur votre téléphone avant d'être envoyés. Seuls vous et vos destinataires détenez les clés. L'Éditeur et son hébergeur (Google Firebase) ne voient que des données chiffrées et quelques métadonnées techniques décrites dans la Politique de confidentialité.
-- **Éphémère.** Les contenus disparaissent au plus tard 24 heures après leur envoi. Il n'existe ni sauvegarde ni historique côté serveur.
+- **Éphémère.** Les contenus disparaissent au plus tard 24 heures après leur envoi. Il n'existe ni sauvegarde ni historique de vos messages côté serveur.
+- **Cercles.** Un Cercle réunit 3 à 13 personnes, qui peuvent y échanger messages, photos, vocaux, fichiers, vidéos et sondages, chiffrés de la même façon. Les votes ne sont pas anonymes : chaque membre voit qui a voté quoi.
+- **Sauvegarde facultative de vos proches.** Si vous l'activez, la liste de vos contacts, leurs images de profil, certains réglages et la liste de vos Cercles sont gardés sur le serveur, chiffrés avec une clé de secours que vous seul détenez. Vos messages n'y figurent jamais.
+- **Appels.** Ils passent directement d'un téléphone à l'autre ou, si c'est impossible ou si vous le choisissez, par un relais de Cloudflare qui ne transporte que des flux chiffrés.
 - **Sans numéro de téléphone ni carnet d'adresses.** Vos contacts vous trouvent par votre @pseudo exact ou par QR code.
 - **Gratuit et sans publicité.** Le Service est fourni à titre gratuit, sans publicité ni revente de données.
 - **Logiciel libre.** Le code source de l'application est publié sous licence AGPL-3.0.
@@ -29,7 +32,8 @@ Si l'Éditeur apprend qu'un compte appartient à une personne de moins de 15 ans
 
 - Vous vous inscrivez avec une adresse e-mail vérifiée et un mot de passe (ou, si cette option est proposée, avec un compte Google). Vous choisissez un @pseudo unique.
 - Vous protégez l'accès à l'application par un code (6 chiffres minimum) et, si vous le souhaitez, par la biométrie de votre téléphone.
-- **Vos clés restent sur votre téléphone.** Si vous perdez votre téléphone, votre code ou si vous effacez l'application, vos messages et vos clés ne peuvent pas être récupérés : ni l'Éditeur ni personne d'autre ne peut les restaurer.
+- **Vos clés restent sur votre téléphone.** Si vous perdez votre téléphone, votre code ou si vous effacez l'application, vos messages et vos clés ne peuvent pas être récupérés : ni l'Éditeur ni personne d'autre ne peut les restaurer. Si vous avez créé une sauvegarde, elle permet de retrouver la liste de vos proches sur un nouveau téléphone ; chacun doit alors accepter votre nouvelle clé et chaque Cercle demande une nouvelle invitation.
+- **Votre clé de secours est sous votre responsabilité.** Elle est montrée une seule fois. Si vous la perdez, l'Éditeur ne peut ni la retrouver ni ouvrir votre sauvegarde. Ne la communiquez à personne.
 - Vous êtes responsable de la confidentialité de votre mot de passe et de votre code. Prévenez l'Éditeur sans délai en cas d'utilisation non autorisée de votre compte.
 - Un compte est personnel. Il est interdit de céder, vendre ou prêter votre compte ou votre @pseudo.
 
@@ -60,7 +64,7 @@ La licence AGPL-3.0 vous permet d'étudier, de modifier et de redistribuer le co
 ## 7. Signaler un abus
 
 - **Dans l'application** : depuis un message ouvert (« Signaler ce message ») ou depuis la fiche d'un contact (« Signaler »), choisissez un motif (spam, harcèlement, contenu illégal, usurpation, mineur, autre). Le signalement transmet votre identifiant de compte, celui du compte signalé, le motif et la date. **Vous pouvez y joindre, si vous le souhaitez, 1 à 10 messages reçus de cette personne** et un commentaire : ils sont déchiffrés sur votre téléphone, puis chiffrés à nouveau pour la seule clé de modération de l'Éditeur, conservée hors ligne. Ni Google ni les autres utilisateurs ne peuvent les lire, et aucun autre message n'est transmis (Politique de confidentialité, § 3.5).
-- **Messages signés** : pour empêcher la fabrication de faux messages, chaque message que vous envoyez (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, votre signature (« engagement d'expéditeur »). Son destinataire peut donc prouver à l'Éditeur, dans un signalement, que vous en êtes l'auteur : **un message envoyé n'est pas niable** vis-à-vis de son destinataire.
+- **Messages signés** : pour empêcher la fabrication de faux messages, chaque message que vous envoyez dans une conversation à deux (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, votre signature (« engagement d'expéditeur »). Son destinataire peut donc prouver à l'Éditeur, dans un signalement, que vous en êtes l'auteur : **un tel message n'est pas niable** vis-à-vis de son destinataire.
 - **Par e-mail** : borisessome16@gmail.com (objet « Signalement »). Toute personne, même sans compte, peut ainsi notifier un contenu ou un comportement qu'elle estime illicite, en indiquant le plus précisément possible le @pseudo concerné, la nature du problème et, si elle le souhaite, ses coordonnées.
 - Vous pouvez aussi bloquer un contact à tout moment : il ne peut plus vous écrire.
 - En cas de danger immédiat, contactez le **17** ou le **112**. Contenus illicites : **internet-signalement.gouv.fr** (Pharos). Harcèlement en ligne visant des jeunes : **3018**. Enfance en danger : **119**.
@@ -78,7 +82,7 @@ L'Éditeur examine les signalements avec diligence et de manière non arbitraire
 Le Service fonctionne sur l'offre gratuite de Google Firebase, avec des quotas partagés entre tous les utilisateurs. L'Éditeur s'efforce de le maintenir disponible mais ne garantit pas une disponibilité continue. En particulier :
 
 - les notifications peuvent être retardées (en général quelques secondes ; jusqu'à 15 minutes environ, application fermée, si le service de notification de Google est indisponible ou si le téléphone restreint l'application) ;
-- certains appels audio ou vidéo peuvent ne pas aboutir selon votre réseau ;
+- certains appels audio ou vidéo peuvent ne pas aboutir selon votre réseau, ou si le relais des appels est indisponible ;
 - le Service peut être interrompu pour maintenance, en cas d'épuisement des quotas ou d'attaque.
 
 **Le Service ne permet pas de joindre les services d'urgence.**
@@ -88,7 +92,7 @@ L'Éditeur peut faire évoluer le Service, ou y mettre fin en vous prévenant au
 ## 10. Responsabilité
 
 - Le Service est fourni gratuitement, « en l'état ». L'Éditeur met en œuvre des moyens raisonnables pour en assurer la sécurité, sans pouvoir garantir l'absence totale de failles.
-- L'Éditeur n'est pas responsable des contenus échangés par les utilisateurs, qu'il ne peut pas connaître, ni de l'usage que vos destinataires font de ce que vous leur envoyez, ni des pertes de données liées à la perte de votre téléphone ou de votre code.
+- L'Éditeur n'est pas responsable des contenus échangés par les utilisateurs, qu'il ne peut pas connaître, ni de l'usage que vos destinataires font de ce que vous leur envoyez, ni des pertes de données liées à la perte de votre téléphone, de votre code ou de votre clé de secours.
 - Rien dans les Conditions n'exclut ni ne limite la responsabilité de l'Éditeur pour faute lourde ou dolosive, pour les dommages corporels, ni aucune responsabilité qui ne peut être exclue en vertu de la loi, en particulier du Code de la consommation.
 
 ## 11. Propriété intellectuelle

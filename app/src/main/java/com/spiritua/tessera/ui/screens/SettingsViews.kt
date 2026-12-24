@@ -73,6 +73,9 @@ data class ReglagesUi(
     val simple: Boolean = false,
     val guetteur: Boolean = false,
     val guetteurSensibilite: Sensibilite = Sensibilite.HAUTE,
+    /** État de la sauvegarde des proches ; null : indisponible (mode démo), ligne absente. */
+    val sauvegarde: String? = null,
+    val sauvegardeAVerifier: Boolean = false,
 )
 
 /** Actions des Réglages : chacune reprend exactement la logique de l'écran d'origine. */
@@ -95,6 +98,7 @@ class ReglagesActions(
     val onGuetteur: (Boolean) -> Unit = {},
     val onGuetteurSensibilite: (Sensibilite) -> Unit = {},
     val onAnimal: () -> Unit = {},
+    val onSauvegarde: () -> Unit = {},
 )
 
 /** Carte de profil : avatar 55, nom en Garamond, pseudo, bouton « Mon QR ». */
@@ -220,6 +224,14 @@ fun SettingsView(
 
                 TitreSection(stringResource(R.string.compte))
                 CarteListe {
+                    ui.sauvegarde?.let { etat ->
+                        LigneReglage(
+                            stringResource(R.string.sauv_titre), stringResource(R.string.sauv_reglage_detail), value = etat,
+                            valueColor = if (ui.sauvegardeAVerifier) TColors.Or else TColors.Texte3, onClick = a.onSauvegarde,
+                            trailing = { TIcon(TIcons.Chevron, tint = TColors.Texte3, size = 18.dp) },
+                        )
+                        Sep()
+                    }
                     language()
                     Sep()
                     LigneReglage(

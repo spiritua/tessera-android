@@ -11,23 +11,23 @@ import java.security.spec.X509EncodedKeySpec
 import javax.crypto.AEADBadTagException
 import javax.crypto.KeyAgreement
 
-/** Accord X25519 du JDK (le téléphone utilise libsignal ; même courbe, même format brut). */
+/** Accord X25519 du JDK (le téléphone utilise libsignal ; même courbe, même format brut). SunEC est nommé : Robolectric ajoute ses propres fournisseurs à la JVM. */
 object JdkAgreement : EvidenceSealer.Agreement {
     private val prefix = byteArrayOf(0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00)
     fun raw(pub: java.security.PublicKey): ByteArray = pub.encoded.copyOfRange(pub.encoded.size - 32, pub.encoded.size)
     override fun generate(): Pair<Any, ByteArray> {
-        val kp = KeyPairGenerator.getInstance("X25519").generateKeyPair()
+        val kp = KeyPairGenerator.getInstance("X25519", "SunEC").generateKeyPair()
         return kp.private to raw(kp.public)
     }
     override fun agree(privateKey: Any, peerPublic: ByteArray): ByteArray {
-        val pub = KeyFactory.getInstance("X25519").generatePublic(X509EncodedKeySpec(prefix + peerPublic))
-        return KeyAgreement.getInstance("X25519").run { init(privateKey as PrivateKey); doPhase(pub, true); generateSecret() }
+        val pub = KeyFactory.getInstance("X25519", "SunEC").generatePublic(X509EncodedKeySpec(prefix + peerPublic))
+        return KeyAgreement.getInstance("X25519", "SunEC").run { init(privateKey as PrivateKey); doPhase(pub, true); generateSecret() }
     }
 }
 
 class EvidenceSealerTest {
     private val sealer = EvidenceSealer(JdkAgreement)
-    private val mod = KeyPairGenerator.getInstance("X25519").generateKeyPair()
+    private val mod = KeyPairGenerator.getInstance("X25519", "SunEC").generateKeyPair()
     private val modPub = JdkAgreement.raw(mod.public)
 
     @Test fun roundTripAndFixedSizes() {

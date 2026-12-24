@@ -64,6 +64,9 @@ data class Contact(
     val animalEnvoye: String? = null,
     /** Ce contact a reçu ma demande « envoie-moi aussi ton image » (0 : pas encore). */
     val animalDemande: Int = 0,
+    /** « En train d'écrire » (messaging/Frappe) : clé remise à ce contact, et clé qu'il m'a remise (base64) ; null = réglage éteint. */
+    val frappeMoi: String? = null,
+    val frappeLui: String? = null,
     /** Contact revenu d'une sauvegarde chiffrée : [A_RENOUER] puis [RENOUE] ; [PAS_RESTAURE] sinon. */
     val restauration: Int = PAS_RESTAURE,
 ) {
@@ -80,6 +83,9 @@ data class Contact(
 }
 
 enum class Kind { TEXT, IMAGE, VOICE, FILE, VIDEO }
+
+/** Texte ordinaire, autocollant ou position (messaging/TexteForme.kt). */
+enum class Forme { TEXTE, AUTOCOLLANT, POSITION }
 
 /** État d'un retrait demandé par l'expéditeur. */
 object Retract {
@@ -119,6 +125,12 @@ data class ChatMessage(
     /** Réactions (code d'emoji maison) : la mienne, celle du proche. */
     val maReaction: String? = null,
     val saReaction: String? = null,
+    /** Ce que le texte représente (Kind.TEXT seulement) ; les anciennes versions voient un texte lisible. */
+    val forme: Forme = Forme.TEXTE,
+    /** Nombre de modifications : > 0 = mention « modifié ». Un écran qui garde le texte ouvert doit le relire si elle change. */
+    val revision: Int = 0,
+    /** Le texte a changé après que le destinataire l'a ouvert (à dire à l'écran). */
+    val modifieApresLecture: Boolean = false,
 )
 
 /** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG, PCM, ou description de pièce jointe. */
@@ -172,6 +184,15 @@ private data class StoredMessage(
     /** Réactions (code d'emoji maison) : la mienne, celle du proche. */
     val maReaction: String? = null,
     val saReaction: String? = null,
+    val forme: String = Forme.TEXTE.name,
+    val revision: Int = 0,
+    val modifieApresLecture: Boolean = false,
+)
+
+/** Modification arrivée avant le message qu'elle vise (chiffrée au repos, 24 h au plus). */
+@Serializable
+data class ModifEnAttente(
+    val cible: String, val lien: String, val deMoi: Boolean, val rev: Int, val texte: String, val at: Long, val franking: String? = null,
 )
 
 /**
@@ -280,6 +301,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         serverId = m.serverId,
         retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
         retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking, reponseA = m.reponseA, maReaction = m.maReaction, saReaction = m.saReaction,
+        forme = m.forme.name, revision = m.revision, modifieApresLecture = m.modifieApresLecture,
     )
 
     private fun fromStored(s: StoredMessage): ChatMessage {
@@ -296,6 +318,8 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             opened = s.opened, openedByPeer = s.openedByPeer, retracted = s.retracted, media = media,
             serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
             retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking, reponseA = s.reponseA, maReaction = s.maReaction, saReaction = s.saReaction,
+            forme = runCatching { Forme.valueOf(s.forme) }.getOrDefault(Forme.TEXTE),
+            revision = s.revision, modifieApresLecture = s.modifieApresLecture,
         )
     }
 
@@ -431,6 +455,54 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         refreshLinks()
     }
 
+    /**
+     * Remplace le texte d'un message : l'ancien est effacé (magasin réécrit, clé détruite). Faux si le message a été
+     * retiré ou consommé (Éclair déjà vu), n'est pas un texte ordinaire, ou porte déjà cette version.
+     */
+    fun remplacerTexte(id: String, rev: Int, texte: String, franking: String? = null): Boolean {
+        var ancien: SealedMedia? = null
+        val octets = texte.toByteArray()
+        val neuf = try { SealedMedia.seal(octets, id) } finally { octets.fill(0) }
+        updateMessage(id) { m ->
+            if (m.retracted || m.media == null || m.kind != Kind.TEXT || m.forme != Forme.TEXTE || rev <= m.revision) return@updateMessage m
+            ancien = m.media
+            m.copy(
+                media = neuf, revision = rev, franking = franking,
+                modifieApresLecture = m.modifieApresLecture || (if (m.fromMe) m.openedByPeer else m.opened),
+            )
+        }
+        ancien?.destroy()
+        return ancien != null
+    }
+
+    private fun cleModif(cible: String, lien: String, deMoi: Boolean) = "$K_MODIF$cible/${if (deMoi) "m" else "l"}/$lien"
+
+    /** Garde la version la plus récente d'une modification arrivée avant son message ([MODIFS_MAX] messages au plus). */
+    fun garderModif(e: ModifEnAttente) {
+        val s = store ?: return
+        synchronized(lock) {
+            val k = cleModif(e.cible, e.lien, e.deMoi)
+            val connue = lireModif(k)
+            if (connue != null && connue.rev >= e.rev) return
+            if (connue == null && s.keys(K_MODIF).size >= MODIFS_MAX) return
+            s.putString(k, json.encodeToString(ModifEnAttente.serializer(), e))
+        }
+    }
+
+    private fun lireModif(cle: String): ModifEnAttente? =
+        store?.getString(cle)?.let { runCatching { json.decodeFromString(ModifEnAttente.serializer(), it) }.getOrNull() }
+
+    /** Modification en attente pour ce message (rendue une seule fois). */
+    fun prendreModif(cible: String, lien: String, deMoi: Boolean): ModifEnAttente? = synchronized(lock) {
+        val k = cleModif(cible, lien, deMoi)
+        lireModif(k)?.also { store?.remove(k) }
+    }
+
+    /** Message retiré : aucune modification en attente ne doit lui survivre. */
+    fun oublierModifs(cible: String) {
+        store?.let { s -> s.keys("$K_MODIF$cible/").forEach { s.remove(it) } }
+    }
+
     /** Envoi local (mode démo uniquement : en mode réel, voir Messenger.sendText). */
     fun sendText(linkId: String, text: String, mode: ReadMode) {
         val id = Ids.random()
@@ -505,6 +577,9 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
                 if (wall - at > Expiry.LIFETIME_MS + 3_600_000L || at - wall > Expiry.LIFETIME_MS) s.remove(k)
             }
         }
+        store?.let { s ->
+            s.keys(K_MODIF).forEach { k -> if (lireModif(k)?.let { !Expiry.isExpired(it.at, wall) } != true) s.remove(k) }
+        }
         if (gone.isNotEmpty()) refreshLinks()
     }
 
@@ -523,5 +598,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         const val K_CONTACT = "c."
         const val K_MESSAGE = "m."
         const val K_SEEN = "s."
+        const val K_MODIF = "e."
+        const val MODIFS_MAX = 50
     }
 }

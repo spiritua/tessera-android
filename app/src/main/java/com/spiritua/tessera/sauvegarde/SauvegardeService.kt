@@ -89,6 +89,9 @@ class SauvegardeService(
 
     fun etat(): EtatSauvegarde = local()?.let { EtatSauvegarde(true, it.v, it.date, it.cercles) } ?: EtatSauvegarde(false)
 
+    /** Ce qui serait sauvegardé maintenant (sert à repérer les changements). */
+    fun contenu(): ContenuSauvegarde = source.lire()
+
     fun nouvelleCle(): CleRecuperation = CleRecuperation.nouvelle()
 
     /** Une sauvegarde existe-t-elle sur le serveur ? Sa date (heure du serveur), ou null. */
@@ -160,6 +163,9 @@ class SauvegardeService(
         if (d?.enveloppe != null) reseau { transport.effacer(d.version + 1) }
         store.remove(ETAT)
     }
+
+    /** Ce téléphone est vidé : oublie l'état local, sans toucher au serveur. */
+    suspend fun oublier() = verrou.withLock { store.remove(ETAT) }
 
     // ------------------------------------------------------------------ Interne
 

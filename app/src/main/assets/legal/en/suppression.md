@@ -1,7 +1,7 @@
 # Account and data deletion — Luzelle
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.3, 24 December 2026. App: **Luzelle** (formerly Luciole and Tessera) — Developer: **Boris Arnaud TABWE ESSOME**.
+> Version 0.4, 24 December 2026. App: **Luzelle** (formerly Luciole and Tessera) — Developer: **Boris Arnaud TABWE ESSOME**.
 
 This page explains how to delete your Luzelle account and its associated data, what is deleted, what is kept and for how long. You do not need to reinstall the app to make a request.
 
@@ -24,7 +24,9 @@ We may ask you to confirm, so that nobody else can delete your account. Deletion
 
 ## 2. Erase this phone only
 
-Settings → Account → "Sign out and erase everything from this phone" immediately destroys your keys, code and messages on this phone. **It does not delete your account on the server**: to do that, use "Delete my account" above.
+Settings → Account → "Sign out and erase everything from this phone" immediately destroys your keys, code and messages on this phone. **It deletes neither your account nor your encrypted backup on the server**: to do that, use "Delete my account" above.
+
+**Delete only your encrypted backup**: Settings → Backup → "Delete the backup". Its content is erased from the server; a version number and a date remain until the account is deleted, to prevent an old copy from being put back.
 
 ## 3. What is deleted
 
@@ -35,6 +37,7 @@ Settings → Account → "Sign out and erase everything from this phone" immedia
 - the encrypted attachments you sent and sharing authorisations involving you;
 - the app's temporary videos and files on this phone, and all of its local content (keys, code, contacts, messages);
 - your linked devices: signed list, public keys and their mailboxes on the server;
+- your encrypted backup, if you created one;
 - your notification tokens (one per device);
 - your abuse-prevention counters (sending and report cap), if they have not been used for 24 hours (see below).
 
@@ -48,7 +51,7 @@ Settings → Account → "Sign out and erase everything from this phone" immedia
 - **Google's backups and logs**: Google erases deleted data from its backup systems within 180 days at most; its sign-in logs (IP address) are kept for a few weeks.
 - **Legal obligation**: if a judicial authority asked for certain data to be preserved before your request, it may be kept for as long as the law requires.
 
-The Publisher never holds the decrypted content of your messages, so there is no readable copy to delete on its side.
+The Publisher never holds the decrypted content of your messages, so there is no readable copy to delete on its side. It cannot read your encrypted backup either.
 
 ## 5. Questions
 

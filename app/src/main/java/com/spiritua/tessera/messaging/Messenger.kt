@@ -10,6 +10,7 @@ import com.spiritua.tessera.data.Retract
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.domain.Expiry
+import com.spiritua.tessera.domain.ModificationRule
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.domain.RetractionRule
 import com.spiritua.tessera.moderation.Franking
@@ -60,6 +61,12 @@ class Messenger(
      */
     @Volatile var onCallSignal: (suspend (String, SealedContent, Long) -> Unit)? = null
     private val requestMutex = Mutex()
+
+    /** « En train d'écrire » ; branché par AppContainer (null : mode démo). */
+    @Volatile var frappe: Frappe? = null
+    private val modifications = Modifications(vault)
+    /** Un retrait et une modification du même message ne se croisent pas. */
+    private val modifMutex = Mutex()
 
     /** Relais vers le module circles (défis, Cercles, partage) ; branché par AppContainer. */
     @Volatile var extension: (suspend (item: InboxItem, from: String, content: SealedContent) -> Unit)? = null
@@ -472,7 +479,7 @@ class Messenger(
             if (delete) transport.deleteFromInbox(item.id)
             return
         }
-        val c = opened.content
+        val c = opened.content.copy(fr = null) // clé de frappe : jamais gardée avec un message
         val contact = vault.contact(from)
         val senderIk = opened.senderIdentity
         // Clé changée (acceptée par libsignal car identique à celle publiée) : alerte, sceau retiré, et
@@ -490,6 +497,7 @@ class Messenger(
             transport.deleteFromInbox(item.id)
             return
         }
+        if (c.kind in SealedContent.MESSAGE_KINDS && opened.senderDevice == 1) frappe?.recevoir(from, opened.content)
         dispatch(item, from, c, senderIk, contact)
     }
 
@@ -516,6 +524,13 @@ class Messenger(
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) return
                 val cible = c.re?.let { vault.messageByServerId(it) }?.takeIf { it.linkId == from && !it.retracted } ?: return
                 vault.updateMessage(cible.id) { it.copy(saReaction = c.text?.takeIf { t -> CODE_EMOJI.matches(t) }) }
+            }
+            SealedContent.EDIT -> {
+                signauxAppel += item.id // corriger une faute ne notifie pas
+                if (!replay) transport.deleteFromInbox(item.id)
+                if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) return
+                val tag = frankingTag(from, c.copy(kind = SealedContent.TEXT), ByteArray(0), Kind.TEXT)
+                modifications.recevoir(from, deMoi = false, c, item.sentAt, tag)
             }
             SealedContent.ANIMAL -> {
                 signauxAppel += item.id
@@ -586,7 +601,8 @@ class Messenger(
         }
         // Identifiant local = identifiant du document dans MA boîte (unique ; jamais celui choisi par l'expéditeur).
         val id = item.id
-        val payload = if (kind == Kind.TEXT) (c.text ?: "").toByteArray() else messages.encodeContent(c)
+        val modif = modifications.enAttente(from, deMoi = false, id, item.sentAt, c)
+        val payload = if (kind == Kind.TEXT) (modif?.texte ?: c.text ?: "").toByteArray() else messages.encodeContent(c)
         val media = try {
             SealedMedia.seal(payload, id)
         } finally {
@@ -599,7 +615,12 @@ class Messenger(
                 media = media, serverId = item.id,
                 remote = kind != Kind.TEXT, fileName = c.name?.let { com.spiritua.tessera.security.InputRules.fileName(it) }, mime = c.mime?.take(80), size = c.size,
                 reponseA = c.re?.takeIf { REPONSE.matches(it) },
-                franking = if (kind == Kind.TEXT) frankingTag(from, c, ByteArray(0), kind) else frankingTagMedia(c),
+                franking = when {
+                    modif != null -> modif.franking
+                    kind == Kind.TEXT -> frankingTag(from, c, ByteArray(0), kind)
+                    else -> frankingTagMedia(c)
+                },
+                forme = TexteForme.de(c), revision = modif?.rev ?: 0,
             ),
         )
     }
@@ -670,11 +691,30 @@ class Messenger(
         }
     }
 
-    suspend fun sendText(uid: String, text: String, mode: ReadMode, reponseA: String? = null): Result<Unit> = runCatching {
+    suspend fun sendText(uid: String, text: String, mode: ReadMode, reponseA: String? = null): Result<Unit> = envoyerTexte(uid, text, mode, reponseA)
+
+    /** Autocollant du catalogue : seul son code part, scellé, jamais une image. */
+    suspend fun envoyerAutocollant(uid: String, code: String, reponseA: String? = null): Result<Unit> = runCatching {
+        require(Autocollants.connu(code)) { Tr.s(R.string.autocollant_inconnu) }
+        envoyerTexte(uid, TexteForme.autocollant(code), ReadMode.MURMURE, reponseA, stk = code).getOrThrow()
+    }
+
+    /** Position mesurée une fois (position/Localisation) et envoyée une fois. Conversations à deux seulement. */
+    suspend fun envoyerPosition(uid: String, position: com.spiritua.tessera.position.Position, mode: ReadMode): Result<Unit> =
+        envoyerTexte(uid, TexteForme.position(position), mode, null, pos = position.geo())
+
+    /** Texte, autocollant ou position d'un message (après déverrouillage), toujours dans sa version actuelle. */
+    suspend fun lire(messageId: String): Result<ContenuTexte> = runCatching {
+        val m = vault.message(messageId)?.takeIf { it.kind == Kind.TEXT } ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        val plain = openPayload(m).getOrThrow()
+        try { TexteForme.lire(m.forme, plain.toString(Charsets.UTF_8)) } finally { plain.fill(0) }
+    }
+
+    private suspend fun envoyerTexte(uid: String, text: String, mode: ReadMode, reponseA: String?, stk: String? = null, pos: String? = null): Result<Unit> = runCatching {
         require(text.isNotBlank() && text.length <= com.spiritua.tessera.security.InputRules.MESSAGE_MAX) { Tr.s(R.string.message_vide_ou_trop_long) }
         val (c, ak) = ready(uid)
-        val content = frank(uid, SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis(), re = reponseA), null)
-        val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        val content = frank(uid, SealedContent(Ids.random(), SealedContent.TEXT, text = text, mode = mode.name, sentAt = System.currentTimeMillis(), re = reponseA, stk = stk, pos = pos), null)
+        val sent = messages.sendContent(uid, ak, avecFrappe(uid, content), b64d.decode(c.ik)).getOrThrow()
         val bytes = text.toByteArray()
         val media = try {
             SealedMedia.seal(bytes, content.id)
@@ -685,9 +725,45 @@ class Messenger(
             ChatMessage(
                 id = content.id, linkId = uid, fromMe = true, kind = Kind.TEXT, mode = mode,
                 sentAt = content.sentAt, expiry = vault.newExpiry(content.sentAt), media = media,
-                serverId = sent.messageId, retractSecret = sent.retractSecret, reponseA = reponseA,
+                serverId = sent.messageId, retractSecret = sent.retractSecret, reponseA = reponseA, forme = TexteForme.de(content),
             ),
         )
+    }
+
+    private fun avecFrappe(uid: String, c: SealedContent): SealedContent = frappe?.joindre(uid, c) ?: c
+
+    /** Mon message peut-il être modifié maintenant ? (texte ordinaire, non retiré, 5 min, 5 fois au plus) */
+    fun modifiable(m: ChatMessage, now: Long = System.currentTimeMillis()): Boolean =
+        m.fromMe && m.kind == Kind.TEXT && m.forme == com.spiritua.tessera.data.Forme.TEXTE && m.media != null && m.serverId != null &&
+            !m.retracted && m.retractState != Retract.PENDING &&
+            ModificationRule.senderCheck(m.sentAt, now, m.revision) == ModificationRule.Verdict.ALLOWED
+
+    /**
+     * Remplace le texte d'un de mes messages chez les deux (une unité de quota). Déjà lu : permis, et signalé
+     * ([ChatMessage.modifieApresLecture]). L'ancien texte est effacé des deux téléphones.
+     */
+    suspend fun modifier(messageId: String, texte: String): Result<Unit> = runCatching {
+        require(texte.isNotBlank() && texte.length <= com.spiritua.tessera.security.InputRules.MESSAGE_MAX) { Tr.s(R.string.message_vide_ou_trop_long) }
+        modifMutex.withLock {
+            val debut = System.currentTimeMillis()
+            val m = vault.message(messageId) ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+            check(modifiable(m, debut)) { Tr.s(R.string.modification_impossible) }
+            val actuel = openPayload(m).getOrThrow()
+            val inchange = try { actuel.toString(Charsets.UTF_8) == texte } finally { actuel.fill(0) }
+            if (inchange) return@withLock
+            val sid = m.serverId!!
+            val (c, ak) = ready(m.linkId)
+            // Engagement calculé comme pour un texte : un signalement porte sur la version affichée.
+            val content = frank(m.linkId, SealedContent(Ids.random(), SealedContent.TEXT, text = texte, sentAt = debut), null)
+                .copy(kind = SealedContent.EDIT, re = sid, rev = m.revision + 1)
+            withContext(NonCancellable) {
+                messages.sendContent(m.linkId, ak, content, b64d.decode(c.ik)).getOrThrow()
+                // Envoi trop lent : l'autre téléphone le refusera, l'original reste des deux côtés.
+                check(System.currentTimeMillis() - m.sentAt <= ModificationRule.WINDOW_MS + ModificationRule.TRANSIT_MS) { Tr.s(R.string.modification_impossible) }
+                vault.remplacerTexte(m.id, content.rev, texte)
+                runCatching { messages.devices?.editCopies(sid, content.copy(to = m.linkId)) }
+            }
+        }
     }
 
     /** Réaction à un message ([code] null : la retirer). Visible aussitôt ici, annulée si l'envoi échoue. */
@@ -739,7 +815,7 @@ class Messenger(
         var content = SealedContent(Ids.random(), k, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120), re = reponseA)
         content = messages.attachMedia(content, bytes, listOf(uid), onProgress)
         content = frank(uid, content, Franking.sha256(bytes))
-        val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        val sent = messages.sendContent(uid, ak, avecFrappe(uid, content), b64d.decode(c.ik)).getOrThrow()
         val descriptor = messages.encodeContent(content)
         val media = try {
             SealedMedia.seal(descriptor, content.id)
@@ -773,7 +849,7 @@ class Messenger(
             durationMs = video.meta.durationMs, width = video.meta.displayWidth, height = video.meta.displayHeight, re = reponseA,
         )
         content = messages.attachVideo(content, video.file, listOf(uid), onProgress)
-        val sent = messages.sendContent(uid, ak, content, b64d.decode(c.ik)).getOrThrow()
+        val sent = messages.sendContent(uid, ak, avecFrappe(uid, content), b64d.decode(c.ik)).getOrThrow()
         val descriptor = messages.encodeContent(content)
         val media = try {
             SealedMedia.seal(descriptor, content.id)
@@ -806,7 +882,12 @@ class Messenger(
     /** Contenu clair à afficher (après biométrie) : texte, ou pièce jointe téléchargée et déchiffrée. */
     suspend fun openPayload(m: ChatMessage): Result<ByteArray> = runCatching {
         val media = m.media ?: throw IllegalStateException(Tr.s(R.string.message_efface))
-        val plain = media.open()
+        val plain = try {
+            media.open()
+        } catch (e: java.security.GeneralSecurityException) {
+            // Modifié pendant l'ouverture : l'ancienne clé vient d'être détruite, on ouvre la version actuelle.
+            vault.message(m.id)?.media?.takeIf { it !== media }?.open() ?: throw e
+        }
         if (!m.remote) return@runCatching plain
         val content = try {
             messages.decodeContent(plain)
@@ -828,7 +909,9 @@ class Messenger(
     }
 
     /** Demande de retrait (5 min, non ouvert, « lu » visible des deux côtés : vérifié par le serveur). */
-    suspend fun retract(messageId: String): Result<Unit> = runCatching {
+    suspend fun retract(messageId: String): Result<Unit> = modifMutex.withLock { retirer(messageId) }
+
+    private suspend fun retirer(messageId: String): Result<Unit> = runCatching {
         val m = vault.message(messageId) ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
         require(m.fromMe) { Tr.s(R.string.seuls_messages_peuvent_etre_retires) }
         val verdict = RetractionRule.senderCheck(m.sentAt, System.currentTimeMillis(), !account.state.value.readStatusVisible)
@@ -843,6 +926,8 @@ class Messenger(
             throw IllegalStateException(Tr.s(R.string.retrait_refuse_par_serveur_deja))
         }
         runCatching { messages.devices?.retractCopies(sid, secret) } // copies des appareils liés
+        // Une modification encore en route n'est pas retirée à part : si le retrait est refusé (déjà ouvert), l'autre
+        // doit la recevoir ; s'il est accepté, son téléphone l'écarte (Modifications.recevoir).
         vault.updateMessage(messageId) { it.copy(retractState = Retract.PENDING) }
     }
 
@@ -851,6 +936,7 @@ class Messenger(
         val local = vault.messageByServerId(item.id)
         val accepted = local == null || !local.opened
         if (accepted && local != null) vault.retract(local.id)
+        if (accepted) vault.oublierModifs(item.id)
         vault.markProcessed(item.id)
         val sig = crypto.sign(retractAck(item.id, accepted))
         transport.answerRetraction(item.id, accepted, sig)
@@ -914,7 +1000,7 @@ class Messenger(
     suspend fun acceptNewIdentity(uid: String): Result<Int> = runCatching {
         val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible))
         crypto.trustPeerIdentity(uid, published)
-        vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false) }
+        vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false, frappeMoi = null, frappeLui = null) }
         // Sortie de quarantaine : seuls les éléments signés par LA clé acceptée sont rejoués, dans l'ordre.
         // Il nous avait redemandé avec cette nouvelle clé (réinstallation) : il attend notre acceptation.
         if (vault.contact(uid)?.status == Contact.ACTIVE && vault.contact(uid)?.ak != null) {
@@ -939,7 +1025,7 @@ class Messenger(
      * Le contact bloqué ne peut plus rien déposer ; ses demandes et messages sont ignorés.
      */
     suspend fun block(uid: String): Result<Int> = runCatching {
-        vault.updateContact(uid) { it.copy(blocked = true) }
+        vault.updateContact(uid) { it.copy(blocked = true, frappeMoi = null, frappeLui = null) }
         runCatching { quarantine.drop(uid) }
         rotateAccessKey().getOrThrow()
         var told = 0
