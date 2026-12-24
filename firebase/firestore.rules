@@ -121,7 +121,7 @@ service cloud.firestore {
             && volumeAvance())
           // effacement de l'étiquette (ne coûte rien, ne rapporte rien) ; une seule fois : réécrire
           // une étiquette déjà vide serait une écriture gratuite répétable (audit AUD-01)
-          || (changeSeulement(['m']) && nouv().m == '')
+          || (changeSeulement(['m']) && nouv().m == '' && anc().m != '')
         );
       // Suppression (compte supprimé) seulement si le compteur est neutre : supprimer puis recréer
       // un compteur encore actif le remettrait à zéro.

@@ -158,7 +158,7 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
     await ok(h.batch(C, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, D.uid] } }, await rateOp(C.uid, `i:${cid}`)]), 'départ de Carol');
     await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, D.uid], o: Bo.uid } }, await rateOp(A.uid, `i:${cid}`)]), 'le responsable part');
   });
-  it('LC05 le responsable invite (8 au plus) et exclut', async () => {
+  it('LC05 le responsable invite (13 au plus) et exclut', async () => {
     const cid = await cercle({ m: [A.uid, Bo.uid, C.uid], inv: [] });
     await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid, F.uid, 'gina000001', 'hugo000001'] } }, await rateOp(A.uid, `i:${cid}`)]), 'invitations');
     await ok(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, C.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'exclusion de Bob');
