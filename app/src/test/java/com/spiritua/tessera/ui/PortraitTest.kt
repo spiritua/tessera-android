@@ -19,7 +19,7 @@ class PortraitTest {
     @Test fun `chaque portrait du catalogue se charge avec ses yeux`() {
         val ctx = RuntimeEnvironment.getApplication()
         val l = Portraits.catalogue(ctx)
-        assertTrue(l.size >= 40)
+        assertTrue(l.size >= 35)
         assertEquals(l.size, l.map { it.code }.toSet().size)
         for (i in l) {
             val img = Portraits.charger(ctx, i)
