@@ -450,7 +450,8 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
     val account by container.account.state.collectAsStateWithLifecycle()
     val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
     val checkedAt = mine?.checkedAt ?: 0L
-    val nothing = stringResource(R.string.b3_rien_a_faire)
+    val constatSauvegarde = constatSauvegarde(container)
+    val nothing = if (constatSauvegarde?.ok == false) stringResource(R.string.sauv_bouclier_verifier) else stringResource(R.string.b3_rien_a_faire)
     val heroDetail = if (checkedAt > 0L) {
         val ago = android.text.format.DateUtils.getRelativeTimeSpanString(checkedAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
         stringResource(R.string.b3_dernier_controle, ago) + " " + nothing
@@ -465,7 +466,7 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
             ConstatUi(if (account.biometricEnabled) stringResource(R.string.b3_code_empreinte) else stringResource(R.string.b3_code_seul)),
             ConstatUi(stringResource(R.string.cle_materielle), if (KeystoreVault.isStrongBoxBacked) "StrongBox" else "TEE"),
             ConstatUi(stringResource(R.string.b3_efface_24h), stringResource(R.string.b3_partout), clock = true),
-            constatSauvegarde(container),
+            constatSauvegarde,
         ),
         devices = { DevicesCard(container, onLink = onLinkDevice) },
         extra = {

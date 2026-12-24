@@ -1842,6 +1842,7 @@
     <string name="sauv_court_oui">À jour</string>
     <string name="sauv_court_attente">En attente</string>
     <string name="sauv_court_verifier">À vérifier</string>
+    <string name="sauv_bouclier_verifier">Votre sauvegarde est à vérifier : Réglages → Sauvegarde.</string>
     <string name="sauv_constat">Sauvegarde des proches</string>
     <string name="sauv_alerte">Sauvegarde à vérifier. %1$s</string>
     <string name="sauv_occupe">Un instant…</string>

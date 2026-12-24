@@ -1828,6 +1828,7 @@
     <string name="sauv_court_oui">Up to date</string>
     <string name="sauv_court_attente">Pending</string>
     <string name="sauv_court_verifier">Needs attention</string>
+    <string name="sauv_bouclier_verifier">Your backup needs attention: Settings → Backup.</string>
     <string name="sauv_constat">Contacts backup</string>
     <string name="sauv_alerte">Your backup needs attention. %1$s</string>
     <string name="sauv_occupe">One moment…</string>
