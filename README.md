@@ -74,7 +74,7 @@ Ce fichier, les keystores et `local.properties` ne sont jamais versionnés (`.gi
 - `messaging/MessageService` : chaîne complète d'envoi/réception.
 - `puzzle/` : moteur de pièces à tenons (Bézier), atlas, animation, bruit dérivé du chiffré, décodage économe.
 - `security/` : Keystore, code secret (PBKDF2), biométrie, verrouillage, compte.
-- `lex/` : écriture abrégée (dictionnaire embarqué `assets/lex/dict.json.gz`, ~20 000 raccourcis).
+- `lex/` : écriture abrégée (dictionnaire embarqué `assets/lex/dict.dat`, ~20 000 raccourcis).
 - `ui/` : thème (verre plat, Instrument Serif / Manrope / Inter via Google Fonts), composants, emojis maison,
   écrans Compose.
 
