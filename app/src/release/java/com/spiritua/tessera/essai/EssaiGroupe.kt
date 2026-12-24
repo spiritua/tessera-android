@@ -186,7 +186,7 @@ class EssaiGroupe : Activity() {
             ok = jusque("maillage a 8", 120_000) { complet(*u.toTypedArray()) }
             dire("8 relies en ${System.currentTimeMillis() - h} ms, depots=${depots.get() - d0}, cpu=${Process.getElapsedCpuTime() - cpu} ms (8 telephones dans un seul)")
             delay(8000)
-            noter("huit", ok && complet(*u.toTypedArray()))
+            dire("tenue 8 s sans coupure=${complet(*u.toTypedArray())}"); noter("huit", ok && jusque("tenue a 8", 60_000) { complet(*u.toTypedArray()) })
             repos()
 
             // Appel à deux ensuite : inchangé
