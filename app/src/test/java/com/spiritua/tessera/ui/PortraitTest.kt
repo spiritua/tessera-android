@@ -19,7 +19,11 @@ class PortraitTest {
     @Test fun `chaque portrait du catalogue se charge avec ses yeux`() {
         val ctx = RuntimeEnvironment.getApplication()
         val l = Portraits.catalogue(ctx)
-        assertTrue(l.size >= 91)
+        assertTrue(l.size >= 172)
+        val parAnimal = l.groupBy { it.animal }
+        assertEquals(20, parAnimal.size)
+        // Garde-robe complète (9 tenues) pour tous, sauf la girafe qui n'a encore que sa tenue de plage.
+        for ((a, t) in parAnimal) assertEquals(a, if (a == "girafe") 1 else 9, t.size)
         assertEquals(l.size, l.map { it.code }.toSet().size)
         for (i in l) {
             val img = Portraits.charger(ctx, i)
