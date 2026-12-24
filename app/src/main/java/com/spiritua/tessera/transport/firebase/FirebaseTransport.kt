@@ -1013,7 +1013,7 @@ class FirebaseTransport(
         /** Plafond des signalements (règle rcap/{uid}). */
         const val REPORTS_PER_DAY = 10L
         /** Lecteurs déclarés d'une pièce jointe (règle blobs : lecteurs, 12 au plus). */
-        const val MAX_READERS = 12
+        const val MAX_READERS = Schema.MAX_BLOB_READERS
         /** QR à usage unique (règles qrt/{uid}/t/{s} et demandeQr) : champs, formes, durée. */
         const val QR_FIELD_HASH = "h"
         const val QR_FIELD_TOKEN = "q"

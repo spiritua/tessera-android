@@ -357,7 +357,11 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
     var shown by remember(m.id) { mutableStateOf<String?>(null) }
     var left by remember(m.id) { mutableIntStateOf(0) }
     val simple = LocalModeSimple.current.actif
-    suspend fun lire(): String? = withContext(Dispatchers.Default) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull() }
+    suspend fun lire(): String? = withContext(Dispatchers.Default) {
+        // Pièce jointe ou sondage : pas encore d'écran ; ne jamais afficher la description brute (elle porte la clé).
+        if (m.info.kind != com.spiritua.tessera.circles.CircleMessageInfo.TEXT) return@withContext com.spiritua.tessera.i18n.Tr.s(R.string.contenu_cercle_prochaine_version)
+        runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull()
+    }
     // Mode simple : lisible en permanence ; retour en sécurité : tout se remélange aussitôt.
     LaunchedEffect(simple) { if (!m.system) shown = if (simple) lire() else null }
     LaunchedEffect(shown, simple) {

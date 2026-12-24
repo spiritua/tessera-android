@@ -4,7 +4,10 @@ import com.spiritua.tessera.R
 import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.crypto.MediaCipher
 import com.spiritua.tessera.crypto.Shamir
+import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.SealedMedia
+import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.messaging.SealedContent
 import com.spiritua.tessera.messaging.UnverifiableException
 import com.spiritua.tessera.transport.Ids
@@ -24,7 +27,7 @@ import kotlinx.coroutines.withTimeout
 import java.security.MessageDigest
 
 /**
- * Cercles (groupes de 3 à 8) : création, invitations, messages de groupe chiffrés de bout en bout
+ * Cercles (groupes de 3 à 13) : création, invitations, messages de groupe chiffrés de bout en bout
  * (protocole Signal, un exemplaire scellé par membre — « fan-out »), départ, exclusion, composition
  * visible ; coffre de Cercle (Shamir k sur n, parts scellées à chaque membre, ouverture à plusieurs
  * dans un délai de 10 min). Relais des contenus « circles » reçus dans la boîte aux lettres.
@@ -247,7 +250,7 @@ class CircleEngine(
 
     // ================================================================== Création, invitations
 
-    /** Crée un Cercle avec [invited] (2 à 7 liens actifs) ; chaque invité reçoit une invitation scellée. */
+    /** Crée un Cercle avec [invited] (2 à 12 liens actifs) ; chaque invité reçoit une invitation scellée. */
     suspend fun create(name: String, invited: List<String>): Result<String> = runCatching {
         val clean = com.spiritua.tessera.security.InputRules.singleLine(name, com.spiritua.tessera.security.InputRules.CIRCLE_NAME_MAX)
         require(clean.isNotEmpty()) { Tr.s(R.string.donne_nom_au_cercle) }
@@ -320,7 +323,7 @@ class CircleEngine(
         val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
         val fresh = uids.filter { it !in sc.members && it !in sc.invited }
         require(fresh.isNotEmpty()) { Tr.s(R.string.personne_nouveau_inviter) }
-        require(CircleRules.canInvite(sc.members.size, sc.invited.size, fresh.size)) { Tr.s(R.string.n8_personnes_au_plus_dans) }
+        require(CircleRules.canInvite(sc.members.size, sc.invited.size, fresh.size)) { Tr.s(R.string.n8_personnes_au_plus_dans, CircleRules.MAX) }
         fresh.forEach { require(d.isActiveContact(it)) { Tr.s(R.string.seuls_liens_actifs_peuvent_etre) } }
         be().invite(cid, fresh).getOrThrow()
         store.updateCircle(cid) { cur ->
@@ -398,26 +401,34 @@ class CircleEngine(
         return accepted(c)?.authorized?.get(uid) ?: throw IllegalStateException(Tr.s(R.string.membre_non_signe_detail, c.handleOf(uid)))
     }
 
+    /** Composition actuelle du serveur et destinataires d'un message : membres SIGNÉS par le responsable, sans moi. */
+    private suspend fun audience(cid: String): Pair<ServerCircle, CircleRoster.Split> {
+        val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.tu_ne_fais_plus_partie_2))
+        if (me() !in sc.members) throw IllegalStateException(Tr.s(R.string.tu_ne_fais_plus_partie_2))
+        // Composition signée (AUD-03) : le responsable la met à jour, les autres l'exigent.
+        val roster = (if (sc.owner == me()) ownerSign(cid, sc) else store.circle(cid)?.let { accepted(it) })
+            ?: throw IllegalStateException(Tr.s(R.string.attente_composition_signee))
+        val split = CircleRoster.split(sc.members, roster, me())
+        refreshUnsigned(cid, sc.members)
+        require(split.recipients.isNotEmpty()) { Tr.s(R.string.tu_es_seul_dans_ce) }
+        return sc to split
+    }
+
     /**
      * Scelle un contenu par membre (même palier pour tous) et dépose UN document : r = composition
      * actuelle (vérifiée par les règles), mon propre emplacement rempli d'aléa.
      * @param expected composition attendue (coffre) : refus si elle a changé entre-temps.
+     * @param readers destinataires attendus (lecteurs déclarés d'une pièce jointe) : refus s'ils ont changé.
      */
-    private suspend fun fanOut(cid: String, expected: List<String>? = null, contentFor: (String) -> SealedContent): String = sendMutex.withLock {
+    private suspend fun fanOut(cid: String, expected: List<String>? = null, readers: Set<String>? = null, contentFor: (String) -> SealedContent): String = sendMutex.withLock {
         var last: Throwable? = null
         repeat(2) {
             try {
-                val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.tu_ne_fais_plus_partie_2))
-                if (me() !in sc.members) throw IllegalStateException(Tr.s(R.string.tu_ne_fais_plus_partie_2))
+                val (sc, split) = audience(cid)
                 if (expected != null && expected != sc.members) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
-                // Composition signée (AUD-03) : le responsable la met à jour, les autres l'exigent.
-                val roster = (if (sc.owner == me()) ownerSign(cid, sc) else store.circle(cid)?.let { accepted(it) })
-                    ?: throw IllegalStateException(Tr.s(R.string.attente_composition_signee))
-                val split = CircleRoster.split(sc.members, roster, me())
-                refreshUnsigned(cid, sc.members)
+                if (readers != null && readers != split.recipients.toSet()) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
                 if (expected != null && split.unsigned.isNotEmpty()) throw IllegalStateException(Tr.s(R.string.composition_cercle_change_recommence))
                 val others = split.recipients
-                require(others.isNotEmpty()) { Tr.s(R.string.tu_es_seul_dans_ce) }
                 val contents = others.associateWith { withRoster(cid, contentFor(it)) }
                 val iks = others.associateWith { ikFor(cid, it) }
                 val first = others.associateWith { d.messages.seal(it, contents.getValue(it), iks.getValue(it), GroupEnvelope.SLOT_SIZES) }
@@ -441,15 +452,167 @@ class CircleEngine(
     suspend fun sendText(cid: String, text: String): Result<Unit> = runCatching {
         val t = com.spiritua.tessera.security.InputRules.cleanText(text, com.spiritua.tessera.security.InputRules.MESSAGE_MAX)
         require(t.isNotEmpty() && t.length <= 4000) { Tr.s(R.string.message_vide_ou_trop_long) }
-        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t)) }
-        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid)))
+        val mentions = MentionRules.find(t, mentionable(cid) - me())
+        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t, mentions = mentions.ifEmpty { null })) }
+        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(mentions = mentions)))
+    }
+
+    // ================================================================== Mentions
+
+    /** uid → pseudo vérifié des membres SIGNÉS du Cercle, moi compris (liste de choix, surlignage : [MentionRules.spans]). */
+    fun mentionable(cid: String): Map<String, String> {
+        val c = store.circle(cid) ?: return emptyMap()
+        val signed = accepted(c)?.authorized?.keys ?: return emptyMap()
+        return c.members.filter { it in signed }
+            .associateWith { if (it == me()) d.myHandle() else c.roster[it]?.handle.orEmpty() }
+            .filterValues { it.isNotBlank() }
+    }
+
+    fun mentionsMe(m: CircleMessage): Boolean = m.from != me() && me() in m.info.mentions
+
+    // ================================================================== Pièces jointes
+
+    /**
+     * Photo, vocal ou fichier : chiffré UNE fois (clé neuve), déposé avec pour seuls lecteurs les membres signés ;
+     * la clé voyage dans l'exemplaire scellé de chacun. [onProgress] : (morceaux, total), -1 = pause quota.
+     */
+    suspend fun sendMedia(
+        cid: String, kind: Kind, bytes: ByteArray, mime: String?, name: String?, mode: ReadMode,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): Result<Unit> = runCatching {
+        val type = when (kind) {
+            Kind.IMAGE -> SealedContent.IMAGE
+            Kind.VOICE -> SealedContent.VOICE
+            Kind.FILE -> SealedContent.FILE
+            else -> throw IllegalArgumentException("Type de pièce jointe : $kind")
+        }
+        require(bytes.isNotEmpty()) { Tr.s(R.string.fichier_vide) }
+        require(bytes.size <= Messenger.MAX_MEDIA_BYTES) { Tr.s(R.string.fichier_trop_gros_16_mio) }
+        val base = SealedContent(Ids.random(), type, mime = mime, mode = mode.name, sentAt = System.currentTimeMillis(), name = name?.take(120))
+        postMedia(cid, base) { readers -> d.messages.attachMedia(base, bytes, readers, onProgress) }
+    }
+
+    /** Vidéo déjà transcodée (fichier temporaire privé, effacé par l'appelant), chiffrée par segments. */
+    suspend fun sendVideo(
+        cid: String, video: com.spiritua.tessera.media.VideoPrep.Prepared, mode: ReadMode,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): Result<Unit> = runCatching {
+        val base = SealedContent(
+            Ids.random(), SealedContent.VIDEO, mime = "video/mp4", mode = mode.name, sentAt = System.currentTimeMillis(),
+            durationMs = video.meta.durationMs, width = video.meta.displayWidth, height = video.meta.displayHeight,
+        )
+        postMedia(cid, base) { readers -> d.messages.attachVideo(base, video.file, readers, onProgress) }
+    }
+
+    private suspend fun postMedia(cid: String, base: SealedContent, attach: suspend (List<String>) -> SealedContent) {
+        val readers = audience(cid).second.recipients
+        readers.forEach { ikFor(cid, it) } // clé changée : refus AVANT d'envoyer la pièce jointe
+        val content = attach(readers)
+        val wire = d.content(Kinds.C_MEDIA, Ext(media = base.kind), content)
+        val mid = fanOut(cid, readers = readers.toSet()) { wire }
+        val desc = CircleMedia.descriptor(content, base.kind) ?: throw IllegalStateException(Tr.s(R.string.contenu_illisible))
+        store.addMessage(mediaMessage(mid, cid, me(), System.currentTimeMillis(), desc))
+    }
+
+    private fun mediaMessage(mid: String, cid: String, from: String, at: Long, desc: SealedContent): CircleMessage {
+        val bytes = d.messages.encodeContent(desc)
+        val media = try { SealedMedia.seal(bytes, mid) } finally { bytes.fill(0) }
+        val info = CircleMessageInfo(desc.kind, mode = desc.mode, mime = desc.mime, fileName = desc.name, size = desc.size, durationMs = desc.durationMs)
+        return CircleMessage(mid, cid, from, at, media, info = info)
+    }
+
+    private fun descriptorOf(messageId: String): SealedContent {
+        val m = store.messages.value.firstOrNull { it.id == messageId } ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        require(m.info.isMedia) { Tr.s(R.string.message_introuvable) }
+        val plain = m.media?.open() ?: throw IllegalStateException(Tr.s(R.string.message_efface))
+        return try { d.messages.decodeContent(plain) } finally { plain.fill(0) }
+    }
+
+    /** Photo, vocal ou fichier en clair, en mémoire seulement (après déverrouillage). */
+    suspend fun openMedia(messageId: String): Result<ByteArray> = runCatching {
+        be()
+        d.messages.fetchMedia(descriptorOf(messageId)).getOrThrow()
+    }
+
+    /** Vidéo : chiffré téléchargé, déchiffré à la volée pendant la lecture. */
+    suspend fun openVideo(messageId: String): Result<com.spiritua.tessera.media.SealedVideo> = runCatching {
+        be()
+        d.messages.fetchVideo(descriptorOf(messageId)).getOrThrow()
+    }
+
+    // ================================================================== Sondages
+
+    /** Heures serveur des messages de la dernière liste reçue, par Cercle (heure officielle de mes votes). */
+    private val serverTimes = java.util.concurrent.ConcurrentHashMap<String, Map<String, Long>>()
+
+    /** Crée un sondage (2 à 6 choix différents) ; renvoie l'identifiant du message. */
+    suspend fun createPoll(cid: String, question: String, options: List<String>): Result<String> = runCatching {
+        val body = requireNotNull(PollRules.clean(question, options)) { Tr.s(R.string.sondage_invalide, PollRules.MIN_OPTIONS, PollRules.MAX_OPTIONS) }
+        val content = d.content(Kinds.C_POLL, Ext(text = body.q, options = body.o))
+        val mid = fanOut(cid) { content }
+        store.addMessage(pollMessage(mid, cid, me(), System.currentTimeMillis(), content.id, body))
+        mid
+    }
+
+    private fun pollMessage(mid: String, cid: String, from: String, at: Long, contentId: String, body: PollBody): CircleMessage {
+        val bytes = d.json.encodeToString(PollBody.serializer(), body).toByteArray()
+        val media = try { SealedMedia.seal(bytes, mid) } finally { bytes.fill(0) }
+        return CircleMessage(mid, cid, from, at, media, info = CircleMessageInfo(CircleMessageInfo.POLL, poll = PollRules.ref(from, contentId)))
+    }
+
+    /** Question et choix d'un message de sondage (null : autre type, ou effacé). */
+    fun poll(m: CircleMessage): PollBody? {
+        if (m.info.kind != CircleMessageInfo.POLL) return null
+        val plain = runCatching { m.media?.open() }.getOrNull() ?: return null
+        return try {
+            runCatching { d.json.decodeFromString(PollBody.serializer(), String(plain, Charsets.UTF_8)) }.getOrNull()
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    /** Résultat actuel d'un sondage ; à recalculer quand [CircleStore.pollEvents] change. */
+    fun tally(m: CircleMessage, body: PollBody): PollRules.Tally =
+        PollRules.tally(m.info.poll.orEmpty(), m.circleId, body.o.size, store.pollEvents.value)
+
+    /** Vote, ou change mon vote, pour le choix [choice] (à partir de 0). */
+    suspend fun vote(messageId: String, choice: Int): Result<Unit> = runCatching {
+        val (m, body) = openPoll(messageId)
+        require(choice in body.o.indices) { Tr.s(R.string.choix_inconnu) }
+        if (tally(m, body).votes[me()] != choice) sendPollEvent(m, choice)
+    }
+
+    /** Clôture par l'auteur : les votes déposés ensuite ne comptent plus. */
+    suspend fun closePoll(messageId: String): Result<Unit> = runCatching {
+        val (m, _) = openPoll(messageId)
+        require(m.from == me()) { Tr.s(R.string.seul_auteur_clot_sondage) }
+        sendPollEvent(m, PollRules.CLOSE)
+    }
+
+    private fun openPoll(messageId: String): Pair<CircleMessage, PollBody> {
+        val m = store.messages.value.firstOrNull { it.id == messageId } ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        val body = poll(m) ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        if (tally(m, body).closedAt != null) throw IllegalStateException(Tr.s(R.string.sondage_clos))
+        return m to body
+    }
+
+    private suspend fun sendPollEvent(m: CircleMessage, choice: Int) {
+        val ref = m.info.poll ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        val content = if (choice == PollRules.CLOSE) d.content(Kinds.C_CLOSE, Ext(poll = ref)) else d.content(Kinds.C_VOTE, Ext(poll = ref, choice = choice))
+        val mid = fanOut(m.circleId) { content }
+        store.addPollEvent(PollEvent(mid, m.circleId, ref, me(), choice, System.currentTimeMillis(), pending = true))
+        serverTimes[m.circleId]?.get(mid)?.let { store.settlePollEvent(mid, it) }
     }
 
     // ================================================================== Réception
 
     private suspend fun process(cid: String, list: List<ServerCircleMsg>) = processMutex.withLock {
+        serverTimes[cid] = list.associate { it.id to it.at }
         for (m in list.sortedBy { it.at }) {
-            if (store.isSeen(m.id)) continue
+            if (store.isSeen(m.id)) {
+                store.settlePollEvent(m.id, m.at)
+                continue
+            }
             val slot = GroupEnvelope.slotFor(m.env, m.order, m.slot, me())
             if (slot == null) { store.markSeen(m.id); continue }
             val opened = d.messages.open(InboxItem(m.id, slot, m.at, "s")).getOrElse { e ->
@@ -487,7 +650,24 @@ class CircleEngine(
         when (c.kind) {
             Kinds.C_TEXT -> {
                 val t = e.text?.take(4000) ?: return
-                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id)))
+                val mentions = MentionRules.accept(t, e.mentions, mentionable(cid))
+                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mentions = mentions)))
+            }
+            Kinds.C_MEDIA -> CircleMedia.descriptor(c, e.media)?.let { store.addMessage(mediaMessage(m.id, cid, from, m.at, it)) }
+            Kinds.C_POLL -> {
+                val body = PollRules.clean(e.text ?: return, e.options ?: return) ?: return
+                // Même référence deux fois : le premier sondage reste (les votes déjà reçus portent sur lui).
+                if (!Ids.isValid(c.id) || store.messages.value.any { it.info.poll == PollRules.ref(from, c.id) }) return
+                store.addMessage(pollMessage(m.id, cid, from, m.at, c.id, body))
+            }
+            Kinds.C_VOTE -> {
+                val ref = e.poll?.takeIf { PollRules.isRef(it) } ?: return
+                val choice = e.choice?.takeIf { it in 0 until PollRules.MAX_OPTIONS } ?: return
+                store.addPollEvent(PollEvent(m.id, cid, ref, from, choice, m.at))
+            }
+            Kinds.C_CLOSE -> {
+                val ref = e.poll?.takeIf { PollRules.isRef(it) && PollRules.authorOf(it) == from } ?: return
+                store.addPollEvent(PollEvent(m.id, cid, ref, from, PollRules.CLOSE, m.at))
             }
             Kinds.C_JOIN -> {
                 val handle = e.name ?: return
@@ -530,6 +710,7 @@ class CircleEngine(
         val sc = be().fetchCircle(cid).getOrThrow() ?: throw IllegalStateException(Tr.s(R.string.cercle_introuvable))
         val members = sc.members
         require(members.size >= 3) { Tr.s(R.string.il_faut_au_moins_3) }
+        require(members.size <= VaultRules.MAX_MEMBERS) { Tr.s(R.string.coffre_membres_au_plus, VaultRules.MAX_MEMBERS) }
         val signed = store.circle(cid)?.let { accepted(it) } ?: (if (sc.owner == me()) ownerSign(cid, sc) else null)
             ?: throw IllegalStateException(Tr.s(R.string.attente_composition_signee))
         require(members.all { it in signed.authorized }) { Tr.s(R.string.composition_cercle_change_recommence) }

@@ -61,6 +61,8 @@ object Schema {
 
     const val CHUNK_SIZE = 262_144
     const val MAX_CHUNKS = 64
+    /** Lecteurs déclarés d'une pièce jointe (règle blobs : lecteurs, 12 au plus) ; fixe aussi la taille d'un Cercle. */
+    const val MAX_BLOB_READERS = 12
     const val INBOX_LIMIT = 200L
     /** Liste des demandes de contact : limite imposée par les règles (req/{uid}/items). */
     const val REQUEST_LIST_LIMIT = 50L

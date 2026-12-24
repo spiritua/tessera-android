@@ -178,8 +178,8 @@
     <string name="cercle_5_membres_acceptes_par">Cercle · 5 membres acceptés par tous</string>
     <string name="cercle_dissous">Cercle « %1$s » dissous</string>
     <string name="cercle_introuvable">Cercle introuvable</string>
-    <string name="cercle_reunit_3_8_liens">Un Cercle réunit 3 à 8 de vos liens. Chaque message est scellé pour chaque membre ; le serveur ne voit qu\'une liste de comptes. Un coffre de Cercle ne s\'ouvre qu\'à plusieurs.</string>
-    <string name="cercle_reunit_3_8_personnes">Un Cercle réunit 3 à 8 personnes (vous compris).</string>
+    <string name="cercle_reunit_3_8_liens">Un Cercle réunit 3 à 13 de vos liens. Chaque message est scellé pour chaque membre ; le serveur ne voit qu\'une liste de comptes. Un coffre de Cercle ne s\'ouvre qu\'à plusieurs.</string>
+    <string name="cercle_reunit_3_8_personnes">Un Cercle réunit 3 à 13 personnes (vous compris).</string>
     <string name="cercles">Cercles</string>
     <string name="cercles_2">Cercles · %1$s</string>
     <string name="cercles_tu_quittes_ceux_dont">• vos Cercles : vous les quittez (ceux dont vous êtes responsable sont dissous)\n</string>
@@ -514,8 +514,8 @@
     <string name="glisse_chaque_piece_sa_place">Glissez chaque pièce à sa place : elle s\'aimante quand elle est proche.</string>
     <string name="google_bientot_disponible">Google · bientôt disponible</string>
     <string name="grands_yeux">Grands yeux</string>
-    <string name="groupes_3_8_chiffres_bout">Groupes de 3 à 8 · chiffrés de bout en bout</string>
-    <string name="groupes_3_8_coffre_plusieurs">Groupes de 3 à 8, coffre à plusieurs clés</string>
+    <string name="groupes_3_8_chiffres_bout">Groupes de 3 à 13 · chiffrés de bout en bout</string>
+    <string name="groupes_3_8_coffre_plusieurs">Groupes de 3 à 13, coffre à plusieurs clés</string>
     <string name="harcelement">Harcèlement</string>
     <string name="haut_parleur_active">Haut-parleur activé</string>
     <string name="hier">Hier</string>
@@ -697,7 +697,7 @@
     <string name="n2_membres_ont_commence">2 membres ont commencé</string>
     <string name="n2_scanne_ce_qr_avec">2. Scannez ce QR avec lui. Il expire dans 10 minutes.</string>
     <string name="n3_20_caracteres_lettres_chiffres">3 à 20 caractères : a-z, 0-9 et _ (pas au début ni à la fin)</string>
-    <string name="n3_8_personnes_toi_compris">3 à 8 personnes, vous compris</string>
+    <string name="n3_8_personnes_toi_compris">3 à 13 personnes, vous compris</string>
     <string name="n3_codes_faux_liaison_annulee">3 codes faux : liaison annulée. Recommencez en face à face.</string>
     <string name="n3_doivent_rester_connectes_pendant">Les 3 doivent rester connectés pendant l\'ouverture.</string>
     <string name="n4_appareils_lies_au_plus">4 appareils liés au plus</string>
@@ -707,7 +707,7 @@
     <string name="n68_posee" formatted="false">68 % posée</string>
     <string name="n6_chiffres_minimum">6 chiffres minimum.</string>
     <string name="n6_chiffres_minimum_il_ne">6 chiffres minimum. Il ne quitte jamais ce téléphone.</string>
-    <string name="n8_personnes_au_plus_dans">8 personnes au plus dans un Cercle</string>
+    <string name="n8_personnes_au_plus_dans">%1$d personnes au plus dans un Cercle</string>
     <string name="n_invited_suffix">" · %1$s invité(s)"</string>
     <string name="ne_montre_personne_autre_il">Ne le montrez à personne d\'autre : il contient un secret à usage unique. Captures d\'écran bloquées.</string>
     <string name="neutre">Neutre</string>
@@ -1660,7 +1660,7 @@
     <string name="guide_t7_e5">Quand on vous appelle : Répondre, Refuser, ou une réponse rapide.</string>
     <string name="guide_t8_titre">Cercles et coffre partagé</string>
     <string name="guide_t8_resume">Un coffre qui ne s\'ouvre qu\'à plusieurs.</string>
-    <string name="guide_t8_e1">Un Cercle réunit 3 à 8 de vos proches. Chaque message est scellé pour chacun.</string>
+    <string name="guide_t8_e1">Un Cercle réunit 3 à 13 de vos proches. Chaque message est scellé pour chacun.</string>
     <string name="guide_t8_e2">Personne n\'entre dans un Cercle sans avoir accepté l\'invitation.</string>
     <string name="guide_t8_e3">Un coffre de Cercle : sa clé est découpée en parts, une par membre.</string>
     <string name="guide_t8_e4">Pour l\'ouvrir, il faut un nombre de parts choisi d\'avance, ici 3 sur 5. Avec moins, la clé reste fausse.</string>
@@ -1806,4 +1806,12 @@
     <string name="ten_paris">Paris</string>
     <string name="ten_pluie">Pluie</string>
     <string name="ten_fete">Fête</string>
+    <!-- Cercles : pièces jointes, sondages, mentions -->
+    <string name="choix_inconnu">Choix inconnu</string>
+    <string name="coffre_membres_au_plus">Un coffre réunit %1$d membres au plus.</string>
+    <string name="contenu_cercle_prochaine_version">Ce contenu s\'affichera après une prochaine mise à jour.</string>
+    <string name="fichier_vide">Fichier vide</string>
+    <string name="seul_auteur_clot_sondage">Seul l\'auteur clôt le sondage</string>
+    <string name="sondage_clos">Ce sondage est clos</string>
+    <string name="sondage_invalide">Un sondage a une question et de %1$d à %2$d choix différents.</string>
 </resources>

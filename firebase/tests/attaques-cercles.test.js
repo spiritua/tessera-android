@@ -50,6 +50,16 @@ async function cercle({ m = [A.uid, Bo.uid, C.uid], inv = [D.uid], o = A.uid } =
   await h.seed(`circles/${cid}`, { o, m, inv, at: T.ago(H) });
   return cid;
 }
+/** n comptes de plus (uid de 28 caractères, comme ceux de Firebase). */
+const foule = (n) => Array.from({ length: n }, (_, i) => `membre${String(i).padStart(22, '0')}`);
+/** En-tête d'une pièce jointe d'un morceau pour [lecteurs] (empreintes salées par bid, comme le client). */
+async function entete(user, bid, lecteurs) {
+  const rate = await rateOp(user.uid, `b:${bid}`);
+  const cur = await h.raw(`rate/${user.uid}`);
+  const vol = cur && cur.cs ? { cs: T.at(ms(cur.cs)), cn: cur.cn + 1 } : { cs: NOW, cn: 1 };
+  Object.assign(rate.data, vol);
+  return h.batch(user, [{ op: 'set', path: `blobs/${bid}`, data: { o: user.uid, n: 1, r: lecteurs.map((u) => shaTxt(`${u}/${bid}`)), at: NOW, exp: T.in(23.5 * H) } }, rate]);
+}
 /** Message de Cercle : un exemplaire scellé de s octets par membre, r = membres. */
 function msgData(r, s = 1024, over = {}) {
   return Object.assign({ env: B(s * r.length), r, s, at: NOW, exp: T.in(23.5 * H) }, over);
@@ -101,12 +111,12 @@ beforeEach(monde);
 
 // =====================================================================
 describe('Cercles : usages légitimes (doivent PASSER)', () => {
-  it('LC01 création d\'un Cercle : responsable seul membre, 2 à 7 invités', async () => {
+  it('LC01 création d\'un Cercle : responsable seul membre, 2 à 12 invités', async () => {
     const cid = idAlea();
     await ok(h.batch(A, [{ op: 'set', path: `circles/${cid}`, data: { o: A.uid, m: [A.uid], inv: [Bo.uid, C.uid], at: NOW } }, await rateOp(A.uid, `o:${cid}`)]), 'création');
     await ok(h.get(Bo, `circles/${cid}`), 'l\'invité voit la composition');
-    const cid8 = idAlea();
-    await ok(h.batch(A, [{ op: 'set', path: `circles/${cid8}`, data: { o: A.uid, m: [A.uid], inv: [Bo.uid, C.uid, D.uid, E.uid, F.uid, 'gina000001', 'hugo000001'], at: NOW } }, await rateOp(A.uid, `o:${cid8}`)]), 'Cercle de 8');
+    const cid13 = idAlea();
+    await ok(h.batch(A, [{ op: 'set', path: `circles/${cid13}`, data: { o: A.uid, m: [A.uid], inv: foule(12), at: NOW } }, await rateOp(A.uid, `o:${cid13}`)]), 'Cercle de 13');
   });
   it('LC02 un invité accepte, un autre décline', async () => {
     const cid = await cercle({ m: [A.uid], inv: [Bo.uid, C.uid] });
@@ -120,6 +130,28 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
     await ok(h.list(C, `circles/${cid}/msgs`, { limit: 200, where: vivants() }), 'liste');
     await ok(h.get(A, `circles/${cid}/msgs/${mid}`), 'lecture');
     await ok(ecrire(A, cid, [A.uid, Bo.uid, C.uid], { s: 4096 }), 'palier 4 Kio');
+  });
+  it('LC20 Cercle de 13 : 13e invité, message au plus grand palier, pièce jointe pour les 12 autres', async () => {
+    const membres = [A.uid, ...foule(12)];
+    const plein = await cercle({ m: membres.slice(0, 11), inv: [] });
+    await ok(h.batch(A, [{ op: 'update', path: `circles/${plein}`, data: { inv: membres.slice(11) } }, await rateOp(A.uid, `i:${plein}`)]), '12e et 13e invités');
+    const cid = await cercle({ m: membres, inv: [] });
+    const mid = idAlea();
+    await ok(ecrire(A, cid, membres, { s: 65536, mid }), '13 exemplaires de 64 Kio (832 Kio)');
+    const dernier = { uid: membres[12] };
+    await ok(h.get(dernier, `circles/${cid}/msgs/${mid}`), 'le 13e membre lit');
+    const bid = idAlea();
+    await ok(entete(A, bid, membres.slice(1)), 'en-tête : 12 lecteurs');
+    await h.seed(`blobs/${bid}/c/0`, { d: B(262144), at: NOW, exp: T.in(23 * H) });
+    await ok(h.get(dernier, `blobs/${bid}/c/0`), 'le 12e lecteur lit le morceau');
+    await ko(h.get(Bo, `blobs/${bid}/c/0`), 'hors du Cercle : morceau refusé');
+    await ko(h.get(dernier, `blobs/${bid}`), 'l\'en-tête (expéditeur) reste caché aux lecteurs');
+    await ko(entete(A, idAlea(), foule(13)), '13 lecteurs');
+  });
+  it('LC21 coffre : limite propre de 12 membres, même dans un Cercle de 13', async () => {
+    const mk = async (m) => { const vid = idAlea(); return h.batch(A, [{ op: 'set', path: `vaults/${vid}`, data: { o: A.uid, m, k: 3, env: B(4096), v: 1, at: NOW } }, await rateOp(A.uid, `v:${vid}`)]); };
+    await ok(mk([A.uid, ...foule(11)]), 'coffre de 12');
+    await ko(mk([A.uid, ...foule(12)]), 'coffre de 13');
   });
   it('LC04 départ volontaire ; le responsable passe la main puis part', async () => {
     const cid = await cercle({ m: [A.uid, Bo.uid, C.uid, D.uid], inv: [] });
@@ -217,7 +249,7 @@ describe('Attaques : Cercles (doivent ÉCHOUER)', () => {
     await ko(h.batch(D, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, D.uid, E.uid], inv: [] } }, await rateOp(D.uid, `i:${cid}`)]), 'AC05 invité qui fait entrer un ami');
     await ko(h.batch(D, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, D.uid], inv: [], o: D.uid } }, await rateOp(D.uid, `i:${cid}`)]), 'AC05 invité qui prend le pouvoir');
     await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [A.uid, Bo.uid, C.uid, E.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 responsable ajoute sans invitation');
-    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, E.uid, F.uid, 'gina000001', 'hugo000001', 'ines000001'] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 plus de 8 personnes');
+    await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: foule(11) } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 plus de 13 personnes');
     await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { inv: [D.uid, Bo.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 inviter un membre');
     await ko(h.batch(A, [{ op: 'update', path: `circles/${cid}`, data: { m: [Bo.uid, C.uid] } }, await rateOp(A.uid, `i:${cid}`)]), 'AC05 responsable qui part sans passer la main');
     await ko(h.batch(Bo, [{ op: 'delete', path: `circles/${cid}` }]), 'AC05 dissolution par un membre');
@@ -225,7 +257,7 @@ describe('Attaques : Cercles (doivent ÉCHOUER)', () => {
   it('AC06 création invalide (taille, doublons, membres imposés)', async () => {
     const mk = async (data) => { const cid = idAlea(); return h.batch(A, [{ op: 'set', path: `circles/${cid}`, data: Object.assign({ o: A.uid, m: [A.uid], inv: [Bo.uid, C.uid], at: NOW }, data) }, await rateOp(A.uid, `o:${cid}`)]); };
     await ko(mk({ inv: [Bo.uid] }), 'AC06 Cercle de 2');
-    await ko(mk({ inv: [Bo.uid, C.uid, D.uid, E.uid, F.uid, 'gina000001', 'hugo000001', 'ines000001'] }), 'AC06 Cercle de 9');
+    await ko(mk({ inv: foule(13) }), 'AC06 Cercle de 14');
     await ko(mk({ inv: [Bo.uid, Bo.uid] }), 'AC06 doublon');
     await ko(mk({ m: [A.uid, Bo.uid, C.uid], inv: [D.uid, E.uid] }), 'AC06 membres imposés sans consentement');
     await ko(mk({ o: Bo.uid }), 'AC06 responsable usurpé');

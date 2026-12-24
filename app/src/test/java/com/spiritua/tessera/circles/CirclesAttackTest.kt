@@ -48,12 +48,12 @@ class CirclesAttackTest {
 
     @Test fun circleSize() {
         assertTrue(CircleRules.canCreate(listOf("b", "c"), "a"))
-        assertTrue(CircleRules.canCreate(listOf("b", "c", "d", "e", "f", "g", "h"), "a"))
+        assertTrue(CircleRules.canCreate((1..12).map { "u$it" }, "a"))
         assertFalse("2 personnes", CircleRules.canCreate(listOf("b"), "a"))
-        assertFalse("9 personnes", CircleRules.canCreate(listOf("b", "c", "d", "e", "f", "g", "h", "i"), "a"))
+        assertFalse("14 personnes", CircleRules.canCreate((1..13).map { "u$it" }, "a"))
         assertFalse("doublon", CircleRules.canCreate(listOf("b", "b"), "a"))
         assertFalse("soi-même", CircleRules.canCreate(listOf("a", "b"), "a"))
-        assertFalse(CircleRules.canInvite(members = 5, invited = 2, adding = 2))
+        assertFalse(CircleRules.canInvite(members = 10, invited = 2, adding = 2))
     }
 
     // ================================================================== Défi : réponse falsifiée

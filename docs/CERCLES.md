@@ -2,11 +2,11 @@
 
 > Agent « jeux et groupes » (branche `feat/cercles`). Code : `app/.../circles/` (logique), `transport/firebase/FirebaseCircleBackend.kt` (serveur), `ui/screens/CircleScreens.kt`, `ChallengeScreens.kt`, `ShareScreens.kt`, `ui/components/ChallengeBoard.kt`. Règles : section `// ===== cercles =====` de `firebase/firestore.rules`. Attaques : `firebase/tests/attaques-cercles.test.js` (serveur) et `app/src/test/.../circles/CirclesAttackTest.kt` (téléphone).
 
-## 1. Cercles (groupes de 3 à 8)
+## 1. Cercles (groupes de 3 à 13)
 
 | Document | Champs | Qui |
 |---|---|---|
-| `circles/{cid}` | `o` responsable, `m` membres, `inv` invités, `at` | lu par membres et invités ; créé par `o` (seul membre, 2 à 7 invités) |
+| `circles/{cid}` | `o` responsable, `m` membres, `inv` invités, `at` | lu par membres et invités ; créé par `o` (seul membre, 2 à 12 invités) |
 | `circles/{cid}/msgs/{mid}` | `env`, `r`, `s`, `at`, `exp` | écrit et lu par les membres actuels seulement |
 
 - **Invitation** : le responsable invite des liens actifs ; chacun reçoit une invitation scellée dans sa boîte (nom du Cercle, pseudos), vérifiée sur le serveur (je suis bien dans `inv`, l'expéditeur est bien `o`) et pseudo par pseudo (`handles/{h}.uid`). Rejoindre = passer soi-même de `inv` à `m` (personne ne peut être mis dans un Cercle sans son accord).
@@ -15,6 +15,32 @@
 - **Départ** volontaire (le responsable passe d'abord la main), **exclusion** par le responsable seul, **dissolution** par le responsable (messages effacés du serveur). Un exclu ne peut plus ni lister, ni lire, ni écrire (règles), et ne reçoit plus d'exemplaire.
 - **Composition visible** : écran du Cercle (membres, responsable, invités, alerte de clé changée).
 - **24 h** : lecture refusée après 24 h ; purge des messages expirés par n'importe quel membre (1×/h, appli ouverte) ; effacement local.
+
+### Pourquoi 13 personnes au plus
+
+| Contrainte | Calcul | Personnes |
+|---|---|---|
+| Lecteurs déclarés d'une pièce jointe (`lecteurs()` : 12) | 12 + l'expéditeur, propriétaire du blob | **13** |
+| Document Firestore de 1 Mio, exemplaires de 64 Kio | 15 × 65 536 = 983 040 o passent, 16 × 65 536 = 1 048 576 o ne laissent rien pour `r`, `at`, `exp` | 15 |
+| Accès documents des règles (10 par requête, 20 par lot) | l'envoi lit le Cercle et le compteur, la lecture d'un morceau lit l'en-tête : nombre constant, quelle que soit la taille | sans effet |
+| Quota de 60 unités par 10 min | un nouveau venu qui ouvre 12 sessions Signal : 24 prékeys + 1 message = 25 | sans effet |
+
+La plus petite l'emporte : 13. À 13, un message au plus grand palier fait 832 Kio (marge de 192 Kio). Monter à 15 demanderait d'élargir `lecteurs()` à 14, pour 2 personnes de plus et une marge de 64 Kio seulement. Constantes : `Schema.MAX_BLOB_READERS`, `CircleRules.MAX` ; `CircleContentsTest` vérifie qu'elles sont égales à celles des règles. **Coffres** : 12 membres au plus (`VaultRules.MAX_MEMBERS`, règle `vaults`) ; un Cercle de 13 ne peut pas en créer.
+
+Coût : chaque membre télécharge le document entier (n exemplaires), soit 13 × 4 Kio pour un texte court.
+
+## 1 bis. Pièces jointes, sondages, mentions (`circles/CircleContents.kt`)
+
+Tout voyage dans l'exemplaire scellé de chaque membre (`SealedContent.kind` + `Ext`). Le document `msgs/{mid}` ne change pas : ni type, ni expéditeur, ni vote en clair.
+
+- **Photo, vocal, fichier, vidéo** (`c_media`) : la pièce jointe est chiffrée **une fois** (clé neuve), déposée avec pour lecteurs déclarés les membres signés sans moi ; la clé est dans l'exemplaire de chacun. Une clé de membre changée bloque l'envoi avant le dépôt. Si la composition change pendant le dépôt, le message n'est pas envoyé (« recommencez ») ; le blob, sans clé diffusée, expire en 24 h. La description reçue est contrôlée et bornée (`CircleMedia.descriptor`), puis rescellée localement ; le contenu n'est téléchargé qu'à l'ouverture.
+- **Sondage** (`c_poll`) : une question, 2 à 6 choix différents. **Vote** (`c_vote`) : le dernier vote d'un membre compte. **Clôture** (`c_close`) : retenue seulement si elle vient de l'auteur ; les votes postérieurs (heure du serveur) ne comptent pas. Le résultat est recalculé à partir des événements, donc identique quel que soit leur ordre d'arrivée. Le sondage est désigné par auteur + identifiant scellé, pas par l'identifiant du document, que le serveur pourrait échanger.
+- **Mentions** : `c_text` avec la liste des uid cités. L'expéditeur et le destinataire ne retiennent que des membres signés dont le pseudo vérifié figure dans le texte.
+- **24 h** : messages, votes et clôtures effacés localement ; blobs par TTL.
+
+Limites : le vote n'est **pas anonyme** pour les membres (chacun voit qui a voté quoi). Le serveur, qui horodate, pourrait retarder ou retenir un vote, pas le lire ni le falsifier. Il voit, comme en conversation à deux, qu'un compte dépose un blob, sa taille par tranches de 256 Kio et son nombre de lecteurs. Un auteur malveillant pourrait envoyer un sondage différent à chaque membre. Pas d'engagement d'expéditeur (AUD-10) sur les contenus de Cercle.
+
+**Anciennes versions** : un type inconnu est ignoré sans erreur, une mention s'affiche comme du texte. En revanche une ancienne version refuse toute composition signée de plus de 8 personnes : elle garde l'ancienne liste, n'écrit pas aux nouveaux et ignore leurs messages ; une invitation à un tel Cercle est refusée. Tous les membres doivent donc être à jour avant de dépasser 8. Ordre de mise en ligne : **règles d'abord** (elles acceptent tout ce qu'acceptaient les anciennes), appli ensuite.
 
 ## 2. Coffre de Cercle (Shamir k sur n)
 
@@ -48,8 +74,8 @@
 | AC02 | Membre exclu qui continue d'écrire (ancienne ou nouvelle composition, se réinscrire) | Refusée |
 | AC03 | Non-membre ou invité non accepté qui écrit ou lit | Refusée |
 | AC04 | Message de Cercle mal formé : membre écarté, inconnu ajouté, ordre, palier, taille, champ expéditeur, horodatage, réécriture, effacement | Refusée |
-| AC05 | Se coopter, inviter/exclure sans être responsable, prise de pouvoir, > 8 personnes, départ qui exclut | Refusée |
-| AC06 | Création invalide (2 ou 9 personnes, doublons, membres imposés, responsable usurpé, sans quota) | Refusée |
+| AC05 | Se coopter, inviter/exclure sans être responsable, prise de pouvoir, > 13 personnes, départ qui exclut | Refusée |
+| AC06 | Création invalide (2 ou 14 personnes, doublons, membres imposés, responsable usurpé, sans quota) | Refusée |
 | AC07 | Rejeu de part Shamir : réécrire, déposer au nom d'un autre, part du demandeur, non-membre, part en clair | Refusée |
 | AC08 | Part hors délai, lue par un autre membre, lue après le délai | Refusée |
 | AC09 | Ouverture abusive (non-membre, au nom d'un autre, délai allongé, prolongation, annulation d'autrui) | Refusée |
