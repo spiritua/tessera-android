@@ -11,11 +11,10 @@ jobs:
     steps:
       - run: |
           mkdir -p /tmp/out && cd /tmp/out
-          B=https://dl.google.com/dl/android/maven2/com/google/mediapipe
-          for a in tasks-core tasks-vision; do curl -fsSL -o $a.pom $B/$a/1.5.0/$a-1.5.0.pom; curl -fsSL -o $a.aar $B/$a/1.5.0/$a-1.5.0.aar; done
-          ls -l; unzip -l tasks-vision.aar | grep '\.so'; mkdir c v; unzip -qo tasks-core.aar -d c; unzip -qo tasks-vision.aar -d v
-          cp v/classes.jar vision.jar; cp c/classes.jar core.jar; cp c/proguard.txt core.pro || true; cp v/proguard.txt vision.pro || true
-          rm -rf c v tasks-vision.aar tasks-core.aar
+          B=https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert
+          for a in litert litert-api; do curl -fsSL $B/$a/maven-metadata.xml -o $a.xml || true; done
+          cat litert.xml
+          for v in 1.4.0 1.4.1 1.4.2; do curl -fsSL -o litert-$v.pom $B/litert/$v/litert-$v.pom && curl -fsSL -o litert-$v.aar $B/litert/$v/litert-$v.aar; curl -fsSL -o litert-api-$v.pom $B/litert-api/$v/litert-api-$v.pom && curl -fsSL -o litert-api-$v.aar $B/litert-api/$v/litert-api-$v.aar || true; done
           M=https://storage.googleapis.com/mediapipe-models
           curl -fsSL -o visages.tflite $M/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
           curl -fsSL -o objets.tflite $M/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite
