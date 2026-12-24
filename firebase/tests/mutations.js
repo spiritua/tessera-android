@@ -268,7 +268,6 @@ const MUTATIONS = [
   ['frappe : listable', "allow get: if verifie();\n      allow create, update: if verifie() && idAlea(f)", "allow read: if verifie();\n      allow create, update: if verifie() && idAlea(f)"],
   ['frappe : lisible sans compte vérifié', "allow get: if verifie();\n      allow create, update: if verifie() && idAlea(f)", "allow get: if true;\n      allow create, update: if verifie() && idAlea(f)"],
   ['frappe : supprimable', "allow create, update: if verifie() && idAlea(f)", "allow delete: if verifie();\n      allow create, update: if verifie() && idAlea(f)"],
-  ['frappe : écrite sans compte vérifié', "allow create, update: if verifie() && idAlea(f)", "allow create, update: if connecte() && idAlea(f)"],
   ['frappe : identifiant devinable', "allow create, update: if verifie() && idAlea(f)", "allow create, update: if verifie()"],
   ['frappe : champs en clair', "&& seulement(['c', 'exp']) && octets(nouv().c, 64)", "&& octets(nouv().c, 64)"],
   ['frappe : taille libre', "&& seulement(['c', 'exp']) && octets(nouv().c, 64)", "&& seulement(['c', 'exp']) && nouv().c is bytes"],

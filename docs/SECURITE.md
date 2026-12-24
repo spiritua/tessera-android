@@ -752,7 +752,7 @@ Réglage réciproque, **éteint au départ**, conversations à deux, téléphone
 
 **Ce que le serveur peut déduire** : le contenu est chiffré et le document ne nomme personne, mais Firestore connaît le compte qui écrit et celui qui écoute. Google (ou qui lirait ses journaux) peut donc savoir que le compte A est en train d'écrire à B, à quel moment, et que B a cette conversation à l'écran. Aucun chiffrement ne cache cela ; seul un trafic factice permanent le ferait. **Ce que le contact apprend** : qu'on est devant la conversation à cet instant, donc une forme de présence. D'où le réglage éteint au départ.
 
-Attaques : `firebase/tests/attaques-frappe.test.js`, 25 affaiblissements dans `mutations.js`.
+Attaques : `firebase/tests/attaques-frappe.test.js`, 24 affaiblissements dans `mutations.js`.
 
 ### 22.6 Avant toute mise en service
 
