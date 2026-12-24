@@ -27,7 +27,7 @@ class Position private constructor(val latitude: Double, val longitude: Double, 
         }
 
         fun lire(geo: String): Position? {
-            val (lat, lon, u) = GEO.find(geo)?.destructured ?: return null
+            val (lat, lon, u) = GEO.matchEntire(geo)?.destructured ?: return null
             return creer(lat.toDouble(), lon.toDouble(), u.toIntOrNull())
         }
     }
