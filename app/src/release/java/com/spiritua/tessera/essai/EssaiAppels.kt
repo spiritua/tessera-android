@@ -74,7 +74,18 @@ class EssaiAppels : Activity() {
             panne = true
             repeat(3) { x.startCall("bob", "@bob", true); x.attendre(Phase.ENDED); x.dismiss(); delay(200) }
             panne = false
-            repeat(3) { val j = launch { x.startCall("bob", "@bob", false) }; delay(30); x.hangUp(); j.join(); x.hangUp(); delay(400) }
+            for (ms in listOf(5L, 30L, 80L, 200L, 600L, 1500L, 2900L)) {
+                val j = launch { x.startCall("bob", "@bob", ms % 20 == 0L) }; delay(ms); x.hangUp(); j.join(); dire("raccroche apres $ms ms : ${x.state.value.phase}")
+                delay(300); x.dismiss(); if (y.state.value.phase != Phase.IDLE) y.attendre(Phase.IDLE, 60_000)
+            }
+            // Raccrocher pendant que l'autre décroche
+            for (ms in listOf(20L, 300L, 1500L)) {
+                x.startCall("bob", "@bob", true); if (y.attendre(Phase.RINGING)) { y.accept(false); delay(ms); y.hangUp() }
+                x.attendre(Phase.IDLE); y.attendre(Phase.IDLE); dire("decroche puis raccroche $ms ms")
+            }
+            // Après tout cela, un appel normal passe encore
+            x.startCall("bob", "@bob", false); r = y.attendre(Phase.RINGING); y.accept(false); r = r && x.attendre(Phase.ACTIVE); x.hangUp(); x.attendre(Phase.IDLE)
+            dire("appel final ok=$r"); tout = tout && r
             delay(12_000) // Android ferme l'appli jusqu'à 10 s après un service mal démarré
             dire("FIN tout=$tout")
         }
