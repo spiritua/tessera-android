@@ -9,7 +9,9 @@ import android.graphics.Shader
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
@@ -53,7 +57,12 @@ import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.partage.Destination
 import com.spiritua.tessera.partage.PartageEntrant
+import com.spiritua.tessera.ui.components.AutocollantAnime
 import com.spiritua.tessera.ui.components.Backdrop
+import com.spiritua.tessera.ui.components.TIcons
+import com.spiritua.tessera.ui.screens.ActionJoindre
+import com.spiritua.tessera.ui.screens.GrilleJoindre
+import com.spiritua.tessera.ui.screens.MsgIcons
 import com.spiritua.tessera.ui.components.LocalPortraits
 import com.spiritua.tessera.ui.components.LocalSkyMoment
 import com.spiritua.tessera.ui.components.Portraits
@@ -182,6 +191,8 @@ class MessagesCaptureTest {
         poser { Conversation(listOf(texte("a", false, "On se retrouve où ?", 1), texte("b", true, "Devant le caffé, à 20 h", 4, lu = true, modifiable = true))) }
         val bulle = compose.onNodeWithText("Devant le caffé", substring = true, useUnmergedTree = false)
         bulle.performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        compose.mainClock.advanceTimeBy(300)
         prendre("05-menu")
         compose.onNodeWithText("Modifier").assertIsDisplayed().assertHasClickAction()
     }
@@ -206,6 +217,12 @@ class MessagesCaptureTest {
             }
         }
     }
+
+    private val joindre get() = listOf(
+        ActionJoindre(TIcons.Image, "Galerie") {}, ActionJoindre(TIcons.Camera, "Photo") {}, ActionJoindre(TIcons.Play, "Vidéo") {}, ActionJoindre(TIcons.Video, "Filmer") {},
+        ActionJoindre(TIcons.File, "Fichier") {}, ActionJoindre(MsgIcons.Autocollant, "Autocollant") {}, ActionJoindre(MsgIcons.Lieu, "Position") {}, ActionJoindre(TIcons.Piece, "Sceller") {},
+    )
+    @Test fun m08_joindre() = capture("08-joindre") { Conversation(fil) { GrilleJoindre(joindre); Saisie() } }
 
     // ------------------------------------------------------------------ Position
 
@@ -273,6 +290,9 @@ class MessagesCaptureTest {
     @Config(qualifiers = "fr-w360dp-h640dp-xhdpi")
     @Test fun s45_police_partage() = capture("45-petit-grande-police-partage", 1.6f) { Partage(EtapePartage.Choix) }
 
+    @Config(qualifiers = "fr-w360dp-h640dp-xhdpi")
+    @Test fun s46_police_joindre() = capture("46-petit-grande-police-joindre", 1.6f) { Conversation(fil) { GrilleJoindre(joindre); Saisie() } }
+
     @Config(qualifiers = "en-w412dp-h915dp-xhdpi")
     @Test fun e50_anglais() = capture("50-anglais") { Conversation(fil, ecrit = true) }
     @Config(qualifiers = "en-w412dp-h915dp-xhdpi")
@@ -304,6 +324,20 @@ class MessagesCaptureTest {
         compose.onNodeWithContentDescription("Envoyer ma position").assertHasClickAction()
         compose.onNodeWithContentDescription("Autocollant : Panda, Dodo").performClick()
         assertEquals("panda-dodo", envoye)
+    }
+
+    /** Un autocollant hors de l'écran n'anime rien : sinon l'écran ne serait jamais au repos et ce test échouerait. */
+    @Test fun t72_aucune_animation_hors_ecran() {
+        Portraits.info(app, "chat-fete")?.let { Portraits.charger(app, it) }
+        compose.setContent {
+            CompositionLocalProvider(LocalMotion provides true) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Spacer(Modifier.height(3000.dp)); AutocollantAnime("chat-fete", 138.dp) }
+            }
+        }
+        compose.waitForIdle()
+        val avant = compose.mainClock.currentTime
+        compose.waitForIdle()
+        assertEquals("aucune image demandée", avant, compose.mainClock.currentTime)
     }
 
     @Test fun t71_envoi_impossible_sans_choix() {

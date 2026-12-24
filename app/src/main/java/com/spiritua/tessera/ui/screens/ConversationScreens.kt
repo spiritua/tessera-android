@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-
 package com.spiritua.tessera.ui.screens
 
 import androidx.compose.ui.semantics.contentDescription
@@ -38,7 +36,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -606,30 +603,33 @@ fun ConversationScreen(
                 PanneauAutocollants({ envoyerAutocollant(it) }, Modifier.padding(horizontal = 8.dp, vertical = 6.dp), hauteur = if (imeBottom > 0) 190.dp else 236.dp, actif = !sending)
             }
             if (showAttach) {
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, maxItemsInEachRow = 4) {
-                    if (remote && canSend) {
-                        AttachAction(TIcons.Image, stringResource(R.string.galerie)) {
-                            showAttach = false
-                            container.sessionLock.beginExternal()
-                            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                val fermer = { showAttach = false }
+                GrilleJoindre(
+                    buildList {
+                        if (remote && canSend) {
+                            add(ActionJoindre(TIcons.Image, stringResource(R.string.galerie)) {
+                                fermer()
+                                container.sessionLock.beginExternal()
+                                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            })
+                            add(ActionJoindre(TIcons.Camera, stringResource(R.string.photo)) { fermer(); onCamera() })
+                            add(ActionJoindre(TIcons.Play, stringResource(R.string.video)) {
+                                fermer()
+                                container.sessionLock.beginExternal()
+                                pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            })
+                            add(ActionJoindre(TIcons.Video, stringResource(R.string.filmer)) { fermer(); onVideoCamera() })
+                            add(ActionJoindre(TIcons.File, stringResource(R.string.fichier)) {
+                                fermer()
+                                container.sessionLock.beginExternal()
+                                pickFile.launch(arrayOf("*/*"))
+                            })
+                            add(ActionJoindre(MsgIcons.Autocollant, stringResource(R.string.autocollant)) { fermer(); showStickers = true; keyboard?.hide(); focusManager.clearFocus() })
+                            add(ActionJoindre(MsgIcons.Lieu, stringResource(R.string.position_court)) { fermer(); if (!sending) feuille = Feuille.Confirmer })
                         }
-                        AttachAction(TIcons.Camera, stringResource(R.string.photo)) { showAttach = false; onCamera() }
-                        AttachAction(TIcons.Play, stringResource(R.string.video)) {
-                            showAttach = false
-                            container.sessionLock.beginExternal()
-                            pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                        }
-                        AttachAction(TIcons.Video, stringResource(R.string.filmer)) { showAttach = false; onVideoCamera() }
-                        AttachAction(TIcons.File, stringResource(R.string.fichier)) {
-                            showAttach = false
-                            container.sessionLock.beginExternal()
-                            pickFile.launch(arrayOf("*/*"))
-                        }
-                        AttachAction(MsgIcons.Autocollant, stringResource(R.string.autocollant)) { showAttach = false; showStickers = true; keyboard?.hide(); focusManager.clearFocus() }
-                        AttachAction(MsgIcons.Lieu, stringResource(R.string.position_court)) { showAttach = false; feuille = Feuille.Confirmer }
-                    }
-                    AttachAction(TIcons.Piece, stringResource(R.string.b1_sceller)) { showAttach = false; onSeal() }
-                }
+                        add(ActionJoindre(TIcons.Piece, stringResource(R.string.b1_sceller)) { fermer(); onSeal() })
+                    },
+                )
             }
             if (enModif != null) {
                 ModificationEnCours(

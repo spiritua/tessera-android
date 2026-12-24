@@ -1970,8 +1970,8 @@
     <string name="msg_actions">React, reply or edit</string>
     <string name="modif_titre">Editing</string>
     <string name="modif_annuler">Cancel editing</string>
-    <string name="modif_info">If %1$s has already read it, their phone keeps the old version until it is erased (24 h), only for a report.</string>
-    <string name="modif_info_lu">%1$s has already read it: their phone keeps the old version until it is erased (24 h), only for a report.</string>
+    <string name="modif_info">If %1$s has read it, their phone keeps the old version for 24 h at most, only for a report.</string>
+    <string name="modif_info_lu">%1$s has read it: their phone keeps the old version for 24 h at most, only for a report.</string>
     <string name="signaler_version_lue">Version read before editing</string>
     <string name="signaler_texte_modifie">Edited text</string>
     <string name="autocollants">Stickers</string>
@@ -2011,4 +2011,5 @@
     <string name="partage_echec_ligne">%1$s, for %2$s: %3$s</string>
     <string name="partage_reessayer">To try again, share these items again from the other app.</string>
     <string name="partage_trop_de_destinataires">Choose between 1 and %1$d recipients.</string>
+    <string name="b1_scelle_court">Sealed</string>
 </resources>

@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -133,7 +134,8 @@ fun ModificationEnCours(secondes: Int, info: String?, onAnnuler: () -> Unit) {
                 Text(stringResource(R.string.modif_titre), style = TType.Label.copy(color = TColors.Lueur), modifier = Modifier.weight(1f, fill = false))
                 Text(RetractionRule.formatCountdown(secondes), style = TType.T13.copy(shadow = null))
             }
-            if (info != null) Text(info, style = TType.T13.copy(fontWeight = FontWeight.Normal, lineHeight = 17.sp, shadow = null), modifier = Modifier.padding(top = 2.dp))
+            // Grande police, clavier ouvert : l'information défile, la conversation reste visible.
+            if (info != null) Text(info, style = TType.T13.copy(fontWeight = FontWeight.Normal, lineHeight = 17.sp, shadow = null), modifier = Modifier.padding(top = 2.dp).heightIn(max = 76.dp).verticalScroll(rememberScrollState()))
         }
         RoundIconButton(TIcons.Close, stringResource(R.string.modif_annuler), tint = TColors.Texte2, iconSize = 18.dp, onClick = onAnnuler)
     }
@@ -298,7 +300,8 @@ fun EcritIndicateur(nom: String, modifier: Modifier = Modifier, phase: Float? = 
         Text(stringResource(R.string.en_train_d_ecrire), style = TType.T13.copy(fontWeight = FontWeight.Normal), maxLines = 1)
         val anime = phase == null && motionAllowed()
         val t = if (anime) rememberInfiniteTransition(label = "ecrit").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "ecrit") else null
-        Row(Modifier.padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        val serre = LocalDensity.current.fontScale > 1.3f // les trois points restent visibles à côté des boutons
+        Row(Modifier.padding(start = if (serre) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(if (serre) 3.dp else 5.dp)) {
             for (i in 0..2) Box(
                 Modifier.graphicsLayer {
                     // Chaque point s'efface et se soulève à son tour ; sans mouvement, trois points fixes.
@@ -306,8 +309,28 @@ fun EcritIndicateur(nom: String, modifier: Modifier = Modifier, phase: Float? = 
                     val k = if (p == null) 0f else { val x = ((p - i / 6f) % 1f + 1f) % 1f; (1f - kotlin.math.cos(x * 2 * Math.PI).toFloat()) / 2f }
                     alpha = 1f - 0.8f * k
                     translationY = -3.dp.toPx() * k
-                }.size(7.dp).clip(CircleShape).background(TColors.Lueur),
+                }.size(if (serre) 5.dp else 7.dp).clip(CircleShape).background(TColors.Lueur),
             )
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- Panneau « + »
+
+class ActionJoindre(val icone: String, val nom: String, val onClick: () -> Unit)
+
+/** Actions du « + », alignées en grille : quatre par ligne, trois si la police est grande. */
+@Composable
+fun GrilleJoindre(actions: List<ActionJoindre>) {
+    val n = if (LocalDensity.current.fontScale > 1.3f) 3 else 4
+    val forme = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(forme).background(Color(0xE0090F1D)).border(1.dp, Color(0x24D6E0F0), forme).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (ligne in actions.chunked(n)) Row(Modifier.fillMaxWidth()) {
+            for (a in ligne) Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) { AttachAction(a.icone, a.nom, a.onClick) }
+            repeat(n - ligne.size) { Box(Modifier.weight(1f)) }
         }
     }
 }

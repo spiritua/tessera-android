@@ -538,7 +538,8 @@ fun ConversationHeader(
                     EcritIndicateur(title, phase = phaseEcrit)
                 } else if (sealed) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Sceau(stringResource(R.string.b1_scelle_bout))
+                        // Trois boutons à droite ou grande police : le sceau court, jamais un texte coupé.
+                        Sceau(stringResource(if (onChallenge != null || LocalDensity.current.fontScale > 1.15f) R.string.b1_scelle_court else R.string.b1_scelle_bout))
                         if (hint != null) Text(hint, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -1063,14 +1064,14 @@ fun ComposerBar(
                 decorationBox = { inner ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color(0xCC101728)).border(1.dp, TColors.FiletChamp, shape)
-                            .padding(start = if (raccourcis) 14.dp else 21.dp, end = if (raccourcis) 0.dp else 6.dp),
+                            .padding(start = if (raccourcis) 13.dp else 21.dp, end = if (raccourcis) 0.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                            if (draft.text.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (draft.text.isEmpty()) Text(if (raccourcis) placeholder.removeSuffix("…") else placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
-                        RoundIconButton(TIcons.Smile, stringResource(R.string.b1_emojis), tint = TColors.Texte3, iconSize = 20.dp, modifier = Modifier.size(40.dp), onClick = onEmoji)
+                        RoundIconButton(TIcons.Smile, stringResource(R.string.b1_emojis), tint = TColors.Texte3, iconSize = 20.dp, modifier = Modifier.size(if (raccourcis) 36.dp else 40.dp), onClick = onEmoji)
                     }
                 },
             )

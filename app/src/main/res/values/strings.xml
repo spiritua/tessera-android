@@ -1984,8 +1984,8 @@
     <string name="msg_actions">Réagir, répondre ou modifier</string>
     <string name="modif_titre">Modification</string>
     <string name="modif_annuler">Annuler la modification</string>
-    <string name="modif_info">Si %1$s l\'a déjà lu, son téléphone garde l\'ancienne version jusqu\'à son effacement (24 h), seulement pour un signalement.</string>
-    <string name="modif_info_lu">%1$s l\'a déjà lu : son téléphone garde l\'ancienne version jusqu\'à son effacement (24 h), seulement pour un signalement.</string>
+    <string name="modif_info">Si %1$s l\'a lu, son téléphone garde l\'ancienne version 24 h au plus, seulement pour un signalement.</string>
+    <string name="modif_info_lu">%1$s l\'a lu : son téléphone garde l\'ancienne version 24 h au plus, seulement pour un signalement.</string>
     <string name="signaler_version_lue">Version lue avant modification</string>
     <string name="signaler_texte_modifie">Texte modifié</string>
     <string name="autocollants">Autocollants</string>
@@ -1997,7 +1997,7 @@
     <string name="position_lui_detail">Envoyée une seule fois. Elle s\'ouvre dans votre appli de cartes.</string>
     <string name="position_ouvrir">Ouvrir dans les cartes</string>
     <string name="position_confirmer_titre">Envoyer votre position à %1$s ?</string>
-    <string name="position_confirmer_texte">Elle est mesurée maintenant et envoyée une seule fois, scellée : seul %1$s peut la lire. Aucun suivi ensuite.</string>
+    <string name="position_confirmer_texte">Elle est mesurée maintenant et envoyée une seule fois, scellée : personne d\'autre que %1$s ne peut la lire. Aucun suivi ensuite.</string>
     <string name="position_envoyer">Envoyer une fois</string>
     <string name="position_recherche">Recherche de votre position…</string>
     <string name="position_refusee_titre">Position non envoyée</string>
@@ -2025,4 +2025,5 @@
     <string name="partage_echec_ligne">%1$s, pour %2$s : %3$s</string>
     <string name="partage_reessayer">Pour réessayer, partagez de nouveau ces éléments depuis l\'autre appli.</string>
     <string name="partage_trop_de_destinataires">Choisissez entre 1 et %1$d destinataires.</string>
+    <string name="b1_scelle_court">Scellé</string>
 </resources>
