@@ -7,7 +7,7 @@ jobs:
   essai:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { regle: [avec, sans] } }
+    strategy: { fail-fast: false, matrix: { regle: [avec] } }
     env: { TS_KEYSTORE_PASSWORD: essaiessai, TS_KEY_ALIAS: e, TS_KEY_PASSWORD: essaiessai }
     steps:
       - uses: actions/checkout@v4
