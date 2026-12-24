@@ -11,7 +11,6 @@ import com.spiritua.tessera.ui.emoji.LucioleEmoji
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.isImeVisible
 import com.spiritua.tessera.ui.components.navBarBottom
 import androidx.compose.animation.core.Animatable
@@ -55,6 +54,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -516,6 +524,45 @@ fun dayLine(messages: List<MessageUi>, now: Long): String {
     return stringResource(if (tomorrow) R.string.b1_efface_demain else R.string.b1_efface_aujourdhui, label, b1hhmm(end))
 }
 
+/**
+ * Où se place la liste, sans jamais déranger la lecture :
+ *  - première ouverture, ou message que j'envoie : tout en bas ;
+ *  - nouveau message reçu, clavier, photo qui s'agrandit : reste en bas SEULEMENT si on y était déjà ;
+ *  - remonté dans les anciens messages, ou retour d'une photo : la position ne bouge pas.
+ */
+@Composable
+private fun SuivreLeBas(messages: List<MessageUi>, listState: LazyListState) {
+    var enBas by rememberSaveable { mutableStateOf(true) }
+    var vus by rememberSaveable { mutableIntStateOf(-1) }
+    val dernier by rememberUpdatedState(messages.size)
+    val motion = motionAllowed()
+    val clavier = LocalSoftwareKeyboardController.current
+    // Seul un défilement change l'intention : on est « en bas » ou on lit plus haut.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (defile, reste) -> if (defile) enBas = !reste }
+    }
+    // Le doigt qui fait défiler range le clavier.
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) clavier?.hide() }
+    }
+    LaunchedEffect(messages.size) {
+        val avant = vus
+        vus = messages.size
+        if (messages.isEmpty()) return@LaunchedEffect
+        if (avant < 0) { listState.scrollToItem(messages.size); return@LaunchedEffect }
+        if (messages.size > avant && (enBas || messages.last().fromMe)) {
+            enBas = true
+            if (motion) listState.animateScrollToItem(messages.size) else listState.scrollToItem(messages.size)
+        }
+    }
+    // Contenu ou clavier qui change la hauteur : recoller au bas, si on y était et qu'aucun doigt ne défile.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollForward && !listState.isScrollInProgress && enBas }.collect { recoller ->
+            if (recoller && vus >= 0) listState.scrollToItem(dernier)
+        }
+    }
+}
+
 @Composable
 fun ConversationView(
     header: @Composable () -> Unit,
@@ -535,23 +582,12 @@ fun ConversationView(
     onReportText: ((String) -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
-    // Clavier qui s'ouvre : la liste rétrécit (imePadding de la racine) ; la dernière bulle reste juste
-    // au-dessus du composeur, et pendant l'animation du clavier on reste collé en bas si on y était.
-    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(imeBottom > 0) {
-        if (imeBottom > 0 && messages.isNotEmpty()) listState.scrollToItem(messages.size)
-    }
-    LaunchedEffect(imeBottom) {
-        val info = listState.layoutInfo
-        val last = info.visibleItemsInfo.lastOrNull()
-        if (imeBottom > 0 && messages.isNotEmpty() && last != null && last.index >= info.totalItemsCount - 2) listState.scrollToItem(messages.size)
-    }
+    SuivreLeBas(messages, listState)
     Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
         header()
         banner?.let { b -> Column(Modifier.padding(horizontal = 13.dp)) { b(this) } }
         LazyColumn(
-            // Glisser la liste vers le bas referme le clavier (imeNestedScroll, Android 11+).
-            Modifier.weight(1f).fillMaxWidth().imeNestedScroll(),
+            Modifier.weight(1f).fillMaxWidth(),
             state = listState,
             contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

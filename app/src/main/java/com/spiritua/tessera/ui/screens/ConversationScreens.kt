@@ -224,10 +224,6 @@ fun ConversationScreen(
         if (lastIncoming[0] in 0 until incoming) Ambiance.soft(view)
         lastIncoming[0] = incoming
     }
-    // Toujours le dernier message en vue.
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) { if (motion) listState.animateScrollToItem(messages.size) else listState.scrollToItem(messages.size) }
-    }
     // Clavier : la liste reste collée en bas (voir ConversationView) ; hauteur utile pour le panneau d'emojis.
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     LaunchedEffect(sealingId) {
