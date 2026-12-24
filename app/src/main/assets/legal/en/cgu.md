@@ -1,7 +1,7 @@
 # Luzelle Terms of Use
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.4, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; optional encrypted backup; call relay; Circles of up to 13 people; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
+> Version 0.5, 25 December 2026 (name Luzelle, formerly Luciole and Tessera; message editing; location; optional encrypted backup; call relay; Circles of up to 13 people; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
 
 ## 1. Purpose
 
@@ -13,6 +13,8 @@ By creating an account, you accept these Terms and the Privacy Policy. If you do
 
 - **End-to-end encryption.** Your messages, images, voice notes, files and calls are encrypted on your phone before they are sent. Only you and your recipients hold the keys. The Publisher and its host (Google Firebase) only see encrypted data and a few technical metadata described in the Privacy Policy.
 - **Ephemeral.** Content disappears at the latest 24 hours after it is sent. There is no server-side backup or history of your messages.
+- **Editing.** You can edit a text for 5 minutes, 5 times at most. The recipient sees that it was "edited". If they had already read it, their phone keeps the old version until the message is erased, only so that it can be attached to a report.
+- **Location.** You can send your location in a one-to-one conversation: it is measured once, at your request, and encrypted like a message. There is no tracking. The maps app in which it is opened receives it and applies its own rules.
 - **Circles.** A Circle brings together 3 to 13 people, who can exchange messages, photos, voice notes, files, videos and polls, encrypted in the same way. Votes are not anonymous: every member sees who voted for what.
 - **Optional backup of your contacts.** If you turn it on, your contact list, their profile pictures, some settings and the list of your Circles are kept on the server, encrypted with a recovery key that only you hold. Your messages are never in it.
 - **Calls.** They go directly from one phone to the other or, if that is impossible or if you choose so, through a Cloudflare relay that only carries encrypted streams.
@@ -64,7 +66,7 @@ The AGPL-3.0 licence lets you study, modify and redistribute the app's code; it 
 ## 7. Reporting abuse
 
 - **In the app**: from an opened message ("Report this message") or from a contact's page ("Report"), choose a reason (spam, harassment, illegal content, impersonation, minor, other). A report sends your account identifier, the reported account's identifier, the reason and the date. **If you wish, you can attach 1 to 10 messages received from that person** and a comment: they are decrypted on your phone, then encrypted again for the Publisher's moderation key only, which is kept offline. Neither Google nor other users can read them, and no other message is sent (Privacy Policy, section 3.5).
-- **Signed messages**: to prevent fake messages from being made up, every message you send in a one-to-one conversation (text, photo, voice note, file) carries your signature inside the encryption (a "sender commitment"). Its recipient can therefore prove to the Publisher, in a report, that you wrote it: **such a message cannot be denied** towards its recipient.
+- **Signed messages**: to prevent fake messages from being made up, every message you send in a one-to-one conversation (text, photo, voice note, file) carries your signature inside the encryption (a "sender commitment"). Its recipient can therefore prove to the Publisher, in a report, that you wrote it: **such a message cannot be denied** towards its recipient. This also applies to the version they read before you edited it.
 - **By e-mail**: borisessome16@gmail.com (subject "Report"). Anyone, even without an account, can notify content or conduct they consider illegal, stating as precisely as possible the @handle concerned, the nature of the problem and, if they wish, their contact details.
 - You can block a contact at any time: they can no longer write to you.
 - In case of immediate danger, call **112** (in France also **17**). In France, illegal content can be reported at **internet-signalement.gouv.fr** (Pharos); online harassment of young people: **3018**; children at risk: **119**.

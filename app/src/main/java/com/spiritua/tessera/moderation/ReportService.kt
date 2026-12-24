@@ -5,6 +5,7 @@ import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.VaultRepository
+import com.spiritua.tessera.data.VersionLue
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.transport.Schema
@@ -77,6 +78,29 @@ class ReportService(
     fun candidates(uid: String): List<ChatMessage> =
         vault.conversation(uid).filter { !it.fromMe && !it.retracted && it.media != null }.sortedByDescending { it.sentAt }
 
+    /**
+     * Preuve proposée : le message tel qu'il est affiché ([version] null), ou une version que j'avais lue avant que son
+     * auteur la remplace. Ces versions ne sont ouvertes qu'ici, quand l'utilisateur les joint.
+     */
+    class Preuve(val message: ChatMessage, val version: VersionLue? = null) {
+        val id: String get() = if (version == null) message.id else "${message.id}#${version.revision}"
+    }
+
+    fun preuves(uid: String): List<Preuve> =
+        candidates(uid).flatMap { m -> listOf(Preuve(m)) + m.versionsLues.sortedByDescending { it.revision }.map { Preuve(m, it) } }
+
+    /** Ancienne version jointe, avec son propre engagement d'expéditeur. */
+    internal fun versionJointe(targetUid: String, m: ChatMessage, v: VersionLue): EvidenceMessage {
+        val plain = runCatching { v.media.open() }.getOrNull()
+            ?: return EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, note = "contenu indisponible (expiré ou déjà détruit)")
+        val em = try {
+            EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, text = plain.toString(Charsets.UTF_8).take(MAX_TEXT), note = "version lue avant sa modification par l'auteur", franking = v.franking)
+        } finally {
+            plain.fill(0)
+        }
+        return em.copy(frankingChecked = v.franking != null && checkFranking(targetUid, m, em, v.franking))
+    }
+
     class Outcome(val withEvidence: Boolean, val blocked: Boolean, val skippedMedia: Int)
 
     suspend fun submit(
@@ -93,10 +117,12 @@ class ReportService(
             val pub = ModerationKey.publicKey()
             var skipped = 0
             val evidence: ByteArray? = if (pub != null && messageIds.isNotEmpty()) {
-                val chosen = candidates(targetUid).filter { it.id in messageIds }
+                val chosen = preuves(targetUid).filter { it.id in messageIds }.sortedBy { it.message.sentAt }
                 require(chosen.isNotEmpty()) { Tr.s(R.string.ces_messages_ne_sont_plus) }
                 var budget = MEDIA_BUDGET
-                val items = chosen.sortedBy { it.sentAt }.map { m ->
+                val items = chosen.map { preuve ->
+                    val m = preuve.message
+                    if (preuve.version != null) return@map versionJointe(targetUid, m, preuve.version)
                     // Vidéo scellée : chiffrée par segments (lecture en flux) et jusqu'à 16 Mio, bien au-delà
                     // du budget des preuves : décrite, jamais téléchargée ici.
                     val plain = if (m.kind == Kind.VIDEO) null else messenger.openPayload(m).getOrNull()
@@ -107,7 +133,7 @@ class ReportService(
                         )
                         plain == null -> EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, note = "contenu indisponible (expiré ou déjà détruit)")
                         m.kind == Kind.TEXT -> try {
-                            EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, text = plain.toString(Charsets.UTF_8).take(MAX_TEXT))
+                            EvidenceMessage(m.id, m.sentAt, m.kind.name, m.mode.name, text = plain.toString(Charsets.UTF_8).take(MAX_TEXT), note = if (m.revision > 0) "message modifié par son auteur (version affichée)" else null)
                         } finally {
                             plain.fill(0)
                         }
@@ -130,10 +156,10 @@ class ReportService(
                         }
                     }
                 }
-                val byId = chosen.associateBy { it.id }
-                val franked = items.map { em ->
-                    val m = byId[em.id] ?: return@map em
-                    em.copy(franking = m.franking, frankingChecked = m.franking != null && checkFranking(targetUid, m, em))
+                val franked = chosen.zip(items) { preuve, em ->
+                    val m = preuve.message
+                    if (preuve.version != null) em
+                    else em.copy(franking = m.franking, frankingChecked = m.franking != null && checkFranking(targetUid, m, em, m.franking))
                 }
                 val contact = vault.contact(targetUid)
                 val st = account.state.value
@@ -164,8 +190,8 @@ class ReportService(
     }
 
     /** Revérifie l'engagement d'un message joint (texte, ou pièce jointe jointe en clair). */
-    private fun checkFranking(targetUid: String, m: ChatMessage, em: EvidenceMessage): Boolean = runCatching {
-        val tag = Json { ignoreUnknownKeys = true }.decodeFromString(Franking.Tag.serializer(), m.franking ?: return false)
+    private fun checkFranking(targetUid: String, m: ChatMessage, em: EvidenceMessage, franking: String): Boolean = runCatching {
+        val tag = Json { ignoreUnknownKeys = true }.decodeFromString(Franking.Tag.serializer(), franking)
         val ik = Base64.getDecoder().decode(vault.contact(targetUid)?.ik ?: return false)
         val kindName = when (m.kind) {
             Kind.TEXT -> "text"; Kind.IMAGE -> "image"; Kind.VOICE -> "voice"; Kind.FILE -> "file"; else -> return false

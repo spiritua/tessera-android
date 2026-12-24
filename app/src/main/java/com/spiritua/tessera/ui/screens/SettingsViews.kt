@@ -76,6 +76,8 @@ data class ReglagesUi(
     /** État de la sauvegarde des proches ; null : indisponible (mode démo), ligne absente. */
     val sauvegarde: String? = null,
     val sauvegardeAVerifier: Boolean = false,
+    /** « Montrer quand vous écrivez » ; null : indisponible (mode démo, appareil lié), ligne absente. */
+    val frappe: Boolean? = null,
 )
 
 /** Actions des Réglages : chacune reprend exactement la logique de l'écran d'origine. */
@@ -99,6 +101,7 @@ class ReglagesActions(
     val onGuetteurSensibilite: (Sensibilite) -> Unit = {},
     val onAnimal: () -> Unit = {},
     val onSauvegarde: () -> Unit = {},
+    val onFrappe: (Boolean) -> Unit = {},
 )
 
 /** Carte de profil : avatar 55, nom en Garamond, pseudo, bouton « Mon QR ». */
@@ -169,6 +172,11 @@ fun SettingsView(
                     val lu = stringResource(R.string.b3_montrer_lu)
                     LigneReglage(lu, stringResource(R.string.b3_montrer_lu_detail), trailing = { Inter(ui.readVisible, lu, onChange = a.onReadVisible) })
                     Sep()
+                    ui.frappe?.let { on ->
+                        val frappe = stringResource(R.string.reglage_frappe)
+                        LigneReglage(frappe, stringResource(R.string.reglage_frappe_detail), trailing = { Inter(on, frappe, onChange = a.onFrappe) })
+                        Sep()
+                    }
                     LigneReglage(stringResource(R.string.notifications), value = stringResource(R.string.b3_notif_valeur))
                     Sep()
                     LigneReglage(stringResource(R.string.sourdine_2), stringResource(R.string.par_lien_ou_par_cercle), value = stringResource(R.string.sourdine_3, ui.mutedCount))

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spiritua.tessera.data.Forme
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.devices.DeviceManager
 import com.spiritua.tessera.devices.DeviceRole
@@ -489,8 +490,10 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
     val contacts by container.vault.contacts.collectAsStateWithLifecycle()
     val contact = contacts.firstOrNull { it.uid == linkId }
     val name = contact?.handle?.let { "@$it" } ?: stringResource(R.string.contact)
-    val candidates = remember(linkId) { container.reports.candidates(linkId) }
-    val selected = remember { mutableStateListOf<String>().apply { if (preselect != null) add(preselect) } }
+    val candidates = remember(linkId) { container.reports.preuves(linkId) }
+    // Cocher un message modifié joint aussi les versions lues avant la modification (décochables une par une).
+    fun avecVersions(id: String) = candidates.filter { it.id == id || (it.version != null && it.message.id == id) }.map { it.id }
+    val selected = remember { mutableStateListOf<String>().apply { if (preselect != null) addAll(avecVersions(preselect).ifEmpty { listOf(preselect) }.take(ReportService.MAX_MESSAGES)) } }
     var reason by remember { mutableStateOf(Schema.REPORT_REASONS.first()) }
     var comment by remember { mutableStateOf("") }
     val linked = container.devices.isLinked
@@ -524,17 +527,25 @@ fun ReportScreen(container: AppContainer, linkId: String, preselect: String?, on
                 if (candidates.isEmpty()) {
                     Text(stringResource(R.string.aucun_message_recu_est_encore, name), style = TType.Small)
                 }
-                candidates.forEachIndexed { i, m ->
+                candidates.forEachIndexed { i, p ->
+                    val m = p.message
                     val label = when (m.kind) {
-                        Kind.TEXT -> stringResource(R.string.texte)
+                        Kind.TEXT -> when {
+                            p.version != null -> stringResource(R.string.signaler_version_lue)
+                            m.forme == Forme.AUTOCOLLANT -> stringResource(R.string.autocollant)
+                            m.forme == Forme.POSITION -> stringResource(R.string.position_partagee)
+                            m.revision > 0 -> stringResource(R.string.signaler_texte_modifie)
+                            else -> stringResource(R.string.texte)
+                        }
                         Kind.IMAGE -> stringResource(R.string.photo)
                         Kind.VOICE -> stringResource(R.string.vocal)
                         Kind.FILE -> m.fileName?.let { stringResource(R.string.file_named, InputRules.capChars(InputRules.fileName(it), 30)) } ?: stringResource(R.string.file_label)
                         Kind.VIDEO -> stringResource(R.string.video)
                     }
-                    CheckRow(m.id in selected, { on ->
-                        if (on && selected.size < ReportService.MAX_MESSAGES && keyReady) selected.add(m.id) else selected.remove(m.id)
-                    }, "${i + 1}. $label · ${date(m.sentAt)}${if (m.id == preselect) " · ce message" else ""}")
+                    CheckRow(p.id in selected, { on ->
+                        if (!on) selected.remove(p.id)
+                        else if (keyReady) for (id in avecVersions(p.id).ifEmpty { listOf(p.id) }) if (id !in selected && selected.size < ReportService.MAX_MESSAGES) selected.add(id)
+                    }, "${i + 1}. $label · ${date(m.sentAt)}${if (p.id == preselect) " · ce message" else ""}")
                 }
                 SectionTitle(stringResource(R.string.motif))
                 Schema.REPORT_REASONS.forEach { r -> CheckRow(reason == r, { reason = r }, reasonLabels[r] ?: r) }

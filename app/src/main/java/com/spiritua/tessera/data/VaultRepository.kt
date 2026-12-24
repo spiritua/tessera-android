@@ -131,7 +131,20 @@ data class ChatMessage(
     val revision: Int = 0,
     /** Le texte a changé après que le destinataire l'a ouvert (à dire à l'écran). */
     val modifieApresLecture: Boolean = false,
-)
+    /** Dernière version que J'AI ouverte (message reçu) ; null : inconnue, [opened] fait alors foi. */
+    val revisionLue: Int? = null,
+    /** Message reçu : versions que j'avais lues avant que leur auteur les remplace. Jamais affichées, seulement joignables à un signalement. */
+    val versionsLues: List<VersionLue> = emptyList(),
+) {
+    /** La version actuelle a déjà été ouverte sur ce téléphone. */
+    val versionActuelleLue: Boolean get() = opened && (revisionLue ?: revision) >= revision
+}
+
+/**
+ * Version d'un message reçu, lue puis remplacée par son auteur. Elle reste scellée avec l'engagement de l'expéditeur
+ * ([franking]) et disparaît en même temps que le message (24 h), docs/SECURITE.md § 22.1.
+ */
+class VersionLue(val revision: Int, val media: SealedMedia, val franking: String?)
 
 /** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG, PCM, ou description de pièce jointe. */
 class SealedMedia(val ciphertext: ByteArray, private val key: ByteArray, private val nonce: ByteArray, private val aad: ByteArray) {
@@ -187,7 +200,12 @@ private data class StoredMessage(
     val forme: String = Forme.TEXTE.name,
     val revision: Int = 0,
     val modifieApresLecture: Boolean = false,
+    val revisionLue: Int? = null,
+    val versionsLues: List<StoredVersion> = emptyList(),
 )
+
+@Serializable
+private data class StoredVersion(val revision: Int, val ct: String, val key: String, val nonce: String, val aad: String, val franking: String? = null)
 
 /** Modification arrivée avant le message qu'elle vise (chiffrée au repos, 24 h au plus). */
 @Serializable
@@ -301,7 +319,13 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         serverId = m.serverId,
         retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
         retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking, reponseA = m.reponseA, maReaction = m.maReaction, saReaction = m.saReaction,
-        forme = m.forme.name, revision = m.revision, modifieApresLecture = m.modifieApresLecture,
+        forme = m.forme.name, revision = m.revision, modifieApresLecture = m.modifieApresLecture, revisionLue = m.revisionLue,
+        versionsLues = m.versionsLues.map { v ->
+            StoredVersion(
+                v.revision, b64.encodeToString(v.media.ciphertext), b64.encodeToString(v.media.exportKey()),
+                b64.encodeToString(v.media.exportNonce()), b64.encodeToString(v.media.exportAad()), v.franking,
+            )
+        },
     )
 
     private fun fromStored(s: StoredMessage): ChatMessage {
@@ -319,7 +343,10 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
             retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking, reponseA = s.reponseA, maReaction = s.maReaction, saReaction = s.saReaction,
             forme = runCatching { Forme.valueOf(s.forme) }.getOrDefault(Forme.TEXTE),
-            revision = s.revision, modifieApresLecture = s.modifieApresLecture,
+            revision = s.revision, modifieApresLecture = s.modifieApresLecture, revisionLue = s.revisionLue,
+            versionsLues = s.versionsLues.map { v ->
+                VersionLue(v.revision, SealedMedia(b64d.decode(v.ct), b64d.decode(v.key), b64d.decode(v.nonce), b64d.decode(v.aad)), v.franking)
+            },
         )
     }
 
@@ -456,23 +483,30 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
     }
 
     /**
-     * Remplace le texte d'un message : l'ancien est effacé (magasin réécrit, clé détruite). Faux si le message a été
-     * retiré ou consommé (Éclair déjà vu), n'est pas un texte ordinaire, ou porte déjà cette version.
+     * Remplace le texte d'un message. L'ancien est effacé (magasin réécrit, clé détruite), sauf si je l'avais reçu ET lu :
+     * il passe alors dans [ChatMessage.versionsLues], pour un signalement seulement. Un Éclair n'est jamais gardé (une
+     * seule vue). Faux si le message a été retiré ou consommé, n'est pas un texte ordinaire, ou porte déjà cette version.
      */
     fun remplacerTexte(id: String, rev: Int, texte: String, franking: String? = null): Boolean {
         var ancien: SealedMedia? = null
+        var remplace = false
         val octets = texte.toByteArray()
         val neuf = try { SealedMedia.seal(octets, id) } finally { octets.fill(0) }
         updateMessage(id) { m ->
             if (m.retracted || m.media == null || m.kind != Kind.TEXT || m.forme != Forme.TEXTE || rev <= m.revision) return@updateMessage m
-            ancien = m.media
+            remplace = true
+            val garder = !m.fromMe && !m.mode.singleView && m.versionActuelleLue
+            if (!garder) ancien = m.media
             m.copy(
+                versionsLues = if (garder) m.versionsLues + VersionLue(m.revision, m.media, m.franking) else m.versionsLues,
+                // Fige « lue jusqu'à cette version » avant que [revision] n'avance.
+                revisionLue = m.revisionLue ?: m.revision.takeIf { m.opened },
                 media = neuf, revision = rev, franking = franking,
                 modifieApresLecture = m.modifieApresLecture || (if (m.fromMe) m.openedByPeer else m.opened),
             )
         }
         ancien?.destroy()
-        return ancien != null
+        return remplace
     }
 
     private fun cleModif(cible: String, lien: String, deMoi: Boolean) = "$K_MODIF$cible/${if (deMoi) "m" else "l"}/$lien"
@@ -513,7 +547,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         _mosaicPlaced.value = (_mosaicPlaced.value + 1).coerceAtMost(120)
     }
 
-    fun markOpened(id: String) = updateMessage(id) { it.copy(opened = true) }
+    fun markOpened(id: String) = updateMessage(id) { it.copy(opened = true, revisionLue = it.revision) }
 
     /** Éclair : après l'unique vue, la clé du contenu est détruite (plus rien à rouvrir). */
     fun consumeSingleView(id: String) = updateMessage(id) { it.media?.destroy(); it.copy(opened = true, media = null) }
@@ -521,7 +555,8 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
     /** Retrait local après accord (signé) du téléphone destinataire : clé détruite, pièces effacées. */
     fun retract(id: String) = updateMessage(id) {
         it.media?.destroy()
-        it.copy(retracted = true, media = null, retractState = if (it.fromMe) Retract.DONE else it.retractState, retractSecret = null)
+        it.versionsLues.forEach { v -> v.media.destroy() }
+        it.copy(retracted = true, media = null, versionsLues = emptyList(), retractState = if (it.fromMe) Retract.DONE else it.retractState, retractSecret = null)
     }
 
     fun answerRequest(id: String, accepted: Boolean) {
@@ -568,6 +603,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         }
         gone.forEach { m ->
             m.media?.destroy()
+            m.versionsLues.forEach { it.media.destroy() }
             store?.remove(K_MESSAGE + m.id)
         }
         // Marques « déjà traité » : inutiles après 25 h (le serveur refuse la lecture après 24 h).
@@ -586,7 +622,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
     /** Efface tout (déconnexion). */
     fun wipe() {
         synchronized(lock) {
-            _messages.value.forEach { it.media?.destroy() }
+            _messages.value.forEach { m -> m.media?.destroy(); m.versionsLues.forEach { it.media.destroy() } }
             _messages.value = emptyList()
             _contacts.value = emptyList()
             store?.wipe()

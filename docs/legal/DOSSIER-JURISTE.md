@@ -1,6 +1,6 @@
 # Dossier pour le juriste — Luzelle
 
-> Préparé le 23 décembre 2026, mis à jour le 24 décembre 2026 (sauvegarde chiffrée, relais des appels, Cercles jusqu'à 13 personnes), à partir du code du dépôt (`app/`, `firebase/firestore.rules`, `functions/`, `tools/`), de `docs/SECURITE.md`, `docs/MODERATION.md` et du rapport d'audit `docs/audit/RAPPORT-AUDIT-2026-12-22.md`.
+> Préparé le 23 décembre 2026, mis à jour le 25 décembre 2026 (position, messages modifiés, « écrit », partage depuis une autre application ; auparavant sauvegarde chiffrée, relais des appels, Cercles jusqu'à 13 personnes), à partir du code du dépôt (`app/`, `firebase/firestore.rules`, `functions/`, `tools/`), de `docs/SECURITE.md`, `docs/MODERATION.md` et du rapport d'audit `docs/audit/RAPPORT-AUDIT-2026-12-22.md`.
 > But : permettre une relecture **rapide et donc moins chère**. Le juriste trouve ici le service, les données réellement traitées, les sous-traitants, les durées, les choix déjà faits et **la liste des questions à trancher** (§ 9).
 > Nom du service : **Luzelle** (anciennement Luciole et Tessera ; choix expliqué dans `docs/NOM.md`). Ce document n'est pas un avis juridique.
 
@@ -28,11 +28,14 @@ Vérifié dans le code et les règles de sécurité au 23/12/2026. Collections F
 | **Sauvegarde facultative** | enveloppe chiffrée (AES-256-GCM, clé de secours de 128 bits connue du seul utilisateur) : contacts (@pseudo, uid, clé publique, vérification, blocage, sourdine, date d'ajout, image de profil), pseudo et image de l'utilisateur, 4 réglages, liste des Cercles ; jamais de message ni de clé privée. Visible de Google : existence, date, version, taille (16, 64 ou 256 Kio) | Firestore eur3 (`sauvegardes`) | durée du compte ou suppression par l'utilisateur ; après suppression, version et date restent jusqu'à celle du compte |
 | Anti-abus | compteurs par compte (actions sur 10 min / 24 h, volume envoyé, dernier objet créé) ; plafond de 10 signalements / 24 h | `rate`, `rcap` | supprimés avec le compte s'ils sont « neutres », sinon purge par l'éditeur sous 30 jours |
 | **Signalements** | auteur, personne signalée, motif, heure ; **preuves facultatives** : 1 à 10 messages **choisis par le signaleur**, déchiffrés sur son téléphone puis **rescellés pour la clé de modération** (lisible seulement par l'éditeur, hors ligne) : textes, photos, vocaux, fichiers (≤ 768 Kio en tout), pseudos, clé d'identité de la personne signalée, commentaire, **engagements d'expéditeur** | `reports` (aucun client ne peut le lire) | **12 mois** puis purge (script `purger_signalements.py`) |
+| **Position** | une mesure à la demande (GPS ou réseau, selon l'accord donné à Android), envoyée une fois dans un message chiffré de bout en bout, conversations à deux seulement. Jamais en clair pour l'éditeur ni Google, sauf si le destinataire joint le message à un signalement ; rien ne signale au serveur qu'il s'agit d'une position. Transmise à l'appli de cartes du téléphone si l'utilisateur l'y ouvre (avertissement la première fois) | dans `mail`, comme un texte | 24 h |
+| **Message modifié** | nouveau texte chiffré ; ancienne version **gardée chiffrée, avec sa signature, sur le téléphone du destinataire s'il l'avait lue**, seulement pour un signalement ; auteur informé au moment de modifier | téléphone du destinataire | jusqu'à l'effacement du message (24 h) |
+| **« Écrit » (facultatif, réciproque, éteint au départ)** | signal chiffré de 64 octets. Visible de Google : quel compte écrit, à quel compte, quand, et que ce compte a la conversation à l'écran | `frappe`, `fcap` | remplacé par le suivant, TTL |
 | Technique | IP et volume à chaque requête (Google) ; jeton App Check / Play Integrity (≤ 7 j) ; identifiant d'installation FCM (généré par la bibliothèque, non utilisé par Luzelle) | Google | selon Google (journaux : quelques semaines) |
 | Appels | adresses IP échangées entre pairs (pair-à-pair) ; requêtes STUN vers Google et **Cloudflare** (`stun.cloudflare.com`) ; relais **TURN Cloudflare** si la connexion directe est impossible ou si l'utilisateur le choisit : flux chiffrés, adresses IP, heure, volume ; uid non transmis ; contacté à chaque appel dès qu'il est disponible | serveurs STUN/TURN | aucune conservation par l'éditeur |
 | Uniquement sur le téléphone | clés privées, messages déchiffrés, contacts (hors sauvegarde chiffrée facultative), code (jamais stocké), biométrie (gérée par Android) | téléphone | ≤ 24 h pour les messages |
 
-**Jamais collecté** : numéro de téléphone, carnet d'adresses, localisation, identifiant publicitaire, statistiques, rapports de plantage, contenu des messages en clair (sauf preuves de signalement choisies par un utilisateur, ci-dessus).
+**Jamais collecté** : numéro de téléphone, carnet d'adresses, position en clair ou suivi des déplacements, identifiant publicitaire, statistiques, rapports de plantage, contenu des messages en clair (sauf preuves de signalement choisies par un utilisateur, ci-dessus).
 
 ## 3. Sous-traitants et transferts
 
@@ -105,6 +108,23 @@ Restent ouverts :
 14. **Relais Cloudflare** : sous-traitant (art. 28) ou responsable distinct ? Accord de traitement à signer, encadrement des transferts hors UE, durée de conservation des journaux de Cloudflare à obtenir puis à écrire dans la Confidentialité (§ 6 et 7). Adresses IP d'un correspondant qui n'a pas choisi le relais : information suffisante ?
 15. **Sauvegarde chiffrée** : base légale retenue, l'exécution du contrat, pour une option activée par l'utilisateur ; faut-il plutôt le consentement ? Elle contient des données de tiers (pseudo, clé, image de profil et blocage des contacts), illisibles pour l'éditeur : information des contacts nécessaire ? Conservation sans limite tant que le compte existe, et d'un numéro de version daté après suppression : proportionnée ? Clause de responsabilité en cas de perte de la clé de secours (CGU art. 4 et 10) : valable envers un consommateur ?
 16. **Cercles jusqu'à 13 personnes et sondages** : votes nominatifs entre membres (un sondage peut révéler une opinion ou une donnée sensible, art. 9 RGPD) : l'information donnée suffit-elle ? L'agrandissement change-t-il l'analyse « pas de plateforme en ligne » (DSA) ? Les messages de Cercle ne portent pas d'engagement d'expéditeur : conséquence sur la valeur d'un signalement.
+17. **Position** : l'éditeur ne la reçoit jamais en clair (hors signalement) ; l'exécution du contrat suffit-elle comme base, avec l'accord Android demandé au moment de l'envoi ? Position d'un utilisateur de 15 à 17 ans : précaution particulière ? L'avertissement affiché avant l'appli de cartes suffit-il ?
+18. **Version gardée d'un message modifié** : conservée 24 h au plus sur le téléphone du destinataire, pour la défense de ses droits et la lutte contre le harcèlement (intérêt légitime). L'information donnée à l'auteur dans l'écran de modification et dans les textes suffit-elle ?
+19. **« Écrit »** : donnée de présence et de relation visible de Google ; le choix explicite (réglage éteint au départ, réciproque) suffit-il au regard du RGPD et de l'article 5(3) de la directive ePrivacy ?
+
+### Fiche « Sécurité des données » de Google Play : ce qui change
+
+À reporter par l'éditeur dans la Play Console (rien n'y a été modifié). Règles lues le 25 décembre 2026 dans l'[aide de Google Play](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en).
+
+| Sujet | Réponse proposée | Pourquoi |
+|---|---|---|
+| Position approximative et précise | **non collectée**, à confirmer | la fiche ne demande pas de déclarer comme collectées les données chiffrées de bout en bout, illisibles pour le développeur. **Réserve** : une position jointe à un signalement devient lisible par l'éditeur ; si cette voie compte comme une collecte, déclarer « collectée, facultative, prévention des abus » |
+| Position transmise à l'appli de cartes | **non partagée**, à confirmer | un transfert vers une autre appli du même téléphone compte comme un partage, sauf s'il suit une action précise de l'utilisateur qui s'y attend (toucher « Ouvrir dans les cartes », avertissement affiché) |
+| « Écrit » | **à déclarer** : activité dans l'application, collecte facultative, fonctionnement de l'application, non partagée | le contenu est chiffré, mais le serveur sait quel compte écrit à quel compte et quand |
+| Messages dans l'application | inchangé | contenu chiffré de bout en bout ; preuves de signalement déjà décrites |
+| Autorisations | justifier `ACCESS_FINE_LOCATION` et `ACCESS_COARSE_LOCATION` : envoi ponctuel, à la demande, appli au premier plan | `ACCESS_BACKGROUND_LOCATION` n'est pas demandée : pas de déclaration d'arrière-plan |
+
+La fiche et la politique de confidentialité doivent être publiées **en même temps** que la version qui contient ces fonctions.
 
 ## 10. Pièces fournies (toutes dans le dépôt)
 

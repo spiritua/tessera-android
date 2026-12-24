@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spiritua.tessera.R
 import com.spiritua.tessera.data.ChatMessage
+import com.spiritua.tessera.data.Forme
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.ui.components.RoundIconButton
@@ -75,7 +78,8 @@ fun ChatMessage.enCitation(peerName: String, clair: String?): Citation {
         retracted -> Tr.s(R.string.message_retire)
         clair != null -> clair.replace('\n', ' ').take(140)
         else -> Tr.s(
-            when (kind) {
+            if (kind == Kind.TEXT && forme != Forme.TEXTE) (if (forme == Forme.POSITION) R.string.position_partagee else R.string.autocollant)
+            else when (kind) {
                 Kind.IMAGE -> R.string.rep_photo
                 Kind.VIDEO -> R.string.rep_video
                 Kind.VOICE -> R.string.rep_vocal
@@ -172,12 +176,16 @@ val LocalAppuiLong = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> 
 
 private val REACTIONS = listOf("pouceleve", "amoureux", "mortderire", "surpris", "trestriste", "bravo")
 
-/** Six emojis de Luzelle, « + » pour tous les autres, et Répondre. Toucher la réaction déjà posée la retire. */
+/**
+ * Six emojis de Luzelle, « + » pour tous les autres, et Répondre. Toucher la réaction déjà posée la retire. La barre
+ * défile si l'écran est étroit. [onModifier] : mon texte est encore modifiable.
+ */
 @Composable
-fun BarreReactions(choisie: String?, onChoix: (String?) -> Unit, onPlus: () -> Unit, onRepondre: (() -> Unit)?) {
+fun BarreReactions(choisie: String?, onChoix: (String?) -> Unit, onPlus: () -> Unit, onRepondre: (() -> Unit)?, onModifier: (() -> Unit)? = null) {
     com.spiritua.tessera.ui.emoji.rememberEmojiCatalog()
+    if (onModifier != null) BoutonModifier(onModifier, Modifier.padding(bottom = 5.dp))
     Row(
-        Modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xF0101728)).border(1.dp, TColors.FiletVerre, RoundedCornerShape(26.dp)).padding(horizontal = 5.dp, vertical = 4.dp),
+        Modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xF0101728)).border(1.dp, TColors.FiletVerre, RoundedCornerShape(26.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         REACTIONS.mapNotNull { com.spiritua.tessera.ui.emoji.EmojiCatalog.byCode(it) }.forEach { e ->

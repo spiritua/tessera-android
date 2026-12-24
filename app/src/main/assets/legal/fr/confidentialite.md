@@ -1,13 +1,13 @@
 # Politique de confidentialité de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.7 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; sauvegarde chiffrée facultative ; relais des appels Cloudflare ; Cercles jusqu'à 13 personnes, avec pièces jointes et sondages ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
+> Version 0.8 du 25 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; position envoyée à la demande ; message modifié et version gardée pour un signalement ; « écrit » ; sauvegarde chiffrée facultative ; relais des appels Cloudflare ; Cercles jusqu'à 13 personnes, avec pièces jointes et sondages ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
 
 ## 1. En une minute
 
 - **Nous ne pouvons pas lire vos messages.** Textes, images, vocaux, fichiers et appels sont chiffrés de bout en bout sur votre téléphone (protocole Signal). Seuls vous et vos destinataires avez les clés. Seule exception : les messages qu'un destinataire choisit de joindre à un signalement (§ 3.5).
 - **Nous collectons le minimum** : votre adresse e-mail, votre @pseudo, vos clés publiques et des métadonnées techniques (qui écrit dans quelle boîte, quand, quelle taille approximative).
-- **Pas de numéro de téléphone, pas de carnet d'adresses, pas de localisation, pas de publicité, pas d'outil de mesure d'audience.**
+- **Pas de numéro de téléphone, pas de carnet d'adresses, pas de suivi de votre position, pas de publicité, pas d'outil de mesure d'audience.** Votre position n'est lue que si vous l'envoyez vous-même dans un message, une seule fois ; elle part scellée et nous ne la recevons jamais en clair (§ 3.10).
 - **Tout contenu disparaît en 24 heures au plus.**
 - **Sauvegarde facultative de vos proches** : si vous l'activez, elle est chiffrée avec une clé que vous seul détenez ; nous ne pouvons pas la lire (§ 3.9).
 - **Hébergement** : Google Firebase. La base de données est en Europe (région « eur3 ») ; le service de connexion de Google (Firebase Authentication) traite les données aux États-Unis.
@@ -50,13 +50,15 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 - un compteur d'utilisation par compte (nombre d'actions sur 10 minutes et sur 24 heures, volume de pièces jointes envoyé sur 24 heures, et une étiquette technique désignant le dernier objet créé, par exemple la boîte de destination du dernier message) ;
 - les signalements : identifiant de l'auteur du signalement, identifiant du compte signalé, motif et date, et un compteur limitant chaque compte à 10 signalements par 24 heures ;
 - **les preuves jointes à un signalement, si le signaleur le choisit** : 1 à 10 messages qu'il a reçus de la personne signalée, déchiffrés sur son téléphone puis **chiffrés à nouveau pour la seule clé de modération de l'Éditeur**, conservée hors ligne. Elles peuvent contenir le texte et les pièces jointes de ces messages (768 Kio au plus en tout), les @pseudos et identifiants des deux personnes, la clé d'identité publique de la personne signalée, un commentaire du signaleur et l'engagement d'expéditeur de chaque message. Ni Google ni aucun autre utilisateur ne peut les lire ; l'Éditeur ne les ouvre que pour traiter le signalement ;
-- **les engagements d'expéditeur** : chaque message d'une conversation à deux (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, une signature de son expéditeur sur une empreinte du contenu, de l'expéditeur, du destinataire, de l'identifiant du message et de sa date. Elle permet à la modération de vérifier qu'un message joint à un signalement a bien été envoyé par la personne signalée. Conséquence : **un message ainsi signé n'est pas niable** vis-à-vis de son destinataire, qui peut prouver à un tiers (notamment à la modération) que son expéditeur l'a écrit.
+- **les engagements d'expéditeur** : chaque message d'une conversation à deux (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, une signature de son expéditeur sur une empreinte du contenu, de l'expéditeur, du destinataire, de l'identifiant du message et de sa date. Elle est recalculée à chaque modification du message. Elle permet à la modération de vérifier qu'un message joint à un signalement a bien été envoyé par la personne signalée. Conséquence : **un message ainsi signé n'est pas niable** vis-à-vis de son destinataire, qui peut prouver à un tiers (notamment à la modération) que son expéditeur l'a écrit ;
+- **les messages modifiés** : un texte peut être modifié par son auteur pendant 5 minutes. Si vous l'aviez déjà lu, votre téléphone garde aussi l'ancienne version, chiffrée, avec sa signature, jusqu'à l'effacement normal du message (24 heures). Elle ne vous est pas réaffichée et ne sert qu'à être jointe, si vous le décidez, à un signalement. L'auteur en est informé au moment de modifier. Un message pas encore lu, ou de mode Éclair, ne laisse aucune ancienne version.
 
 ### 3.6 Données techniques traitées par Google
 
 - **Métadonnées de connexion** : à chaque requête, Google voit l'adresse IP de votre appareil, l'identifiant de votre compte, l'heure et le volume des échanges ;
 - **Firebase App Check / Play Integrity** : un jeton attestant que l'application est authentique, valable 7 jours au plus (30 jours au plus en cas de protection contre le rejeu) ;
 - **Firebase Cloud Messaging** : un jeton de notification par appareil, enregistré sur le serveur et lisible seulement par votre compte et par la fonction serveur qui envoie les réveils. Le réveil ne contient rien (ni contenu, ni nom, ni expéditeur, ni type de message) : votre téléphone va ensuite chercher lui-même ses messages chiffrés. Au plus un réveil toutes les 10 secondes par appareil.
+- **« Écrit » (facultatif, désactivé au départ)** : si vous et votre contact activez « Montrer quand vous écrivez », votre téléphone dépose, pendant que vous écrivez, un court signal chiffré que seul ce contact peut ouvrir. Il voit alors que vous êtes devant la conversation. Google peut savoir quand vous écrivez, à quel compte, et que ce compte a la conversation à l'écran ; jamais ce que vous écrivez. Le signal suivant remplace le précédent. Le réglage éteint, rien n'est envoyé.
 - **Appels** : pour établir un appel, votre téléphone interroge des serveurs STUN publics (Google et Cloudflare) afin de découvrir son adresse IP publique ; ces serveurs voient votre adresse IP et l'heure, jamais le son, l'image ni l'identité de votre correspondant. Quand c'est possible, l'appel passe ensuite directement d'un téléphone à l'autre (pair à pair), chiffré de bout en bout : votre correspondant voit donc votre adresse IP.
 - **Relais des appels (Cloudflare)** : quand la connexion directe est impossible (souvent en 4G), ou si vous activez « Appels : toujours relayer », l'appel passe par un serveur relais (TURN) de Cloudflare. Votre téléphone demande pour cela des identifiants temporaires à une fonction serveur, puis contacte le relais au moment de l'appel, même si la connexion directe est finalement retenue. Cloudflare ne voit que des **flux chiffrés**, les **adresses IP**, l'heure et le volume ; jamais le son ni l'image. L'identifiant de votre compte ne lui est pas transmis. Avec « toujours relayer », votre adresse IP n'est pas transmise à votre correspondant et les serveurs STUN ne sont pas utilisés. Si le relais n'est pas disponible, certains appels n'aboutissent pas.
 
@@ -70,7 +72,7 @@ L'appareil photo sert à scanner des QR codes et à prendre des photos ou à fil
 
 ### 3.8 Ce que nous ne collectons pas
 
-Numéro de téléphone, carnet d'adresses, localisation, identifiant publicitaire, statistiques d'usage, rapports de plantage, contenu de vos messages (sauf les preuves qu'un destinataire joint à un signalement, § 3.5).
+Numéro de téléphone, carnet d'adresses, position en clair ou suivi de vos déplacements, identifiant publicitaire, statistiques d'usage, rapports de plantage, contenu de vos messages (sauf les preuves qu'un destinataire joint à un signalement, § 3.5).
 
 ### 3.9 Votre sauvegarde chiffrée (facultative)
 
@@ -82,9 +84,15 @@ Elle est désactivée au départ. Si vous la créez (Réglages → Sauvegarde), 
 - **Sur un nouveau téléphone**, la restauration renvoie une demande à vos contacts : ils voient que votre clé a changé et doivent l'accepter.
 - **La supprimer** : Réglages → Sauvegarde → « Supprimer la sauvegarde ».
 
+### 3.10 Votre position (seulement si vous l'envoyez)
+
+- **À votre demande, une fois.** Votre téléphone mesure votre position quand vous confirmez l'envoi dans une conversation à deux, jamais avant, jamais en arrière-plan et jamais de façon répétée. Android vous demande votre accord à ce moment ; vous pouvez n'accorder qu'une position approximative, ou refuser.
+- **Scellée.** Elle voyage dans un message chiffré de bout en bout, comme un texte, et s'efface en 24 heures. L'Éditeur et Google ne la reçoivent jamais en clair, et rien n'indique au serveur que ce message contient une position. Exception : si votre destinataire joint ce message à un signalement (§ 3.5), l'Éditeur la lit pour traiter ce signalement.
+- **Votre appli de cartes.** Luzelle n'affiche pas de carte. Si vous touchez « Ouvrir dans les cartes », la position est transmise à l'application de cartes de votre téléphone, qui la traite selon ses propres règles. Un avertissement s'affiche la première fois.
+
 ## 4. Pourquoi et sur quelle base légale
 
-- **Fournir le Service** (compte, @pseudo, clés, acheminement des messages, pièces jointes, Cercles, appels et leur relais, sauvegarde chiffrée si vous l'activez, suppression en 24 h) : exécution du contrat que constituent les Conditions d'utilisation (article 6.1.b du RGPD).
+- **Fournir le Service** (compte, @pseudo, clés, acheminement des messages, pièces jointes, Cercles, appels et leur relais, sauvegarde chiffrée si vous l'activez, position si vous l'envoyez, signal « écrit » si vous l'activez, suppression en 24 h) : exécution du contrat que constituent les Conditions d'utilisation (article 6.1.b du RGPD).
 - **Sécuriser le Service et lutter contre les abus** (vérification de l'e-mail, App Check, quotas, traitement des signalements et examen des preuves jointes, engagements d'expéditeur, suspension de comptes) : intérêt légitime de l'Éditeur et des utilisateurs à disposer d'un service sûr (article 6.1.f du RGPD).
 - **Répondre aux obligations légales et aux demandes des autorités** : obligation légale (article 6.1.c du RGPD).
 
@@ -96,6 +104,7 @@ Nous ne faisons ni profilage, ni publicité, ni décision automatisée produisan
 - **Cloudflare** et **Google**, pour les serveurs STUN publics des appels (`stun.cloudflare.com`, `stun.l.google.com`) : ils reçoivent seulement l'adresse IP de votre téléphone au moment d'un appel (§ 3.6).
 - **Cloudflare**, pour le relais des appels : il transporte des flux chiffrés et voit les adresses IP, l'heure et le volume (§ 3.6).
 - **Les autres utilisateurs** : votre @pseudo et vos clés publiques ; vos contacts reçoivent bien sûr ce que vous leur envoyez ; votre statut « lu » si vous le laissez visible ; les membres d'un Cercle voient la liste des membres et le vote de chacun dans les sondages.
+- **L'application de cartes de votre téléphone**, seulement quand vous y ouvrez une position (§ 3.10).
 - **Les autorités** habilitées, sur réquisition légale. L'Éditeur ne peut communiquer que ce qu'il détient : il ne détient pas le contenu déchiffré de vos messages, en dehors des preuves jointes à un signalement.
 
 Vos données ne sont ni vendues ni louées.
@@ -109,6 +118,8 @@ Vos données ne sont ni vendues ni louées.
 ## 7. Combien de temps
 
 - **Messages, demandes, pièces jointes** : illisibles 24 heures après leur envoi (la lecture est refusée par le serveur), puis supprimés physiquement par l'application de leur propriétaire et, côté serveur, par la **suppression automatique** de Cloud Firestore (TTL) à l'échéance de chaque contenu, doublée d'une tâche quotidienne de nettoyage. Cette suppression automatique intervient en général dans les 24 heures qui suivent l'échéance : un contenu expiré, toujours chiffré et illisible, peut donc rester stocké environ un jour de plus.
+- **Ancienne version d'un message modifié après lecture** : sur le téléphone du destinataire seulement, jusqu'à l'effacement du message (24 heures).
+- **Signal « écrit »** : remplacé par le suivant, sans valeur après 30 secondes, puis supprimé par la suppression automatique du serveur.
 - **Autorisations de partage** : 10 minutes de validité, puis suppression par l'application et par la suppression automatique du serveur.
 - **Compte, profil, @pseudo, clés publiques, réglages** : tant que votre compte existe ; supprimés immédiatement lorsque vous supprimez votre compte depuis l'application (Réglages → « Supprimer mon compte »), ou sous 30 jours après une demande par e-mail. Google efface ensuite ses sauvegardes dans un délai de 180 jours au plus.
 - **Sauvegarde chiffrée** (si vous l'avez créée) : tant que votre compte existe ou jusqu'à ce que vous la supprimiez. Chaque mise à jour remplace la précédente. Quand vous la supprimez, son contenu est effacé ; il reste un numéro de version et une date, qui empêchent de remettre en place une ancienne copie, et qui sont supprimés avec le compte.

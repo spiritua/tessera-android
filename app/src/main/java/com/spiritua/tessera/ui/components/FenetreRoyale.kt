@@ -189,14 +189,8 @@ internal class PeintreFenetre {
 
     /** Position d'un point de l'image dans le maillage déformé (interpolation bilinéaire). */
     private fun point(u: Float, v: Float) {
-        val x = u * PortraitMath.COLS; val y = v * PortraitMath.LIGNES
-        val c = x.toInt().coerceAtMost(PortraitMath.COLS - 1); val l = y.toInt().coerceAtMost(PortraitMath.LIGNES - 1)
-        val a = x - c; val b = y - l; val n = PortraitMath.COLS + 1
-        fun m(i: Int): Float {
-            val p0 = (l * n + c) * 2 + i; val p1 = p0 + 2; val p2 = p0 + n * 2; val p3 = p2 + 2
-            return (sommets[p0] * (1 - a) + sommets[p1] * a) * (1 - b) + (sommets[p2] * (1 - a) + sommets[p3] * a) * b
-        }
-        px = m(0); py = m(1)
+        px = PortraitMath.surMaillage(sommets, u, v, 0)
+        py = PortraitMath.surMaillage(sommets, u, v, 1)
     }
 
     private fun rideaux(c: Canvas, t: Float, ouverture: Float, lum: Float) {

@@ -1,7 +1,7 @@
 # Conditions d'utilisation de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.4 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; sauvegarde chiffrée facultative ; relais des appels ; Cercles jusqu'à 13 personnes ; preuves jointes aux signalements, messages signés).
+> Version 0.5 du 25 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; modification des messages ; position ; sauvegarde chiffrée facultative ; relais des appels ; Cercles jusqu'à 13 personnes ; preuves jointes aux signalements, messages signés).
 
 ## 1. Objet
 
@@ -13,6 +13,8 @@ En créant un compte, vous acceptez les Conditions et la Politique de confidenti
 
 - **Chiffrement de bout en bout.** Vos messages, images, vocaux, fichiers et appels sont chiffrés sur votre téléphone avant d'être envoyés. Seuls vous et vos destinataires détenez les clés. L'Éditeur et son hébergeur (Google Firebase) ne voient que des données chiffrées et quelques métadonnées techniques décrites dans la Politique de confidentialité.
 - **Éphémère.** Les contenus disparaissent au plus tard 24 heures après leur envoi. Il n'existe ni sauvegarde ni historique de vos messages côté serveur.
+- **Modification.** Vous pouvez modifier un texte pendant 5 minutes, 5 fois au plus. La mention « modifié » s'affiche chez votre destinataire. S'il l'avait déjà lu, son téléphone garde l'ancienne version jusqu'à l'effacement du message, uniquement pour pouvoir la joindre à un signalement.
+- **Position.** Vous pouvez envoyer votre position dans une conversation à deux : elle est mesurée une seule fois, à votre demande, et chiffrée comme un message. Il n'y a aucun suivi. L'application de cartes où elle est ouverte la reçoit et applique ses propres règles.
 - **Cercles.** Un Cercle réunit 3 à 13 personnes, qui peuvent y échanger messages, photos, vocaux, fichiers, vidéos et sondages, chiffrés de la même façon. Les votes ne sont pas anonymes : chaque membre voit qui a voté quoi.
 - **Sauvegarde facultative de vos proches.** Si vous l'activez, la liste de vos contacts, leurs images de profil, certains réglages et la liste de vos Cercles sont gardés sur le serveur, chiffrés avec une clé de secours que vous seul détenez. Vos messages n'y figurent jamais.
 - **Appels.** Ils passent directement d'un téléphone à l'autre ou, si c'est impossible ou si vous le choisissez, par un relais de Cloudflare qui ne transporte que des flux chiffrés.
@@ -64,7 +66,7 @@ La licence AGPL-3.0 vous permet d'étudier, de modifier et de redistribuer le co
 ## 7. Signaler un abus
 
 - **Dans l'application** : depuis un message ouvert (« Signaler ce message ») ou depuis la fiche d'un contact (« Signaler »), choisissez un motif (spam, harcèlement, contenu illégal, usurpation, mineur, autre). Le signalement transmet votre identifiant de compte, celui du compte signalé, le motif et la date. **Vous pouvez y joindre, si vous le souhaitez, 1 à 10 messages reçus de cette personne** et un commentaire : ils sont déchiffrés sur votre téléphone, puis chiffrés à nouveau pour la seule clé de modération de l'Éditeur, conservée hors ligne. Ni Google ni les autres utilisateurs ne peuvent les lire, et aucun autre message n'est transmis (Politique de confidentialité, § 3.5).
-- **Messages signés** : pour empêcher la fabrication de faux messages, chaque message que vous envoyez dans une conversation à deux (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, votre signature (« engagement d'expéditeur »). Son destinataire peut donc prouver à l'Éditeur, dans un signalement, que vous en êtes l'auteur : **un tel message n'est pas niable** vis-à-vis de son destinataire.
+- **Messages signés** : pour empêcher la fabrication de faux messages, chaque message que vous envoyez dans une conversation à deux (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, votre signature (« engagement d'expéditeur »). Son destinataire peut donc prouver à l'Éditeur, dans un signalement, que vous en êtes l'auteur : **un tel message n'est pas niable** vis-à-vis de son destinataire. Cela vaut aussi pour la version qu'il a lue avant que vous la modifiiez.
 - **Par e-mail** : borisessome16@gmail.com (objet « Signalement »). Toute personne, même sans compte, peut ainsi notifier un contenu ou un comportement qu'elle estime illicite, en indiquant le plus précisément possible le @pseudo concerné, la nature du problème et, si elle le souhaite, ses coordonnées.
 - Vous pouvez aussi bloquer un contact à tout moment : il ne peut plus vous écrire.
 - En cas de danger immédiat, contactez le **17** ou le **112**. Contenus illicites : **internet-signalement.gouv.fr** (Pharos). Harcèlement en ligne visant des jeunes : **3018**. Enfance en danger : **119**.

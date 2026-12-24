@@ -275,6 +275,12 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     DeviceEffects(container)
     // Sauvegarde des proches : mises à jour regroupées, demandes renvoyées par tranches, restauration proposée sur un nouveau téléphone.
     com.spiritua.tessera.ui.screens.SauvegardeEffects(container, accueil = dest.contains("HomeRoute")) { nav.navigate(com.spiritua.tessera.ui.navigation.SauvegardeRoute(proposer = true)) }
+    // Menu « Partager » d'Android : l'écran de choix ne s'ouvre qu'ici, donc appli déverrouillée.
+    val partageAttend by container.partage.disponible.collectAsStateWithLifecycle()
+    val partageNumero by container.partage.numero.collectAsStateWithLifecycle()
+    LaunchedEffect(partageAttend, partageNumero) {
+        if (partageAttend) nav.navigate(com.spiritua.tessera.ui.navigation.PartageRoute) { launchSingleTop = true }
+    }
     // Demandes de contact reçues (req/{moi}/items), traitées puis effacées du serveur.
     // Un appareil lié ne les traite pas : c'est le téléphone principal qui gère les contacts.
     LaunchedEffect(container.transport) {
@@ -439,6 +445,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<LegalRoute> { e -> LegalScreen(onBack = { nav.popBackStack() }, initial = e.toRoute<LegalRoute>().doc?.let { runCatching { LegalDoc.valueOf(it) }.getOrNull() }) }
             composable<LexiconRoute> { LexiconScreen(container, onBack = { nav.popBackStack() }) }
+            composable<com.spiritua.tessera.ui.navigation.PartageRoute> { com.spiritua.tessera.ui.screens.PartageScreen(container, onBack = { nav.popBackStack() }) }
             composable<EmojiRoute> { EmojiScreen(onBack = { nav.popBackStack() }) }
         }
         }

@@ -143,6 +143,20 @@ object PortraitMath {
         return j
     }
 
+    /** Coordonnée [axe] (0 : x, 1 : y) du point (u, v) de l'image dans un maillage déformé (interpolation bilinéaire). */
+    fun surMaillage(sommets: FloatArray, u: Float, v: Float, axe: Int): Float {
+        val x = u * COLS
+        val y = v * LIGNES
+        val c = x.toInt().coerceIn(0, COLS - 1)
+        val l = y.toInt().coerceIn(0, LIGNES - 1)
+        val a = x - c
+        val b = y - l
+        val n = COLS + 1
+        val p0 = (l * n + c) * 2 + axe
+        val p2 = p0 + n * 2
+        return (sommets[p0] * (1 - a) + sommets[p0 + 2] * a) * (1 - b) + (sommets[p2] * (1 - a) + sommets[p2 + 2] * a) * b
+    }
+
     /** Position de chaque sommet du maillage, dans le repère de l'image (0..1). [sortie] : 2 × (COLS+1) × (LIGNES+1). */
     fun maillage(t: Float, phase: Float, gelee: Float, mouvement: Float, sortie: FloatArray) {
         val tt = t + phase * 7f

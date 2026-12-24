@@ -4,11 +4,14 @@ import android.app.Application
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.ModifEnAttente
 import com.spiritua.tessera.data.VaultRepository
+import com.spiritua.tessera.domain.Expiry
+import com.spiritua.tessera.domain.LocalExpiry
 import com.spiritua.tessera.domain.ModificationRule
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.messaging.Banc.Companion.ALICE
 import com.spiritua.tessera.messaging.Banc.Companion.BOB
 import com.spiritua.tessera.moderation.Franking
+import com.spiritua.tessera.moderation.ReportService
 import com.spiritua.tessera.transport.Ids
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -64,6 +67,76 @@ class ModificationTest {
         assertTrue(chezBob(m)!!.modifieApresLecture)
         assertTrue(chezBob(m)!!.opened)
         assertEquals("autre", bob.texte(m.serverId!!))
+    }
+
+    private suspend fun lire(m: ChatMessage) = bob.messenger.markOpened(chezBob(m)!!)
+    private val signalement get() = ReportService(bob.reseau, bob.vault, bob.messenger, bob.account)
+
+    @Test fun `lu avant modification, l ancienne version reste scellee, avec sa preuve, pour un signalement seulement`() = runBlocking {
+        val m = envoyer("insulte")
+        bob.relever()
+        lire(m)
+        val ancien = chezBob(m)!!.media!!
+        alice.messenger.modifier(m.id, "bonjour").getOrThrow()
+        bob.relever()
+        // Affichage : seulement la version actuelle, même pour un écran qui tenait l'ancien message.
+        assertEquals("bonjour", bob.texte(m.serverId!!))
+        assertEquals("bonjour", bob.messenger.openPayload(chezBob(m)!!.copy(media = ancien)).getOrThrow().toString(Charsets.UTF_8))
+        assertTrue(bob.vault.messages.value.single().versionsLues.single().revision == 0)
+        // Signalement : deux preuves, chacune vérifiable avec son propre engagement.
+        val preuves = signalement.preuves(ALICE)
+        assertEquals(listOf(m.serverId, m.serverId + "#0"), preuves.map { it.id })
+        val jointe = signalement.versionJointe(ALICE, preuves[1].message, preuves[1].version!!)
+        assertEquals("insulte", jointe.text)
+        assertTrue("engagement de l'ancienne version vérifié", jointe.frankingChecked)
+        assertTrue(jointe.note!!.contains("avant sa modification"))
+        // Chez l'auteur, rien n'est gardé.
+        assertTrue(alice.vault.message(m.id)!!.versionsLues.isEmpty())
+    }
+
+    @Test fun `ancienne version relue du disque, puis effacee avec le message`() = runBlocking {
+        val m = envoyer("insulte")
+        bob.relever()
+        lire(m)
+        alice.messenger.modifier(m.id, "bonjour").getOrThrow()
+        bob.relever()
+        val relu = VaultRepository(b.file("coffre-$BOB"))
+        val v = relu.message(m.serverId!!)!!.versionsLues.single()
+        assertEquals("insulte", v.media.open().toString(Charsets.UTF_8))
+        assertNotNull(v.franking)
+        // 24 h plus tard : le message et sa version gardée partent ensemble, clé détruite.
+        relu.updateMessage(m.serverId!!) { it.copy(expiry = LocalExpiry(it.sentAt - Expiry.LIFETIME_MS, it.expiry.receivedWall, it.expiry.receivedElapsed)) }
+        relu.purgeExpired()
+        assertNull(relu.message(m.serverId!!))
+        assertTrue(runCatching { v.media.open() }.isFailure)
+        assertNull(VaultRepository(b.file("coffre-$BOB")).message(m.serverId!!))
+    }
+
+    @Test fun `seules les versions vraiment lues sont gardees`() = runBlocking {
+        val m = envoyer("zero")
+        bob.relever()
+        alice.messenger.modifier(m.id, "un").getOrThrow() // zero : jamais lue
+        bob.relever()
+        lire(m)
+        alice.messenger.modifier(m.id, "deux").getOrThrow() // un : lue
+        bob.relever()
+        alice.messenger.modifier(m.id, "trois").getOrThrow() // deux : jamais rouverte
+        bob.relever()
+        lire(m)
+        alice.messenger.modifier(m.id, "quatre").getOrThrow() // trois : lue
+        bob.relever()
+        assertEquals(listOf("un", "trois"), chezBob(m)!!.versionsLues.map { it.media.open().toString(Charsets.UTF_8) })
+        assertEquals("quatre", bob.texte(m.serverId!!))
+        assertTrue(chezBob(m)!!.modifieApresLecture)
+    }
+
+    @Test fun `eclair modifie pendant sa vue, aucune version gardee`() = runBlocking {
+        val m = envoyer(mode = ReadMode.ECLAIR)
+        bob.relever()
+        bob.vault.markOpened(m.serverId!!)
+        alice.messenger.modifier(m.id, "autre").getOrThrow()
+        bob.relever()
+        assertTrue(chezBob(m)!!.versionsLues.isEmpty())
     }
 
     @Test fun `eclair deja vu, jamais une seconde vue`() = runBlocking {
