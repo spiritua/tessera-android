@@ -235,7 +235,8 @@ private fun CarteActive(e: EtapeSauvegarde.Active, a: SauvegardeActions) {
     }
     Carte(
         stringResource(if (e.aVerifier == null) R.string.sauv_active_titre else R.string.sauv_active_ancienne),
-        if (e.proches.isEmpty()) stringResource(R.string.sauv_active_vide) else pluralStringResource(R.plurals.sauv_active_texte, e.proches.size, e.proches.size),
+        // Les proches montrés sont ceux de ce téléphone : ne pas les dire sauvegardés quand l'envoi est arrêté.
+        if (e.aVerifier != null) stringResource(R.string.sauv_arretee_texte) else if (e.proches.isEmpty()) stringResource(R.string.sauv_active_vide) else pluralStringResource(R.plurals.sauv_active_texte, e.proches.size, e.proches.size),
     ) {
         Fenetres(e.proches)
         Note(stringResource(R.string.sauv_maj_le, e.date), TColors.Texte2)

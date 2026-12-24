@@ -1860,7 +1860,8 @@
     <string name="sauv_faute_groupe">Group %1$d does not match the key shown.</string>
     <string name="sauv_creee">Backup created. Keep your key somewhere safe.</string>
     <string name="sauv_active_titre">Backup is on</string>
-    <string name="sauv_active_ancienne">Last copy sent from here</string>
+    <string name="sauv_active_ancienne">Your contacts on this phone</string>
+    <string name="sauv_arretee_texte">Changes made since the last update are not backed up.</string>
     <string name="sauv_active_vide">Your settings are kept. Your contacts will be added automatically. Your messages are never in it.</string>
     <string name="sauv_maj_le">Last update: %1$s</string>
     <string name="sauv_maj_auto">It updates itself while Luzelle is open.</string>

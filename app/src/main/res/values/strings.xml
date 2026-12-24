@@ -1874,7 +1874,8 @@
     <string name="sauv_faute_groupe">Le groupe %1$d n’est pas celui de la clé affichée.</string>
     <string name="sauv_creee">Sauvegarde créée. Gardez votre clé en lieu sûr.</string>
     <string name="sauv_active_titre">Sauvegarde active</string>
-    <string name="sauv_active_ancienne">Dernière copie envoyée d’ici</string>
+    <string name="sauv_active_ancienne">Vos proches sur ce téléphone</string>
+    <string name="sauv_arretee_texte">Les changements faits depuis la dernière mise à jour ne sont pas sauvegardés.</string>
     <string name="sauv_active_vide">Vos réglages sont gardés. Vos proches s’y ajouteront tout seuls. Vos messages n’y sont jamais.</string>
     <string name="sauv_maj_le">Dernière mise à jour : %1$s</string>
     <string name="sauv_maj_auto">Elle se met à jour toute seule quand Luzelle est ouverte.</string>

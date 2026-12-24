@@ -1,12 +1,12 @@
 # Dossier pour le juriste — Luzelle
 
-> Préparé le 23 décembre 2026 à partir du code du dépôt (`app/`, `firebase/firestore.rules`, `functions/`, `tools/`), de `docs/SECURITE.md`, `docs/MODERATION.md` et du rapport d'audit `docs/audit/RAPPORT-AUDIT-2026-12-22.md`.
+> Préparé le 23 décembre 2026, mis à jour le 24 décembre 2026 (sauvegarde chiffrée, relais des appels, Cercles jusqu'à 13 personnes), à partir du code du dépôt (`app/`, `firebase/firestore.rules`, `functions/`, `tools/`), de `docs/SECURITE.md`, `docs/MODERATION.md` et du rapport d'audit `docs/audit/RAPPORT-AUDIT-2026-12-22.md`.
 > But : permettre une relecture **rapide et donc moins chère**. Le juriste trouve ici le service, les données réellement traitées, les sous-traitants, les durées, les choix déjà faits et **la liste des questions à trancher** (§ 9).
 > Nom du service : **Luzelle** (anciennement Luciole et Tessera ; choix expliqué dans `docs/NOM.md`). Ce document n'est pas un avis juridique.
 
 ## 1. Le service en bref
 
-- **Quoi** : messagerie Android chiffrée de bout en bout (protocole Signal : PQXDH + Double Ratchet), gratuite, sans publicité ni mesure d'audience. Messages, photos, vocaux, fichiers, vidéos, appels audio/vidéo, petits groupes (« Cercles »).
+- **Quoi** : messagerie Android chiffrée de bout en bout (protocole Signal : PQXDH + Double Ratchet), gratuite, sans publicité ni mesure d'audience. Messages, photos, vocaux, fichiers, vidéos, appels audio/vidéo, petits groupes (« Cercles », 3 à 13 personnes, avec pièces jointes et sondages), sauvegarde chiffrée facultative de la liste de contacts.
 - **Particularités** : tout contenu devient illisible 24 h après l'envoi puis est effacé ; contenus affichés brouillés (« pièces de puzzle ») jusqu'à un déverrouillage temporaire ; captures d'écran bloquées ; aucun partage hors de l'appli ; partage interne seulement avec l'accord signé de l'auteur ; retrait d'un message non ouvert dans les 5 minutes.
 - **Qui** : un **particulier** (Boris, non professionnel, aucune société), éditeur et responsable de traitement. Distribution prévue sur Google Play. Code source public sous licence **AGPL-3.0** (github.com/spiritua/tessera-android).
 - **Public** : 15 ans et plus (déclaration à l'inscription ; certaines fonctions réservées aux majeurs).
@@ -24,12 +24,13 @@ Vérifié dans le code et les règles de sécurité au 23/12/2026. Collections F
 | Clés publiques | clé d'identité, prékeys signées et à usage unique, liste signée des appareils liés | Firestore (`keys`, `otpk`, `otpq`, `devs`, `devv`) | durée du compte (`devv` : plancher de version anti-retour arrière) |
 | Messagerie | enveloppes chiffrées (256 o à 64 Kio), heure d'arrivée, échéance, état ; demandes de contact chiffrées ; pièces jointes chiffrées en morceaux ; empreinte de la clé d'accès de la boîte ; réglage du statut « lu » | Firestore (`mail`, `items`, `dmail`, `req`, `blobs`, `c`) | illisible à 24 h, effacement par l'appli + **TTL serveur** sur le champ `exp` (politiques créées par l'éditeur, `tools/ttl/`) |
 | Partage consenti | autorisation (auteur, bénéficiaire, destinataire, empreinte SHA-256 de l'identifiant du message, signature), 10 min | `grants`, `links` | 10 min + TTL |
-| Cercles | membres (uid), seuil, coffre chiffré, parts chiffrées | `circles`, `vaults`, `parts`, `vtomb` | durée du Cercle ; messages 24 h |
+| Cercles (3 à 13 personnes) | responsable, membres et invités (uid) ; messages, pièces jointes, sondages et votes chiffrés (votes visibles des membres, non anonymes) ; seuil, coffre chiffré, parts chiffrées | `circles`, `msgs`, `blobs`, `vaults`, `parts`, `vtomb` | durée du Cercle ; messages 24 h |
+| **Sauvegarde facultative** | enveloppe chiffrée (AES-256-GCM, clé de secours de 128 bits connue du seul utilisateur) : contacts (@pseudo, uid, clé publique, vérification, blocage, sourdine, date d'ajout, image de profil), pseudo et image de l'utilisateur, 4 réglages, liste des Cercles ; jamais de message ni de clé privée. Visible de Google : existence, date, version, taille (16, 64 ou 256 Kio) | Firestore eur3 (`sauvegardes`) | durée du compte ou suppression par l'utilisateur ; après suppression, version et date restent jusqu'à celle du compte |
 | Anti-abus | compteurs par compte (actions sur 10 min / 24 h, volume envoyé, dernier objet créé) ; plafond de 10 signalements / 24 h | `rate`, `rcap` | supprimés avec le compte s'ils sont « neutres », sinon purge par l'éditeur sous 30 jours |
 | **Signalements** | auteur, personne signalée, motif, heure ; **preuves facultatives** : 1 à 10 messages **choisis par le signaleur**, déchiffrés sur son téléphone puis **rescellés pour la clé de modération** (lisible seulement par l'éditeur, hors ligne) : textes, photos, vocaux, fichiers (≤ 768 Kio en tout), pseudos, clé d'identité de la personne signalée, commentaire, **engagements d'expéditeur** | `reports` (aucun client ne peut le lire) | **12 mois** puis purge (script `purger_signalements.py`) |
 | Technique | IP et volume à chaque requête (Google) ; jeton App Check / Play Integrity (≤ 7 j) ; identifiant d'installation FCM (généré par la bibliothèque, non utilisé par Luzelle) | Google | selon Google (journaux : quelques semaines) |
-| Appels | adresses IP échangées entre pairs (pair-à-pair) ; requêtes STUN vers Google et **Cloudflare** (`stun.cloudflare.com`) ; relais **TURN** facultatif (non configuré à ce jour) qui ne verrait que des flux chiffrés | serveurs STUN/TURN | aucune conservation par l'éditeur |
-| Uniquement sur le téléphone | clés privées, messages déchiffrés, contacts, code (jamais stocké), biométrie (gérée par Android) | téléphone | ≤ 24 h pour les messages |
+| Appels | adresses IP échangées entre pairs (pair-à-pair) ; requêtes STUN vers Google et **Cloudflare** (`stun.cloudflare.com`) ; relais **TURN Cloudflare** si la connexion directe est impossible ou si l'utilisateur le choisit : flux chiffrés, adresses IP, heure, volume ; uid non transmis ; contacté à chaque appel dès qu'il est disponible | serveurs STUN/TURN | aucune conservation par l'éditeur |
+| Uniquement sur le téléphone | clés privées, messages déchiffrés, contacts (hors sauvegarde chiffrée facultative), code (jamais stocké), biométrie (gérée par Android) | téléphone | ≤ 24 h pour les messages |
 
 **Jamais collecté** : numéro de téléphone, carnet d'adresses, localisation, identifiant publicitaire, statistiques, rapports de plantage, contenu des messages en clair (sauf preuves de signalement choisies par un utilisateur, ci-dessus).
 
@@ -38,14 +39,14 @@ Vérifié dans le code et les règles de sécurité au 23/12/2026. Collections F
 | Prestataire | Rôle | Localisation | Cadre |
 |---|---|---|---|
 | Google Ireland / Google LLC — **Firebase** | Authentication, Cloud Firestore (région multi-régionale **eur3**), Cloud Messaging, App Check | eur3 (UE) ; Authentication **aux États-Unis** ; FCM et App Check mondiaux | Firebase Data Processing and Security Terms ; DPF + clauses contractuelles types |
-| Google — **Cloud Functions** | `revoquerSessions` (déconnexion de toutes les sessions), `reveilBoite` / `reveilAppareil` / `reveilDemande` (réveils FCM sans contenu), `nettoyageQuotidien` (compteurs, signalements de plus de 12 mois, jetons, filet du TTL), région **europe-west1** (Belgique) | UE | idem (forfait Blaze, budget 1 €/mois avec coupure automatique) |
+| Google — **Cloud Functions** | `revoquerSessions` (déconnexion de toutes les sessions), `reveilBoite` / `reveilAppareil` / `reveilDemande` (réveils FCM sans contenu), `relaisAppel` (identifiants temporaires du relais, 6 h), `nettoyageQuotidien` (compteurs, signalements de plus de 12 mois, jetons, filet du TTL), région **europe-west1** (Belgique) | UE | idem (forfait Blaze, budget 1 €/mois avec coupure automatique) |
 | Google Play | distribution, Play Integrity | — | conditions Google Play |
-| **Cloudflare** | serveur STUN public (découverte d'adresse IP pour les appels) ; **TURN** éventuel si un relais est ajouté | mondial | à documenter si TURN : DPA Cloudflare |
+| **Cloudflare** | serveur STUN public (découverte d'adresse IP pour les appels) ; **relais TURN** des appels (flux chiffrés, adresses IP) | mondial | **à établir** : DPA Cloudflare, transferts hors UE, durée des journaux (§ 9.14) |
 | GitHub (Microsoft) | hébergement du code public et compilation ; aucune donnée d'utilisateur | — | — |
 
 ## 4. Durées de conservation (récapitulatif)
 
-Messages, demandes, pièces jointes : 24 h. Autorisations de partage : 10 min. Compte et profil : durée du compte (suppression immédiate dans l'appli). Compteurs anti-abus non neutres : 30 jours après suppression. **Signalements : 12 mois.** Journaux Google : quelques semaines. Sauvegardes Google : 180 jours.
+Messages, demandes, pièces jointes : 24 h. Autorisations de partage : 10 min. Compte et profil : durée du compte (suppression immédiate dans l'appli). Sauvegarde chiffrée : durée du compte ou suppression par l'utilisateur. Compteurs anti-abus non neutres : 30 jours après suppression. **Signalements : 12 mois.** Journaux Google : quelques semaines. Sauvegardes Google : 180 jours.
 
 ## 5. Mineurs
 
@@ -56,7 +57,7 @@ Messages, demandes, pièces jointes : 24 h. Autorisations de partage : 10 min. C
 ## 6. Modération et signalements
 
 - Pas de modération a priori (impossible : contenus chiffrés). Signalement dans l'appli (motifs : spam, harcèlement, contenu illégal, usurpation, mineur, autre) et par e-mail, **ouvert aux personnes sans compte** (DSA art. 16).
-- **Preuves vérifiables** (correctif d'audit AUD-10) : chaque message porte un **engagement signé par son expéditeur** (XEdDSA sur une empreinte du contenu, l'expéditeur, le destinataire, l'identifiant et la date). Un signaleur ne peut donc pas fabriquer un faux message « reçu ». Conséquence juridique à noter : un message ainsi engagé **n'est plus niable** vis-à-vis de son destinataire (il peut prouver à un tiers que l'expéditeur l'a écrit).
+- **Preuves vérifiables** (correctif d'audit AUD-10) : chaque message d'une conversation à deux (hors Cercles) porte un **engagement signé par son expéditeur** (XEdDSA sur une empreinte du contenu, l'expéditeur, le destinataire, l'identifiant et la date). Un signaleur ne peut donc pas fabriquer un faux message « reçu ». Conséquence juridique à noter : un message ainsi engagé **n'est plus niable** vis-à-vis de son destinataire (il peut prouver à un tiers que l'expéditeur l'a écrit).
 - Les preuves sont lisibles **uniquement par l'éditeur**, avec une clé privée gardée hors ligne (pages `tools/moderation/generer-cle.html` et `lire-signalement.html`). Règle interne : aucune sanction sur la base d'un message sans engagement valide.
 - Conservation **12 mois** ; contenu manifestement illicite : signalement **PHAROS**, pas de conservation au-delà du nécessaire.
 - Sanctions prévues par les CGU : suspension, suppression, blocage ; exposé des motifs (DSA art. 17) à organiser.
@@ -81,7 +82,10 @@ Restent ouverts :
 
 4. Connexion Google « si proposée » : à aligner sur l'état réel de l'appli à la publication.
 5. Mentions légales : choix d'identification de l'éditeur à faire (encadré « À compléter par Boris » dans `fr/mentions-legales.md`).
-6. Relais **TURN** : non utilisé à ce jour ; s'il est ajouté (secrets `TS_TURN_*` de la compilation), mettre à jour la Confidentialité (§ 3.6, 5, 6) avant la publication de la version concernée.
+6. ~~Relais **TURN** absent des textes~~ → **décrit** le 24 décembre 2026 (Confidentialité v0.7, § 3.6, 5 et 6 ; CGU v0.4, art. 2 et 9). Reste à compléter : cadre contractuel et transferts Cloudflare (§ 9.14).
+7. ~~« Aucune sauvegarde dans le cloud », « la liste de contacts reste sur le téléphone »~~ → **corrigé** (Confidentialité § 1, 3.7, 3.9, 4, 7 et 10 ; CGU art. 2, 4 et 10 ; page Suppression § 2 et 3).
+8. CGU art. 9 : « offre gratuite de Google Firebase » alors que le projet est passé au forfait Blaze (§ 3) : à corriger.
+9. La politique décrit la sauvegarde et le relais ; ne la publier qu'avec la version de l'appli, les règles et la fonction `relaisAppel` correspondantes.
 
 ## 9. Questions à trancher
 
@@ -98,6 +102,9 @@ Restent ouverts :
 11. **Licence AGPL-3.0** : compatibilité avec les CGU et Google Play ; protection du nom et du logo (marque à déposer ?).
 12. **Clauses DSA** : exposé des motifs des suspensions, voie de recours interne, délais de traitement des notifications.
 13. **Marque « Luzelle »** : vérifier la disponibilité du nom à l'**INPI** (data.inpi.fr) et à l'**EUIPO** (TMview) en **classes 9** (logiciels), **38** (télécommunications) et **42** (services informatiques), avant tout dépôt et avant la publication sur Google Play. Une recherche simple (24 décembre 2026) n'a trouvé aucune marque identique ; la recherche de similitudes reste à faire. Point à examiner en premier : la marque de l'UE **Lusell** (n° 018354762, classe 9, supports pour tablettes), proche à l'oreille (`docs/NOM.md`). Faut-il aussi viser la classe 45 (services de sécurité) ?
+14. **Relais Cloudflare** : sous-traitant (art. 28) ou responsable distinct ? Accord de traitement à signer, encadrement des transferts hors UE, durée de conservation des journaux de Cloudflare à obtenir puis à écrire dans la Confidentialité (§ 6 et 7). Adresses IP d'un correspondant qui n'a pas choisi le relais : information suffisante ?
+15. **Sauvegarde chiffrée** : base légale retenue, l'exécution du contrat, pour une option activée par l'utilisateur ; faut-il plutôt le consentement ? Elle contient des données de tiers (pseudo, clé, image de profil et blocage des contacts), illisibles pour l'éditeur : information des contacts nécessaire ? Conservation sans limite tant que le compte existe, et d'un numéro de version daté après suppression : proportionnée ? Clause de responsabilité en cas de perte de la clé de secours (CGU art. 4 et 10) : valable envers un consommateur ?
+16. **Cercles jusqu'à 13 personnes et sondages** : votes nominatifs entre membres (un sondage peut révéler une opinion ou une donnée sensible, art. 9 RGPD) : l'information donnée suffit-elle ? L'agrandissement change-t-il l'analyse « pas de plateforme en ligne » (DSA) ? Les messages de Cercle ne portent pas d'engagement d'expéditeur : conséquence sur la valeur d'un signalement.
 
 ## 10. Pièces fournies (toutes dans le dépôt)
 
@@ -120,7 +127,7 @@ Conseil pratique : envoyer au juriste **ce dossier en premier** (et seulement en
 ### Estimation
 
 - Tarifs constatés en 2026 pour un avocat du numérique : **200 à 500 € HT de l'heure** en consultation ; **1 500 à 8 000 € HT** au forfait pour une mission « rédaction de CGU/CGV, audit RGPD » ([Swim Legal, guide 2026](https://www.swim.legal/blog/avocat-digital-guide-choix-cout-2026)).
-- Pour Luzelle, les documents existent déjà et ce dossier prépare les questions : une **relecture ciblée** (4 documents + réponses aux 13 questions) devrait demander **3 à 8 heures**, soit **environ 600 à 4 000 € HT** selon le taux horaire. Estimation indicative, à confirmer par devis ; demander un **forfait** plutôt que du temps passé.
+- Pour Luzelle, les documents existent déjà et ce dossier prépare les questions : une **relecture ciblée** (4 documents + réponses aux 16 questions) devrait demander **3 à 8 heures**, soit **environ 600 à 4 000 € HT** selon le taux horaire. Estimation indicative, à confirmer par devis ; demander un **forfait** plutôt que du temps passé.
 - Ce qui fait monter la facture : une AIPD complète, la création d'une structure, une question pénale (preuves illicites), des allers-retours nombreux.
 
 ### Pistes gratuites ou moins chères
