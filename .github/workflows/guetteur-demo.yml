@@ -5,59 +5,22 @@ on:
 permissions:
   contents: write
 jobs:
-  demo:
+  examen:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      TS_TEST_KEYSTORE_DIR: /home/runner/.ts-test-keystore
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '21' }
-      - name: Accepter les licences SDK
-        run: |
-          SDKM=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          yes | $SDKM --licenses > /dev/null || true
-      - name: Modèles de détection (Google, Apache 2.0)
-        run: |
-          mkdir -p guetteur-demo/src/main/assets && cd guetteur-demo/src/main/assets
-          curl -fsSL -o visages.tflite https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
-          curl -fsSL -o objets.tflite https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
-          ls -l; sha256sum *.tflite
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.TS_TEST_KEYSTORE_DIR }}
-          key: ts-test-keystore-v1
-      - run: '[ -f "$TS_TEST_KEYSTORE_DIR/test.jks" ] && echo "TS_KEYSTORE_FILE=$TS_TEST_KEYSTORE_DIR/test.jks" >> "$GITHUB_ENV" || echo "clé debug"'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Tests et APK
-        run: |
-          chmod +x gradlew
-          ./gradlew :guetteur-demo:testDebugUnitTest :guetteur-demo:assembleRelease :guetteur-demo:assembleDebug --stacktrace
-          ./gradlew :guetteur-demo:dependencyInsight --configuration releaseRuntimeClasspath --dependency tasks-vision | grep tasks-vision | head -3
-          AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
-          $AAPT dump permissions guetteur-demo/build/outputs/apk/release/*.apk | tee /tmp/perm
-          ! grep -q INTERNET /tmp/perm
-      - name: Activer KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Lancement réel sur un émulateur
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
-          script: bash .github/essai-guetteur.sh
-      - name: Publier
-        if: always()
-        run: |
-          mkdir -p /tmp/out && cp guetteur-demo/build/outputs/apk/release/*.apk /tmp/out/Guetteur-demo.apk || true
-          cp /tmp/essai/* /tmp/out/ || true
-          cd /tmp/out && git init -q && git checkout -q -b captures/guetteur
+      - run: |
+          mkdir -p /tmp/out && cd /tmp/out
+          B=https://dl.google.com/dl/android/maven2/com/google/mediapipe
+          for a in tasks-core tasks-vision; do curl -fsSL -o $a.pom $B/$a/1.5.0/$a-1.5.0.pom; curl -fsSL -o $a.aar $B/$a/1.5.0/$a-1.5.0.aar; done
+          ls -l; unzip -l tasks-vision.aar | grep '\.so'; mkdir c v; unzip -qo tasks-core.aar -d c; unzip -qo tasks-vision.aar -d v
+          cp v/classes.jar vision.jar; cp c/classes.jar core.jar; cp c/proguard.txt core.pro || true; cp v/proguard.txt vision.pro || true
+          rm -rf c v tasks-vision.aar tasks-core.aar
+          M=https://storage.googleapis.com/mediapipe-models
+          curl -fsSL -o visages.tflite $M/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+          curl -fsSL -o objets.tflite $M/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite
+          ls -l
+          git init -q && git checkout -q -b captures/guetteur
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
-          git add . && git commit -qm "Démo du Guetteur ${GITHUB_SHA::7}"
+          git add . && git commit -qm "Examen MediaPipe"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" captures/guetteur
