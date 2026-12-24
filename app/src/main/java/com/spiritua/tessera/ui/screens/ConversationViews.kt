@@ -21,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -210,6 +212,8 @@ class MessageUi(
     val actions: Boolean = false,
     /** Message auquel celui-ci répond. */
     val citation: Citation? = null,
+    val maReaction: String? = null,
+    val saReaction: String? = null,
 ) {
     /** Lisible sans compte à rebours (mode simple). */
     val permanent: Boolean get() = photo != null || (clair != null && secondes < 0)
@@ -223,7 +227,7 @@ fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = 
     canOpen = emojis == null && !retracted && media != null &&
         (if (fromMe) kind == Kind.TEXT && !mode.singleView else !(opened && mode.singleView)),
     emojis = emojis, clair = ouvert?.clair, secondes = ouvert?.secondes ?: 0,
-    photo = photo, actions = actions, citation = citation,
+    photo = photo, actions = actions, citation = citation, maReaction = maReaction, saReaction = saReaction,
 )
 
 /** Texte en cours de lecture dans la conversation. [clair] null : il se remélange. [secondes] < 0 : mode simple, sans fin. */
@@ -596,9 +600,14 @@ fun ConversationView(
     onReportText: ((String) -> Unit)? = null,
     onRepondre: ((String) -> Unit)? = null,
     onVoirCite: ((String) -> Unit)? = null,
+    /** Réagir : (message, code d'emoji ou null pour retirer) ; [onPlusReactions] ouvre tous les emojis. */
+    onReagir: ((String, String?) -> Unit)? = null,
+    onPlusReactions: ((String) -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     SuivreLeBas(messages, listState)
+    var menu by remember { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(menu != null) { menu = null }
     Column(Modifier.fillMaxSize().then(if (blurred) Modifier.blur(2.dp) else Modifier)) {
         header()
         banner?.let { b -> Column(Modifier.padding(horizontal = 13.dp)) { b(this) } }
@@ -620,7 +629,19 @@ fun ConversationView(
                 // La bulle choisie pour un retrait est montrée au-dessus du voile (RetractOverlay) : ici, sa place reste vide.
                 Box(Modifier.graphicsLayer { alpha = if (m.id == hiddenId) 0f else 1f }) {
                     GlisserPourRepondre(onRepondre != null && !m.retracted, { onRepondre?.invoke(m.id) }) {
+                    val basculer: (() -> Unit)? = if (onReagir != null && !m.retracted) ({ menu = if (menu == m.id) null else m.id }) else null
+                    CompositionLocalProvider(LocalAppuiLong provides basculer) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start) {
+                    if (menu == m.id && onReagir != null) {
+                        BarreReactions(
+                            m.maReaction, { code -> menu = null; onReagir(m.id, code) }, { menu = null; onPlusReactions?.invoke(m.id) },
+                            onRepondre?.let { f -> { menu = null; f(m.id) } },
+                        )
+                        Spacer(Modifier.height(5.dp))
+                    }
                     MessageItem(m, now, readVisible, onVoirCite = onVoirCite, onRepondre = onRepondre?.let { f -> { f(m.id) } }, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) }, onShare = onShareText?.let { f -> { f(m.id) } }, onReport = onReportText?.let { f -> { f(m.id) } })
+                    }
+                    }
                     }
                 }
             }
@@ -647,6 +668,7 @@ fun Bulle(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = bulleShape(moi)
+    val long = LocalAppuiLong.current
     val edge = when {
         seal > 0f -> androidx.compose.ui.graphics.lerp(Color(0x38E8C77E), TColors.Or.copy(alpha = 0.85f), seal)
         moi -> Color(0x38E8C77E)
@@ -662,7 +684,12 @@ fun Bulle(
                 else Brush.linearGradient(listOf(Color(0x0FFFFFFF), Color(0x04FFFFFF)), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)),
             )
             .border(BorderStroke(1.dp, edge), shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null || long != null) Modifier.combinedClickable(
+                    role = Role.Button, onClickLabel = clickLabel.takeIf { onClick != null },
+                    onLongClickLabel = if (long != null) com.spiritua.tessera.i18n.Tr.s(R.string.rea_reagir) else null, onLongClick = long, onClick = onClick ?: {},
+                ) else Modifier,
+            )
             .padding(padding),
         content = content,
     )
@@ -738,6 +765,8 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
         ) {
             BubbleContent(m, s, click, clickLabel)
         }
+        val reactions = if (m.retracted) emptyList() else listOfNotNull(m.saReaction, m.maReaction)
+        if (reactions.isNotEmpty()) PastilleReactions(reactions, LocalAppuiLong.current)
         if (m.permanent && !m.fromMe) {
             Text(b1hhmm(m.sentAt), style = MetaStyle, modifier = Modifier.padding(start = 5.dp))
             if (m.actions) ActionsTexte(onShare, onReport, onRepondre)

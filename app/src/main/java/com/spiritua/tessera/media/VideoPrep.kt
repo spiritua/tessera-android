@@ -66,7 +66,8 @@ object VideoPrep {
 
     private fun tempDir(context: Context): File = File(context.cacheDir, TEMP_DIR).apply { mkdirs() }
 
-    fun newTempFile(context: Context, suffix: String = ".mp4"): File = File.createTempFile("v", suffix, tempDir(context))
+    /** Préfixe d'au moins 3 lettres, exigé par Android : avec « v », tout envoi de vidéo échouait (24/12/2026). */
+    fun newTempFile(context: Context, suffix: String = ".mp4"): File = File.createTempFile("video", suffix, tempDir(context))
 
     /** Réécrit le fichier par des zéros, force l'écriture, puis le supprime (au mieux sur mémoire flash). */
     fun secureDelete(file: File?) {

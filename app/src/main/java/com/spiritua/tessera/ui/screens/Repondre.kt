@@ -164,3 +164,45 @@ fun GlisserPourRepondre(actif: Boolean, onRepondre: () -> Unit, content: @Compos
         Box(Modifier.offset { IntOffset(x.value.roundToInt(), 0) }) { content() }
     }
 }
+
+// ------------------------------------------------------------------------------------------------- Réactions
+
+/** Appui long sur une bulle : ouvre les réactions. Fourni par la conversation. */
+val LocalAppuiLong = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
+private val REACTIONS = listOf("pouceleve", "amoureux", "mortderire", "surpris", "trestriste", "bravo")
+
+/** Six emojis de Luzelle, « + » pour tous les autres, et Répondre. Toucher la réaction déjà posée la retire. */
+@Composable
+fun BarreReactions(choisie: String?, onChoix: (String?) -> Unit, onPlus: () -> Unit, onRepondre: (() -> Unit)?) {
+    com.spiritua.tessera.ui.emoji.rememberEmojiCatalog()
+    Row(
+        Modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xF0101728)).border(1.dp, TColors.FiletVerre, RoundedCornerShape(26.dp)).padding(horizontal = 5.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        REACTIONS.mapNotNull { com.spiritua.tessera.ui.emoji.EmojiCatalog.byCode(it) }.forEach { e ->
+            val mien = e.code == choisie
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(if (mien) TColors.Lueur.copy(alpha = 0.22f) else Color.Transparent)
+                    .clickable(role = Role.Button) { onChoix(if (mien) null else e.code) },
+                contentAlignment = Alignment.Center,
+            ) { com.spiritua.tessera.ui.emoji.EmojiGlyph(e, 30.dp) }
+        }
+        RoundIconButton(TIcons.Plus, stringResource(R.string.rea_autres), tint = TColors.Texte2, iconSize = 18.dp, modifier = Modifier.size(40.dp), onClick = onPlus)
+        if (onRepondre != null) RoundIconButton(B1Icons.Reply, stringResource(R.string.b1_repondre), tint = TColors.Lueur, iconSize = 18.dp, modifier = Modifier.size(40.dp), onClick = onRepondre)
+    }
+}
+
+/** Réactions posées sur une bulle : la mienne et celle du proche, dans une petite pastille. */
+@Composable
+fun PastilleReactions(codes: List<String>, onClick: (() -> Unit)?) {
+    com.spiritua.tessera.ui.emoji.rememberEmojiCatalog()
+    val emojis = codes.mapNotNull { com.spiritua.tessera.ui.emoji.EmojiCatalog.byCode(it) }
+    if (emojis.isEmpty()) return
+    val nom = stringResource(R.string.rea_posees)
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF0101728)).border(1.dp, TColors.FiletVerre, RoundedCornerShape(14.dp))
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = nom, onClick = onClick) else Modifier).padding(horizontal = 7.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) { emojis.forEach { com.spiritua.tessera.ui.emoji.EmojiGlyph(it, 20.dp, animated = false) } }
+}

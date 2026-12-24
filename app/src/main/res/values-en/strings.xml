@@ -1741,4 +1741,8 @@
     <string name="rep_reponse_a">Reply to %1$s</string>
     <string name="rep_annuler">Cancel the reply</string>
     <string name="rep_voir">See the original message</string>
+    <string name="rea_autres">More emojis</string>
+    <string name="rea_posees">Reactions</string>
+    <string name="rea_reagir">React or reply</string>
+    <string name="rea_impossible">Reaction not sent</string>
 </resources>

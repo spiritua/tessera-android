@@ -1755,4 +1755,8 @@
     <string name="rep_reponse_a">Réponse à %1$s</string>
     <string name="rep_annuler">Annuler la réponse</string>
     <string name="rep_voir">Voir le message d\'origine</string>
+    <string name="rea_autres">Plus d\'emojis</string>
+    <string name="rea_posees">Réactions</string>
+    <string name="rea_reagir">Réagir ou répondre</string>
+    <string name="rea_impossible">Réaction non envoyée</string>
 </resources>

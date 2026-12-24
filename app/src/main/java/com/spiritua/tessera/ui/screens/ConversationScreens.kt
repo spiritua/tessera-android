@@ -195,6 +195,8 @@ fun ConversationScreen(
 
     // Réponse à un message précis (identifiant local), gardée jusqu'à l'envoi ou l'annulation.
     var reponse by rememberSaveable(linkId) { mutableStateOf<String?>(null) }
+    // Tous les emojis ouverts pour réagir à ce message.
+    var reactionPour by remember { mutableStateOf<String?>(null) }
     fun refReponse(): String? = reponse?.let { id -> container.vault.message(id)?.takeUnless { it.retracted }?.refCommune }
 
     // Envoi : la bulle se scelle d'or (200 ms), puis une luciole l'emporte (700 ms), vibration douce à l'arrivée.
@@ -355,6 +357,11 @@ fun ConversationScreen(
             }
         }
     }
+    fun reagir(id: String, code: String?) {
+        reactionPour = null
+        scope.launch { container.messenger.reagir(id, code).onFailure { status = FirebaseErrors.safe(it, Tr.s(R.string.rea_impossible)) } }
+    }
+    androidx.activity.compose.BackHandler(reactionPour != null) { reactionPour = null }
     fun retract(id: String) {
         if (!remote) {
             container.vault.retract(id)
@@ -422,6 +429,8 @@ fun ConversationScreen(
             onShareText = onShareText,
             onReportText = if (remote) onReportText else null,
             onRepondre = if (canSend) ({ id -> reponse = id }) else null,
+            onReagir = if (remote && canSend) ({ id, code -> reagir(id, code) }) else null,
+            onPlusReactions = { id -> reactionPour = id; showEmoji = false; showAttach = false; keyboard?.hide(); focusManager.clearFocus() },
             onVoirCite = { id ->
                 val i = ui.indexOfFirst { it.id == id }
                 if (i >= 0) scope.launch { listState.animateScrollToItem(i + 1, -160) }
@@ -433,6 +442,13 @@ fun ConversationScreen(
         ) {
             status?.let {
                 Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp))
+            }
+            reactionPour?.let { id ->
+                EmojiPicker(
+                    onPick = { e -> reagir(id, e.code) },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    height = 310.dp,
+                )
             }
             if (showEmoji) {
                 // Sélecteur complet (1 004 emojis maison) : l'emoji s'insère dessiné, à l'endroit du curseur.

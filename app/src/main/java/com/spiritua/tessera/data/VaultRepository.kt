@@ -103,6 +103,9 @@ data class ChatMessage(
     val franking: String? = null,
     /** Réponse à ce message (identifiant serveur) : le texte cité n'est jamais recopié, il s'efface avec l'original. */
     val reponseA: String? = null,
+    /** Réactions (code d'emoji maison) : la mienne, celle du proche. */
+    val maReaction: String? = null,
+    val saReaction: String? = null,
 )
 
 /** Contenu chiffré AES-256-GCM (clé propre au message) : texte, image JPEG, PCM, ou description de pièce jointe. */
@@ -153,6 +156,9 @@ private data class StoredMessage(
     val franking: String? = null,
     /** Réponse à ce message (identifiant serveur) : le texte cité n'est jamais recopié, il s'efface avec l'original. */
     val reponseA: String? = null,
+    /** Réactions (code d'emoji maison) : la mienne, celle du proche. */
+    val maReaction: String? = null,
+    val saReaction: String? = null,
 )
 
 /**
@@ -260,7 +266,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         aad = m.media?.let { b64.encodeToString(it.exportAad()) },
         serverId = m.serverId,
         retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
-        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking, reponseA = m.reponseA,
+        retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking, reponseA = m.reponseA, maReaction = m.maReaction, saReaction = m.saReaction,
     )
 
     private fun fromStored(s: StoredMessage): ChatMessage {
@@ -276,7 +282,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             expiry = LocalExpiry(s.sentAt, s.receivedWall, s.receivedElapsed),
             opened = s.opened, openedByPeer = s.openedByPeer, retracted = s.retracted, media = media,
             serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
-            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking, reponseA = s.reponseA,
+            retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking, reponseA = s.reponseA, maReaction = s.maReaction, saReaction = s.saReaction,
         )
     }
 

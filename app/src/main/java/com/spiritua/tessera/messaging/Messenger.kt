@@ -411,10 +411,10 @@ class Messenger(
 
     // ================================================================== Réception
 
-    /** Traite ma boîte (écouteur Firestore) : nouveaux messages, contrôle, demandes de retrait. */
     /** Éléments de la boîte qui étaient des signaux d'appel (en mémoire) : jamais annoncés comme des messages. */
     val signauxAppel: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
+    /** Traite ma boîte (écouteur Firestore) : nouveaux messages, contrôle, demandes de retrait. */
     suspend fun processInbox(items: List<InboxItem>) = inboxMutex.withLock {
         runCatching { quarantine.purge(System.currentTimeMillis()) }
         for (item in items.sortedBy { it.sentAt }) {
@@ -483,6 +483,13 @@ class Messenger(
                 if (now != null && now.status == Contact.ACTIVE && !now.blocked && !now.keyChanged) {
                     runCatching { onCallSignal?.invoke(from, c, item.sentAt) }
                 }
+            }
+            SealedContent.REACTION -> {
+                signauxAppel += item.id
+                if (!replay) transport.deleteFromInbox(item.id)
+                if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) return
+                val cible = c.re?.let { vault.messageByServerId(it) }?.takeIf { it.linkId == from && !it.retracted } ?: return
+                vault.updateMessage(cible.id) { it.copy(saReaction = c.text?.takeIf { t -> CODE_EMOJI.matches(t) }) }
             }
             in SealedContent.MESSAGE_KINDS -> {
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) {
@@ -626,6 +633,23 @@ class Messenger(
                 serverId = sent.messageId, retractSecret = sent.retractSecret, reponseA = reponseA,
             ),
         )
+    }
+
+    /** Réaction à un message ([code] null : la retirer). Visible aussitôt ici, annulée si l'envoi échoue. */
+    suspend fun reagir(messageId: String, code: String?): Result<Unit> = runCatching {
+        val m = vault.message(messageId) ?: throw IllegalStateException(Tr.s(R.string.message_introuvable))
+        val sid = m.serverId ?: throw IllegalStateException(Tr.s(R.string.message_non_envoye))
+        require(!m.retracted && (code == null || CODE_EMOJI.matches(code)))
+        val avant = m.maReaction
+        vault.updateMessage(m.id) { it.copy(maReaction = code) }
+        try {
+            val (c, ak) = ready(m.linkId)
+            val content = SealedContent(Ids.random(), SealedContent.REACTION, text = code.orEmpty(), sentAt = System.currentTimeMillis(), re = sid)
+            messages.sendContent(m.linkId, ak, content, b64d.decode(c.ik)).getOrThrow()
+        } catch (e: Throwable) {
+            vault.updateMessage(m.id) { it.copy(maReaction = avant) }
+            throw e
+        }
     }
 
     /** Signal d'appel (offre, réponse, fin) scellé dans la boîte du contact : 1 unité de quota. */
@@ -879,6 +903,7 @@ class Messenger(
 
     companion object {
         const val ACCESS_KEY = "accessKey"
+        private val CODE_EMOJI = Regex("^[a-z0-9_-]{1,48}$")
         private val REPONSE = Regex("^[A-Za-z0-9_-]{8,64}$")
         /** Empreintes des derniers jetons de QR émis (32 o chacune, [QR_ISSUED_MAX] au plus). */
         private const val QR_ISSUED = "qr.issued"

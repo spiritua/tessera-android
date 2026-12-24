@@ -69,6 +69,7 @@ class BoutonsAppelTest {
 
     @Test fun glisserPourRepondre() {
         var n by mutableStateOf(0)
+        var reaction by mutableStateOf<String?>("rien")
         compose.setContent {
             Tr.init(LocalContext.current)
             CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
@@ -77,6 +78,8 @@ class BoutonsAppelTest {
                         Column {
                             GlisserPourRepondre(true, { n++ }) { CitationView(Citation("a", "Léa", "Tu passes ce soir ?", false)) }
                             CitationView(Citation(null, "", "Message effacé", false))
+                            com.spiritua.tessera.ui.screens.BarreReactions("amoureux", { reaction = it }, {}, {})
+                            com.spiritua.tessera.ui.screens.PastilleReactions(listOf("pouceleve", "mortderire"), null)
                             ReponseEnCours(Citation("b", "Toi", "Message scellé · 22:41", true)) {}
                         }
                     }
