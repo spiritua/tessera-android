@@ -1738,9 +1738,10 @@
     <string name="guetteur_indisponible">Guetteur indisponible : la caméra avant ne répond pas</string>
     <string name="guide_t13_titre">Le Guetteur</string>
     <string name="guide_t13_resume">Quelqu\'un filme votre écran ? Tout se rebrouille.</string>
-    <string name="guide_t13_e1">Réglages → Sécurité → « Guetteur ». Autorisez la caméra : elle ne sert que sur votre téléphone.</string>
+    <string name="guide_t13_e1">Réglages → Sécurité → « Guetteur ». Autorisez la caméra.</string>
     <string name="guide_t13_e2">Choisissez la sensibilité. En « Haute », il réagit au moindre doute.</string>
-    <string name="guide_t13_e3">Un téléphone se lève, ou un deuxième visage apparaît : le message se rebrouille aussitôt.</string>
-    <string name="guide_t13_e4">Le point vert d\'Android indique que la caméra regarde. Aucune image n\'est gardée ni envoyée. Il peut manquer quelqu\'un sur le côté ou dans le noir.</string>
+    <string name="guide_t13_e3">Un téléphone ou un deuxième visage apparaît : tout se rebrouille aussitôt.</string>
+    <string name="guide_t13_e4">Point vert : la caméra regarde. Aucune image n\'est gardée ni envoyée.</string>
     <string name="guide_ex_secret">Le code du portail a changé. On se voit à 20 h.</string>
+    <string name="guide_t13_e5">Il peut manquer quelqu\'un sur le côté ou dans le noir : restez attentif.</string>
 </resources>

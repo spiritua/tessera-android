@@ -1724,9 +1724,10 @@
     <string name="guetteur_indisponible">Lookout unavailable: the front camera isn\'t responding</string>
     <string name="guide_t13_titre">The Lookout</string>
     <string name="guide_t13_resume">Someone filming your screen? Everything rescrambles.</string>
-    <string name="guide_t13_e1">Settings → Security → “Lookout”. Allow the camera: it is only used on your phone.</string>
+    <string name="guide_t13_e1">Settings → Security → “Lookout”. Allow the camera.</string>
     <string name="guide_t13_e2">Choose the sensitivity. On “High”, it reacts at the slightest doubt.</string>
-    <string name="guide_t13_e3">A phone is raised, or a second face appears: the message rescrambles at once.</string>
-    <string name="guide_t13_e4">Android\'s green dot shows the camera is watching. No image is kept or sent. It may miss someone to the side or in the dark.</string>
+    <string name="guide_t13_e3">A phone or a second face appears: everything rescrambles at once.</string>
+    <string name="guide_t13_e4">Green dot: the camera is watching. No image is kept or sent.</string>
     <string name="guide_ex_secret">The gate code has changed. See you at 8 pm.</string>
+    <string name="guide_t13_e5">It may miss someone to the side or in the dark: stay alert.</string>
 </resources>

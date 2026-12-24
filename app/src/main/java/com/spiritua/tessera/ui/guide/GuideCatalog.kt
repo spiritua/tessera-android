@@ -112,7 +112,7 @@ object GuideCatalog {
                         maintenant3, titre = "Camille Roux", couleur = Demo.HUGO,
                     )
                 },
-                R.string.guide_t3_e5, 4_500, Geste.Toucher(pt(90f, 122f), 2_000f), zone(6f, 92f, 292f, 104f),
+                R.string.guide_t3_e5, 4_500, Geste.Toucher(pt(90f, 122f), 2_000f), zone(6f, 92f, 292f, 116f),
             ),
             Etape(
                 Ecran("conv-lea") { _ ->
@@ -346,7 +346,7 @@ object GuideCatalog {
         "supprimer", R.string.guide_t12_titre, R.string.guide_t12_resume, R.drawable.guide_couv_12,
         listOf(
             Etape(
-                Ecran("reglages-bas") { t -> EcranReglages(defile = 1_300f * t.between(200f, 2_000f)) },
+                Ecran("reglages-bas") { t -> EcranReglages(defile = 1_440f * t.between(200f, 2_000f)) },
                 R.string.guide_t12_e1, 5_000, Geste.Toucher(pt(110f, 414f), 3_000f), zone(13f, 390f, 386f, 48f),
             ),
             Etape(Ecran("suppr1") { _ -> EcranSuppression1() }, R.string.guide_t12_e2, 5_000, Geste.Toucher(pt(206f, 856f), 3_800f), zone(13f, 95f, 386f, 655f)),
@@ -370,14 +370,14 @@ object GuideCatalog {
         listOf(
             Etape(
                 Ecran("reglages-secu") { t -> EcranReglages(defile = Y_SECU * t.between(200f, 1_600f), guetteur = t.after(2_800f)) },
-                R.string.guide_t13_e1, 5_500, Geste.Toucher(pt(357f, 405f), 2_800f), zone(13f, 375f, 386f, 62f),
+                R.string.guide_t13_e1, 5_500, Geste.Toucher(pt(357f, 558f), 2_800f), zone(13f, 528f, 386f, 60f),
             ),
             Etape(
                 Ecran("reglages-secu") { t ->
                     val s = com.spiritua.tessera.guetteur.Sensibilite.entries
                     EcranReglages(defile = Y_SECU, guetteur = true, sensibilite = if (t.after(1_200f) && !t.after(2_800f)) s[1] else s[2])
                 },
-                R.string.guide_t13_e2, 5_500, Geste.Taper(listOf(pt(206f, 490f), pt(325f, 490f)), 1_200f, 1_600f), zone(20f, 440f, 372f, 84f),
+                R.string.guide_t13_e2, 5_500, Geste.Taper(listOf(pt(206f, 644f), pt(322f, 644f)), 1_200f, 1_600f), zone(20f, 590f, 372f, 86f),
             ),
             Etape(
                 Ecran("guetteur") { t -> EcranGuetteur(t.between(900f, 2_600f), t.after(2_700f), t.ms - 2_700f) },
@@ -385,8 +385,9 @@ object GuideCatalog {
             ),
             Etape(
                 Ecran("guetteur-point") { _ -> EcranGuetteur(0f, false, 0f) },
-                R.string.guide_t13_e4, 6_000, Geste.Montrer(pt(380f, 26f)), zone(376f, 0f, 36f, 26f),
+                R.string.guide_t13_e4, 5_000, Geste.Montrer(pt(372f, 40f)), zone(376f, 0f, 36f, 26f),
             ),
+            Etape(Ecran("guetteur-point") { _ -> EcranGuetteur(0f, false, 0f) }, R.string.guide_t13_e5, 5_000),
         ),
     )
 
