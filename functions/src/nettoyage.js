@@ -2,7 +2,7 @@
 /*
  * Nettoyage quotidien (testé sans Firebase : test/nettoyage.test.js, Firestore simulé).
  *
- *  1) Compteurs orphelins : rate/{uid} et rcap/{uid} dont le profil users/{uid} n'existe plus (compte
+ *  1) Compteurs orphelins : rate/{uid}, rcap/{uid} et fcap/{uid} dont le profil users/{uid} n'existe plus (compte
  *     supprimé alors que le compteur servait encore : les règles en refusent alors la suppression par le
  *     client, pour qu'on ne remette pas son quota à zéro). On ne supprime qu'un compteur NEUTRE (toutes
  *     ses fenêtres échues) : cette tâche ne peut donc jamais servir à remettre un quota à zéro.
@@ -26,7 +26,7 @@ const PLAFOND_SUPPRESSIONS = 5000;
 const PLAFOND_LECTURES = 15000;
 
 // Groupes de collections purgés par le TTL (tools/ttl/activer-ttl.sh) : même liste.
-const GROUPES_TTL = ['items', 'blobs', 'c', 'grants', 'msgs', 'd2', 'd3', 'd4', 'd5', 'opens', 'parts', 'links', 't'];
+const GROUPES_TTL = ['items', 'blobs', 'c', 'grants', 'msgs', 'd2', 'd3', 'd4', 'd5', 'opens', 'parts', 'links', 't', 'frappe'];
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : null);
 
@@ -36,7 +36,7 @@ class Budget {
   peutSupprimer() { return this.suppressions < PLAFOND_SUPPRESSIONS; }
 }
 
-/** Compteur rate/rcap neutre à l'heure [t] : toutes ses fenêtres (10 min, 24 h, volume) sont échues. */
+/** Compteur rate/rcap/fcap neutre à l'heure [t] : toutes ses fenêtres (10 min, 24 h, volume) sont échues. */
 function compteurNeutre(data, t) {
   const ws = ms(data.ws), ds = ms(data.ds), cs = ms(data.cs);
   if (ds === null || t < ds + J) return false;
@@ -75,7 +75,7 @@ async function* pages(requete, budget) {
 
 async function compteursOrphelins(db, Timestamp, t, budget) {
   let total = 0;
-  for (const col of ['rate', 'rcap']) {
+  for (const col of ['rate', 'rcap', 'fcap']) {
     const q = db.collection(col).where('ds', '<', Timestamp.fromMillis(t - 25 * H)).orderBy('ds');
     for await (const docs of pages(q, budget)) {
       const neutres = docs.filter((d) => compteurNeutre(d.data(), t));

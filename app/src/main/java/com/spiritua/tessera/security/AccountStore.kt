@@ -28,6 +28,8 @@ data class AccountState(
     val relayOnly: Boolean = false,
     /** Mon image de profil : code « animal-tenue » (ui/components/Portraits), vide = mon initiale. */
     val animal: String = "",
+    /** « En train d'écrire », réciproque : éteint, je n'annonce rien et je ne vois rien. Désactivé au départ (Frappe.regler). */
+    val frappe: Boolean = false,
 )
 
 class AccountStore(private val store: EncryptedFileStore) {
@@ -51,6 +53,7 @@ class AccountStore(private val store: EncryptedFileStore) {
             wipeOnFails = store.getString("wipeFails") == "1",
             relayOnly = store.getString("relayOnly") == "1",
             animal = store.getString("animal").orEmpty(),
+            frappe = store.getString("frappe") == "1",
         )
     }.getOrDefault(AccountState())
 
@@ -71,6 +74,7 @@ class AccountStore(private val store: EncryptedFileStore) {
         store.putString("wipeFails", if (next.wipeOnFails) "1" else "0")
         store.putString("relayOnly", if (next.relayOnly) "1" else "0")
         store.putString("animal", next.animal)
+        store.putString("frappe", if (next.frappe) "1" else "0")
         _state.value = next
     }
 

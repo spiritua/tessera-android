@@ -31,6 +31,12 @@ object Schema {
     // Sauvegarde chiffrée (docs/SECURITE.md § 21) : sauvegardes/{uid} : env (vide = supprimée), v, at.
     const val SAUVEGARDES = "sauvegardes"
 
+    // « En train d'écrire » (docs/SECURITE.md § 22) : frappe/{f} : c (64 octets), exp ; fcap/{uid} : ws, n, ds, dn, m.
+    const val FRAPPE = "frappe"
+    const val FRAPPE_CAP = "fcap"
+    const val FRAPPE_10_MIN = 30
+    const val FRAPPE_JOUR = 150
+
     object Item {
         const val ENV = "env"
         const val ACCESS_KEY = "ak"

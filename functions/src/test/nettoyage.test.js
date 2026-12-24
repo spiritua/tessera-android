@@ -25,10 +25,12 @@ describe('nettoyage quotidien', () => {
     db.set('rate/orphel0003', { ws: ago(3 * J), n: 1, ds: ago(3 * J), dn: 1, m: '', cs: ago(2 * H), cn: 4 }); // volume actif
     db.set('rcap/orphel0001', { ds: ago(3 * J), dn: 2, m: '' });
     db.set('rcap/vivant0001', { ds: ago(3 * J), dn: 2, m: '' });
+    db.set('fcap/orphel0001', { ws: ago(3 * J), n: 1, ds: ago(3 * J), dn: 2, m: '' });
+    db.set('fcap/orphel0002', { ws: ago(2 * H), n: 1, ds: ago(2 * H), dn: 2, m: '' });
     const b = await nettoyer(db, Ts, T0);
-    assert.equal(b.compteurs, 2);
-    assert.deepEqual([...db.docs.keys()].filter((p) => /^(rate|rcap)\//.test(p)).sort(),
-      ['rate/orphel0002', 'rate/orphel0003', 'rate/vivant0001', 'rcap/vivant0001']);
+    assert.equal(b.compteurs, 3);
+    assert.deepEqual([...db.docs.keys()].filter((p) => /^(rate|rcap|fcap)\//.test(p)).sort(),
+      ['fcap/orphel0002', 'rate/orphel0002', 'rate/orphel0003', 'rate/vivant0001', 'rcap/vivant0001']);
   });
 
   it('supprime les signalements de plus de 12 mois et les jetons non renouvelés depuis 60 jours', async () => {
@@ -54,8 +56,9 @@ describe('nettoyage quotidien', () => {
     db.set('blobs/b1/c/0', { exp: ago(3 * H) });
     db.set('circles/c1/msgs/m1', { exp: ago(3 * H) });
     db.set('qrt/bob0000001/t/0', { exp: ago(3 * H) });              // jeton de QR à usage unique expiré
+    db.set('frappe/f1', { exp: ago(3 * H) });                       // « en train d'écrire »
     const b = await nettoyer(db, Ts, T0);
-    assert.deepEqual(b.expires, { items: 2, c: 1, msgs: 1, d2: 1, t: 1 });
+    assert.deepEqual(b.expires, { items: 2, c: 1, msgs: 1, d2: 1, t: 1, frappe: 1 });
     assert.deepEqual([...db.docs.keys()].sort(), ['mail/bob0000001/items/limite', 'mail/bob0000001/items/vivant']);
     assert.ok(GROUPES_TTL.includes('links'));
     assert.ok(GROUPES_TTL.includes('t'));

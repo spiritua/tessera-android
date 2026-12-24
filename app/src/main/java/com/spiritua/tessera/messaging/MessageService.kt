@@ -71,6 +71,14 @@ data class SealedContent(
     val qrToken: String? = null,
     /** Réponse : identifiant (celui du serveur, commun aux deux téléphones) du message cité. Jamais son contenu. */
     val re: String? = null,
+    /** Modification ("edit") : numéro de version du texte (1 à 5) ; [re] = message visé, [text] = nouveau texte. */
+    val rev: Int = 0,
+    /** Autocollant : code « animal-tenue », aussi en dernière ligne de [text] (repli des anciennes versions). */
+    val stk: String? = null,
+    /** Position ponctuelle : « geo:lat,lon », aussi en dernière ligne de [text]. */
+    val pos: String? = null,
+    /** « En train d'écrire » : clé (base64) pour m'envoyer des signaux ; absente = réglage désactivé (Frappe.kt). */
+    val fr: String? = null,
 ) {
     companion object {
         const val TEXT = "text"
@@ -85,6 +93,8 @@ data class SealedContent(
         const val CALL = "call"
         /** Réaction : [re] = message visé, [text] = code d'un emoji maison (vide : réaction retirée). Scellée comme le reste. */
         const val REACTION = "react"
+        /** Modification d'un message texte. Ignorée par les anciennes versions, qui gardent l'original. */
+        const val EDIT = "edit"
         /** Image de profil : [text] = code « animal-tenue » d'un portrait de l'appli (vide : retour à l'initiale). */
         const val ANIMAL = "animal"
         /** Appareil principal → appareils liés : contacts, pseudo, clé d'accès (texte = SyncPayload JSON). */
@@ -135,6 +145,9 @@ interface DeviceHooks {
 
     /** Retire aussi les copies (appareils liés) d'un message retiré. */
     suspend fun retractCopies(primaryMid: String, retractSecret: ByteArray)
+
+    /** Modification du message [primaryMid] : à appliquer aussi à ses copies (appareils liés). */
+    suspend fun editCopies(primaryMid: String, content: SealedContent) = Unit
 }
 
 /**

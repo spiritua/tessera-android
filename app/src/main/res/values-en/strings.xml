@@ -1914,4 +1914,22 @@
         <item quantity="one">%1$d contact also has a new key: open their page to accept it.</item>
         <item quantity="other">%1$d contacts also have a new key: open their page to accept it.</item>
     </plurals>
+    <!-- Messages : modification, position, autocollants, partage, frappe -->
+    <string name="autocollant">Sticker</string>
+    <string name="autocollant_inconnu">Sticker available in a newer version of Luzelle</string>
+    <string name="position_partagee">Shared location</string>
+    <string name="position_permission">Luzelle needs your permission to read the location, for this message only.</string>
+    <string name="position_indisponible">Location not found. Check that location is turned on, then try again.</string>
+    <string name="aucune_appli_cartes">No maps app on this phone.</string>
+    <string name="message_modifie">edited</string>
+    <string name="message_modifie_apres_lecture">edited after being read</string>
+    <string name="modifier_message">Edit</string>
+    <string name="modification_impossible">This message can no longer be edited (within 5 minutes, 5 times at most).</string>
+    <string name="partage_verrouille">Unlock Luzelle before choosing who to send to.</string>
+    <string name="partage_expire">This share has expired. Start again from the other app.</string>
+    <string name="partage_refuse">This content cannot be shared.</string>
+    <string name="partage_photo_illisible">Unreadable photo: it was not sent.</string>
+    <string name="reglage_frappe">Show when I\'m typing</string>
+    <string name="reglage_frappe_detail">Works both ways: you see others typing only if you show that you are typing. The other person then knows you have the conversation open.</string>
+    <string name="en_train_d_ecrire">typing…</string>
 </resources>

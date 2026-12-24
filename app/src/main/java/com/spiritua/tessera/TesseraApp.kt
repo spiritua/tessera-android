@@ -34,8 +34,12 @@ class TesseraApp : Application() {
         // On efface les contenus de plus de 24 h à chaque rebrouillage.
         container.sessionLock.onLock { if (container.sensitiveReadable) container.vault.relockAll() }
         container.sessionLock.onLock { com.spiritua.tessera.ui.screens.PhotosClaires.vider() }
+        container.sessionLock.onLock { container.partage.oublier() }
         container.sessionLock.onUnlock { container.onVaultUnlocked() }
         runCatching { InboxCheckWorker.schedule(this) }
+        com.spiritua.tessera.messaging.Autocollants.catalogue = {
+            com.spiritua.tessera.ui.components.Portraits.catalogue(this).mapTo(HashSet()) { it.code }
+        }
         // Restes de vidéo en cours de préparation (appli tuée pendant un transcodage) : effacés.
         Thread { runCatching { com.spiritua.tessera.media.VideoPrep.wipeTemp(this) } }.start()
         // Emojis maison : catalogue lu une fois, hors du fil principal.

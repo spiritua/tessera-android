@@ -263,6 +263,32 @@ const MUTATIONS = [
   ['sauvegarde : supprimée par un tiers', "allow delete: if estMoi(uid) && anc().v is int\n", "allow delete: if verifie() && anc().v is int\n"],
   ['sauvegarde : suppression d\'un absent', "allow delete: if estMoi(uid) && anc().v is int\n        && ", "allow delete: if estMoi(uid)\n        && "],
   ['sauvegarde : supprimable sans le profil', "&& anc().v is int\n        && !existsAfter(/databases/$(database)/documents/users/$(uid));", "&& anc().v is int;"],
+
+  // ===== frappe =====
+  ['frappe : listable', "allow get: if verifie();\n      allow create, update: if verifie() && idAlea(f)", "allow read: if verifie();\n      allow create, update: if verifie() && idAlea(f)"],
+  ['frappe : lisible sans compte vérifié', "allow get: if verifie();\n      allow create, update: if verifie() && idAlea(f)", "allow get: if true;\n      allow create, update: if verifie() && idAlea(f)"],
+  ['frappe : supprimable', "allow create, update: if verifie() && idAlea(f)", "allow delete: if verifie();\n      allow create, update: if verifie() && idAlea(f)"],
+  ['frappe : identifiant devinable', "allow create, update: if verifie() && idAlea(f)", "allow create, update: if verifie()"],
+  ['frappe : champs en clair', "&& seulement(['c', 'exp']) && octets(nouv().c, 64)", "&& octets(nouv().c, 64)"],
+  ['frappe : taille libre', "&& seulement(['c', 'exp']) && octets(nouv().c, 64)", "&& seulement(['c', 'exp']) && nouv().c is bytes"],
+  ['frappe : déjà expirée', "&& nouv().exp > request.time && nouv().exp <= request.time + duration.value(10, 'm')\n        && uniteFrappe", "&& nouv().exp <= request.time + duration.value(10, 'm')\n        && uniteFrappe"],
+  ['frappe : expiration sans plafond', "&& nouv().exp > request.time && nouv().exp <= request.time + duration.value(10, 'm')\n        && uniteFrappe", "&& nouv().exp > request.time\n        && uniteFrappe"],
+  ['frappe : gratuite', "\n        && uniteFrappe('f:' + f);", ';'],
+  ['frappe : une unité pour plusieurs signaux', "documents/fcap/$(request.auth.uid);\n      let a = getAfter(p).data;\n      return a.m == etiquette\n        && ", "documents/fcap/$(request.auth.uid);\n      let a = getAfter(p).data;\n      return "],
+  ['frappe : réécriture sans avancer le compteur', "(exists(p) && a.n == get(p).data.n + 1)\n            || (a.ws == request.time && a.n == 1\n                && (!exists(p) || get(p).data.ws != request.time)));\n    }\n    function compteurFrappe", "exists(p) || a.n == 1);\n    }\n    function compteurFrappe"],
+  ['frappe : plafond de 10 min retiré', "duration.value(10, 'm'), 30)", "duration.value(10, 'm'), 100000)"],
+  ['frappe : plafond du jour retiré', "duration.value(24, 'h'), 150)", "duration.value(24, 'h'), 100000)"],
+  ['frappe : compteur aux champs libres', "return seulement(['ws', 'n', 'ds', 'dn', 'm'])\n        && nouv().n is int", "return nouv().n is int"],
+  ['frappe : étiquette sans borne', "&& nouv().m is string && nouv().m.size() <= 48", "&& nouv().m is string"],
+  ['frappe : compteur créé à une valeur choisie', "compteurFrappe()\n        && nouv().ws == request.time && nouv().n == 1", "compteurFrappe()\n        && nouv().ws == request.time"],
+  ['frappe : compteur du jour créé à une valeur choisie', "&& nouv().ds == request.time && nouv().dn == 1;\n      allow update: if estMoi(uid) && compteurFrappe()", "&& nouv().ds == request.time;\n      allow update: if estMoi(uid) && compteurFrappe()"],
+  ['frappe : fenêtre antidatée', "compteurFrappe()\n        && nouv().ws == request.time && nouv().n == 1", "compteurFrappe()\n        && nouv().n == 1"],
+  ['frappe : jour antidaté', "&& nouv().ds == request.time && nouv().dn == 1;\n      allow update: if estMoi(uid) && compteurFrappe()", "&& nouv().dn == 1;\n      allow update: if estMoi(uid) && compteurFrappe()"],
+  ['frappe : compteur créé chez autrui', "allow create: if estMoi(uid) && compteurFrappe()", "allow create: if verifie() && compteurFrappe()"],
+  ['frappe : compteur d\'autrui consommé', "allow update: if estMoi(uid) && compteurFrappe()", "allow update: if verifie() && compteurFrappe()"],
+  ['frappe : compteur lisible par tous', "match /fcap/{uid} {\n      allow get: if estMoi(uid);", "match /fcap/{uid} {\n      allow get: if verifie();"],
+  ['frappe : compteur actif supprimable', "// Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).\n      allow delete: if estMoi(uid) && compteurNeutre();", "allow delete: if estMoi(uid);"],
+  ['frappe : compteur d\'autrui supprimable', "// Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).\n      allow delete: if estMoi(uid) && compteurNeutre();", "allow delete: if verifie() && compteurNeutre();"],
 ];
 
 let survivants = 0;
