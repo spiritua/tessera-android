@@ -41,7 +41,11 @@ class VilleVivanteTest {
 
     @After fun horloge() { SkyMath.horloge = System::currentTimeMillis; VilleLumiere.attendues = emptySet() }
 
-    private fun avance(ms: Int) { repeat(ms / 16) { ShadowSystemClock.advanceBy(Duration.ofMillis(16)); compose.mainClock.advanceTimeBy(16) } }
+    /** Robolectric ne dessine qu'à la capture : une image toutes les 60 ms fait vraiment vivre la ville. */
+    private fun avance(ms: Int) = repeat(ms / 60) {
+        ShadowSystemClock.advanceBy(Duration.ofMillis(60)); compose.mainClock.advanceTimeBy(60)
+        compose.onRoot().captureRoboImage(File(out, "../ville-film.png").path)
+    }
     private fun photo(n: String) = compose.onRoot().captureRoboImage(File(out, "$n.png").path)
 
     @Test fun ville_vivante() {
