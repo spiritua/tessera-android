@@ -28,3 +28,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Luzelle"
 include(":app")
+include(":guetteur-demo")
