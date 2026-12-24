@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Casque Bluetooth pendant un appel, Android 11 et avant (permission normale, jamais demandée) ; inutile après. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <!-- « Livraison rapide » (désactivée par défaut, docs/NOTIFICATIONS.md) : service au premier plan
          « specialUse » qui garde l'écoute de la boîte, et son redémarrage après le démarrage du téléphone. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

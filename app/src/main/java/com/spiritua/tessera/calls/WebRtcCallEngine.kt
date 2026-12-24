@@ -682,6 +682,8 @@ class WebRtcCallEngine(
     // ======================================================================== Session, fin
 
     private fun beginSession(speaker: Boolean, camera: Boolean) {
+        // Le bouton haut-parleur montre la sortie réelle : éteint dès qu'un casque a pris le son.
+        audio.onSortie = { parleur -> scope.launch { if (inCall && _state.value.speakerOn != parleur) _state.value = _state.value.copy(speakerOn = parleur) } }
         audio.start(speaker)
         CallService.start(app, camera)
         startInboxWatch()
