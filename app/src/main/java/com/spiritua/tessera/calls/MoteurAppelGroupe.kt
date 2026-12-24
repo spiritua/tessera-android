@@ -480,7 +480,7 @@ class MoteurAppelGroupe(
     /** Crée et pose la description locale, attend les adresses, puis contrôle ce qui va partir. */
     private suspend fun decrire(r: Rtc, plan: PlanIce, offre: Boolean): String? {
         val desc = borner(r) {
-            suspendCancellableCoroutine { cont ->
+            suspendCancellableCoroutine<SessionDescription> { cont ->
                 val obs = object : SdpObserver {
                     override fun onCreateSuccess(sdp: SessionDescription?) {
                         if (cont.isActive) { if (sdp != null) cont.resume(sdp) else cont.resumeWithException(IllegalStateException("SDP vide")) }
