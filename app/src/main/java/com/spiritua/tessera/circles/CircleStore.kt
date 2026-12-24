@@ -3,6 +3,7 @@ package com.spiritua.tessera.circles
 import com.spiritua.tessera.R
 import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.data.SealedMedia
+import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.security.EncryptedFileStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,8 @@ data class CircleMember(
     val keyChanged: Boolean = false,
     /** Numéros de sécurité comparés par l'utilisateur (« vérifier ce membre »), pour la clé [ik] actuelle. */
     val verified: Boolean = false,
+    /** Son image de profil (code « animal-tenue »), reçue scellée dans ses messages ; vide = son initiale. */
+    val animal: String = "",
 )
 
 @Serializable
@@ -57,7 +60,14 @@ data class Circle(
 data class CircleMessage(
     val id: String, val circleId: String, val from: String, val sentAt: Long, val media: SealedMedia?, val system: Boolean = false,
     val info: CircleMessageInfo = CircleMessageInfo(),
-)
+    /** Déjà ouvert sur ce téléphone. Rien n'est envoyé : un Cercle n'a pas de « lu ». */
+    val opened: Boolean = false,
+) {
+    val mode: ReadMode get() = ReadMode.fromKey(info.mode)
+
+    /** Attend d'être ouvert par moi : seule raison d'allumer la fenêtre de l'expéditeur (jamais « en ligne »). */
+    fun awaits(me: String): Boolean = !system && !opened && from != me
+}
 
 /**
  * Ce qu'il faut savoir d'un message avant de l'ouvrir. Absent des messages enregistrés par une ancienne version :
@@ -67,8 +77,10 @@ data class CircleMessage(
 data class CircleMessageInfo(
     /** [TEXT], [POLL], ou type de pièce jointe ([CircleMedia.TYPES]). */
     val kind: String = TEXT,
+    /** Durée de lecture choisie par l'expéditeur (texte et pièce jointe). */
+    val mode: String? = null,
     /** Pièce jointe. */
-    val mode: String? = null, val mime: String? = null, val fileName: String? = null, val size: Long = 0L, val durationMs: Long = 0L,
+    val mime: String? = null, val fileName: String? = null, val size: Long = 0L, val durationMs: Long = 0L,
     /** Sondage : référence ([PollRules.ref]). */
     val poll: String? = null,
     /** uid mentionnés (membres signés, vérifiés). */
@@ -87,6 +99,7 @@ private data class StoredCircleMessage(
     val id: String, val circleId: String, val from: String, val sentAt: Long,
     val ct: String? = null, val key: String? = null, val nonce: String? = null, val aad: String? = null, val system: Boolean = false,
     val info: CircleMessageInfo = CircleMessageInfo(),
+    val opened: Boolean = false,
 )
 
 /** Coffre de Cercle tel que je le connais : MA part seulement (jamais celles des autres). */
@@ -240,7 +253,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         } else {
             null
         }
-        return CircleMessage(id, circleId, from, sentAt, media, system, info)
+        return CircleMessage(id, circleId, from, sentAt, media, system, info, opened)
     }
 
     private fun <T> put(prefix: String, id: String, ser: KSerializer<T>, value: T) {
@@ -282,18 +295,39 @@ class CircleStore(private val store: EncryptedFileStore?) {
     fun addMessage(m: CircleMessage) {
         synchronized(lock) {
             if (_messages.value.any { it.id == m.id }) return
-            val media = m.media
-            put(
-                K_MSG, m.id, StoredCircleMessage.serializer(),
-                StoredCircleMessage(
-                    m.id, m.circleId, m.from, m.sentAt,
-                    media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
-                    media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info,
-                ),
-            )
+            putMessage(m)
             _messages.value = (_messages.value + m).sortedBy { it.sentAt }
         }
     }
+
+    private fun putMessage(m: CircleMessage) {
+        val media = m.media
+        put(
+            K_MSG, m.id, StoredCircleMessage.serializer(),
+            StoredCircleMessage(
+                m.id, m.circleId, m.from, m.sentAt,
+                media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
+                media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info, m.opened,
+            ),
+        )
+    }
+
+    fun message(id: String): CircleMessage? = _messages.value.firstOrNull { it.id == id }
+
+    private fun updateMessage(id: String, transform: (CircleMessage) -> CircleMessage) {
+        synchronized(lock) {
+            val cur = message(id) ?: return
+            val next = transform(cur)
+            if (next === cur) return
+            putMessage(next)
+            _messages.value = _messages.value.map { if (it.id == id) next else it }
+        }
+    }
+
+    fun markOpened(id: String) = updateMessage(id) { if (it.opened) it else it.copy(opened = true) }
+
+    /** Éclair : après l'unique vue, la clé du contenu est détruite, en mémoire et sur le disque (plus rien à rouvrir). */
+    fun consumeSingleView(id: String) = updateMessage(id) { if (it.media == null) it else { it.media.destroy(); it.copy(opened = true, media = null) } }
 
     fun addPollEvent(e: PollEvent) {
         synchronized(lock) {

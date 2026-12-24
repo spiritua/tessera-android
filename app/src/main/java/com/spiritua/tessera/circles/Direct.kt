@@ -93,6 +93,8 @@ data class Ext(
     val poll: String? = null,
     val choice: Int? = null,
     val mentions: List<String>? = null,
+    /** Image de profil de l'expéditeur (code « animal-tenue »), pour les membres qui ne sont pas ses contacts. */
+    val animal: String? = null,
 )
 
 /** Contenu du coffre (chiffré par la clé du coffre, jamais en clair sur le serveur). */
@@ -124,6 +126,7 @@ class Direct(
 
     fun me(): String = account.state.value.uid
     fun myHandle(): String = account.state.value.handle
+    fun myAnimal(): String = account.state.value.animal
 
     fun ext(c: SealedContent): Ext? = c.ext?.let { runCatching { json.decodeFromString(Ext.serializer(), it) }.getOrNull() }
 

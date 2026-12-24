@@ -107,17 +107,21 @@ import com.spiritua.tessera.ui.screens.SignupScreen
 import com.spiritua.tessera.ui.screens.VerifyEmailScreen
 import com.spiritua.tessera.ui.navigation.ChallengePlayRoute
 import com.spiritua.tessera.ui.navigation.ChallengesRoute
+import com.spiritua.tessera.ui.navigation.CircleInfoRoute
 import com.spiritua.tessera.ui.navigation.CircleNewRoute
+import com.spiritua.tessera.ui.navigation.PieceCercleRoute
 import com.spiritua.tessera.ui.navigation.CircleRoomRoute
 import com.spiritua.tessera.ui.navigation.ShareAskRoute
 import com.spiritua.tessera.ui.navigation.VaultNewRoute
 import com.spiritua.tessera.ui.navigation.VaultRoute
 import com.spiritua.tessera.ui.screens.ChallengePlayScreen
 import com.spiritua.tessera.ui.screens.ChallengesScreen
+import com.spiritua.tessera.ui.screens.CircleInfoScreen
 import com.spiritua.tessera.ui.screens.CircleNewScreen
 import com.spiritua.tessera.ui.screens.CircleRoomScreen
 import com.spiritua.tessera.ui.screens.CirclesListScreen
 import com.spiritua.tessera.ui.screens.ShareAskScreen
+import com.spiritua.tessera.ui.screens.sourceCercle
 import com.spiritua.tessera.ui.screens.VaultNewScreen
 import com.spiritua.tessera.ui.screens.VaultScreen
 
@@ -371,7 +375,20 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<CircleRoomRoute> { e ->
                 val r = e.toRoute<CircleRoomRoute>()
-                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onVault = { nav.navigate(VaultRoute(it)) }, onNewVault = { nav.navigate(VaultNewRoute(r.circleId)) })
+                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onInfos = { nav.navigate(CircleInfoRoute(r.circleId)) }, onOpen = { nav.navigate(PieceCercleRoute(it)) })
+            }
+            composable<CircleInfoRoute> { e ->
+                val r = e.toRoute<CircleInfoRoute>()
+                CircleInfoScreen(
+                    container, r.circleId, onBack = { nav.popBackStack() },
+                    onQuitte = { if (!nav.popBackStack<CircleRoomRoute>(inclusive = true)) nav.popBackStack() },
+                    onVault = { nav.navigate(VaultRoute(it)) }, onNewVault = { nav.navigate(VaultNewRoute(r.circleId)) },
+                    onContact = { nav.navigate(ContactRoute(it)) },
+                )
+            }
+            composable<PieceCercleRoute> { e ->
+                val id = e.toRoute<PieceCercleRoute>().messageId
+                OpenMessageScreen(container, activity, id, onBack = { nav.popBackStack() }, onShare = null, source = remember(id) { sourceCercle(container, id) })
             }
             composable<VaultNewRoute> { e ->
                 val r = e.toRoute<VaultNewRoute>()

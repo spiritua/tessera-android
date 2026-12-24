@@ -133,13 +133,18 @@ suspend fun sendVideo(
     mode: ReadMode,
     reponseA: String? = null,
     onStatus: (String?) -> Unit,
-): Result<Unit> {
+): Result<Unit> = sendVideo(context, input, onStatus) { video ->
+    container.messenger.sendVideo(linkId, video, mode, reponseA) { done, total -> onStatus(progressLabel(done, total)) }
+}
+
+/** Même préparation, vers un autre destinataire ([envoyer]) : un Cercle. */
+suspend fun sendVideo(context: Context, input: Uri, onStatus: (String?) -> Unit, envoyer: suspend (VideoPrep.Prepared) -> Result<Unit>): Result<Unit> {
     var prepared: VideoPrep.Prepared? = null
     return try {
         onStatus(Tr.s(R.string.compression_video))
         prepared = VideoPrep.prepare(context, input) { pct -> onStatus(Tr.s(R.string.compression_video_2, pct)) }
         if (prepared.clipped) onStatus(Tr.s(R.string.video_coupee_60_chiffrement)) else onStatus(Tr.s(R.string.chiffrement))
-        container.messenger.sendVideo(linkId, prepared, mode, reponseA) { done, total -> onStatus(progressLabel(done, total)) }
+        envoyer(prepared)
     } catch (e: Exception) {
         Result.failure(e)
     } finally {
@@ -313,7 +318,7 @@ private fun watermarkPaint(sizePx: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
  * chiffré effacés de la mémoire.
  */
 @Composable
-fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message: ChatMessage, onBack: () -> Unit, onShare: () -> Unit) {
+fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message: ChatMessage, onBack: () -> Unit, onShare: (() -> Unit)?, source: SourceOuverture? = null) {
     val media = message.media ?: return
     val account by container.account.state.collectAsStateWithLifecycle()
     // Mode simple : sans empreinte ni compte à rebours (sauf Éclair).
@@ -371,7 +376,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
             engine.lock()
             phase = 3
             animKey++
-            if (message.mode.singleView) container.vault.consumeSingleView(message.id)
+            if (message.mode.singleView) { if (source != null) source.consommer() else container.vault.consumeSingleView(message.id) }
         }
 
         // Appli en arrière-plan (ou écran éteint) : rebrouillage immédiat, rien ne joue caché.
@@ -432,9 +437,9 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                 phase = 1
                 error = null
                 // Ouverture notée AVANT l'affichage : un retrait arrivant maintenant sera refusé (déjà ouvert).
-                scope.launch { container.messenger.markOpened(message) }
+                if (source != null) source.noterOuvert() else scope.launch { container.messenger.markOpened(message) }
                 scope.launch {
-                    val v = container.messenger.openVideo(message).getOrNull()
+                    val v = if (source != null) source.lireVideo() else container.messenger.openVideo(message).getOrNull()
                     if (v == null) { error = Tr.s(R.string.dechiffrement_impossible_video_expiree_o); if (phase == 1) phase = 0; return@launch }
                     if (phase != 1) { v.close(); return@launch } // rebrouillé entre-temps (arrière-plan)
                     video.value = v
@@ -462,7 +467,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
 
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { "@$it" } ?: "?"
+                val from = source?.de ?: container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { "@$it" } ?: "?"
                 TopBar(stringResource(R.string.video_scellee), stringResource(R.string.dechiffree_sur_telephone_jamais_enregist, from), onBack = onBack) {
                     if (phase == 2 && !permanent) CountdownRing(secondsLeft, (windowMs / 1000).toInt())
                 }
@@ -587,8 +592,10 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                             }
                             GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        GhostButton(stringResource(R.string.demander_partager), Modifier.fillMaxWidth(), onClick = onShare)
+                        if (onShare != null) {
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton(stringResource(R.string.demander_partager), Modifier.fillMaxWidth(), onClick = onShare)
+                        }
                     } else {
                         JadeButton(
                             if (phase == 3) stringResource(R.string.rassembler_nouveau) else stringResource(R.string.rassembler_pieces),
