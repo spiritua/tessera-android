@@ -100,7 +100,7 @@ fun AnimalView(nom: String, actuel: String, onBack: () -> Unit, onChoisir: (Stri
             EnTeteRetour(stringResource(R.string.ani_titre), onBack = onBack)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 item(key = "grand") {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { toucher(choix) }) {
                             FenetreRoyale(choix, nom, teinteAvatar(nom), 270.dp, allumee = true, rideaux = true, toucher = { touche }, instantFige = instantFige)
                         }
@@ -128,10 +128,10 @@ fun AnimalView(nom: String, actuel: String, onBack: () -> Unit, onChoisir: (Stri
                     }
                 }
                 item(key = "fin") { Text(stringResource(R.string.ani_scelle), style = TType.Small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 34.dp, vertical = 16.dp)) }
+                if (actuel.isNotBlank()) item(key = "initiale") { GhostButton(stringResource(R.string.ani_initiale), Modifier.fillMaxWidth().padding(horizontal = 21.dp).padding(bottom = 13.dp)) { onChoisir("") } }
             }
             Column(Modifier.padding(horizontal = 21.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 JadeButton(stringResource(R.string.ani_choisir), Modifier.fillMaxWidth(), enabled = choix.isNotBlank() && choix != actuel) { onChoisir(choix) }
-                if (actuel.isNotBlank()) GhostButton(stringResource(R.string.ani_initiale), Modifier.fillMaxWidth()) { onChoisir("") }
             }
         }
     }

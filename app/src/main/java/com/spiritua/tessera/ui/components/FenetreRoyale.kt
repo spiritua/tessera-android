@@ -61,6 +61,7 @@ private val FOND_EFFET = intArrayOf(4, 3, 2, 5, 5, 1, 2, 5)
 internal class PeintreFenetre {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val calque = Paint()
     private val arche = Path().apply {
         moveTo(104f, 662f); lineTo(104f, 352f); arcTo(RectF(104f, 150f, 520f, 554f), 180f, 180f); lineTo(520f, 662f); close()
     }
@@ -72,7 +73,7 @@ internal class PeintreFenetre {
     private val decoupe = Rect()
     private val velours = LinearGradient(0f, 0f, 17f, 0f, intArrayOf(0xFF5E0512.toInt(), 0xFFC81E38.toInt(), 0xFF7A0A1C.toInt()), null, Shader.TileMode.MIRROR)
     private val barre = LinearGradient(-70f, 0f, 70f, 40f, intArrayOf(0x00FFF7E0, 0x66FFF7E0, 0x00FFF7E0), null, Shader.TileMode.CLAMP)
-    private val haloLampe = RadialGradient(312f, 360f, 420f, intArrayOf(0x00F0B651, 0x88F0B651.toInt(), 0x00F0B651), floatArrayOf(0.55f, 0.66f, 1f), Shader.TileMode.CLAMP)
+    private val haloLampe = RadialGradient(312f, 352f, 400f, intArrayOf(0x00F0B651, 0x80F0B651.toInt(), 0x26F0B651, 0x00F0B651), floatArrayOf(0.60f, 0.70f, 0.85f, 1f), Shader.TileMode.CLAMP)
     private var fondCle = 0L
     private var fond: Shader? = null
     private var filtreLum = -1f
@@ -104,7 +105,7 @@ internal class PeintreFenetre {
         c.scale(k, k)
         if (lum > 0.01f) {
             p.shader = haloLampe; p.alpha = (255 * lum).toInt()
-            c.drawCircle(312f, 360f, 420f, p); p.alpha = 255
+            c.drawCircle(312f, 352f, 400f, p); p.alpha = 255
         }
         // Intérieur
         val s1 = c.save()
@@ -138,13 +139,15 @@ internal class PeintreFenetre {
             val cote = if (grand) 500f else 570f
             val x0 = 312f - cote / 2
             val y0 = 660f - cote
-            image.colorFilter = filtreAnimal
+            image.colorFilter = null
             PortraitMath.maillage(t, ph, PortraitMath.gelee(t, ph, depuis) * mouvement, mouvement, sommets)
             for (i in sommets.indices step 2) { sommets[i] = x0 + sommets[i] * cote; sommets[i + 1] = y0 + sommets[i + 1] * cote }
             val fermes = ouverture <= 0.98f
             val s2 = if (fermes) c.save().also { c.clipPath(arche) } else -1
             val couche = grand && mouvement > 0f
-            val s3 = if (couche) c.saveLayer(0f, 60f, CL, CH, null) else -1
+            // Le filtre porte sur le calque : appliqué au maillage lui-même, l'animal peut ne pas être dessiné.
+            calque.colorFilter = filtreAnimal
+            val s3 = if (couche || filtreAnimal != null) c.saveLayer(0f, 0f, CL, CH, calque) else -1
             c.drawBitmapMesh(img.corps, PortraitMath.COLS, PortraitMath.LIGNES, sommets, 0, null, 0, image)
             val cl = if (mouvement > 0f) PortraitMath.clignement(t, ph, info.effet == 1) else 0f
             if (cl > 0.02f && img.yeux != null) {
@@ -164,8 +167,8 @@ internal class PeintreFenetre {
                     val s4 = c.save(); c.translate(b, 0f); c.rotate(24f); c.drawRect(-70f, -400f, 70f, 1100f, p); c.restoreToCount(s4)
                     p.shader = null; p.xfermode = null
                 }
-                c.restoreToCount(s3)
             }
+            if (s3 != -1) c.restoreToCount(s3)
             if (fermes) { rideaux(c, t, ouverture, lum); c.restoreToCount(s2) }
             if (grand && cadre != null) {
                 // Balcon devant l'animal

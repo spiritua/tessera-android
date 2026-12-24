@@ -19,13 +19,30 @@ class PortraitTest {
     @Test fun `chaque portrait du catalogue se charge avec ses yeux`() {
         val ctx = RuntimeEnvironment.getApplication()
         val l = Portraits.catalogue(ctx)
-        assertTrue(l.size >= 18)
+        assertTrue(l.size >= 40)
         assertEquals(l.size, l.map { it.code }.toSet().size)
         for (i in l) {
             val img = Portraits.charger(ctx, i)
             assertNotNull(i.code, img)
             assertEquals(i.code, Portraits.COTE, img!!.corps.width)
             if (i.cligne) { assertEquals(i.code, i.x1 - i.x0, img.yeux!!.width); assertEquals(i.code, i.y1 - i.y0, img.yeux!!.height) }
+        }
+    }
+
+    /** Fenêtre éteinte ou allumée, petite ou grande : l'animal est toujours là (il avait disparu une fois éteinte). */
+    @Test fun `l animal est visible fenetre eteinte comme allumee`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val i = Portraits.info(ctx, "renard-paris")!!
+        val img = Portraits.charger(ctx, i)
+        for (lum in listOf(0f, 0.5f, 1f)) for (grand in listOf(false, true)) for (mvt in listOf(0f, 1f)) {
+            fun dessin(im: Portraits.Images?): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(312, 333, android.graphics.Bitmap.Config.ARGB_8888).also {
+                com.spiritua.tessera.ui.components.PeintreFenetre().peindre(android.graphics.Canvas(it), 312f, null, i, im, 0xFF445566.toInt(), 33.3f, 99f, lum, 1f, grand, mvt)
+            }
+            val avec = dessin(img)
+            val sans = dessin(null)
+            var n = 0
+            for (y in 170 until 260 step 3) for (x in 120 until 190 step 3) if (avec.getPixel(x, y) != sans.getPixel(x, y)) n++
+            assertTrue("lum=$lum grand=$grand mvt=$mvt : $n", n > 500)
         }
     }
 
