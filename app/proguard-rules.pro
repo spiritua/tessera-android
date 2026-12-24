@@ -44,3 +44,7 @@
 -keep class org.webrtc.** { *; }
 -keep interface org.webrtc.** { *; }
 -dontwarn org.webrtc.**
+
+# ---- LiteRT (Guetteur) : le code natif appelle les classes Java par leur nom ----
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

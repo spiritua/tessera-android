@@ -1,7 +1,7 @@
 # Luzelle Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.5, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
+> Version 0.6, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
@@ -61,6 +61,8 @@ Your public identity key, public pre-keys and their signatures, your registratio
 ### 3.7 What stays only on your phone
 
 Your private keys, the decrypted content of your messages, your contact list, your code (never stored: only a derivation is used to protect the keys) and biometric data (handled by Android; the app never has access to it). The app makes no cloud backup.
+
+If you turn on the Lookout, the front camera switches on while a message is open, to spot a phone or a second face. Images are analysed in memory on your phone and erased at once: they are neither stored nor sent, and no face is recognised or compared. The Lookout is off by default.
 
 The camera is used to scan QR codes and to take photos or record videos you choose to send; the microphone is used for voice notes, video sound and calls. These captures are encrypted on your phone before anything is sent. A video is first compressed (720p and 60 seconds at most) into a temporary file in the app's private storage, erased as soon as it is encrypted; its metadata (location, recording date) is removed. On playback, the video is decrypted in memory, piece by piece, and never stored in clear.
 

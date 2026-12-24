@@ -111,6 +111,13 @@ class GuideCaptureTest {
     @Test fun g31_proche_b() = lecteur("guide-31-proche-b", "proche", 15_600f)
     @Test fun g32_proche_c() = lecteur("guide-32-proche-c", "proche", 21_000f)
 
+    @Test fun g50_guetteur_a() = lecteur("guide-50-guetteur-a", "guetteur", 5_000f)
+    @Test fun g51_guetteur_b() = lecteur("guide-51-guetteur-b", "guetteur", 10_500f)
+    @Test fun g52_guetteur_c() = lecteur("guide-52-guetteur-c", "guetteur", 13_300f)
+    @Test fun g53_guetteur_d() = lecteur("guide-53-guetteur-d", "guetteur", 16_000f)
+    @Test fun g54_guetteur_e() = lecteur("guide-54-guetteur-e", "guetteur", 22_000f)
+    @Test fun g55_supprimer() = lecteur("guide-55-supprimer", "supprimer", 4_500f)
+
     /** « Supprimer les animations » : diapositive fixe. */
     @Test fun g40_diapo() = lecteur("guide-40-diapositive", "retrait", 0f, mouvement = false, diapo = 2)
 

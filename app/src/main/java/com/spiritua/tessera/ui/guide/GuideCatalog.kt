@@ -9,7 +9,7 @@ import com.spiritua.tessera.ui.screens.EmojiScreen
 import com.spiritua.tessera.ui.screens.MessageUi
 
 // =====================================================================================================
-// Les douze tutoriels. Chaque étape : écran, texte, durée, geste, zone en lumière. Positions en dp dans le
+// Les tutoriels. Chaque étape : écran, texte, durée, geste, zone en lumière. Positions en dp dans le
 // repère du téléphone (412 × 915), relevées sur les captures des écrans réels (app/build/nuit-captures).
 // Pour mettre à jour un tutoriel après un changement d'écran : corriger ici la position ou l'écran de l'étape.
 // =====================================================================================================
@@ -104,9 +104,11 @@ object GuideCatalog {
                 R.string.guide_t3_e4, 4_500, Geste.Toucher(pt(378f, 868f), 800f),
             ),
             Etape(
-                Ecran("conv-lea") { _ ->
+                Ecran("conv-lea") { t ->
+                    // Il touche : les lettres se trient sur place.
+                    val ouvert = t.after(2_000f)
                     EcranConversation(
-                        listOf(MessageUi("r6", false, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 49), cipher = Demo.chiffre(6, 60), canOpen = true)),
+                        listOf(MessageUi("r6", false, Kind.TEXT, ReadMode.MURMURE, Demo.at(22, 49), cipher = Demo.chiffre(6, 60), canOpen = true, clair = if (ouvert) TEXTE_EX else null, secondes = 30, etapeTri = if (ouvert) t.ms - 2_000f else null)),
                         maintenant3, titre = "Camille Roux", couleur = Demo.HUGO,
                     )
                 },
@@ -361,7 +363,34 @@ object GuideCatalog {
         ),
     )
 
-    val tous: List<Tutoriel> = listOf(compte, proche, message, medias, retrait, emojis, appels, cercles, bouclier, ambiance, signaler, supprimer)
+    // ------------------------------------------------------------------------------------------- 13. Guetteur
+    private const val Y_SECU = 520f // défilement qui amène la section Sécurité à l'écran
+    private val guetteur = Tutoriel(
+        "guetteur", R.string.guide_t13_titre, R.string.guide_t13_resume, R.drawable.guide_couv_13,
+        listOf(
+            Etape(
+                Ecran("reglages-secu") { t -> EcranReglages(defile = Y_SECU * t.between(200f, 1_600f), guetteur = t.after(2_800f)) },
+                R.string.guide_t13_e1, 5_500, Geste.Toucher(pt(357f, 405f), 2_800f), zone(13f, 375f, 386f, 62f),
+            ),
+            Etape(
+                Ecran("reglages-secu") { t ->
+                    val s = com.spiritua.tessera.guetteur.Sensibilite.entries
+                    EcranReglages(defile = Y_SECU, guetteur = true, sensibilite = if (t.after(1_200f) && !t.after(2_800f)) s[1] else s[2])
+                },
+                R.string.guide_t13_e2, 5_500, Geste.Taper(listOf(pt(206f, 490f), pt(325f, 490f)), 1_200f, 1_600f), zone(20f, 440f, 372f, 84f),
+            ),
+            Etape(
+                Ecran("guetteur") { t -> EcranGuetteur(t.between(900f, 2_600f), t.after(2_700f), t.ms - 2_700f) },
+                R.string.guide_t13_e3, 6_500,
+            ),
+            Etape(
+                Ecran("guetteur-point") { _ -> EcranGuetteur(0f, false, 0f) },
+                R.string.guide_t13_e4, 6_000, Geste.Montrer(pt(380f, 26f)), zone(376f, 0f, 36f, 26f),
+            ),
+        ),
+    )
+
+    val tous: List<Tutoriel> = listOf(compte, proche, message, medias, retrait, emojis, appels, cercles, bouclier, ambiance, signaler, supprimer, guetteur)
 
     /** Parcours « Premiers pas » : l'essentiel enchaîné (environ 2 minutes). */
     val premiersPas: List<String> = listOf("proche", "message", "medias", "appels")

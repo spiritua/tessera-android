@@ -647,6 +647,10 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
         }
     }
 
+    Surveiller(ouverts.values.any { it.clair != null && it.secondes >= 0 }) {
+        ouverts.filterValues { it.clair != null && it.secondes >= 0 }.keys.toList().forEach { fermer(it) }
+    }
+
     DisposableEffect(linkId) {
         // Écran quitté ou appli verrouillée : l'unique vue d'un Éclair est terminée, plus aucun clair affiché.
         onDispose {
@@ -826,6 +830,8 @@ fun OpenMessageScreen(
             if (!account.simpleMode && account.biometricEnabled && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok -> if (ok) { go() } else { error = Tr.s(R.string.ouverture_annulee) } }
             else go()
         }
+
+        Surveiller((phase == 1 || phase == 2) && message.kind != Kind.VOICE) { if (phase == 1 || phase == 2) relock() }
 
         LaunchedEffect(permanent) {
             if (permanent) startOpen()

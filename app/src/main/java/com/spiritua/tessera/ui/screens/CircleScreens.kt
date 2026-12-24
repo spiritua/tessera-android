@@ -367,6 +367,7 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
             shown = null
         }
     }
+    Surveiller(shown != null && !simple && !m.system) { shown = null }
     val scope = rememberCoroutineScope()
     if (m.system) {
         val text = remember(m.id) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrDefault("") }

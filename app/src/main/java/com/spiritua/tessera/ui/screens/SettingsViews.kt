@@ -1,5 +1,15 @@
 package com.spiritua.tessera.ui.screens
 
+import com.spiritua.tessera.guetteur.Sensibilite
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +68,8 @@ data class ReglagesUi(
     val version: String,
     val canShowQr: Boolean = true,
     val simple: Boolean = false,
+    val guetteur: Boolean = false,
+    val guetteurSensibilite: Sensibilite = Sensibilite.HAUTE,
 )
 
 /** Actions des Réglages : chacune reprend exactement la logique de l'écran d'origine. */
@@ -77,6 +89,8 @@ class ReglagesActions(
     val onWipe: () -> Unit,
     val onGuide: () -> Unit = {},
     val onSimple: () -> Unit = {},
+    val onGuetteur: (Boolean) -> Unit = {},
+    val onGuetteurSensibilite: (Sensibilite) -> Unit = {},
 )
 
 /** Carte de profil : avatar 55, nom en Garamond, pseudo, bouton « Mon QR ». */
@@ -98,6 +112,23 @@ fun ProfilCarte(name: String, subtitle: String, showQr: Boolean, onQr: () -> Uni
 @Composable
 private fun Inter(on: Boolean, label: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
     TSwitch(on, onChange, enabled = enabled, description = label)
+
+/** Sensibilité du Guetteur : trois choix côte à côte (cibles de 48 dp). */
+@Composable
+private fun ChoixSensibilite(choix: Sensibilite, onChoix: (Sensibilite) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.guetteur_sensibilite), style = TType.Small)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TColors.Champ).padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((s, nom) in listOf(Sensibilite.BASSE to R.string.sensibilite_basse, Sensibilite.MOYENNE to R.string.sensibilite_moyenne, Sensibilite.HAUTE to R.string.sensibilite_haute)) {
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (s == choix) TColors.Nuit3 else Color.Transparent)
+                        .selectable(s == choix, role = Role.RadioButton) { onChoix(s) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(nom), style = TType.Label.copy(color = if (s == choix) TColors.Ivoire else TColors.Texte2)) }
+            }
+        }
+    }
+}
 
 /**
  * Réglages sans dépendance (captures). [ambiance], [language] et [fastDelivery] : sections qui lisent leurs
@@ -147,6 +178,10 @@ fun SettingsView(
                 CarteListe {
                     val simple = stringResource(R.string.mode_simple)
                     LigneReglage(simple, stringResource(R.string.mode_simple_detail), trailing = { Inter(ui.simple, simple, onChange = { a.onSimple() }) })
+                    Sep()
+                    val guetteur = stringResource(R.string.guetteur)
+                    LigneReglage(guetteur, stringResource(R.string.guetteur_detail), trailing = { Inter(ui.guetteur, guetteur, onChange = a.onGuetteur) })
+                    if (ui.guetteur) ChoixSensibilite(ui.guetteurSensibilite, a.onGuetteurSensibilite)
                     Sep()
                     val bio = stringResource(R.string.biometrie)
                     LigneReglage(bio, stringResource(R.string.empreinte_ou_visage_plus_code), trailing = { Inter(ui.biometric, bio, onChange = a.onBiometric) })

@@ -1725,4 +1725,22 @@
     <string name="mode_simple_rester">Rester en mode sécurité</string>
     <string name="mode_simple_visible">Mode simple : visible sans limite. Dessinez un cercle pour rebrouiller.</string>
     <string name="mode_simple_actions">Afficher les actions</string>
+    <string name="guetteur">Guetteur</string>
+    <string name="guetteur_detail">La caméra avant rebrouille tout si un téléphone ou un deuxième visage apparaît</string>
+    <string name="guetteur_sensibilite">Sensibilité</string>
+    <string name="sensibilite_basse">Basse</string>
+    <string name="sensibilite_moyenne">Moyenne</string>
+    <string name="sensibilite_haute">Haute</string>
+    <string name="guetteur_alerte_telephone">Téléphone détecté : tout est rebrouillé</string>
+    <string name="guetteur_alerte_visage">Deuxième visage détecté : tout est rebrouillé</string>
+    <string name="guetteur_pause_appel">Guetteur en pause pendant l\'appel</string>
+    <string name="guetteur_sans_camera">Le Guetteur ne voit rien : autorisez la caméra dans les réglages d\'Android</string>
+    <string name="guetteur_indisponible">Guetteur indisponible : la caméra avant ne répond pas</string>
+    <string name="guide_t13_titre">Le Guetteur</string>
+    <string name="guide_t13_resume">Quelqu\'un filme votre écran ? Tout se rebrouille.</string>
+    <string name="guide_t13_e1">Réglages → Sécurité → « Guetteur ». Autorisez la caméra : elle ne sert que sur votre téléphone.</string>
+    <string name="guide_t13_e2">Choisissez la sensibilité. En « Haute », il réagit au moindre doute.</string>
+    <string name="guide_t13_e3">Un téléphone se lève, ou un deuxième visage apparaît : le message se rebrouille aussitôt.</string>
+    <string name="guide_t13_e4">Le point vert d\'Android indique que la caméra regarde. Aucune image n\'est gardée ni envoyée. Il peut manquer quelqu\'un sur le côté ou dans le noir.</string>
+    <string name="guide_ex_secret">Le code du portail a changé. On se voit à 20 h.</string>
 </resources>

@@ -333,10 +333,16 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 @Composable
 fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val modeSimple = LocalModeSimple.current
+    // Le Guetteur ne s'active qu'une fois la caméra autorisée.
+    val demanderCamera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        container.sessionLock.endExternal()
+        if (ok) container.account.update { it.copy(guetteur = true) }
+        else android.widget.Toast.makeText(context, com.spiritua.tessera.i18n.Tr.s(R.string.guetteur_sans_camera), android.widget.Toast.LENGTH_LONG).show()
+    }
     val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
     var confirmWipe by remember { mutableStateOf(false) }
     var diagnostic by remember { mutableStateOf(false) }
     if (diagnostic) com.spiritua.tessera.ui.auth.SetupJournalDialog(onClose = { diagnostic = false })
@@ -362,6 +368,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             version = version,
             canShowQr = onQr != null,
             simple = LocalModeSimple.current.actif,
+            guetteur = account.guetteur && cameraAutorisee(context),
+            guetteurSensibilite = account.guetteurSensibilite,
         ),
         a = ReglagesActions(
             onBack = onBack,
@@ -385,6 +393,13 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onWipe = { scope.launch { wipeThisDevice(container) } },
             onGuide = onGuide,
             onSimple = { modeSimple.basculer() },
+            onGuetteur = { v ->
+                if (v && !cameraAutorisee(context)) {
+                    container.sessionLock.beginExternal()
+                    demanderCamera.launch(android.Manifest.permission.CAMERA)
+                } else container.account.update { it.copy(guetteur = v) }
+            },
+            onGuetteurSensibilite = { s -> container.account.update { it.copy(guetteurSensibilite = s) } },
         ),
         ambiance = { AmbianceSettings() },
         language = { LanguageSetting() },

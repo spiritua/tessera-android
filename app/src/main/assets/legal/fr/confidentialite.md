@@ -1,7 +1,7 @@
 # Politique de confidentialité de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.5 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
+> Version 0.6 du 24 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
 
 ## 1. En une minute
 
@@ -61,6 +61,8 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 ### 3.7 Ce qui reste uniquement sur votre téléphone
 
 Vos clés privées, le contenu déchiffré de vos messages, la liste de vos contacts, votre code (jamais enregistré : seule une dérivation sert à protéger les clés) et les données biométriques (gérées par Android ; l'application n'y a jamais accès). L'application ne fait pas de sauvegarde dans le cloud.
+
+Si vous activez le Guetteur, la caméra avant s'allume pendant qu'un message est ouvert, pour repérer un téléphone ou un deuxième visage. Les images sont analysées en mémoire sur votre téléphone, puis effacées aussitôt : elles ne sont ni enregistrées, ni envoyées, et aucun visage n'est reconnu ni comparé. Le Guetteur est désactivé au départ.
 
 L'appareil photo sert à scanner des QR codes et à prendre des photos ou à filmer des vidéos que vous choisissez d'envoyer ; le micro sert aux vocaux, au son des vidéos et aux appels. Ces captures sont chiffrées sur votre téléphone avant tout envoi. Une vidéo est d'abord compressée (720p et 60 secondes au plus) dans un fichier temporaire de l'espace privé de l'application, effacé dès qu'elle est chiffrée ; ses métadonnées (position, date de prise de vue) sont retirées. À la lecture, la vidéo est déchiffrée en mémoire, morceau par morceau, sans jamais être enregistrée en clair.
 

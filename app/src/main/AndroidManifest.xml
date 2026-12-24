@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Strict nécessaire : réseau, caméra (QR des contacts et des appareils), micro (vocaux, appels),
+    <!-- Strict nécessaire : réseau, caméra (QR des contacts et des appareils, Guetteur si activé), micro (vocaux, appels),
          notifications (« Nouveau message scellé »), biométrie. Aucun accès aux contacts ni à la position. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />

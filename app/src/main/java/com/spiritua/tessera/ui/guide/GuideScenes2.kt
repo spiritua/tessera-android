@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.guide
 
+import com.spiritua.tessera.ui.screens.MessageUi
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -310,13 +314,13 @@ fun AmbianceDemo(ciel: Boolean, parallaxe: Boolean, vibrations: Boolean) {
 }
 
 @Composable
-fun EcranReglages(ciel: Boolean = true, parallaxe: Boolean = true, vibrations: Boolean = true, defile: Float = 0f) {
+fun EcranReglages(ciel: Boolean = true, parallaxe: Boolean = true, vibrations: Boolean = true, defile: Float = 0f, guetteur: Boolean = false, sensibilite: com.spiritua.tessera.guetteur.Sensibilite = com.spiritua.tessera.guetteur.Sensibilite.HAUTE) {
     Defile(defile, 2600.dp) {
         SettingsView(
             ui = ReglagesUi(
                 name = "camille_r", subtitle = "@camille_r",
                 readVisible = true, shorthand = false, peek = true, biometric = true, wipeOnFails = false, relayOnly = null,
-                mutedCount = 1, devicesCount = 2, version = "1.0",
+                mutedCount = 1, devicesCount = 2, version = "1.0", guetteur = guetteur, guetteurSensibilite = sensibilite,
             ),
             a = ReglagesActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             ambiance = { AmbianceDemo(ciel, parallaxe, vibrations) },
@@ -417,3 +421,35 @@ fun EcranSuppression3(motDePasse: String) = EnTeteSuppression(3) {
     DangerButton(stringResource(R.string.supprimer_definitivement), Modifier.fillMaxWidth()) {}
 }
 
+// ------------------------------------------------------------------------------------------------- 13. Guetteur
+
+/**
+ * Un message ouvert ; un téléphone se lève pour filmer ([leve] 0..1) ; à [alerte], tout se remélange
+ * ([depuisAlerte] ms) et l'annonce s'affiche.
+ */
+@Composable
+fun EcranGuetteur(leve: Float, alerte: Boolean, depuisAlerte: Float) {
+    val etape = if (alerte) (2300f - depuisAlerte * 2.6f).coerceAtLeast(0f) else 2300f
+    val clair = stringResource(R.string.guide_ex_secret)
+    val fini = alerte && etape <= 0f
+    val m = MessageUi("g1", false, com.spiritua.tessera.data.Kind.TEXT, com.spiritua.tessera.domain.ReadMode.MURMURE, Demo.at(22, 41), opened = true, cipher = Demo.chiffre(1, 180), canOpen = true, clair = if (fini) null else clair, secondes = 24, etapeTri = etape)
+    Box(Modifier.fillMaxSize()) {
+        EcranConversation(listOf(m), Demo.at(22, 42))
+        // Le téléphone de quelqu'un d'autre, vu de dos, qui se lève face à l'écran.
+        Box(
+            Modifier.align(Alignment.TopCenter).offset(x = 60.dp, y = (930f - 560f * leve).dp).rotate(-7f).size(190.dp, 392.dp)
+                .clip(RoundedCornerShape(30.dp)).background(Color(0xFF23262E)).border(2.dp, Color(0xFF565C69), RoundedCornerShape(30.dp)),
+        ) {
+            Column(Modifier.padding(16.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF14161B)).padding(9.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(2) { Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF05060A)).border(2.dp, Color(0xFF6D7482), CircleShape), Alignment.Center) { Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFF2A3A5C))) } }
+            }
+        }
+        if (alerte) Text(
+            stringResource(R.string.guetteur_alerte_telephone), style = TType.Body.copy(color = TColors.Texte), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 268.dp, start = 24.dp, end = 24.dp).clip(RoundedCornerShape(21.dp)).background(TColors.Nuit3)
+                .border(1.dp, TColors.FiletVerre, RoundedCornerShape(21.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+        )
+        // Point vert d'Android : la caméra est allumée.
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 12.dp).size(10.dp).clip(CircleShape).background(Color(0xFF35C759)))
+    }
+}
