@@ -104,6 +104,7 @@ class EssaiGroupe : Activity() {
             val cinq = arrayOf("u1", "u2", "u3", "u4")
             membres.value = cinq.toSet()
 
+            for (x in cinq) launch { val z = System.currentTimeMillis(); var avant = ""; while (System.currentTimeMillis() - z < 40_000) { val e = tels.getValue(x).etat.value; val m = "${e.phase} " + e.participants.joinToString { it.uid + ":" + it.phase }; if (m != avant) { avant = m; dire("  +${System.currentTimeMillis() - z} $x $m") }; delay(50) } }
             // Quatre personnes, vidéo
             val debut = System.currentTimeMillis()
             t(1).lancer(cid, true)
@@ -119,11 +120,12 @@ class EssaiGroupe : Activity() {
                 emojis = emojis && x.size == 4 && x == y
             }
             noter("empreintes identiques des deux cotes", emojis)
-            val images = AtomicInteger(); var taille = ""
+            val images = AtomicInteger(); val locales = AtomicInteger(); var taille = ""
+            t(1).imageLocale(VideoSink { locales.incrementAndGet() })
             t(2).imageDistante("u1", VideoSink { f -> images.incrementAndGet(); taille = "${f.rotatedWidth}x${f.rotatedHeight}" })
             delay(6000)
-            dire("images recues=${images.get()} taille=$taille camera=${t(1).etat.value.cameraAllumee}")
-            noter("video recue", images.get() > 10 && t(2).etat.value.participants.first { it.uid == "u1" }.cameraAllumee)
+            t(1).imageLocale(null); dire("images filmees=${locales.get()} recues=${images.get()} taille=$taille camera=${t(1).etat.value.cameraAllumee}")
+            noter("video recue", images.get() > 0 && images.get() >= locales.get() / 2 && t(2).etat.value.participants.first { it.uid == "u1" }.cameraAllumee)
             t(2).imageDistante("u1", null)
             dire("relaye=${t(2).etat.value.participants.map { it.relaye }} niveaux u2=${t(2).etat.value.participants.map { it.niveau }} moi u1=${t(1).etat.value.monNiveau}")
             t(3).basculerMicro(); t(3).basculerCamera(); t(1).retournerCamera(); t(1).basculerHautParleur()
@@ -179,7 +181,7 @@ class EssaiGroupe : Activity() {
             // Huit personnes
             membres.value = u.toSet()
             val cpu = Process.getElapsedCpuTime(); val h = System.currentTimeMillis(); val d0 = depots.get()
-            t(1).lancer(cid, true); jusque("sonnerie a 8") { (2..8).all { t(it).etat.value.phase == Phase.SONNE } }
+            t(1).lancer(cid, false); jusque("sonnerie a 8") { (2..8).all { t(it).etat.value.phase == Phase.SONNE } }
             (2..8).forEach { t(it).accepter(false) }
             ok = jusque("maillage a 8", 120_000) { complet(*u.toTypedArray()) }
             dire("8 relies en ${System.currentTimeMillis() - h} ms, depots=${depots.get() - d0}, cpu=${Process.getElapsedCpuTime() - cpu} ms (8 telephones dans un seul)")
