@@ -110,7 +110,7 @@ object GuideCatalog {
                         maintenant3, titre = "Camille Roux", couleur = Demo.HUGO,
                     )
                 },
-                R.string.guide_t3_e5, 4_500, Geste.Toucher(pt(90f, 122f), 2_000f), zone(6f, 92f, 272f, 80f),
+                R.string.guide_t3_e5, 4_500, Geste.Toucher(pt(90f, 122f), 2_000f), zone(6f, 92f, 292f, 104f),
             ),
             Etape(
                 Ecran("conv-lea") { _ ->

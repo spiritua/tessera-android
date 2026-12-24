@@ -20,11 +20,7 @@ import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.VoiceRecorder
 import com.spiritua.tessera.messaging.Messenger
 import java.util.concurrent.atomic.AtomicBoolean
-import android.graphics.Canvas as ACanvas
 import android.os.SystemClock
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,10 +107,10 @@ import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.components.TSwitch
+import com.spiritua.tessera.ui.components.TriLettres
 import com.spiritua.tessera.ui.components.TopBar
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.emoji.EmojiPicker
-import com.spiritua.tessera.ui.emoji.EmojiTokens
 import com.spiritua.tessera.ui.emoji.EmojiDraft
 import com.spiritua.tessera.ui.emoji.EmojiOnly
 import com.spiritua.tessera.ui.emoji.LucioleEmoji
@@ -148,22 +144,6 @@ import java.util.Locale
 
 private fun hhmm(t: Long): String = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(t))
 
-/** Texte « brouillé » affiché à la place d'un texte scellé : dérivé du CHIFFRÉ, jamais du clair. */
-fun scrambledText(ciphertext: ByteArray, words: Int = 10): String {
-    val alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
-    val sb = StringBuilder()
-    var idx = 0
-    repeat(words) { w ->
-        val len = 2 + (ciphertext.getOrElse(w) { 3 }.toInt() and 3)
-        repeat(len) {
-            val b = ciphertext.getOrElse(idx++ % maxOf(1, ciphertext.size)) { 0 }.toInt() and 0xFF
-            sb.append(alphabet[b % alphabet.length])
-        }
-        if (w < words - 1) sb.append(' ')
-    }
-    return sb.toString()
-}
-
 // ============================================================ 2 · Conversation (Nuit de Paris, planches 07 et 08)
 
 @Composable
@@ -178,6 +158,8 @@ fun ConversationScreen(
     onCamera: () -> Unit = {},
     onVideoCamera: () -> Unit = {},
     onChallenge: () -> Unit = {},
+    onShareText: (String) -> Unit = {},
+    onReportText: ((String) -> Unit)? = null,
 ) {
     val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
@@ -380,7 +362,8 @@ fun ConversationScreen(
     }
 
     val direct = rememberDirectEmojis(container.vault, linkId, listState) { if (remote) container.messenger.markOpened(it) }
-    val ui = messages.map { it.toUi(direct(it)) }
+    val textes = rememberTextesOuverts(container, linkId, account.biometricEnabled) { status = it }
+    val ui = messages.map { it.toUi(direct(it), textes.ouverts[it.id]) }
     val title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien)
     val peerName = link?.name ?: stringResource(R.string.contact)
     // Feuille de retrait : se ferme d'elle-même si le retrait n'est plus possible (ouvert, délai passé).
@@ -425,7 +408,10 @@ fun ConversationScreen(
             readVisible = account.readStatusVisible,
             sealingId = sealingId,
             listState = listState,
-            onOpen = onOpen,
+            // Un texte s'ouvre sur place ; photos, vidéos, vocaux et fichiers gardent leur écran.
+            onOpen = { id -> if (messages.any { it.id == id && it.kind == Kind.TEXT }) textes.basculer(id) else onOpen(id) },
+            onShareText = onShareText,
+            onReportText = if (remote) onReportText else null,
             onSentTap = { retractId = it },
             onBubbleBounds = { id, r -> bubbleBounds[id] = r },
             blurred = retractMsg != null,
@@ -558,6 +544,86 @@ internal fun rememberDirectEmojis(vault: VaultRepository, linkId: String, listSt
     return direct
 }
 
+/** Textes ouverts dans la conversation : [basculer] ouvre (biométrie si activée) ou remélange. */
+internal class TextesOuverts(val ouverts: Map<String, TexteOuvert>, val basculer: (String) -> Unit)
+
+/**
+ * Lecture d'un texte sur place. Mêmes règles que l'écran d'ouverture : biométrie, « ouvert » noté AVANT
+ * l'affichage, durée du mode, clé d'un Éclair détruite dès la fin de son unique vue ou en quittant l'écran.
+ */
+@Composable
+internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biometrie: Boolean, onStatus: (String?) -> Unit): TextesOuverts {
+    val vault = container.vault
+    val remote = container.transport.isRemote
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ouverts = remember(linkId) { mutableStateMapOf<String, TexteOuvert>() }
+    val enCours = remember(linkId) { HashSet<String>() }
+    val uneVue = remember(linkId) { HashSet<String>() }
+
+    fun fermer(id: String) {
+        val o = ouverts[id] ?: return
+        if (o.clair == null) return
+        ouverts[id] = TexteOuvert(o.cipher, null, 0)
+        if (uneVue.remove(id)) vault.consumeSingleView(id)
+        scope.launch { delay(TriLettres.FERMETURE_MS); ouverts.remove(id) }
+    }
+
+    fun ouvrir(m: ChatMessage) {
+        val media = m.media ?: return
+        if (m.mode.singleView && (m.opened || m.fromMe)) { onStatus(Tr.s(R.string.eclair_ce_message_ne_ouvre)); return }
+        if (!enCours.add(m.id)) return
+        val cipher = media.ciphertext
+        fun go() {
+            // Ouverture notée AVANT l'affichage : un retrait arrivant maintenant sera refusé (déjà ouvert).
+            if (!m.fromMe) {
+                if (m.mode.singleView) uneVue.add(m.id)
+                vault.markOpened(m.id)
+                if (remote) scope.launch { container.messenger.markOpened(m) }
+            }
+            scope.launch {
+                val plain = if (remote) container.messenger.openPayload(m).getOrNull()
+                else withContext(Dispatchers.Default) { runCatching { media.open() }.getOrNull() }
+                enCours.remove(m.id)
+                if (plain == null) { onStatus(Tr.s(R.string.dechiffrement_impossible)); return@launch }
+                val clair = InputRules.displayText(String(plain, Charsets.UTF_8))
+                plain.fill(0)
+                onStatus(null)
+                val fin = SystemClock.elapsedRealtime() + TriLettres.DUREE_MS.toLong() + m.mode.windowMs
+                ouverts[m.id] = TexteOuvert(cipher, clair, (m.mode.windowMs / 1000).toInt())
+                while (ouverts[m.id]?.clair != null) {
+                    val reste = ((fin - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtMost((m.mode.windowMs / 1000).toInt())
+                    if (reste <= 0) { fermer(m.id); break }
+                    if (ouverts[m.id]?.secondes != reste) ouverts[m.id] = TexteOuvert(cipher, clair, reste)
+                    delay(250)
+                }
+            }
+        }
+        val activity = context.fragmentActivity()
+        if (biometrie && activity != null && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok ->
+            if (ok) go() else { enCours.remove(m.id); onStatus(Tr.s(R.string.ouverture_annulee)) }
+        } else go()
+    }
+
+    DisposableEffect(linkId) {
+        // Écran quitté ou appli verrouillée : l'unique vue d'un Éclair est terminée, plus aucun clair affiché.
+        onDispose {
+            uneVue.toList().forEach { runCatching { vault.consumeSingleView(it) } }
+            uneVue.clear()
+            ouverts.clear()
+        }
+    }
+    return TextesOuverts(ouverts) { id ->
+        if (id in ouverts) fermer(id) else vault.message(id)?.let { ouvrir(it) }
+    }
+}
+
+private tailrec fun android.content.Context.fragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is android.content.ContextWrapper -> baseContext.fragmentActivity()
+    else -> null
+}
+
 @Composable
 fun IconBubble(icon: String, tint: Color = TColors.Text2, onClick: () -> Unit) {
     Box(
@@ -593,28 +659,6 @@ fun WaveBars(bars: FloatArray, progress: Float, locked: Boolean, modifier: Modif
 }
 
 // ============================================================ 3 · Ouverture d'un message (reconstruction)
-
-/** Rend un texte en image (pour le reconstruire en puzzle comme une photo). */
-private fun textBitmap(context: android.content.Context, raw: String, w: Int, h: Int): Bitmap {
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val c = ACanvas(bmp)
-    c.drawColor(0xFF141716.toInt())
-    val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { color = 0xFFF3F5F4.toInt(); textSize = w / 13f }
-    // Emojis maison (« :code: », anciens « :N: ») dessinés à la taille du texte ; jeton inconnu = texte.
-    val text: CharSequence = runCatching {
-        com.spiritua.tessera.ui.emoji.EmojiCatalog.init(context)
-        EmojiTokens.spannable(context, raw, (paint.textSize * 1.25f).toInt())
-    }.getOrDefault(raw)
-    val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, (w * 0.84f).toInt())
-        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-        .setLineSpacing(0f, 1.15f)
-        .build()
-    c.save()
-    c.translate(w * 0.08f, (h - layout.height) / 2f)
-    layout.draw(c)
-    c.restore()
-    return bmp
-}
 
 @Composable
 fun OpenMessageScreen(
@@ -655,7 +699,7 @@ fun OpenMessageScreen(
         val screenRatio = if (maxWidth.value > 0f) (maxHeight / maxWidth).coerceIn(1.25f, 2.4f) else 1.25f
         val engineH = (engineW * (if (isImage) screenRatio else 1.25f)).toInt()
         val engine = remember(messageId) {
-            PuzzleEngine(engineW, engineH, if (message.kind == Kind.TEXT) 160 else 400).also {
+            PuzzleEngine(engineW, engineH, 400).also {
                 it.prepare(media.ciphertext)
                 it.peekMode = account.peekReveal
                 it.peekFraction = PeekPrefs.load(ctx)
@@ -715,13 +759,13 @@ fun OpenMessageScreen(
                         runCatching {
                             when (message.kind) {
                                 Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
-                                Kind.TEXT -> textBitmap(activity, InputRules.displayText(String(plain, Charsets.UTF_8)), engineW, engineH)
                                 Kind.FILE -> {
                                     val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)
                                         ?: MediaPrep.fileCard(InputRules.fileName(message.fileName, Tr.s(R.string.fichier)), message.mime ?: "inconnu", plain.size.toLong(), engineW, engineH)
                                 }
-                                Kind.VOICE, Kind.VIDEO -> null
+                                // Les textes s'ouvrent dans la conversation (rememberTextesOuverts).
+                                Kind.TEXT, Kind.VOICE, Kind.VIDEO -> null
                             }
                         }.getOrNull()
                     }
@@ -773,6 +817,13 @@ fun OpenMessageScreen(
                     Text(status, style = TType.Body)
                     error?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                     Spacer(Modifier.height(14.dp))
+                    if ((phase == 0 || phase == 3) && message.kind != Kind.VOICE) {
+                        ReglageCercle(account.peekReveal) { v ->
+                            container.account.update { it.copy(peekReveal = v) }
+                            engine.peekMode = v
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                     if (phase == 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GhostButton(stringResource(R.string.rebrouiller), Modifier.weight(1f)) { relock() }
@@ -830,6 +881,21 @@ fun OpenMessageScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Interrupteur « Regarder avec le cercle », à portée de main avant d'ouvrir une photo. */
+@Composable
+internal fun ReglageCercle(actif: Boolean, onChange: (Boolean) -> Unit) {
+    val titre = stringResource(R.string.revelation_sous_doigt)
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 13.dp)) {
+                Text(titre, style = TType.Label)
+                Text(stringResource(if (actif) R.string.cercle_actif else R.string.cercle_inactif), style = TType.Small)
+            }
+            TSwitch(actif, onChange, description = titre)
         }
     }
 }

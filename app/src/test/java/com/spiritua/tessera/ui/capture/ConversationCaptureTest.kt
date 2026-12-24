@@ -202,4 +202,30 @@ class ConversationCaptureTest {
             }
         }
     }
+
+    /** « Le tri » figé à cinq instants : scellé, lettres en trop qui s'éteignent, vol, fin, texte lu. */
+    private fun tri(nom: String, ms: Float?) {
+        val now = at(22, 49, 30)
+        fun c(s: String) = if (ms == null) null else s
+        val messages = listOf(
+            MessageUi("t1", false, Kind.TEXT, ReadMode.MURMURE, at(22, 41), cipher = cipher(1, 180), canOpen = true, clair = c("Coucou, on se retrouve à 20 h devant le restaurant ?"), secondes = 27, etapeTri = ms),
+            MessageUi("t2", true, Kind.TEXT, ReadMode.MURMURE, at(22, 42), openedByPeer = true, cipher = cipher(3, 180), canOpen = true, clair = c("Oui, j\u2019arrive dans dix minutes. Garde-moi une place près de la fenêtre."), secondes = 27, etapeTri = ms),
+            MessageUi("t3", false, Kind.TEXT, ReadMode.MURMURE, at(22, 43), cipher = cipher(5, 180), canOpen = true, clair = c("Ok"), secondes = 27, etapeTri = ms),
+        )
+        shot("tri-$nom") {
+            Backdrop(lune = false) {
+                ConversationView(
+                    header = { header() }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
+                    readVisible = true, sealingId = null, listState = rememberLazyListState(),
+                    onOpen = {}, onSentTap = {}, onBubbleBounds = { _, _ -> }, blurred = false, onShareText = {}, onReportText = {},
+                ) { composer() }
+            }
+        }
+    }
+
+    @Test fun tri0_scelle() = tri("0-scelle", null)
+    @Test fun tri1_debut() = tri("1-700ms", 700f)
+    @Test fun tri2_vol() = tri("2-1200ms", 1200f)
+    @Test fun tri3_fin() = tri("3-1700ms", 1700f)
+    @Test fun tri4_lu() = tri("4-lu", 2300f)
 }

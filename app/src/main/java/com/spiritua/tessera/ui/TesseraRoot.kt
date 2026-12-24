@@ -304,6 +304,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onCamera = { nav.navigate(CameraRoute(r.linkId)) },
                     onVideoCamera = { nav.navigate(VideoCameraRoute(r.linkId)) },
                     onChallenge = { nav.navigate(ChallengesRoute(r.linkId)) },
+                    onShareText = { id -> if (container.transport.isRemote) nav.navigate(ShareAskRoute(id)) else nav.goTab("demandes") },
+                    onReportText = { id -> nav.navigate(ReportRoute(r.linkId, id)) },
                 )
             }
             composable<OpenMessageRoute> { entry ->

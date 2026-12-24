@@ -114,6 +114,7 @@ import com.spiritua.tessera.ui.components.Sceau
 import com.spiritua.tessera.ui.components.Separateur
 import com.spiritua.tessera.ui.components.TIcon
 import com.spiritua.tessera.ui.components.TIcons
+import com.spiritua.tessera.ui.components.TriTexte
 import com.spiritua.tessera.ui.components.parseSvgPath
 import com.spiritua.tessera.ui.theme.InterFamily
 import com.spiritua.tessera.ui.theme.SerifFamily
@@ -189,15 +190,26 @@ class MessageUi(
     val canOpen: Boolean = false,
     /** Message fait uniquement d'emojis : dessinés directement (null : message scellé ordinaire). */
     val emojis: List<LucioleEmoji>? = null,
+    /** Texte ouvert sur place (déchiffré en mémoire, le temps de la lecture), sinon null. */
+    val clair: String? = null,
+    /** Secondes avant le rebrouillage, quand le texte est ouvert. */
+    val secondes: Int = 0,
+    /** Fige « le tri » à cet instant (captures et tutoriels). */
+    val etapeTri: Float? = null,
 )
 
 /** [emojis] : emojis à montrer directement (déjà filtrés par EmojiOnly.visible), ou null. */
-fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null): MessageUi = MessageUi(
+fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null): MessageUi = MessageUi(
     id, fromMe, kind, mode, sentAt, opened, openedByPeer, retracted, retractState,
-    cipher = media?.ciphertext ?: ByteArray(0), size = size,
-    canOpen = emojis == null && !fromMe && !retracted && media != null && !(opened && mode.singleView),
-    emojis = emojis,
+    cipher = ouvert?.cipher ?: media?.ciphertext ?: ByteArray(0), size = size,
+    // Mes propres textes se relisent aussi sur place (jamais un Éclair : une seule vue, pour le destinataire).
+    canOpen = emojis == null && !retracted && media != null &&
+        (if (fromMe) kind == Kind.TEXT && !mode.singleView else !(opened && mode.singleView)),
+    emojis = emojis, clair = ouvert?.clair, secondes = ouvert?.secondes ?: 0,
 )
+
+/** Texte en cours de lecture dans la conversation. [clair] null : il se remélange. */
+class TexteOuvert(val cipher: ByteArray, val clair: String?, val secondes: Int)
 
 /** Ce que montre l'aperçu d'une conversation. */
 enum class PreviewKind { Scelle, Vocal, Retire, Simple }
@@ -511,6 +523,8 @@ fun ConversationView(
     onBubbleBounds: (String, Rect) -> Unit,
     blurred: Boolean,
     hiddenId: String? = null,
+    onShareText: ((String) -> Unit)? = null,
+    onReportText: ((String) -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     // Clavier qui s'ouvre : la liste rétrécit (imePadding de la racine) ; la dernière bulle reste juste
@@ -545,7 +559,7 @@ fun ConversationView(
             items(messages, key = { it.id }) { m ->
                 // La bulle choisie pour un retrait est montrée au-dessus du voile (RetractOverlay) : ici, sa place reste vide.
                 Box(Modifier.graphicsLayer { alpha = if (m.id == hiddenId) 0f else 1f }) {
-                    MessageItem(m, now, readVisible, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) })
+                    MessageItem(m, now, readVisible, sealing = m.id == sealingId, onOpen = { onOpen(m.id) }, onSentTap = { onSentTap(m.id) }, onBounds = { onBubbleBounds(m.id, it) }, onShare = onShareText?.let { f -> { f(m.id) } }, onReport = onReportText?.let { f -> { f(m.id) } })
                 }
             }
         }
@@ -592,13 +606,13 @@ fun Bulle(
     )
 }
 
-/** Largeur d'un texte scellé : suit la longueur du chiffré (le clair n'est pas lu). */
-private fun sealedWidth(cipher: ByteArray): Dp = (96f + cipher.size * 0.9f).coerceIn(120f, 250f).dp
+/** Largeur du texte d'une bulle (scellé ou ouvert : la même, pour que les lettres se trient sur place). */
+private val LargeurTexte = 252.dp
 
+/** Texte : lettres mélangées venues du chiffré, puis « le tri » quand le message est ouvert. */
 @Composable
 private fun SealedText(m: MessageUi) {
-    val w = sealedWidth(m.cipher)
-    Box(Modifier.width(w).height(if (m.cipher.size > 96) 62.dp else 46.dp).puzzleSeal(m.cipher, if (m.fromMe) BrouilleMoi else BrouilleLui, if (m.fromMe) 0.35f else 0.5f))
+    TriTexte(m.cipher, m.clair, Modifier.width(LargeurTexte), BulleTexte, m.etapeTri)
 }
 
 @Composable
@@ -632,7 +646,7 @@ private fun VoiceBars(cipher: ByteArray, modifier: Modifier = Modifier) {
 private fun voiceSeconds(size: Long): Int? = if (size > 0) (size / 32_000L).toInt().coerceAtLeast(1) else null
 
 @Composable
-private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: Boolean, onOpen: () -> Unit, onSentTap: () -> Unit, onBounds: (Rect) -> Unit) {
+private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: Boolean, onOpen: () -> Unit, onSentTap: () -> Unit, onBounds: (Rect) -> Unit, onShare: (() -> Unit)? = null, onReport: (() -> Unit)? = null) {
     val motion = motionAllowed()
     val seal = remember(m.id) { Animatable(0f) }
     LaunchedEffect(sealing) {
@@ -647,11 +661,12 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
     val retractable = m.fromMe && !m.retracted && !m.openedByPeer && m.retractState == Retract.NONE && verdict == RetractionRule.Verdict.ALLOWED
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         val click: (() -> Unit)? = when {
+            m.clair != null -> onOpen // remélanger tout de suite
             m.fromMe && retractable -> onSentTap
-            !m.fromMe && m.canOpen -> onOpen
+            m.canOpen -> onOpen
             else -> null
         }
-        val clickLabel = if (m.fromMe) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
+        val clickLabel = if (m.clair != null) stringResource(R.string.rebrouiller) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
         val s = seal.value
         val scale = if (sealing && motion) 1f + 0.04f * (1f - s).coerceIn(0f, 1f) else 1f
         Box(
@@ -659,7 +674,13 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
         ) {
             BubbleContent(m, s, click, clickLabel)
         }
-        MessageMeta(m, now, verdict, retractable, sealing)
+        if (m.clair != null) {
+            Text("${b1hhmm(m.sentAt)} · ${stringResource(R.string.tri_rebrouillage_dans, m.secondes)}", style = MetaStyle.copy(color = TColors.Texte2), modifier = Modifier.padding(horizontal = 5.dp))
+            if (!m.fromMe && (onShare != null || onReport != null)) Row(Modifier.padding(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(21.dp)) {
+                if (onShare != null) LinkButton(stringResource(R.string.demander_partager), onClick = onShare)
+                if (onReport != null) LinkButton(stringResource(R.string.tri_signaler), color = TColors.DangerVif, onClick = onReport)
+            }
+        } else MessageMeta(m, now, verdict, retractable, sealing)
     }
 }
 
@@ -698,7 +719,7 @@ private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, click
                 if (m.size > 0) Text(MediaPrep.humanSize(m.size), style = MetaStyle)
             }
         }
-        else -> Bulle(moi, padding = PaddingValues(0.dp), seal = seal, onClick = click, clickLabel = clickLabel) { SealedText(m) }
+        else -> Bulle(moi, seal = if (m.clair != null) maxOf(seal, 0.45f) else seal, onClick = click, clickLabel = clickLabel) { SealedText(m) }
     }
 }
 

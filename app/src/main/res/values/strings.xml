@@ -195,7 +195,7 @@
     <string name="chaque_appareil_sa_propre_cle">"Chaque appareil a sa propre clé ; la liste est signée par votre téléphone principal, et vos contacts refusent toute liste non signée. "</string>
     <string name="chaque_invite_recoit_invitation_scellee">Chaque invité reçoit une invitation scellée et choisit de rejoindre ou non. Vous serez responsable du Cercle : vous seul invitez et excluez.</string>
     <string name="chaque_message_scelle_entre_vous">Chaque message scellé entre vous pose une pièce. La fresque n\'existe que sur vos deux téléphones : le serveur ne la voit jamais.</string>
-    <string name="chaque_photo_video_texte_ou">Chaque photo, vidéo, texte ou vocal est chiffré et brouillé en milliers de pièces de puzzle. Personne ne peut le lire, pas même nous.</string>
+    <string name="chaque_photo_video_texte_ou">Chaque photo, vidéo, texte ou vocal est chiffré, puis brouillé : pièces de puzzle, lettres mélangées, bruit. Personne ne peut le lire, pas même nous.</string>
     <string name="chargement">Chargement…</string>
     <string name="chercher_raccourci_ou_mot">Chercher un raccourci ou un mot</string>
     <string name="chiffre_bout_bout">Chiffré de bout en bout</string>
@@ -532,7 +532,7 @@
     <string name="image_illisible">Image illisible.</string>
     <string name="image_scellee">Image scellée</string>
     <string name="image_scellee_maintenir_pour_ouvrir">Image scellée · maintenir pour ouvrir</string>
-    <string name="images_textes_image_apparait_sous">Images, textes : l\'image n\'apparaît que sous votre doigt</string>
+    <string name="images_textes_image_apparait_sous">Photos, vidéos, fichiers : visibles seulement sous votre doigt</string>
     <string name="impossible_creer_ce_compte_essaie">Impossible de créer le compte avec ces informations. Si vous avez déjà un compte, connectez-vous ou utilisez « Mot de passe oublié ».</string>
     <string name="indisponible">Indisponible</string>
     <string name="indisponible_2">Indisponible.</string>
@@ -887,7 +887,7 @@
     <string name="retrait_refuse_deja_ouvert">Retrait refusé : déjà ouvert</string>
     <string name="retrait_refuse_par_serveur_deja">Retrait refusé par le serveur : déjà ouvert, délai dépassé, ou statut « lu » masqué chez votre contact.</string>
     <string name="reussi">Réussi en %1$s</string>
-    <string name="revelation_sous_doigt">Révélation sous le doigt</string>
+    <string name="revelation_sous_doigt">Regarder avec le cercle</string>
     <string name="revocation_impossible_pour_moment">Révocation impossible pour le moment.</string>
     <string name="revoquer">Révoquer</string>
     <string name="rien_accepter">Rien à accepter</string>
@@ -1626,14 +1626,14 @@
     <string name="guide_t3_e2">Écrivez votre message. Il est chiffré sur votre téléphone avant de partir.</string>
     <string name="guide_t3_e3">Choisissez la durée de lecture : Murmure 30 s, Souffle 60 s ou Éclair, une seule vue.</string>
     <string name="guide_t3_e4">Envoyez : la bulle se scelle d\'or et la luciole l\'emporte.</string>
-    <string name="guide_t3_e5">Chez votre proche, il arrive brouillé en pièces de puzzle. Il touche pour le révéler.</string>
+    <string name="guide_t3_e5">Chez votre proche, il arrive en lettres mélangées. Il touche pour le révéler.</string>
     <string name="guide_t3_e6">Tout s\'efface 24 h après l\'envoi, des deux téléphones et du serveur.</string>
     <string name="guide_t4_titre">Photos, vocaux et vidéos</string>
-    <string name="guide_t4_resume">Éclair, révélation sous le doigt, Murmure, vocal brouillé.</string>
+    <string name="guide_t4_resume">Éclair, regarder avec le cercle, Murmure, vocal brouillé.</string>
     <string name="guide_t4_e1">Touchez + : galerie, photo, vidéo, filmer ou fichier. Tout suit les mêmes règles.</string>
     <string name="guide_t4_e2">Une photo en Éclair ne s\'ouvre qu\'une fois, puis sa clé est détruite.</string>
     <string name="guide_t4_e3">Pour l\'ouvrir, « Rassembler les pièces » : l\'image se reconstitue.</string>
-    <string name="guide_t4_e4">Avec la révélation sous le doigt, seule la zone sous votre doigt apparaît.</string>
+    <string name="guide_t4_e4">Avec « Regarder avec le cercle », seule la zone sous votre doigt apparaît.</string>
     <string name="guide_t4_e4b">Pincez à deux doigts pour agrandir ou réduire le cercle de révélation.</string>
     <string name="guide_t4_e5">En Murmure, tout se rebrouille seul après 30 secondes ; en Souffle, après 60.</string>
     <string name="guide_t4_e6">Vocal : touchez le micro, parlez, puis envoyez. Avant l\'écoute, on n\'entend qu\'un bruit brouillé.</string>
@@ -1708,4 +1708,8 @@
     <string name="guide_ex_ce_telephone">Ce téléphone · principal</string>
     <string name="guide_ex_journal">22:41:03 connexion au compte · ok (412 ms)\n22:41:04 lecture du profil · ok\n22:41:04 vérification de l\'appareil · ok\n22:41:05 publication des clés · ok</string>
     <!-- ===== /guide ===== -->
+    <string name="tri_rebrouillage_dans">rebrouillage dans %1$s s</string>
+    <string name="tri_signaler">Signaler</string>
+    <string name="cercle_actif">Activé : la photo reste cachée, sauf sous votre doigt.</string>
+    <string name="cercle_inactif">Désactivé : la photo se construit pièce par pièce.</string>
 </resources>

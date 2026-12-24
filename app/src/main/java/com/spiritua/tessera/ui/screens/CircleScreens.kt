@@ -2,7 +2,6 @@ package com.spiritua.tessera.ui.screens
 
 import com.spiritua.tessera.ui.emoji.EmojiOnly
 import com.spiritua.tessera.ui.emoji.EmojiOnlyView
-import com.spiritua.tessera.ui.emoji.EmojiText
 import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
@@ -57,6 +56,7 @@ import com.spiritua.tessera.ui.components.JadeButton
 import com.spiritua.tessera.ui.components.Pill
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
+import com.spiritua.tessera.ui.components.TriTexte
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.nuit.ClesCoffre
 import com.spiritua.tessera.ui.nuit.EnTeteRetour
@@ -393,9 +393,8 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
             Text(circleTime(m.sentAt) + if (shown != null) stringResource(R.string.s, left) else "", style = TType.Small)
         }
         Spacer(Modifier.height(4.dp))
-        val s = shown
-        if (s != null) EmojiText(s, TType.Body.copy(color = TColors.Text))
-        else Text(stringResource(R.string.texte_scelle_touche_pour_ouvrir), style = TType.Small.copy(color = TColors.JadeLight))
+        TriTexte(m.media?.ciphertext ?: ByteArray(0), shown, Modifier.fillMaxWidth(), TType.Body)
+        if (shown == null) Text(stringResource(R.string.texte_scelle_touche_pour_ouvrir), style = TType.Small.copy(color = TColors.JadeLight))
     }
 }
 

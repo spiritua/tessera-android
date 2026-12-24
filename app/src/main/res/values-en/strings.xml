@@ -195,7 +195,7 @@
     <string name="chaque_appareil_sa_propre_cle">"Each device has its own key; the list is signed by your primary phone, and your contacts reject any unsigned list. "</string>
     <string name="chaque_invite_recoit_invitation_scellee">Each invitee receives a sealed invitation and chooses whether to join. You\'ll manage the Circle: only you invite and remove people.</string>
     <string name="chaque_message_scelle_entre_vous">Each sealed message between you places a piece. The mural exists only on your two phones: the server never sees it.</string>
-    <string name="chaque_photo_video_texte_ou">Every photo, video, text or voice message is encrypted and scrambled into thousands of puzzle pieces. No one can read it, not even us.</string>
+    <string name="chaque_photo_video_texte_ou">Every photo, video, text or voice message is encrypted, then scrambled: puzzle pieces, jumbled letters, noise. No one can read it, not even us.</string>
     <string name="chargement">Loading…</string>
     <string name="chercher_raccourci_ou_mot">Search for a shortcut or a word</string>
     <string name="chiffre_bout_bout">End-to-end encrypted</string>
@@ -532,7 +532,7 @@
     <string name="image_illisible">Unreadable image.</string>
     <string name="image_scellee">Sealed image</string>
     <string name="image_scellee_maintenir_pour_ouvrir">Sealed image · hold to open</string>
-    <string name="images_textes_image_apparait_sous">Images, texts: the image appears only under your finger</string>
+    <string name="images_textes_image_apparait_sous">Photos, videos, files: visible only under your finger</string>
     <string name="impossible_creer_ce_compte_essaie">Couldn\'t create the account with these details. If you already have an account, sign in or use “Forgot password”.</string>
     <string name="indisponible">Unavailable</string>
     <string name="indisponible_2">Unavailable.</string>
@@ -887,7 +887,7 @@
     <string name="retrait_refuse_deja_ouvert">Withdrawal refused: already opened</string>
     <string name="retrait_refuse_par_serveur_deja">Withdrawal refused by the server: already opened, time limit exceeded, or “read” status hidden on your contact\'s side.</string>
     <string name="reussi">Solved in %1$s</string>
-    <string name="revelation_sous_doigt">Reveal under your finger</string>
+    <string name="revelation_sous_doigt">View through the circle</string>
     <string name="revocation_impossible_pour_moment">Can\'t revoke right now.</string>
     <string name="revoquer">Revoke</string>
     <string name="rien_accepter">Nothing to accept</string>
@@ -1612,14 +1612,14 @@
     <string name="guide_t3_e2">Write your message. It is encrypted on your phone before it leaves.</string>
     <string name="guide_t3_e3">Choose how long it can be read: Whisper 30 s, Breath 60 s or Flash, a single view.</string>
     <string name="guide_t3_e4">Send: the bubble seals in gold and the firefly carries it away.</string>
-    <string name="guide_t3_e5">On their side it arrives scrambled into puzzle pieces. They tap to reveal it.</string>
+    <string name="guide_t3_e5">On their side it arrives as jumbled letters. They tap to reveal it.</string>
     <string name="guide_t3_e6">Everything fades 24 h after sending, from both phones and the server.</string>
     <string name="guide_t4_titre">Photos, voice notes and videos</string>
-    <string name="guide_t4_resume">Flash, reveal under your finger, Whisper, scrambled voice.</string>
+    <string name="guide_t4_resume">Flash, view through the circle, Whisper, scrambled voice.</string>
     <string name="guide_t4_e1">Tap +: gallery, photo, video, record or file. All follow the same rules.</string>
     <string name="guide_t4_e2">A photo sent as Flash opens only once, then its key is destroyed.</string>
     <string name="guide_t4_e3">To open it, “Reassemble the pieces”: the image comes back together.</string>
-    <string name="guide_t4_e4">With reveal under your finger, only the area under your finger shows.</string>
+    <string name="guide_t4_e4">With “View through the circle”, only the area under your finger shows.</string>
     <string name="guide_t4_e4b">Pinch with two fingers to enlarge or shrink the reveal circle.</string>
     <string name="guide_t4_e5">In Whisper, it scrambles again by itself after 30 seconds; in Breath, after 60.</string>
     <string name="guide_t4_e6">Voice: tap the mic, speak, then send. Before listening, all you hear is scrambled noise.</string>
@@ -1694,4 +1694,8 @@
     <string name="guide_ex_ce_telephone">This phone · primary</string>
     <string name="guide_ex_journal">22:41:03 account sign-in · ok (412 ms)\n22:41:04 profile read · ok\n22:41:04 device check · ok\n22:41:05 keys published · ok</string>
     <!-- ===== /guide ===== -->
+    <string name="tri_rebrouillage_dans">rescrambling in %1$s s</string>
+    <string name="tri_signaler">Report</string>
+    <string name="cercle_actif">On: the photo stays hidden, except under your finger.</string>
+    <string name="cercle_inactif">Off: the photo builds piece by piece.</string>
 </resources>
