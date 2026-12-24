@@ -172,7 +172,8 @@ class LogiqueAppelGroupeTest {
             m.uids[g % n].let { m[it].lancer() }
             m.avancer(1_500)
             for (u in m.uids) if (m[u].phase == Phase.SONNE) m.dans(m.hasard.nextInt(3_000).toLong()) { m[u].accepter() }
-            m.avancer(60_000)
+            // Sans attendre aucun délai de secours (12 s au moins).
+            m.avancer(11_500)
             m.complet(*m.uids.toTypedArray())
             assertTrue("dépôts ${m.depots}", m.depots.values.max() <= n + 2)
         }
@@ -356,12 +357,15 @@ class LogiqueAppelGroupeTest {
         assertTrue(t.l.recevoir(cid, "u03", GroupeWire(g, "in", l = faux.copy(i = offre.lid)), m.now, 0, m.now, true).none { it is Effet.AppliquerReponse })
     }
 
-    @Test fun appelTardifNEmporteePersonne() {
+    @Test fun appelTardifNEmportePersonne() {
         val m = Monde(noms(4))
         m["u01"].lancer(); m.avancer(1_500); m["u02"].accepter(); m.avancer(100_000)
         val gid = m["u01"].s!!.gid
         // u03 n'a pas vu l'appel et en ouvre un autre, avec un identifiant plus petit.
         m["u01"].lire("u03", GroupeWire("0".repeat(22), "ring", p = listOf("u03")), m.now)
+        assertEquals(gid, m["u01"].s!!.gid)
+        // Un appel bien plus ancien, appris seulement maintenant, n'emporte personne non plus.
+        m["u01"].lire("u04", GroupeWire("1".repeat(22), "in", p = listOf("u04")), m.now - 400_000)
         assertEquals(gid, m["u01"].s!!.gid)
         m.complet("u01", "u02")
     }
