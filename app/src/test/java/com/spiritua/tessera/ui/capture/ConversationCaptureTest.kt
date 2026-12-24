@@ -94,12 +94,13 @@ class ConversationCaptureTest {
     @Test fun n07c_conversation_jour() = shot("b1-07c-conversation-jour", EntryCaptureTest.NIGHT.copy(hour = 13f)) {
         Backdrop(toits = com.spiritua.tessera.ui.components.Toits.Conversation, lune = false) {
             ConversationView(
-                header = { header() }, dayLine = "Ce jour · tout s'efface demain à 13:00",
+                header = { header() }, banner = null, dayLine = "Ce jour · tout s'efface demain à 13:00",
                 messages = listOf(
                     MessageUi("m1", false, Kind.TEXT, ReadMode.MURMURE, at(12, 38), cipher = cipher(1, 120), canOpen = true),
                     MessageUi("m3", true, Kind.TEXT, ReadMode.MURMURE, at(12, 43), openedByPeer = true, cipher = cipher(3, 70)),
                 ),
-                now = at(13, 0), readVisible = true, composer = { composer() },
+                now = at(13, 0), readVisible = true, sealingId = null, listState = androidx.compose.foundation.lazy.rememberLazyListState(),
+                onOpen = {}, onSentTap = {}, onBubbleBounds = { _, _ -> }, blurred = false, bottom = { composer() },
             )
         }
     }
