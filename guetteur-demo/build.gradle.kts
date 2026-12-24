@@ -9,7 +9,7 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "com.spiritua.guetteur.demo"
-        minSdk = 28 // exigé par MediaPipe tasks-vision 1.5.0
+        minSdk = 26
         targetSdk = 37
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "demo"
@@ -21,13 +21,15 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "../app/proguard-rules.pro")
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             signingConfig = signingConfigs.findByName("test") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }
+    sourceSets["main"].kotlin.directories.add("../app/src/main/java/com/spiritua/tessera/guetteur")
     androidResources { noCompress += "tflite" }
 }
 dependencies {
@@ -39,6 +41,5 @@ dependencies {
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
-    implementation("com.google.mediapipe:tasks-vision:1.5.0")
-    testImplementation(libs.junit)
+    implementation(libs.litert)
 }
