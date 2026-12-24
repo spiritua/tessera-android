@@ -16,6 +16,8 @@ data class AccountState(
     /** « Regarder avec le cercle » : désactivé au départ, la photo se construit pièce par pièce. */
     val peekReveal: Boolean = false,
     val biometricEnabled: Boolean = true,
+    /** Mode simple : messages lisibles sans brouillage (affichage seulement). Entrée par empreinte ou code. */
+    val simpleMode: Boolean = false,
     /** Effacement local total après [PinLockout.WIPE_THRESHOLD] codes faux d'affilée (désactivé par défaut). */
     val wipeOnFails: Boolean = false,
     /** Appels : toujours passer par le relais (l'adresse IP n'est jamais révélée au correspondant, AUD-17). */
@@ -37,6 +39,7 @@ class AccountStore(private val store: EncryptedFileStore) {
             readStatusVisible = store.getString("readStatus") == "1",
             peekReveal = store.getString("cercle") == "1",
             biometricEnabled = store.getString("biometric") != "0",
+            simpleMode = store.getString("simple") == "1",
             wipeOnFails = store.getString("wipeFails") == "1",
             relayOnly = store.getString("relayOnly") == "1",
         )
@@ -53,6 +56,7 @@ class AccountStore(private val store: EncryptedFileStore) {
         store.putString("readStatus", if (next.readStatusVisible) "1" else "0")
         store.putString("cercle", if (next.peekReveal) "1" else "0")
         store.putString("biometric", if (next.biometricEnabled) "1" else "0")
+        store.putString("simple", if (next.simpleMode) "1" else "0")
         store.putString("wipeFails", if (next.wipeOnFails) "1" else "0")
         store.putString("relayOnly", if (next.relayOnly) "1" else "0")
         _state.value = next

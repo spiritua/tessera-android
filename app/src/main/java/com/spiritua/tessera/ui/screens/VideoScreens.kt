@@ -315,6 +315,9 @@ private fun watermarkPaint(sizePx: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message: ChatMessage, onBack: () -> Unit, onShare: () -> Unit) {
     val media = message.media ?: return
     val account by container.account.state.collectAsStateWithLifecycle()
+    // Mode simple : sans empreinte ni compte à rebours (sauf Éclair).
+    val permanent = account.simpleMode && !message.mode.singleView
+    val cercle = account.peekReveal && !permanent
     val scope = rememberCoroutineScope()
     var phase by remember { mutableIntStateOf(0) } // 0 verrouillé, 1 reconstruction, 2 lecture, 3 rebrouillé
     var animKey by remember { mutableIntStateOf(0) }
@@ -380,14 +383,14 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
             onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
         }
 
-        LaunchedEffect(phase) {
+        LaunchedEffect(phase, permanent) {
             if (phase == 2) {
                 val end = SystemClock.elapsedRealtime() + windowMs
                 while (phase == 2) {
                     val left = ((end - SystemClock.elapsedRealtime()) / 1000).toInt()
                     secondsLeft = left.coerceAtLeast(0)
                     player.value?.let { p -> if (p.duration > 0) progress = (p.currentPosition.toFloat() / p.duration).coerceIn(0f, 1f) }
-                    if (left <= 0) { relock(); break }
+                    if (left <= 0 && !permanent) { relock(); break }
                     delay(250)
                 }
             }
@@ -443,18 +446,22 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                     animKey++
                 }
             }
-            if (account.biometricEnabled && BiometricGate.isAvailable(activity)) {
+            if (!account.simpleMode && account.biometricEnabled && BiometricGate.isAvailable(activity)) {
                 BiometricGate.prompt(activity) { ok -> if (ok) go() else error = Tr.s(R.string.ouverture_annulee) }
             } else {
                 go()
             }
         }
 
+        LaunchedEffect(permanent) {
+            if (permanent) startOpen() else if (phase == 1 || phase == 2) relock()
+        }
+
         Backdrop {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { "@$it" } ?: "?"
                 TopBar(stringResource(R.string.video_scellee), stringResource(R.string.dechiffree_sur_telephone_jamais_enregist, from), onBack = onBack) {
-                    if (phase == 2) CountdownRing(secondsLeft, (windowMs / 1000).toInt())
+                    if (phase == 2 && !permanent) CountdownRing(secondsLeft, (windowMs / 1000).toInt())
                 }
                 Box(
                     Modifier.padding(horizontal = 20.dp).fillMaxWidth().aspectRatio(engineW / engineH.toFloat())
@@ -473,10 +480,10 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                         Canvas(
                             Modifier.fillMaxSize()
                                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .pointerInput(account.peekReveal) {
+                                .pointerInput(cercle) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
-                                        if (!account.peekReveal) return@awaitEachGesture
+                                        if (!cercle) return@awaitEachGesture
                                         peekOn = true
                                         peek = down.position
                                         val before = peekFraction
@@ -506,14 +513,14 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                             val center = Offset(peek.x, peek.y - radius * 0.45f)
                             drawIntoCanvas { canvas ->
                                 val n = canvas.nativeCanvas
-                                if (account.peekReveal) {
+                                if (cercle) {
                                     n.save()
                                     n.scale(size.width / cover.width, size.height / cover.height)
                                     cover.draw(n)
                                     n.restore()
                                 }
                             }
-                            if (account.peekReveal && peekOn) {
+                            if (cercle && peekOn) {
                                 // Bord adouci : le bruit s'efface en fondu radial (centre net, bord progressif).
                                 drawCircle(
                                     Brush.radialGradient(
@@ -524,7 +531,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                                 )
                                 drawCircle(Color.White.copy(alpha = 0.18f), radius, center, style = Stroke(1.dp.toPx()))
                             }
-                            if (!account.peekReveal || peekOn) {
+                            if (!cercle || peekOn) {
                                 drawIntoCanvas { canvas ->
                                     val n = canvas.nativeCanvas
                                     val paint = watermarkPaint(size.width / 24f)
@@ -564,7 +571,7 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
                     val text = when (phase) {
                         0 -> stringResource(R.string.pieces_chiffrees_bruit_vient_chiffre_2)
                         1 -> stringResource(R.string.pieces_image_cle_se_posent)
-                        2 -> if (account.peekReveal) stringResource(R.string.pose_doigt_pour_voir_rebrouillage, secondsLeft) else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft)
+                        2 -> if (permanent) stringResource(R.string.mode_simple_visible) else if (cercle) stringResource(R.string.pose_doigt_pour_voir_rebrouillage, secondsLeft) else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft)
                         else -> stringResource(R.string.rebrouille_cle_video_chiffree_ont)
                     }
                     Text(text, style = TType.Body)

@@ -105,7 +105,7 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).let { it >= 18 || it < 5 }
     ConversationListView(
         greeting = b1Greeting(account.handle, evening),
-        dateLine = b1DateLine(now),
+        dateLine = b1DateLine(now) + if (LocalModeSimple.current.actif) " · " + stringResource(R.string.mode_simple) else "",
         meInitial = account.handle.ifBlank { "L" },
         query = query,
         onQuery = { query = it },

@@ -1698,4 +1698,17 @@
     <string name="tri_signaler">Report</string>
     <string name="cercle_actif">On: the photo stays hidden, except under your finger.</string>
     <string name="cercle_inactif">Off: the photo builds piece by piece.</string>
+    <string name="mode_simple">Simple mode</string>
+    <string name="mode_simple_detail">Messages and photos readable, unscrambled. Shortcut: draw a circle with your finger</string>
+    <string name="mode_simple_active">Simple mode on</string>
+    <string name="mode_securite_active">Security back on</string>
+    <string name="mode_simple_question">Switch to simple mode?</string>
+    <string name="mode_simple_explication">Anyone holding your phone will be able to read your messages. To go back to secure mode, draw a circle.</string>
+    <string name="mode_simple_empreinte">Confirm with fingerprint</string>
+    <string name="mode_simple_par_code">Use my code</string>
+    <string name="mode_simple_code">Your code</string>
+    <string name="mode_simple_passer">Switch to simple mode</string>
+    <string name="mode_simple_rester">Stay in secure mode</string>
+    <string name="mode_simple_visible">Simple mode: stays visible. Draw a circle to rescramble.</string>
+    <string name="mode_simple_actions">Show actions</string>
 </resources>

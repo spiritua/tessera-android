@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -362,8 +363,8 @@ fun ConversationScreen(
     }
 
     val direct = rememberDirectEmojis(container.vault, linkId, listState) { if (remote) container.messenger.markOpened(it) }
-    val textes = rememberTextesOuverts(container, linkId, account.biometricEnabled) { status = it }
-    val ui = messages.map { it.toUi(direct(it), textes.ouverts[it.id]) }
+    val textes = rememberTextesOuverts(container, linkId, account.biometricEnabled, account.simpleMode, listState) { status = it }
+    val ui = messages.map { it.toUi(direct(it), textes.ouverts[it.id], textes.photos[it.id].takeIf { account.simpleMode }, textes.choisi == it.id) }
     val title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien)
     val peerName = link?.name ?: stringResource(R.string.contact)
     // Feuille de retrait : se ferme d'elle-même si le retrait n'est plus possible (ouvert, délai passé).
@@ -381,7 +382,7 @@ fun ConversationScreen(
                     color = link?.let { Color(it.color) } ?: TColors.Zinc,
                     sealed = contact?.keyChanged != true,
                     alert = if (contact?.keyChanged == true) stringResource(R.string.cle_securite_changee_2) else null,
-                    hint = if (remote && link?.verified != true) stringResource(R.string.empreinte_verifier) else null,
+                    hint = if (account.simpleMode) stringResource(R.string.mode_simple) else if (remote && link?.verified != true) stringResource(R.string.empreinte_verifier) else null,
                     onBack = onBack,
                     onContact = onContact,
                     onCall = onCall,
@@ -545,14 +546,14 @@ internal fun rememberDirectEmojis(vault: VaultRepository, linkId: String, listSt
 }
 
 /** Textes ouverts dans la conversation : [basculer] ouvre (biométrie si activée) ou remélange. */
-internal class TextesOuverts(val ouverts: Map<String, TexteOuvert>, val basculer: (String) -> Unit)
+internal class TextesOuverts(val ouverts: Map<String, TexteOuvert>, val photos: Map<String, PhotoClaire>, val choisi: String?, val basculer: (String) -> Unit)
 
 /**
  * Lecture d'un texte sur place. Mêmes règles que l'écran d'ouverture : biométrie, « ouvert » noté AVANT
  * l'affichage, durée du mode, clé d'un Éclair détruite dès la fin de son unique vue ou en quittant l'écran.
  */
 @Composable
-internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biometrie: Boolean, onStatus: (String?) -> Unit): TextesOuverts {
+internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biometrie: Boolean, simple: Boolean, listState: LazyListState, onStatus: (String?) -> Unit): TextesOuverts {
     val vault = container.vault
     val remote = container.transport.isRemote
     val context = LocalContext.current
@@ -560,6 +561,9 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
     val ouverts = remember(linkId) { mutableStateMapOf<String, TexteOuvert>() }
     val enCours = remember(linkId) { HashSet<String>() }
     val uneVue = remember(linkId) { HashSet<String>() }
+    val photos = remember(linkId) { mutableStateMapOf<String, PhotoClaire>() }
+    var choisi by remember(linkId) { mutableStateOf<String?>(null) }
+    val simpleActuel by rememberUpdatedState(simple)
 
     fun fermer(id: String) {
         val o = ouverts[id] ?: return
@@ -569,7 +573,8 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
         scope.launch { delay(TriLettres.FERMETURE_MS); ouverts.remove(id) }
     }
 
-    fun ouvrir(m: ChatMessage) {
+    /** [auto] : ouverture silencieuse du mode simple. */
+    fun ouvrir(m: ChatMessage, auto: Boolean = false) {
         val media = m.media ?: return
         if (m.mode.singleView && (m.opened || m.fromMe)) { onStatus(Tr.s(R.string.eclair_ce_message_ne_ouvre)); return }
         if (!enCours.add(m.id)) return
@@ -585,9 +590,11 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
                 val plain = if (remote) container.messenger.openPayload(m).getOrNull()
                 else withContext(Dispatchers.Default) { runCatching { media.open() }.getOrNull() }
                 enCours.remove(m.id)
-                if (plain == null) { onStatus(Tr.s(R.string.dechiffrement_impossible)); return@launch }
+                if (plain == null) { if (!auto) onStatus(Tr.s(R.string.dechiffrement_impossible)); return@launch }
+                if (auto && !simpleActuel) { plain.fill(0); return@launch } // retour en sécurité entre-temps
                 val clair = InputRules.displayText(String(plain, Charsets.UTF_8))
                 plain.fill(0)
+                if (auto) { ouverts[m.id] = TexteOuvert(cipher, clair, -1); return@launch }
                 onStatus(null)
                 val fin = SystemClock.elapsedRealtime() + TriLettres.DUREE_MS.toLong() + m.mode.windowMs
                 ouverts[m.id] = TexteOuvert(cipher, clair, (m.mode.windowMs / 1000).toInt())
@@ -600,9 +607,48 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
             }
         }
         val activity = context.fragmentActivity()
-        if (biometrie && activity != null && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok ->
+        if (!auto && !simple && biometrie && activity != null && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok ->
             if (ok) go() else { enCours.remove(m.id); onStatus(Tr.s(R.string.ouverture_annulee)) }
         } else go()
+    }
+
+    /** Photo du mode simple : déchiffrée en mémoire, réduite à la taille de la bulle. */
+    fun chargerPhoto(m: ChatMessage) {
+        PhotosClaires.get(m.id)?.let { photos[m.id] = it; return }
+        val media = m.media ?: return
+        if (!enCours.add(m.id)) return
+        if (!m.fromMe) {
+            vault.markOpened(m.id)
+            if (remote) scope.launch { container.messenger.markOpened(m) }
+        }
+        scope.launch {
+            val plain = if (remote) container.messenger.openPayload(m).getOrNull()
+            else withContext(Dispatchers.Default) { runCatching { media.open() }.getOrNull() }
+            val bmp = plain?.let { p -> withContext(Dispatchers.Default) { runCatching { BitmapLoader.decode(p, maxDim = 720) }.getOrNull() }.also { p.fill(0) } }
+            // Un échec n'est pas réessayé en boucle : l'identifiant reste dans [enCours] jusqu'au prochain passage.
+            if (bmp == null || !simpleActuel) return@launch
+            enCours.remove(m.id)
+            photos[m.id] = PhotoClaire(bmp).also { PhotosClaires.put(m.id, it) }
+        }
+    }
+
+    // Mode simple : ce qui est réellement à l'écran s'ouvre tout seul. Jamais un Éclair (une seule vue).
+    LaunchedEffect(linkId, simple) {
+        if (!simple) {
+            choisi = null
+            photos.clear()
+            enCours.clear()
+            ouverts.filterValues { it.secondes < 0 }.keys.toList().forEach { fermer(it) }
+            return@LaunchedEffect
+        }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { keys ->
+            for (k in keys) {
+                val m = (k as? String)?.let { vault.message(it) } ?: continue
+                if (m.retracted || m.media == null || m.mode.singleView) continue
+                if (m.kind == Kind.TEXT && m.id !in ouverts && EmojiOnly.of(m.media) == null) ouvrir(m, auto = true)
+                if (m.kind == Kind.IMAGE && m.id !in photos) chargerPhoto(m)
+            }
+        }
     }
 
     DisposableEffect(linkId) {
@@ -611,10 +657,13 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
             uneVue.toList().forEach { runCatching { vault.consumeSingleView(it) } }
             uneVue.clear()
             ouverts.clear()
+            photos.clear()
         }
     }
-    return TextesOuverts(ouverts) { id ->
-        if (id in ouverts) fermer(id) else vault.message(id)?.let { ouvrir(it) }
+    return TextesOuverts(ouverts, photos, choisi) { id ->
+        val o = ouverts[id]
+        if (o != null && o.secondes < 0 && o.clair != null) choisi = if (choisi == id) null else id
+        else if (o != null) fermer(id) else vault.message(id)?.let { ouvrir(it) }
     }
 }
 
@@ -682,6 +731,8 @@ fun OpenMessageScreen(
         return
     }
     val remote = container.transport.isRemote
+    // Mode simple : ouverture directe, sans empreinte ni compte à rebours (sauf Éclair).
+    val permanent = account.simpleMode && !message.mode.singleView
     val scope = rememberCoroutineScope()
     var phase by remember { mutableIntStateOf(0) } // 0 verrouillé, 1 reconstruction, 2 ouvert, 3 rebrouillé
     var secondsLeft by remember { mutableIntStateOf(message.mode.windowMs.toInt() / 1000) }
@@ -701,7 +752,7 @@ fun OpenMessageScreen(
         val engine = remember(messageId) {
             PuzzleEngine(engineW, engineH, 400).also {
                 it.prepare(media.ciphertext)
-                it.peekMode = account.peekReveal
+                it.peekMode = account.peekReveal && !permanent
                 it.peekFraction = PeekPrefs.load(ctx)
                 it.watermark = "@${account.handle.ifBlank { Tr.s(R.string.watermark_me) }} · ${SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())}"
             }
@@ -716,8 +767,8 @@ fun OpenMessageScreen(
             if (message.mode.singleView) container.vault.consumeSingleView(message.id)
         }
 
-        LaunchedEffect(phase) {
-            if (phase == 2) {
+        LaunchedEffect(phase, permanent) {
+            if (phase == 2 && !permanent) {
                 val end = SystemClock.elapsedRealtime() + message.mode.windowMs
                 while (phase == 2) {
                     val left = ((end - SystemClock.elapsedRealtime()) / 1000).toInt()
@@ -771,12 +822,21 @@ fun OpenMessageScreen(
                     }
                     plain.fill(0)
                     if (bmp == null) { error = Tr.s(R.string.dechiffrement_impossible); phase = 0; return@launch }
+                    if (phase != 1) { bmp.recycle(); return@launch } // rebrouillé entre-temps
                     engine.reveal(bmp, SystemClock.uptimeMillis())
                     animKey++
                 }
             }
-            if (account.biometricEnabled && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok -> if (ok) { go() } else { error = Tr.s(R.string.ouverture_annulee) } }
+            if (!account.simpleMode && account.biometricEnabled && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok -> if (ok) { go() } else { error = Tr.s(R.string.ouverture_annulee) } }
             else go()
+        }
+
+        LaunchedEffect(permanent) {
+            if (permanent) startOpen()
+            else {
+                engine.peekMode = account.peekReveal
+                if (phase == 1 || phase == 2) relock() // un cercle dessiné : tout se rebrouille
+            }
         }
 
         val fullScreen = isImage && (phase == 1 || phase == 2)
@@ -784,7 +844,7 @@ fun OpenMessageScreen(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val from = container.vault.links.value.firstOrNull { it.id == message.linkId }?.name?.let { if (remote) "@$it" else it } ?: "?"
                 TopBar(stringResource(R.string.ouverture_2), stringResource(R.string.dechiffre_sur_telephone, from, hhmm(message.sentAt)), onBack = onBack) {
-                    if (phase == 2) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
+                    if (phase == 2 && !permanent) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
                 }
                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))) {
                     if (message.kind == Kind.VOICE) {
@@ -811,13 +871,13 @@ fun OpenMessageScreen(
                     val status = when (phase) {
                         0 -> stringResource(R.string.pieces_chiffrees_bruit_vient_chiffre)
                         1 -> stringResource(R.string.pieces_se_posent)
-                        2 -> if (engine.peekMode && message.kind != Kind.VOICE) stringResource(R.string.pose_doigt_pour_reveler_rebrouillage, secondsLeft) else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft)
+                        2 -> if (permanent) stringResource(R.string.mode_simple_visible) else if (engine.peekMode && message.kind != Kind.VOICE) stringResource(R.string.pose_doigt_pour_reveler_rebrouillage, secondsLeft) else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft)
                         else -> stringResource(R.string.rebrouille_clair_ete_efface_memoire)
                     }
                     Text(status, style = TType.Body)
                     error?.let { Text(it, style = TType.Small.copy(color = TColors.Gold)) }
                     Spacer(Modifier.height(14.dp))
-                    if ((phase == 0 || phase == 3) && message.kind != Kind.VOICE) {
+                    if ((phase == 0 || phase == 3) && message.kind != Kind.VOICE && !permanent) {
                         ReglageCercle(account.peekReveal) { v ->
                             container.account.update { it.copy(peekReveal = v) }
                             engine.peekMode = v
@@ -859,7 +919,7 @@ fun OpenMessageScreen(
                 ) {
                     RoundIconButton(TIcons.Back, stringResource(R.string.retour), onClick = onBack)
                     Spacer(Modifier.weight(1f))
-                    if (phase == 2) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
+                    if (phase == 2 && !permanent) CountdownRing(secondsLeft, (message.mode.windowMs / 1000).toInt())
                 }
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -868,6 +928,7 @@ fun OpenMessageScreen(
                 ) {
                     Text(
                         if (phase == 1) stringResource(R.string.pieces_se_posent)
+                        else if (permanent) stringResource(R.string.mode_simple_visible)
                         else if (engine.peekMode) stringResource(R.string.pose_doigt_pour_reveler_rebrouillage, secondsLeft) + " · " + stringResource(R.string.pince_pour_agrandir_cercle)
                         else stringResource(R.string.rebrouillage_automatique_dans, secondsLeft),
                         style = TType.Small,

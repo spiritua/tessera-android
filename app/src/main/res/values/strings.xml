@@ -1712,4 +1712,17 @@
     <string name="tri_signaler">Signaler</string>
     <string name="cercle_actif">Activé : la photo reste cachée, sauf sous votre doigt.</string>
     <string name="cercle_inactif">Désactivé : la photo se construit pièce par pièce.</string>
+    <string name="mode_simple">Mode simple</string>
+    <string name="mode_simple_detail">Messages et photos lisibles, sans brouillage. Raccourci : dessinez un cercle avec le doigt</string>
+    <string name="mode_simple_active">Mode simple activé</string>
+    <string name="mode_securite_active">Sécurité réactivée</string>
+    <string name="mode_simple_question">Passer en mode simple ?</string>
+    <string name="mode_simple_explication">Vos messages seront lisibles par toute personne qui tient votre téléphone. Pour revenir en sécurité, dessinez un cercle.</string>
+    <string name="mode_simple_empreinte">Confirmer avec l\'empreinte</string>
+    <string name="mode_simple_par_code">Utiliser mon code</string>
+    <string name="mode_simple_code">Votre code</string>
+    <string name="mode_simple_passer">Passer en mode simple</string>
+    <string name="mode_simple_rester">Rester en mode sécurité</string>
+    <string name="mode_simple_visible">Mode simple : visible sans limite. Dessinez un cercle pour rebrouiller.</string>
+    <string name="mode_simple_actions">Afficher les actions</string>
 </resources>

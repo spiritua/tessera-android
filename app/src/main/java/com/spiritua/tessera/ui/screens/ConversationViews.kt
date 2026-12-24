@@ -196,19 +196,27 @@ class MessageUi(
     val secondes: Int = 0,
     /** Fige « le tri » à cet instant (captures et tutoriels). */
     val etapeTri: Float? = null,
-)
+    /** Mode simple : photo affichée dans la bulle. */
+    val photo: PhotoClaire? = null,
+    /** Mode simple : actions du message (partager, signaler) dépliées. */
+    val actions: Boolean = false,
+) {
+    /** Lisible sans compte à rebours (mode simple). */
+    val permanent: Boolean get() = photo != null || (clair != null && secondes < 0)
+}
 
 /** [emojis] : emojis à montrer directement (déjà filtrés par EmojiOnly.visible), ou null. */
-fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null): MessageUi = MessageUi(
+fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null, photo: PhotoClaire? = null, actions: Boolean = false): MessageUi = MessageUi(
     id, fromMe, kind, mode, sentAt, opened, openedByPeer, retracted, retractState,
     cipher = ouvert?.cipher ?: media?.ciphertext ?: ByteArray(0), size = size,
     // Mes propres textes se relisent aussi sur place (jamais un Éclair : une seule vue, pour le destinataire).
     canOpen = emojis == null && !retracted && media != null &&
         (if (fromMe) kind == Kind.TEXT && !mode.singleView else !(opened && mode.singleView)),
     emojis = emojis, clair = ouvert?.clair, secondes = ouvert?.secondes ?: 0,
+    photo = photo, actions = actions,
 )
 
-/** Texte en cours de lecture dans la conversation. [clair] null : il se remélange. */
+/** Texte en cours de lecture dans la conversation. [clair] null : il se remélange. [secondes] < 0 : mode simple, sans fin. */
 class TexteOuvert(val cipher: ByteArray, val clair: String?, val secondes: Int)
 
 /** Ce que montre l'aperçu d'une conversation. */
@@ -661,12 +669,13 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
     val retractable = m.fromMe && !m.retracted && !m.openedByPeer && m.retractState == Retract.NONE && verdict == RetractionRule.Verdict.ALLOWED
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.fromMe) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         val click: (() -> Unit)? = when {
-            m.clair != null -> onOpen // remélanger tout de suite
+            m.clair != null && !m.permanent -> onOpen // remélanger tout de suite
             m.fromMe && retractable -> onSentTap
+            m.fromMe && m.permanent -> null
             m.canOpen -> onOpen
             else -> null
         }
-        val clickLabel = if (m.clair != null) stringResource(R.string.rebrouiller) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
+        val clickLabel = if (m.clair != null && !m.permanent) stringResource(R.string.rebrouiller) else if (m.permanent && !m.fromMe) stringResource(R.string.mode_simple_actions) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
         val s = seal.value
         val scale = if (sealing && motion) 1f + 0.04f * (1f - s).coerceIn(0f, 1f) else 1f
         Box(
@@ -674,13 +683,22 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
         ) {
             BubbleContent(m, s, click, clickLabel)
         }
-        if (m.clair != null) {
+        if (m.permanent && !m.fromMe) {
+            Text(b1hhmm(m.sentAt), style = MetaStyle, modifier = Modifier.padding(start = 5.dp))
+            if (m.actions) ActionsTexte(onShare, onReport)
+        } else if (m.clair != null && !m.permanent) {
             Text("${b1hhmm(m.sentAt)} · ${stringResource(R.string.tri_rebrouillage_dans, m.secondes)}", style = MetaStyle.copy(color = TColors.Texte2), modifier = Modifier.padding(horizontal = 5.dp))
-            if (!m.fromMe && (onShare != null || onReport != null)) Row(Modifier.padding(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(21.dp)) {
-                if (onShare != null) LinkButton(stringResource(R.string.demander_partager), onClick = onShare)
-                if (onReport != null) LinkButton(stringResource(R.string.tri_signaler), color = TColors.DangerVif, onClick = onReport)
-            }
+            if (!m.fromMe) ActionsTexte(onShare, onReport)
         } else MessageMeta(m, now, verdict, retractable, sealing)
+    }
+}
+
+@Composable
+private fun ActionsTexte(onShare: (() -> Unit)?, onReport: (() -> Unit)?) {
+    if (onShare == null && onReport == null) return
+    Row(Modifier.padding(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(21.dp)) {
+        if (onShare != null) LinkButton(stringResource(R.string.demander_partager), onClick = onShare)
+        if (onReport != null) LinkButton(stringResource(R.string.tri_signaler), color = TColors.DangerVif, onClick = onReport)
     }
 }
 
@@ -692,6 +710,7 @@ private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, click
             Text(stringResource(R.string.message_retire), style = BulleTexte.copy(color = TColors.Texte3, fontStyle = FontStyle.Italic))
         }
         m.emojis != null -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) { EmojiOnlyView(m.emojis) }
+        m.photo != null -> Bulle(moi, padding = PaddingValues(5.dp), seal = seal, onClick = click, clickLabel = clickLabel) { PhotoOuverte(m.photo, m.cipher) }
         m.kind == Kind.IMAGE || m.kind == Kind.VIDEO -> {
             val what = if (m.kind == Kind.IMAGE) R.string.b1_photo_mode else R.string.b1_video_mode
             val label = stringResource(what, m.mode.b1Label)

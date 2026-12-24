@@ -228,4 +228,36 @@ class ConversationCaptureTest {
     @Test fun tri2_vol() = tri("2-1200ms", 1200f)
     @Test fun tri3_fin() = tri("3-1700ms", 1700f)
     @Test fun tri4_lu() = tri("4-lu", 2300f)
+
+    private fun photo() = com.spiritua.tessera.ui.screens.PhotoClaire(android.graphics.Bitmap.createBitmap(600, 750, android.graphics.Bitmap.Config.ARGB_8888).also {
+        android.graphics.Canvas(it).drawPaint(android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 600f, 750f, 0xFF3B4560.toInt(), 0xFFE8C77E.toInt(), android.graphics.Shader.TileMode.CLAMP) })
+    }).also { it.montee = true }
+
+    /** Mode simple : tout est lisible ; l'Éclair reste scellé ; la 1re bulle montre ses actions. */
+    @Test fun mode1_simple() {
+        val now = at(22, 49, 30)
+        val messages = listOf(
+            MessageUi("s1", false, Kind.TEXT, ReadMode.MURMURE, at(22, 41), opened = true, cipher = cipher(1, 180), canOpen = true, clair = "Coucou, tu rentres à quelle heure ?", secondes = -1, etapeTri = 2300f, actions = true),
+            MessageUi("s2", true, Kind.TEXT, ReadMode.MURMURE, at(22, 42), openedByPeer = true, cipher = cipher(3, 180), canOpen = true, clair = "Vers 23 h, je t\u2019attends.", secondes = -1, etapeTri = 2300f),
+            MessageUi("s3", false, Kind.IMAGE, ReadMode.MURMURE, at(22, 43), opened = true, cipher = cipher(4, 400), canOpen = true, photo = photo()),
+            MessageUi("s4", false, Kind.TEXT, ReadMode.ECLAIR, at(22, 44), cipher = cipher(5, 180), canOpen = true),
+        )
+        shot("mode-1-simple") {
+            Backdrop(lune = false) {
+                ConversationView(
+                    header = { ConversationHeader("Léa Martin", Color(0xFF5A7356), true, null, "Mode simple", {}, {}, {}, null) }, banner = null, dayLine = dayLine(messages, now), messages = messages, now = now,
+                    readVisible = true, sealingId = null, listState = rememberLazyListState(),
+                    onOpen = {}, onSentTap = {}, onBubbleBounds = { _, _ -> }, blurred = false, onShareText = {}, onReportText = {},
+                ) { composer() }
+            }
+        }
+    }
+
+    @Test fun mode2_empreinte() = shot("mode-2-empreinte") {
+        Backdrop { com.spiritua.tessera.ui.screens.DemandeModeSimpleView(false, "", null, false, true, {}, {}, {}, {}, {}) }
+    }
+
+    @Test fun mode3_code() = shot("mode-3-code") {
+        Backdrop { com.spiritua.tessera.ui.screens.DemandeModeSimpleView(true, "1234", "Biométrie annulée : saisissez votre code.", false, true, {}, {}, {}, {}, {}) }
+    }
 }

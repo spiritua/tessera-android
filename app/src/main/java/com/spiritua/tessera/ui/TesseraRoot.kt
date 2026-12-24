@@ -270,6 +270,11 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
 
     fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: Tr.s(R.string.contact)
 
+    // Le geste « cercle » : listes et conversations ; une fois en mode simple, partout où l'on lit.
+    val simple by container.account.state.collectAsStateWithLifecycle()
+    val sansGeste = listOf("Challenge", "CallRoute", "Camera", "Guide", "AddQr", "LinkDevice").any { dest.contains(it) }
+    val geste = !sansGeste && (simple.simpleMode || dest.contains("HomeRoute") || dest.contains("ConversationRoute") || dest.contains("Circle"))
+    com.spiritua.tessera.ui.screens.ModeSimpleHost(container, activity, geste) {
     Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.CompositionLocalProvider(com.spiritua.tessera.ui.components.LocalNavBarShown provides (tab != null)) {
         NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {
@@ -417,5 +422,6 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         com.spiritua.tessera.ui.guide.GuideWelcome(onStart = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute(com.spiritua.tessera.ui.guide.GuideCatalog.PARCOURS)) })
         // Appel en cours ou entrant : au-dessus de tout (sonnerie appli ouverte et déverrouillée).
         CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) }, onMessage = { uid -> nav.navigate(ConversationRoute(uid)) })
+    }
     }
 }

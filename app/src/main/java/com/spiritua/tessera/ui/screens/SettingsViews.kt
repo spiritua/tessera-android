@@ -57,6 +57,7 @@ data class ReglagesUi(
     val devicesCount: Int,
     val version: String,
     val canShowQr: Boolean = true,
+    val simple: Boolean = false,
 )
 
 /** Actions des Réglages : chacune reprend exactement la logique de l'écran d'origine. */
@@ -75,6 +76,7 @@ class ReglagesActions(
     val onDeleteAccount: () -> Unit,
     val onWipe: () -> Unit,
     val onGuide: () -> Unit = {},
+    val onSimple: () -> Unit = {},
 )
 
 /** Carte de profil : avatar 55, nom en Garamond, pseudo, bouton « Mon QR ». */
@@ -143,6 +145,9 @@ fun SettingsView(
 
                 TitreSection(stringResource(R.string.b3_securite))
                 CarteListe {
+                    val simple = stringResource(R.string.mode_simple)
+                    LigneReglage(simple, stringResource(R.string.mode_simple_detail), trailing = { Inter(ui.simple, simple, onChange = { a.onSimple() }) })
+                    Sep()
                     val bio = stringResource(R.string.biometrie)
                     LigneReglage(bio, stringResource(R.string.empreinte_ou_visage_plus_code), trailing = { Inter(ui.biometric, bio, onChange = a.onBiometric) })
                     Sep()

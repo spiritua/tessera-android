@@ -356,8 +356,12 @@ fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Un
 private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
     var shown by remember(m.id) { mutableStateOf<String?>(null) }
     var left by remember(m.id) { mutableIntStateOf(0) }
-    LaunchedEffect(shown) {
-        if (shown != null) {
+    val simple = LocalModeSimple.current.actif
+    suspend fun lire(): String? = withContext(Dispatchers.Default) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull() }
+    // Mode simple : lisible en permanence ; retour en sécurité : tout se remélange aussitôt.
+    LaunchedEffect(simple) { if (!m.system) shown = if (simple) lire() else null }
+    LaunchedEffect(shown, simple) {
+        if (shown != null && !simple) {
             left = 30
             while (left > 0) { delay(1000); left-- }
             shown = null
@@ -384,13 +388,11 @@ private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
         return
     }
     GlassCard(Modifier.fillMaxWidth(), onClick = {
-        if (shown == null) scope.launch {
-            shown = withContext(Dispatchers.Default) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull() }
-        } else shown = null
+        if (shown == null) scope.launch { shown = lire() } else if (!simple) shown = null
     }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (m.from == me) stringResource(R.string.toi) else c.handleOf(m.from), style = TType.Label, modifier = Modifier.weight(1f))
-            Text(circleTime(m.sentAt) + if (shown != null) stringResource(R.string.s, left) else "", style = TType.Small)
+            Text(circleTime(m.sentAt) + if (shown != null && !simple) stringResource(R.string.s, left) else "", style = TType.Small)
         }
         Spacer(Modifier.height(4.dp))
         TriTexte(m.media?.ciphertext ?: ByteArray(0), shown, Modifier.fillMaxWidth(), TType.Body)

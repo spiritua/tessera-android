@@ -333,6 +333,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 @Composable
 fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
+    val modeSimple = LocalModeSimple.current
     val mine by container.deviceStore.mine.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -360,6 +361,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             devicesCount = 1 + (mine?.devices?.size ?: 0),
             version = version,
             canShowQr = onQr != null,
+            simple = LocalModeSimple.current.actif,
         ),
         a = ReglagesActions(
             onBack = onBack,
@@ -382,6 +384,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onDeleteAccount = onDeleteAccount,
             onWipe = { scope.launch { wipeThisDevice(container) } },
             onGuide = onGuide,
+            onSimple = { modeSimple.basculer() },
         ),
         ambiance = { AmbianceSettings() },
         language = { LanguageSetting() },
