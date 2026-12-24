@@ -1762,4 +1762,11 @@
     <string name="voc_annuler">Annuler le vocal</string>
     <string name="voc_pause">Mettre en pause</string>
     <string name="voc_reprendre">Reprendre l\'écoute</string>
+    <string name="notif_luciole_1">Bzz… une luciole vient de se poser avec un message pour toi.</string>
+    <string name="notif_luciole_2">Une petite lueur t\'apporte un message. Viens voir !</string>
+    <string name="notif_luciole_3">Une fenêtre vient de s\'allumer : un message t\'attend.</string>
+    <string name="notif_luciole_4">Ta luciole a traversé la ville pour te porter ce message.</string>
+    <string name="notif_luciole_nuit_1">Une lueur dans la nuit : un message t\'attend.</string>
+    <string name="notif_luciole_nuit_2">Chut… ta luciole veille, elle garde un message pour toi.</string>
+    <string name="notif_luciole_matin">Ta luciole est déjà debout, avec un message pour toi.</string>
 </resources>

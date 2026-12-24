@@ -1748,4 +1748,11 @@
     <string name="voc_annuler">Discard the voice note</string>
     <string name="voc_pause">Pause</string>
     <string name="voc_reprendre">Resume</string>
+    <string name="notif_luciole_1">Bzz… a firefly just landed with a message for you.</string>
+    <string name="notif_luciole_2">A little glow brings you a message. Come and see!</string>
+    <string name="notif_luciole_3">A window just lit up: a message is waiting for you.</string>
+    <string name="notif_luciole_4">Your firefly crossed the city to bring you this message.</string>
+    <string name="notif_luciole_nuit_1">A glow in the night: a message is waiting for you.</string>
+    <string name="notif_luciole_nuit_2">Shh… your firefly is keeping a message for you.</string>
+    <string name="notif_luciole_matin">Your firefly is already up, with a message for you.</string>
 </resources>

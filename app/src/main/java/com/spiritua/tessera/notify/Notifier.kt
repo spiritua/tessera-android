@@ -17,13 +17,41 @@ import com.spiritua.tessera.MainActivity
 import com.spiritua.tessera.R
 
 /**
- * Notification LOCALE et générique : « Nouveau message scellé », rien d'autre (ni nom, ni aperçu),
+ * Notification LOCALE et générique : une phrase de la luciole annonce un nouveau message, rien d'autre (ni nom, ni aperçu),
  * visible aussi sur l'écran verrouillé puisqu'elle ne dit rien d'autre.
  */
 object Notifier {
     /** Nouveaux canaux (24/12/2026) : bannière, son et écran verrouillé ; Android ne permet pas de relever un ancien canal. */
     private const val CHANNEL = "messages"
     private const val NOTIF_ID = 7
+
+    private val JOUR = intArrayOf(R.string.notif_luciole_1, R.string.notif_luciole_2, R.string.notif_luciole_3, R.string.notif_luciole_4)
+    private val NUIT = intArrayOf(R.string.notif_luciole_nuit_1, R.string.notif_luciole_nuit_2, R.string.notif_luciole_3)
+    private val MATIN = intArrayOf(R.string.notif_luciole_matin, R.string.notif_luciole_1, R.string.notif_luciole_2)
+
+    /** Phrase de la luciole selon l'heure du téléphone ; elle ne dépend jamais du message ni de son auteur. */
+    internal fun phraseLuciole(heure: Int, tirage: Int): Int {
+        val choix = when (heure) {
+            in 5..9 -> MATIN
+            in 10..19 -> JOUR
+            else -> NUIT
+        }
+        return choix[Math.floorMod(tirage, choix.size)]
+    }
+
+    /** La luciole de l'icône, en rond, à côté du texte. */
+    private fun luciole(context: Context): android.graphics.Bitmap? = runCatching {
+        val n = 192
+        val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.clipPath(android.graphics.Path().apply { addCircle(n / 2f, n / 2f, n / 2f, android.graphics.Path.Direction.CW) })
+        // Les calques d'une icône adaptative débordent d'un quart de chaque côté.
+        val m = n / 4
+        for (id in intArrayOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)) {
+            ContextCompat.getDrawable(context, id)?.apply { setBounds(-m, -m, n + m, n + m); draw(c) }
+        }
+        bmp
+    }.getOrNull()
 
     fun showSealed(context: Context, lisible: Boolean = true) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -41,10 +69,14 @@ object Notifier {
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val phrase = Tr.s(phraseLuciole(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), (System.currentTimeMillis() / 1000).toInt()))
         val notif = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(Tr.s(R.string.app_name))
-            .setContentText(Tr.s(if (lisible) R.string.notif_new_message else R.string.notif_message_ou_appel))
+            .setLargeIcon(luciole(context))
+            .setColor(0xFFD0EC68.toInt())
+            .setContentTitle(Tr.s(if (lisible) R.string.notif_new_message else R.string.notif_message_ou_appel))
+            .setContentText(phrase)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(phrase))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
