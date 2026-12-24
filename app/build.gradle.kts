@@ -71,7 +71,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             // Téléphones uniquement (ARM) : retire les bibliothèques natives x86/x86_64 (libsignal) des émulateurs.
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            ndk { abiFilters += listOf("x86_64") }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // AUD-13 : jamais de release signée avec la clé debug (connue de tous). Sans keystore, la
             // compilation release échoue (voir la vérification plus bas) ; la CI fournit toujours une clé.
