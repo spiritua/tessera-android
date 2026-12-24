@@ -1,0 +1,35 @@
+name: Essai des appels
+on:
+  push:
+    branches: ['essai/appels']
+permissions: { contents: read }
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { regle: [avec, sans] } }
+    env: { TS_KEYSTORE_PASSWORD: essaiessai, TS_KEY_ALIAS: e, TS_KEY_PASSWORD: essaiessai }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          SDKM=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          yes | $SDKM --licenses > /dev/null || true
+          keytool -genkeypair -keystore $PWD/essai.keystore -storepass essaiessai -keypass essaiessai -alias e -keyalg RSA -validity 9 -dname CN=essai
+          echo "TS_KEYSTORE_FILE=$PWD/essai.keystore" >> $GITHUB_ENV
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - if: matrix.regle == 'sans'
+        run: sed -i '/jni_zero\.\*\*/d' app/proguard-rules.pro
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew :app:assembleRelease --stacktrace
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
+          script: bash .github/essai-appels.sh
