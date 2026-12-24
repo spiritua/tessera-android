@@ -535,11 +535,12 @@ fun ConversationHeader(
                         Text(alert, style = MetaStyle.copy(color = TColors.Or), maxLines = 1)
                     }
                 } else if (ecrit) {
-                    EcritIndicateur(title, phase = phaseEcrit)
+                    PoliceBornee(1.35f) { EcritIndicateur(title, phase = phaseEcrit) }
                 } else if (sealed) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         // Trois boutons à droite ou grande police : le sceau court, jamais un texte coupé.
-                        Sceau(stringResource(if (onChallenge != null || LocalDensity.current.fontScale > 1.15f) R.string.b1_scelle_court else R.string.b1_scelle_bout))
+                        val court = onChallenge != null || LocalDensity.current.fontScale > 1.15f
+                        PoliceBornee(1f) { Sceau(stringResource(if (court) R.string.b1_scelle_court else R.string.b1_scelle_bout)) }
                         if (hint != null) Text(hint, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

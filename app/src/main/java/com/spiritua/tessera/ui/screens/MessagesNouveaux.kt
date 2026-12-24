@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -319,6 +321,13 @@ fun EcritIndicateur(nom: String, modifier: Modifier = Modifier, phase: Float? = 
 
 class ActionJoindre(val icone: String, val nom: String, val onClick: () -> Unit)
 
+/** Police agrandie jusqu'à [max] fois seulement, là où un mot ne peut ni passer à la ligne ni être coupé. TalkBack lit tout. */
+@Composable
+internal fun PoliceBornee(max: Float, contenu: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    if (d.fontScale <= max) contenu() else CompositionLocalProvider(LocalDensity provides Density(d.density, max), content = contenu)
+}
+
 /** Actions du « + », alignées en grille : quatre par ligne, trois si la police est grande. */
 @Composable
 fun GrilleJoindre(actions: List<ActionJoindre>) {
@@ -329,7 +338,7 @@ fun GrilleJoindre(actions: List<ActionJoindre>) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (ligne in actions.chunked(n)) Row(Modifier.fillMaxWidth()) {
-            for (a in ligne) Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) { AttachAction(a.icone, a.nom, a.onClick) }
+            for (a in ligne) Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) { PoliceBornee(1.35f) { AttachAction(a.icone, a.nom, a.onClick) } }
             repeat(n - ligne.size) { Box(Modifier.weight(1f)) }
         }
     }
