@@ -453,6 +453,8 @@ fun VideoOpenScreen(container: AppContainer, activity: FragmentActivity, message
             }
         }
 
+        Surveiller(phase == 1 || phase == 2) { if (phase == 1 || phase == 2) relock() }
+
         LaunchedEffect(permanent) {
             if (permanent) startOpen() else if (phase == 1 || phase == 2) relock()
         }

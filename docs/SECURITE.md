@@ -647,3 +647,10 @@ Client : `ContactQrTest` (format v2 sans `ak`, `TESSERA1` reconnu comme périmé
 - **Règles à republier** (console Firebase) : section `req` modifiée et nouvelle section « qr usage unique ».
 - **TTL** : nouveau groupe `t` (champ `exp`) dans `tools/ttl/activer-ttl.sh` et `firebase/firestore.indexes.json` ; relancer le script dans Cloud Shell (les groupes déjà actifs sont simplement redemandés). Nettoyage quotidien (`functions/src/nettoyage.js`) : groupe `t` ajouté, fonctions à redéployer (`deployer-cloud-shell.sh`).
 - **Compatibilité** : une appli antérieure ne lit pas les QR v2 (« ce n'est pas un QR Luzelle ») ; une appli v2 refuse les QR v1 avec « QR périmé, demandez-en un nouveau ».
+
+## 20. Mode simple et Guetteur (24/12/2026)
+
+- **Mode simple** : affichage seulement (`ui/screens/ModeSimple.kt`). Entrée par empreinte ou code (même compteur d'essais que l'ouverture) ; retour immédiat par le geste du cercle. Chiffrement, effacement à 24 h, blocage des captures, verrouillage de l'appli et Éclair inchangés.
+- **Guetteur** (`guetteur/`, désactivé au départ) : caméra avant allumée seulement pendant qu'un contenu est ouvert. Un téléphone ou un deuxième visage vu deux images de suite rebrouille ; un point infrarouge clignotant (essai) ne fait qu'augmenter la sensibilité. Un Éclair rebrouillé par le Guetteur est consommé : une seule vue.
+- **Aucune image ne sort** : analyse en mémoire puis effacement. Le moteur est LiteRT 1.4.2 (aucune dépendance, aucune permission). MediaPipe Tasks 1.5.0 a été écarté car il embarque `datatransport` et `TasksStatsLogger` (statistiques envoyées à Google). Décodage maison comparé à MediaPipe sur les mêmes images : écarts de score de quelques centièmes.
+- **Limites, à ne jamais masquer** : angle mort sur les côtés, pénombre, téléphone caché, contact qui filme son propre écran. Le Guetteur réduit le risque, il ne le supprime pas. S'il ne peut pas surveiller (permission, appel, caméra occupée), l'appli le dit.

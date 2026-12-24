@@ -1,5 +1,6 @@
 package com.spiritua.tessera.security
 
+import com.spiritua.tessera.guetteur.Sensibilite
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +19,9 @@ data class AccountState(
     val biometricEnabled: Boolean = true,
     /** Mode simple : messages lisibles sans brouillage (affichage seulement). Entrée par empreinte ou code. */
     val simpleMode: Boolean = false,
+    /** Guetteur : la caméra avant rebrouille si un téléphone ou un deuxième visage apparaît. Désactivé au départ. */
+    val guetteur: Boolean = false,
+    val guetteurSensibilite: Sensibilite = Sensibilite.HAUTE,
     /** Effacement local total après [PinLockout.WIPE_THRESHOLD] codes faux d'affilée (désactivé par défaut). */
     val wipeOnFails: Boolean = false,
     /** Appels : toujours passer par le relais (l'adresse IP n'est jamais révélée au correspondant, AUD-17). */
@@ -39,6 +43,8 @@ class AccountStore(private val store: EncryptedFileStore) {
             readStatusVisible = store.getString("readStatus") == "1",
             peekReveal = store.getString("cercle") == "1",
             biometricEnabled = store.getString("biometric") != "0",
+            guetteur = store.getString("guetteur") == "1",
+            guetteurSensibilite = Sensibilite.de(store.getString("guetteurSens")),
             simpleMode = store.getString("simple") == "1",
             wipeOnFails = store.getString("wipeFails") == "1",
             relayOnly = store.getString("relayOnly") == "1",
@@ -56,6 +62,8 @@ class AccountStore(private val store: EncryptedFileStore) {
         store.putString("readStatus", if (next.readStatusVisible) "1" else "0")
         store.putString("cercle", if (next.peekReveal) "1" else "0")
         store.putString("biometric", if (next.biometricEnabled) "1" else "0")
+        store.putString("guetteur", if (next.guetteur) "1" else "0")
+        store.putString("guetteurSens", next.guetteurSensibilite.name)
         store.putString("simple", if (next.simpleMode) "1" else "0")
         store.putString("wipeFails", if (next.wipeOnFails) "1" else "0")
         store.putString("relayOnly", if (next.relayOnly) "1" else "0")

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.zip.GZIPInputStream
 
-/** Charge (une seule fois, hors du fil principal) le dictionnaire embarqué assets/lex/dict.json.gz. */
+/** Charge (une seule fois, hors du fil principal) le dictionnaire embarqué assets/lex/dict.dat (JSON compressé gzip). */
 class ShorthandDictionary(private val context: Context) {
     private val mutex = Mutex()
     @Volatile private var engine: ShorthandEngine? = null
@@ -40,6 +40,7 @@ class ShorthandDictionary(private val context: Context) {
     }
 
     companion object {
-        const val ASSET = "lex/dict.json.gz"
+        /** Jamais « .gz » : l'outil Android décompresse et RENOMME ces fichiers dans l'APK (introuvables ensuite). */
+        const val ASSET = "lex/dict.dat"
     }
 }

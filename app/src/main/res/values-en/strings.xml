@@ -1711,4 +1711,22 @@
     <string name="mode_simple_rester">Stay in secure mode</string>
     <string name="mode_simple_visible">Simple mode: stays visible. Draw a circle to rescramble.</string>
     <string name="mode_simple_actions">Show actions</string>
+    <string name="guetteur">Lookout</string>
+    <string name="guetteur_detail">The front camera rescrambles everything if a phone or a second face appears</string>
+    <string name="guetteur_sensibilite">Sensitivity</string>
+    <string name="sensibilite_basse">Low</string>
+    <string name="sensibilite_moyenne">Medium</string>
+    <string name="sensibilite_haute">High</string>
+    <string name="guetteur_alerte_telephone">Phone detected: everything is rescrambled</string>
+    <string name="guetteur_alerte_visage">Second face detected: everything is rescrambled</string>
+    <string name="guetteur_pause_appel">Lookout paused during the call</string>
+    <string name="guetteur_sans_camera">The Lookout can\'t see: allow the camera in Android settings</string>
+    <string name="guetteur_indisponible">Lookout unavailable: the front camera isn\'t responding</string>
+    <string name="guide_t13_titre">The Lookout</string>
+    <string name="guide_t13_resume">Someone filming your screen? Everything rescrambles.</string>
+    <string name="guide_t13_e1">Settings → Security → “Lookout”. Allow the camera: it is only used on your phone.</string>
+    <string name="guide_t13_e2">Choose the sensitivity. On “High”, it reacts at the slightest doubt.</string>
+    <string name="guide_t13_e3">A phone is raised, or a second face appears: the message rescrambles at once.</string>
+    <string name="guide_t13_e4">Android\'s green dot shows the camera is watching. No image is kept or sent. It may miss someone to the side or in the dark.</string>
+    <string name="guide_ex_secret">The gate code has changed. See you at 8 pm.</string>
 </resources>

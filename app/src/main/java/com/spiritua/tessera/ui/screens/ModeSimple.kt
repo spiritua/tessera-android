@@ -99,6 +99,9 @@ fun ModeSimpleHost(container: AppContainer, activity: FragmentActivity, geste: B
     var trace by remember { mutableStateOf<List<Offset>?>(null) }
     val view = LocalView.current
     val simple = account.simpleMode
+    val guetteur = remember { GuetteurApi() }
+    var dernier by remember { mutableStateOf("") }
+    annonce?.let { dernier = it }
 
     fun passer(v: Boolean) {
         container.account.update { it.copy(simpleMode = v) }
@@ -110,15 +113,15 @@ fun ModeSimpleHost(container: AppContainer, activity: FragmentActivity, geste: B
     fun basculer() { if (container.account.state.value.simpleMode) passer(false) else demande = true }
     LaunchedEffect(annonce) { if (annonce != null) { delay(2600); annonce = null } }
 
-    CompositionLocalProvider(LocalModeSimple provides ModeSimpleApi(simple) { basculer() }) {
+    CompositionLocalProvider(LocalModeSimple provides ModeSimpleApi(simple) { basculer() }, LocalGuetteur provides guetteur) {
         Box(Modifier.fillMaxSize().gesteCercle(geste && !demande, onTrace = { trace = it }, onCercle = { basculer() })) {
             content()
+            GuetteurHost(container, guetteur) { annonce = it }
             trace?.let { Trace(it) }
             if (demande) DemandeModeSimple(container, activity, account.biometricEnabled, onOk = { passer(true) }, onNon = { demande = false })
             AnimatedVisibility(annonce != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 104.dp), enter = fadeIn(), exit = fadeOut()) {
-                val texte = remember { annonce.orEmpty() }
                 Text(
-                    texte, style = TType.Body.copy(color = TColors.Texte),
+                    dernier, style = TType.Body.copy(color = TColors.Texte),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clip(RoundedCornerShape(21.dp)).background(TColors.Nuit3)
                         .border(1.dp, TColors.FiletVerre, RoundedCornerShape(21.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
                 )
