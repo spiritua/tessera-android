@@ -382,7 +382,7 @@ fun ConversationScreen(
                     color = link?.let { Color(it.color) } ?: TColors.Zinc,
                     sealed = contact?.keyChanged != true,
                     alert = if (contact?.keyChanged == true) stringResource(R.string.cle_securite_changee_2) else null,
-                    hint = if (account.simpleMode) stringResource(R.string.mode_simple) else if (remote && link?.verified != true) stringResource(R.string.empreinte_verifier) else null,
+                    hint = if (remote && link?.verified != true) stringResource(R.string.empreinte_verifier) else null,
                     onBack = onBack,
                     onContact = onContact,
                     onCall = onCall,
@@ -403,7 +403,7 @@ fun ConversationScreen(
                     }
                 }
             } else null,
-            dayLine = dayLine(ui, now),
+            dayLine = (if (account.simpleMode) stringResource(R.string.mode_simple) + " · " else "") + dayLine(ui, now),
             messages = ui,
             now = now,
             readVisible = account.readStatusVisible,
