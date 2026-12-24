@@ -5,6 +5,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -32,15 +35,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas as GCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -70,15 +69,16 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // =====================================================================================================
-// Ciel vivant « Nuit de Paris » : la nuit suit l'heure réelle (crépuscule, nuit, aube) et la Lune calculée
-// localement ; une graine du jour (date + appareil) place 5 à 9 lucioles lointaines qui clignotent entre 0,4 et
-// 1,2 Hz ; toits de zinc en filigrane, reflets de Seine. Lueur au toucher, parallaxe désactivable.
-// Performances : un seul Canvas, sprites pré-rendus (lucioles, toits, pavés, Lune), aucune couche floue animée,
-// boucle d'images seulement quand l'écran est au premier plan. Tout s'arrête avec « Supprimer les animations ».
+// Ciel vivant « Paris, ville lumière » : le ciel suit l'heure réelle (aube rose, jour bleu, soir doré, nuit étoilée)
+// et la Lune calculée localement ; plus Paris s'allume, plus l'horizon se réchauffe. Le tableau de la ville et ses
+// lumières sont dans Ville.kt. Une graine du jour (date + appareil) place 5 à 9 lucioles lointaines qui clignotent
+// entre 0,4 et 1,2 Hz. Lueur au toucher, parallaxe désactivable.
+// Performances : un seul Canvas, images et sprites décodés une fois, aucune couche floue animée, boucle d'images
+// seulement quand l'écran est au premier plan. Tout s'arrête avec « Supprimer les animations ».
 // =====================================================================================================
 
 /** Instant du ciel : heure locale décimale, jour de l'année, âge de la Lune (jours), graine du jour. */
-data class SkyMoment(val hour: Float, val dayOfYear: Int, val moonAge: Float, val seed: Long, val timeMs: Long = 4_200L)
+data class SkyMoment(val hour: Float, val dayOfYear: Int, val moonAge: Float, val seed: Long, val timeMs: Long = 4_200L, val attendues: Set<Int> = emptySet())
 
 /** Surcharge (tests de capture, aperçus) : ciel figé à un instant donné. */
 val LocalSkyMoment = compositionLocalOf<SkyMoment?> { null }
@@ -149,24 +149,25 @@ object SkyMath {
 
     fun palette(m: SkyMoment): SkyPalette {
         val w = weights(m.hour, m.dayOfYear)
-        var top = NIGHT.top; var mid = NIGHT.mid; var bot = NIGHT.bottom
-        var glow = NIGHT.glow; var glowA = NIGHT.glowAlpha
-        for ((i, p) in listOf(DUSK, DAWN, DAY).withIndex()) {
-            val k = w[i]
-            if (k <= 0f) continue
-            top = lerp(top, p.top, k); mid = lerp(mid, p.mid, k); bot = lerp(bot, p.bottom, k)
-            glow = lerp(glow, p.glow, k); glowA += (p.glowAlpha - glowA) * k
-        }
-        // Pleine Lune : ciel 8 % plus clair la nuit.
+        var p = NIGHT
+        for ((i, q) in listOf(DUSK, DAWN, DAY).withIndex()) if (w[i] > 0f) p = p.vers(q, w[i])
+        // Pleine Lune : ciel un peu plus clair la nuit.
         val lift = 0.08f * smoothF((illumination(m.moonAge) - 0.6f) / 0.4f) * (1f - w[2])
-        val lift3 = Color(0xFF2A3552)
-        return SkyPalette(lerp(top, lift3, lift), lerp(mid, lift3, lift * 0.7f), bot, glow, glowA, w[2])
+        return p.copy(top = lerp(p.top, Color(0xFF33457A), lift), mid = lerp(p.mid, Color(0xFF33457A), lift * 0.7f))
     }
 
-    private val NIGHT = SkyPalette(Color(0xFF0B1222), Color(0xFF080C18), Color(0xFF05070D), Color(0xFFE8C77E), 0.16f, 0f)
-    private val DUSK = SkyPalette(Color(0xFF151B34), Color(0xFF221F38), Color(0xFF34243A), Color(0xFFD49A6A), 0.30f, 0f)
-    private val DAWN = SkyPalette(Color(0xFF121B34), Color(0xFF1E2A48), Color(0xFF2E3650), Color(0xFFC9B9A0), 0.24f, 0f)
-    private val DAY = SkyPalette(Color(0xFF17213C), Color(0xFF0F1629), Color(0xFF090D17), Color(0xFFE8C77E), 0.08f, 0f)
+    private val NIGHT = SkyPalette(
+        Color(0xFF0D1734), Color(0xFF2A2456), Color(0xFFB06F78), Color(0xFFF0A890), 0.62f, 1f, 0f, 0f, 0f, Color3(1f, 1f, 1f, 0f),
+    )
+    private val DUSK = SkyPalette(
+        Color(0xFF232B58), Color(0xFF84507A), Color(0xFFEE9F5E), Color(0xFFFFC98A), 0.95f, 0.22f, 0f, 1f, 0.10f, Color3(1.5f, 1.2f, 1.04f, 4f),
+    )
+    private val DAWN = SkyPalette(
+        Color(0xFF283668), Color(0xFF86699A), Color(0xFFEDAF98), Color(0xFFFFD9C4), 0.85f, 0.15f, 0f, 1f, 0.12f, Color3(1.5f, 1.34f, 1.32f, 5f),
+    )
+    private val DAY = SkyPalette(
+        Color(0xFF235088), Color(0xFF4A82B8), Color(0xFFA9C8DE), Color(0xFFFFFFFF), 0.85f, 0f, 1f, 1f, 0.24f, Color3(1.85f, 1.72f, 1.52f, 8f),
+    )
 
     /** Nombre de lucioles lointaines : 5 à 9, plus rares à la pleine Lune. */
     fun fireflyCount(m: SkyMoment): Int {
@@ -201,15 +202,33 @@ object SkyMath {
     internal fun smoothF(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c * (3 - 2 * c) }
 }
 
-data class SkyPalette(val top: Color, val mid: Color, val bottom: Color, val glow: Color, val glowAlpha: Float, val day: Float)
+/**
+ * Couleurs d'une heure. [chaud] : 1 si l'horizon garde toute sa couleur même ville éteinte (la nuit, il se réchauffe
+ * avec les fenêtres). [voile] : assombrissement de base qui garde les textes clairs lisibles (fort en plein jour).
+ */
+data class SkyPalette(
+    val top: Color, val mid: Color, val horizon: Color, val nuage: Color, val nuageAlpha: Float, val etoiles: Float,
+    val day: Float, val chaud: Float, val voile: Float, val ville: Color3,
+) {
+    fun vers(o: SkyPalette, k: Float): SkyPalette {
+        fun f(a: Float, b: Float) = a + (b - a) * k
+        return SkyPalette(
+            lerp(top, o.top, k), lerp(mid, o.mid, k), lerp(horizon, o.horizon, k), lerp(nuage, o.nuage, k), f(nuageAlpha, o.nuageAlpha),
+            f(etoiles, o.etoiles), f(day, o.day), f(chaud, o.chaud), f(voile, o.voile), ville.vers(o.ville, k),
+        )
+    }
+}
 
 data class FarFirefly(
     val x: Float, val y: Float, val radiusDp: Float, val hz: Float, val phase: Float, val alpha: Float,
     val driftDp: Float, val driftPeriodMs: Float,
 )
 
-/** Hauteur des toits selon la place qu'on leur laisse. */
-enum class Toits(val alpha: Float) { Aucun(0f), Bas(0.28f), Haut(0.5f) }
+/**
+ * Place de la ville : [Aucun] (vidéo), [Bas] (écrans de lecture et réglages, sous un voile), [Conversation] (voile
+ * intermédiaire), [Haut] (accueil, liste des messages, connexion, appels : la ville en pleine lumière).
+ */
+enum class Toits(val voile: Float, val voileJour: Float) { Aucun(0f, 0f), Bas(0.46f, 0.56f), Conversation(0.34f, 0.50f), Haut(0f, 0.12f) }
 
 private class Glow(val x: Float, val y: Float, val t0: Long)
 
@@ -222,16 +241,15 @@ private fun deviceSeed(context: Context): Long = runCatching {
 }.getOrDefault(7L)
 
 /**
- * Fond vivant de toute l'appli. [toits] : filigrane des toits de zinc ; [seine] : reflets dorés en bas ;
- * [paves] : texture de pavés en éventail ; [lune] : la Lune du jour en haut à droite.
+ * Fond vivant de toute l'appli. [toits] : place laissée à la ville ; [lune] : la Lune du jour en haut à droite ;
+ * [proches] : montre les fenêtres des proches dont un message attend (jamais sur les écrans verrouillés).
  */
 @Composable
 fun SkyBackdrop(
     modifier: Modifier = Modifier,
     toits: Toits = Toits.Bas,
-    seine: Boolean = false,
     lune: Boolean = true,
-    paves: Boolean = false,
+    proches: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -257,6 +275,10 @@ fun SkyBackdrop(
     var glowing by remember { mutableStateOf(false) }
     val parallax = remember { ParallaxState() }
 
+    // Première ouverture du jour : la luciole fait sa ronde et allume les réverbères (l'écran reste utilisable).
+    LaunchedEffect(motionOk, living, resumed) {
+        if (motionOk && living && resumed && toits != Toits.Aucun) VilleLumiere.commencerRonde(context, SkyMath.weights(moment.hour, moment.dayOfYear)[2] < 0.3f)
+    }
     val animate = motionOk && resumed && (living || glowing)
     LaunchedEffect(animate) {
         if (!animate) return@LaunchedEffect
@@ -324,7 +346,7 @@ fun SkyBackdrop(
                     }
                 },
         ) {
-            SkyCanvas(palette, moment, flies, sprite, toits, seine, lune, paves, { frame }, glows, parallax)
+            SkyCanvas(palette, moment, flies, sprite, toits, lune, proches && override == null, !(motionOk && living), { frame }, glows, parallax)
             content()
         }
     }
@@ -337,19 +359,25 @@ private fun SkyCanvas(
     flies: List<FarFirefly>,
     sprite: ImageBitmap,
     toits: Toits,
-    seine: Boolean,
     lune: Boolean,
-    paves: Boolean,
+    proches: Boolean,
+    fige: Boolean,
     time: () -> Long,
     glows: List<Glow>,
     parallax: ParallaxState,
 ) {
     val density = LocalDensity.current
-    val winter = remember(moment.dayOfYear) { SkyMath.winter(moment.dayOfYear) }
-    val litSeed = moment.seed xor (moment.hour.toInt() / 2).toLong()
-    // Caches de sprites (pas d'état Compose : écrits pendant le dessin sans redemander de dessin).
-    val roofCache = remember(litSeed, winter) { arrayOfNulls<ImageBitmap>(1) }
-    val cache = remember { arrayOfNulls<ImageBitmap>(2) }
+    val res = LocalContext.current.resources
+    val cible = remember(moment) { VilleMath.ambiance(moment) }
+    // Alerte du Guetteur : la nuit tombe d'un coup, puis se lève doucement (sans animation : immédiat).
+    val eteinte = VilleLumiere.eteinte
+    val sombre by animateFloatAsState(if (eteinte) 1f else 0f, if (fige) snap() else tween(if (eteinte) 160 else 900), label = "sombre")
+    // Lus ici pour redessiner même quand le ciel est figé.
+    val attendues = VilleLumiere.attendues
+    val visites = VilleLumiere.visites.size
+    // Cache d'image (pas d'état Compose : écrit pendant le dessin sans redemander de dessin).
+    val cache = remember { arrayOfNulls<ImageBitmap>(1) }
+    val plein = remember { FloatArray(2) }
 
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width; val h = size.height
@@ -358,35 +386,43 @@ private fun SkyCanvas(
         val dp = density.density
         val px = parallax.x; val py = parallax.y
 
-        // 1. Dégradé du ciel (heure réelle)
-        drawRect(Brush.verticalGradient(0f to palette.top, 0.55f to palette.mid, 1f to palette.bottom))
-        // 2. Lumière de Lune en haut à droite, chaleur des réverbères en bas à gauche, horizon (crépuscule, aube)
-        val moonK = SkyMath.illumination(moment.moonAge)
+        // Le clavier réduit la page : la ville garde sa taille et sa place (dessinée sur la pleine hauteur connue).
+        if (plein[0] != w) { plein[0] = w; plein[1] = 0f }
+        if (h > plein[1]) plein[1] = h
+        val c = VilleMath.cadre(w, plein[1]).also { VilleLumiere.cadre = it }
+        val ville = toits != Toits.Aucun
+        val part = if (ville) VilleLumiere.avancer(cible, proches && (attendues.isNotEmpty() || visites > 0), fige) else 0f
+
+        // 1. Ciel : dégradé jusqu'à l'horizon du tableau ; la nuit, il se réchauffe avec la ville
+        val hz = ((c.y + VilleMath.HORIZON * c.k) / h).coerceIn(0.2f, 1f)
+        val chaleur = max(palette.chaud, 0.35f + 0.65f * (part * 1.5f).coerceAtMost(1f))
+        val horizon = lerp(palette.mid, palette.horizon, chaleur)
         drawRect(
-            Brush.radialGradient(
-                listOf(TColors.Ivoire.copy(alpha = 0.06f + 0.06f * moonK), Color.Transparent),
-                center = Offset(w * 0.78f, -h * 0.08f), radius = max(w, h) * 0.62f,
-            ),
-        )
-        drawRect(
-            Brush.radialGradient(
-                listOf(palette.glow.copy(alpha = palette.glowAlpha), Color.Transparent),
-                center = Offset(w * 0.2f, h * 1.08f), radius = w * 1.05f,
+            Brush.verticalGradient(
+                0f to palette.top, hz * 0.55f to palette.mid, hz * 0.82f to lerp(palette.mid, horizon, 0.45f), hz to horizon, 1f to horizon,
             ),
         )
 
-        // 3. Poussière de lumière (statique, pré-rendue) et Lune — parallaxe 2 dp
-        val d = cache[0]?.takeIf { it.width == w.roundToInt() && it.height == h.roundToInt() }
-            ?: renderDust(w.roundToInt(), h.roundToInt(), dp).also { cache[0] = it }
-        drawImage(d, topLeft = Offset(px * 2 * dp, py * 2 * dp))
+        // 2. Étoiles (elles scintillent), nuages, Lune : parallaxe 2 dp
+        if (palette.etoiles > 0.02f) {
+            val d = cache[0]?.takeIf { it.width == w.roundToInt() && it.height == h.roundToInt() }
+                ?: renderEtoiles(w.roundToInt(), h.roundToInt(), hz, dp).also { cache[0] = it }
+            drawImage(d, topLeft = Offset(px * 2 * dp, py * 2 * dp), alpha = palette.etoiles)
+            for (e in SCINTILLANTES) {
+                val a = palette.etoiles * (0.55f + 0.45f * sin(t * e[3] + e[2]))
+                drawCircle(Color(0xFFFFF1D2).copy(alpha = a.coerceIn(0f, 1f)), e[4] * dp, Offset(e[0] * w + px * 2 * dp, e[1] * hz * h + py * 2 * dp))
+            }
+            if (!fige) drawFilante(t, hz * h, dp, palette.etoiles)
+        }
         if (lune) drawMoon(Offset(w - 49 * dp + px * 2 * dp, 70 * dp + py * 2 * dp), 15 * dp, moment.moonAge, palette.top)
+        if (ville) drawNuages(DecorImages.nuages(res), c, palette.nuage, palette.nuageAlpha * 0.8f * (0.55f + 0.45f * chaleur), t)
 
-        // 4. Lucioles lointaines (sprites) — parallaxe 3 dp
+        // 3. Lucioles lointaines (sprites) — parallaxe 3 dp
         for (f in flies) {
             val ph = 2 * PI.toFloat() * (t / f.driftPeriodMs + f.phase * 7f)
             val cx = f.x * w + sin(ph) * f.driftDp * dp + px * 3 * dp
-            val cy = f.y * h + cos(ph * 0.8f) * f.driftDp * 0.6f * dp + py * 3 * dp
-            val a = (f.alpha * SkyMath.flash(f, t) * (1f - 0.45f * palette.day)).coerceIn(0f, 1f)
+            val cy = f.y * hz * h + cos(ph * 0.8f) * f.driftDp * 0.6f * dp + py * 3 * dp
+            val a = (f.alpha * SkyMath.flash(f, t) * (1f - 0.8f * palette.day)).coerceIn(0f, 1f)
             val r = f.radiusDp * dp
             drawImage(
                 sprite, IntOffset.Zero, IntSize(sprite.width, sprite.height),
@@ -395,24 +431,24 @@ private fun SkyCanvas(
             )
         }
 
-        // 5. Toits de zinc en filigrane — parallaxe 5 dp
-        if (toits != Toits.Aucun) {
-            val rh = (260f * w / 412f)
-            val rb = roofCache[0]?.takeIf { it.width == w.roundToInt() }
-                ?: renderRoofs(w.roundToInt(), rh.roundToInt(), litSeed, winter).also { roofCache[0] = it }
-            drawImage(rb, topLeft = Offset(px * 5 * dp, h - rb.height + py * 3 * dp), alpha = toits.alpha)
+        // 4. Paris : la ville et ses lumières (parallaxe 4 dp), la ronde du soir, puis le voile de lecture
+        if (ville) {
+            translate(px * 4 * dp, py * 2 * dp) {
+                drawVille(DecorImages, res, c, palette.ville, t, fige)
+                if (!fige) drawRonde(sprite, c, dp)
+            }
+            // Bas de page fondu : la capsule de navigation et le champ de saisie restent nets.
+            drawRect(Brush.verticalGradient(listOf(Color(0x0005070D), Color(0xB305070D)), startY = h * 0.86f, endY = h), Offset(0f, h * 0.86f), Size(w, h * 0.14f))
         }
-
-        // 6. Reflets de Seine
-        if (seine) drawSeine(t, dp)
-
-        // 7. Pavés en éventail (texture à 3,5 %)
-        if (paves) {
-            val tl = cache[1] ?: paveTile(dp).also { cache[1] = it }
-            drawRect(ShaderBrush(ImageShader(tl, TileMode.Repeated, TileMode.Repeated)), alpha = 0.035f)
+        val base = toits.voile + (toits.voileJour - toits.voile) * max(palette.day, palette.voile * 2f).coerceAtMost(1f)
+        drawVoile(base)
+        // Titres en haut : un peu plus sombre quand le ciel est clair
+        if (palette.voile > 0f) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF05070D).copy(alpha = palette.voile * 1.5f), Color(0x0005070D)), endY = h * 0.42f), size = Size(w, h * 0.42f))
         }
+        if (sombre > 0.01f) drawVoile(0.62f * sombre)
 
-        // 8. Lueur au toucher : rayon 0 → 89 dp, opacité 0,18 → 0, 380 ms, ease-out
+        // 5. Lueur au toucher : rayon 0 → 89 dp, opacité 0,18 → 0, 380 ms, ease-out
         for (g in glows) {
             val k = (t - g.t0) / GLOW_MS.toFloat()
             if (k < 0f || k >= 1f) continue
@@ -455,38 +491,6 @@ private fun DrawScope.drawMoon(c: Offset, r: Float, age: Float, sky: Color) {
     drawPath(p, lit.copy(alpha = 0.92f))
 }
 
-/** Reflets dorés sur l'eau : 89 dp en bas, lignes fines masquées par une ellipse, légère houle. */
-private fun DrawScope.drawSeine(t: Long, dp: Float) {
-    val h = size.height; val w = size.width
-    val top = h - 89 * dp
-    drawRect(
-        Brush.verticalGradient(listOf(Color(0x0005070D), Color(0xD905070D)), startY = top, endY = h),
-        topLeft = Offset(0f, top), size = Size(w, 89 * dp),
-    )
-    drawRect(
-        Brush.radialGradient(listOf(TColors.Or.copy(alpha = 0.10f), Color.Transparent), Offset(w * 0.7f, h), w * 0.42f),
-        topLeft = Offset(0f, top), size = Size(w, 89 * dp),
-    )
-    var y = top + 21 * dp + 7 * dp
-    var i = 0
-    val cx = w * 0.68f
-    while (y < h) {
-        val vy = ((h - y) / (89 * dp * 0.8f)).coerceIn(0f, 1f)
-        val span = w * 0.45f * kotlin.math.sqrt(max(0f, 1f - vy * vy))
-        if (span > 2f) {
-            val sway = sin(t / 1400f + i * 0.9f) * 3f * dp
-            drawLine(
-                Brush.horizontalGradient(
-                    listOf(TColors.Or.copy(alpha = 0f), TColors.Or.copy(alpha = 0.09f), TColors.Or.copy(alpha = 0f)),
-                    startX = cx - span + sway, endX = cx + span + sway,
-                ),
-                Offset(cx - span + sway, y), Offset(cx + span + sway, y), strokeWidth = dp,
-            )
-        }
-        y += 8 * dp; i++
-    }
-}
-
 private inline fun bitmap(w: Int, h: Int, crossinline block: DrawScope.() -> Unit): ImageBitmap {
     val bmp = ImageBitmap(max(1, w), max(1, h))
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, GCanvas(bmp), Size(w.toFloat(), h.toFloat())) { block() }
@@ -509,122 +513,28 @@ private fun fireflySprite(density: Density): ImageBitmap {
     }
 }
 
-/** Poussière de lumière, très discrète (jamais d'« étoiles » : des grains de lumière dans la nuit). */
-private fun renderDust(w: Int, h: Int, dp: Float): ImageBitmap = bitmap(w, h) {
+/** Étoiles fixes de la nuit de Paris (pré-rendues). */
+private fun renderEtoiles(w: Int, h: Int, hz: Float, dp: Float): ImageBitmap = bitmap(w, h) {
     val r = Random(23)
-    repeat(46) {
-        val x = r.nextFloat() * w
-        val y = r.nextFloat() * h * 0.62f
-        val a = (0.12f + 0.4f * r.nextFloat()) * (1f - y / (h * 0.8f))
-        val s = listOf(0.5f, 0.6f, 0.7f, 0.9f)[r.nextInt(4)] * dp
-        drawCircle(TColors.Ivoire.copy(alpha = a.coerceIn(0f, 1f)), s, Offset(x, y))
+    repeat(120) {
+        val y = r.nextFloat() * hz * 0.9f
+        val a = (0.25f + 0.65f * r.nextFloat()) * (1f - y / hz)
+        val s = (0.45f + 0.75f * r.nextFloat().pow(3)) * dp
+        drawCircle((if (r.nextInt(4) == 0) Color(0xFFFFE3B0) else Color(0xFFDCE8FF)).copy(alpha = a.coerceIn(0f, 1f)), s, Offset(r.nextFloat() * w, y * h))
     }
 }
 
-/** Tuile de pavés en éventail (48 × 24 dp). */
-private fun paveTile(dp: Float): ImageBitmap {
-    val tw = (48 * dp).roundToInt(); val th = (24 * dp).roundToInt()
-    return bitmap(tw, th) {
-        scale(dp, dp, Offset.Zero) {
-            val st = Stroke(0.6f)
-            for ((ox, oy) in listOf(0f to 24f, 48f to 24f, 24f to 12f, 0f to 0f, 48f to 0f)) {
-                for (rr in listOf(6f, 12f, 18f, 24f)) {
-                    drawArc(Color(0xFF8A9AAE), 180f, 180f, false, Offset(ox - rr, oy - rr), Size(2 * rr, 2 * rr), style = st)
-                }
-            }
-        }
-    }
+/** Étoiles qui scintillent : x, y (part du ciel), phase, vitesse, rayon (dp). */
+private val SCINTILLANTES: List<FloatArray> = Random(5).let { r ->
+    List(16) { floatArrayOf(r.nextFloat(), 0.04f + 0.7f * r.nextFloat(), 6.3f * r.nextFloat(), 0.0007f + 0.0016f * r.nextFloat(), 0.8f + 0.7f * r.nextFloat()) }
 }
 
-/**
- * Toits haussmanniens (port du générateur des maquettes, lucgen/assets.py) : rangée lointaine, mansardes de zinc,
- * lucarnes, cheminées, balcon filant, tour au loin. La forme est fixe (on la reconnaît) ; les fenêtres allumées
- * changent avec la graine du jour et l'heure. Hiver : zinc plus froid ; été : lumières plus chaudes.
- */
-internal fun renderRoofs(wPx: Int, hPx: Int, litSeed: Long, winter: Float): ImageBitmap = bitmap(wPx, hPx) {
-    val s = wPx / 412f
-    val W = 412f; val H = 260f
-    val cold = winter.coerceIn(-1f, 1f)
-    val zincTop = lerp(Color(0xFF2A3446), if (cold > 0) Color(0xFF283650) else Color(0xFF2E3444), abs(cold) * 0.6f)
-    val warm = lerp(Color(0xFFE8C77E), if (cold < 0) Color(0xFFF0BE6E) else Color(0xFFE6CF96), abs(cold) * 0.6f)
-    val shape = Random(7)
-    val lit = Random(litSeed)
-    scale(s, s, Offset.Zero) {
-        // Tour au loin, très discrète
-        val tx = 318f; val base = H - 92f
-        val tower = Path().apply {
-            moveTo(tx - 22, base); cubicTo(tx - 12, base - 22, tx - 6, base - 50, tx - 3, base - 80)
-            lineTo(tx - 1.4f, base - 104); lineTo(tx, base - 116); lineTo(tx + 1.4f, base - 104); lineTo(tx + 3, base - 80)
-            cubicTo(tx + 6, base - 50, tx + 12, base - 22, tx + 22, base); lineTo(tx + 12, base)
-            cubicTo(tx + 8, base - 14, tx - 8, base - 14, tx - 12, base); close()
-        }
-        drawPath(tower, Color(0xCC1B2436))
-        drawRect(Color(0xCC1B2436), Offset(tx - 9, base - 31), Size(18f, 2f))
-        drawRect(Color(0xCC1B2436), Offset(tx - 5, base - 62), Size(10f, 1.6f))
-        drawCircle(warm.copy(alpha = 0.7f), 1.3f, Offset(tx, base - 118))
-        // Rangée lointaine
-        var x = -10f
-        while (x < W) {
-            val w = shape.nextInt(46, 81).toFloat(); val h = shape.nextInt(70, 111).toFloat(); val y = H - h
-            val p = Path().apply { moveTo(x, H); lineTo(x, y + 14); lineTo(x + 6, y); lineTo(x + w - 6, y); lineTo(x + w, y + 14); lineTo(x + w, H); close() }
-            drawPath(p, Brush.verticalGradient(listOf(Color(0xFF1A2232), Color(0xFF0A0F18)), startY = y, endY = H))
-            repeat(shape.nextInt(0, 3)) {
-                val cx = x + shape.nextInt(6, max(7, (w - 10).toInt()))
-                drawRect(Color(0xFF141B28), Offset(cx, y - 9), Size(6f, 10f))
-            }
-            x += w
-        }
-        // Rangée proche : mansardes de zinc
-        x = -6f
-        while (x < W) {
-            val w = shape.nextInt(64, 105).toFloat(); val h = shape.nextInt(40, 67).toFloat(); val y = H - h
-            val slope = shape.nextInt(9, 15).toFloat()
-            val p = Path().apply {
-                moveTo(x, H); lineTo(x, y + slope); lineTo(x + slope * .55f, y); lineTo(x + w - slope * .55f, y); lineTo(x + w, y + slope); lineTo(x + w, H); close()
-            }
-            drawPath(p, Brush.verticalGradient(listOf(zincTop, Color(0xFF0E1420)), startY = y, endY = H))
-            var k = x + 5
-            while (k < x + w - 3) { drawLine(Color(0x8C3A475C), Offset(k, y + 2), Offset(k, y + slope + 6), 0.5f); k += 5 }
-            drawLine(Color(0xB356667E), Offset(x + slope * .55f, y), Offset(x + w - slope * .55f, y), 0.8f)
-            val n = shape.nextInt(2, 4); val step = w / (n + 1)
-            for (i in 0 until n) {
-                val cx = x + step * (i + 1); val ly = y + slope + 3
-                val dormer = Path().apply {
-                    moveTo(cx - 5, ly + 12); lineTo(cx - 5, ly + 3); quadraticTo(cx, ly - 3, cx + 5, ly + 3); lineTo(cx + 5, ly + 12); close()
-                }
-                drawPath(dormer, Color(0xFF202A3B))
-                drawPath(dormer, Color(0xFF3E4C62), style = Stroke(0.6f))
-                shape.nextFloat()
-                if (lit.nextFloat() < 0.28f) {
-                    drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = 0.32f), warm.copy(alpha = 0f)), Offset(cx, ly + 7), 11f), 11f, Offset(cx, ly + 7))
-                    drawRoundRect(warm.copy(alpha = 0.85f), Offset(cx - 3, ly + 3.5f), Size(6f, 7.5f), androidx.compose.ui.geometry.CornerRadius(2.6f))
-                } else {
-                    drawRoundRect(Color(0xFF0C111B), Offset(cx - 3, ly + 3.5f), Size(6f, 7.5f), androidx.compose.ui.geometry.CornerRadius(2.6f))
-                }
-            }
-            repeat(shape.nextInt(1, 3)) {
-                val cx = x + shape.nextInt(8, max(9, (w - 18).toInt())); val cw = shape.nextInt(10, 17); val ch = shape.nextInt(10, 17)
-                drawRect(Color(0xFF1C2433), Offset(cx, y - ch), Size(cw.toFloat(), ch + 2f))
-                for (j in 0 until cw / 4) drawRoundRect(Color(0xFF3B2F2C), Offset(cx + 1 + j * 4, y - ch - 5), Size(2.6f, 5f), androidx.compose.ui.geometry.CornerRadius(0.6f))
-            }
-            val fy = y + slope + 18
-            if (fy < H) {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF0B101A), Color(0xFF070A12)), startY = fy, endY = H), Offset(x, fy), Size(w, H - fy))
-                drawLine(Color(0x9946546A), Offset(x, fy + 1), Offset(x + w, fy + 1), 0.6f)
-                var b = x + 2
-                while (b < x + w) { drawLine(Color(0xFF2C374A), Offset(b, fy + 1), Offset(b, fy + 5), 0.5f, StrokeCap.Butt); b += 3 }
-                for (i in 0 until n) {
-                    val cx = x + step * (i + 1)
-                    shape.nextFloat()
-                    if (lit.nextFloat() < 0.35f) {
-                        drawRect(warm.copy(alpha = 0.55f), Offset(cx - 4, fy + 8), Size(8f, 14f))
-                        drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = 0.16f), warm.copy(alpha = 0f)), Offset(cx, fy + 15), 14f), 14f, Offset(cx, fy + 15))
-                    } else {
-                        drawRect(Color(0xFF0D131E), Offset(cx - 4, fy + 8), Size(8f, 14f))
-                    }
-                }
-            }
-            x += w
-        }
-    }
+/** Une étoile filante, rare (toutes les 40 s environ). */
+private fun DrawScope.drawFilante(t: Long, ciel: Float, dp: Float, force: Float) {
+    val c = (t + 25_000L) % 41_000L
+    if (c >= 900L) return
+    val u = c / 900f; val n = ((t + 25_000L) / 41_000L).toInt()
+    val x = size.width * (0.95f - 0.12f * (n % 4) - 0.45f * u); val y = ciel * (0.34f + 0.07f * (n % 3) + 0.10f * u)
+    val q = Offset(x + 62 * dp, y - 20 * dp)
+    drawLine(Brush.linearGradient(listOf(Color(0xFFFFF6DC).copy(alpha = force * sin(u * PI.toFloat())), Color(0x00FFF6DC)), Offset(x, y), q), Offset(x, y), q, 1.4f * dp, StrokeCap.Round)
 }

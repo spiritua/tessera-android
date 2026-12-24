@@ -273,6 +273,7 @@ fun ConversationListView(
     swarm: SwarmUi?,
     modifier: Modifier = Modifier,
     top: (@Composable ColumnScope.() -> Unit)? = null,
+    onFenetre: ((String, Offset) -> Unit)? = null,
     empty: (@Composable ColumnScope.() -> Unit)? = null,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -305,7 +306,7 @@ fun ConversationListView(
                 Column(Modifier.padding(vertical = 5.dp)) {
                     rows.forEachIndexed { i, r ->
                         if (i > 0) Separateur()
-                        ConvRow(r) { onRow(r.id) }
+                        ConvRow(r, onFenetre) { onRow(r.id) }
                     }
                 }
             }
@@ -359,7 +360,7 @@ private fun ProcheItem(label: String, onClick: () -> Unit, avatar: @Composable (
 @Composable
 private fun ProcheAvatar(p: ProcheUi) {
     Box(Modifier.size(55.dp)) {
-        Avatar(p.name, p.color, size = 55.dp)
+        Avatar(p.name, p.color, size = 55.dp, allumee = p.unread)
         if (p.unread) LuciolePoint(Modifier.align(Alignment.BottomEnd).offset(x = (-1).dp, y = (-1).dp), size = 7.dp)
     }
 }
@@ -375,13 +376,15 @@ private fun AddCircle() {
 }
 
 @Composable
-private fun ConvRow(r: ConvRowUi, onClick: () -> Unit) {
+private fun ConvRow(r: ConvRowUi, onFenetre: ((String, Offset) -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Avatar(r.name, r.color, size = 48.dp)
+        Box(Modifier.then(if (onFenetre != null) Modifier.onGloballyPositioned { onFenetre(r.id, it.boundsInRoot().center) } else Modifier)) {
+            Avatar(r.name, r.color, size = 48.dp, allumee = r.unread)
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.name, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp, color = TColors.Texte), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

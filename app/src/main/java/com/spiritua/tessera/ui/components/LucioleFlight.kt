@@ -139,29 +139,40 @@ object Essaim {
 
 // ------------------------------------------------------------------------------------------------- Le vol
 
-/** Minutage de l'envoi (planche « Mouvement ») : 200 ms de scellé (ressort), 700 ms de vol, trace éteinte en 1,3 s. */
+/** Minutage de l'envoi (planche « Mouvement ») : 200 ms de scellé (ressort), 900 ms de vol, trace éteinte en 1,3 s. */
 object EnvoiTiming {
     const val SEAL_MS = 200f
-    const val FLY_MS = 700f
+    const val FLY_MS = 900f
     const val FADE_MS = 1300f
     const val ARRIVAL_MS = SEAL_MS + FLY_MS
     const val TOTAL_MS = ARRIVAL_MS + FADE_MS
 }
 
 /** Une luciole qui emporte un message : point de départ (pixels, repère de la couche) et couleur. */
-class Flight(val id: Long, val start: Offset, val golden: Boolean)
+class Flight(
+    val id: Long, val start: Offset, val golden: Boolean,
+    /** Fenêtre d'où part la luciole (message reçu) : remplace [start]. */
+    val depuis: Int? = null,
+    /** Fenêtre où elle porte le message (message envoyé). */
+    val vers: Int? = null,
+    /** Point d'arrivée (message reçu : la fenêtre du proche dans la liste). */
+    val arrivee: Offset? = null,
+)
 
 /** Taille d'une unité du repère de la marque pour le vol (1 unité = 1,8 dp) : trait de 0,5 à 2,2 dp, luciole de 11 dp. */
 private const val UNIT_DP = 1.8f
 
 /** Courbe de Bézier du vol, du haut de la bulle vers le coin haut droit (hors écran), échantillonnée à pas constant. */
-internal fun flightTrack(start: Offset, widthPx: Float, unitPx: Float): Track {
+internal fun flightTrack(start: Offset, widthPx: Float, unitPx: Float, end: Offset? = null): Track {
     val sx = start.x / unitPx; val sy = start.y / unitPx
     // sortie par le bord droit, un peu plus haut (comme le chemin de la planche : M30 70 C70 60 90 20 140 22 s50-14 60-22)
-    val ex = widthPx / unitPx + 8f
-    val ey = sy - 62f
+    val ex = end?.let { it.x / unitPx } ?: (widthPx / unitPx + 8f)
+    val ey = end?.let { it.y / unitPx } ?: (sy - 62f)
     val dx = ex - sx; val dy = ey - sy
-    val p = arrayOf(floatArrayOf(sx, sy), floatArrayOf(sx + 0.25f * dx, sy + 0.12f * dy), floatArrayOf(sx + 0.42f * dx, sy + 0.82f * dy), floatArrayOf(ex, ey))
+    // Vers une fenêtre : la luciole monte d'abord au-dessus des toits, puis redescend s'y poser.
+    val haut = kotlin.math.min(sy, ey) - 26f
+    val p = if (end != null) arrayOf(floatArrayOf(sx, sy), floatArrayOf(sx + 0.10f * dx, haut), floatArrayOf(sx + 0.80f * dx, haut), floatArrayOf(ex, ey))
+    else arrayOf(floatArrayOf(sx, sy), floatArrayOf(sx + 0.25f * dx, sy + 0.12f * dy), floatArrayOf(sx + 0.42f * dx, sy + 0.82f * dy), floatArrayOf(ex, ey))
     val m = 240
     val bx = FloatArray(m); val by = FloatArray(m); val acc = FloatArray(m)
     for (i in 0 until m) {
@@ -244,6 +255,11 @@ private fun drawFlightFrame(c: android.graphics.Canvas, r: LucioleRenderer, g: F
     c.restoreToCount(layer)
 }
 
+private fun piste(f: Flight, w: Float, h: Float, unitPx: Float): Track {
+    val c = VilleLumiere.cadre ?: VilleMath.cadre(w, h)
+    return flightTrack(f.depuis?.let { c.lumiere(it) } ?: f.start, w, unitPx, f.vers?.let { c.lumiere(it) } ?: f.arrivee)
+}
+
 /**
  * Couche du vol d'envoi, plein écran, au-dessus de la conversation. [frameMs] fige une image (captures) ;
  * sinon l'animation part à l'apparition de [flight] et appelle [onDone] à la fin. Vibration « soft » à l'arrivée
@@ -265,14 +281,18 @@ fun LucioleFlightLayer(flight: Flight?, onDone: (Flight) -> Unit, modifier: Modi
             var arrived = false
             while (t < EnvoiTiming.TOTAL_MS) {
                 t = (withFrameNanos { it } - start) / 1_000_000f + EnvoiTiming.SEAL_MS
-                if (!arrived && t >= EnvoiTiming.ARRIVAL_MS) { arrived = true; Ambiance.soft(view) }
+                if (!arrived && t >= EnvoiTiming.ARRIVAL_MS) {
+                    arrived = true
+                    flight.vers?.let { VilleLumiere.visiter(it) }
+                    Ambiance.soft(view)
+                }
             }
             done.value(flight)
         }
     }
     val trackHolder = remember(flight.id) { arrayOfNulls<Track>(1) }
     Canvas(modifier.fillMaxSize()) {
-        val tr = trackHolder[0] ?: flightTrack(flight.start, size.width, unitPx).also { trackHolder[0] = it }
+        val tr = trackHolder[0] ?: piste(flight, size.width, size.height, unitPx).also { trackHolder[0] = it }
         withNativeCanvas { c -> drawFlightFrame(c, r, glow, tr, hd, t, unitPx, flight.golden) }
     }
 }

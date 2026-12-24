@@ -232,7 +232,7 @@ fun ConversationScreen(
         delay(EnvoiTiming.SEAL_MS.toLong())
         val b = bubbleBounds[id]
         if (motion && b != null) {
-            flight = Flight(System.nanoTime(), Offset(b.left + b.width * 0.15f, b.top + 4f * view.resources.displayMetrics.density), pendingGolden)
+            flight = Flight(System.nanoTime(), Offset(b.left + b.width * 0.15f, b.top + 4f * view.resources.displayMetrics.density), pendingGolden, vers = com.spiritua.tessera.ui.components.VilleMath.fenetreDe(linkId))
         } else {
             delay(EnvoiTiming.FLY_MS.toLong())
             Ambiance.soft(view)
@@ -370,7 +370,7 @@ fun ConversationScreen(
     if (retractId != null && !retractOk) LaunchedEffect(retractId) { retractId = null }
     val retractMsg = if (retractOk) candidate else null
 
-    Backdrop(toits = Toits.Bas, lune = false) {
+    Backdrop(toits = Toits.Conversation, lune = false) {
         ConversationView(
             header = {
                 ConversationHeader(

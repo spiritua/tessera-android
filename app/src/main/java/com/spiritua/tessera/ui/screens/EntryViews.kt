@@ -295,7 +295,7 @@ fun LoginView(
     google: @Composable () -> Unit,
     below: @Composable () -> Unit = {},
 ) {
-    Backdrop(toits = Toits.Haut, seine = true, paves = true) {
+    Backdrop(toits = Toits.Haut, proches = false) {
         IntroNight(clock)
         FillScroll(
             androidx.compose.foundation.layout.PaddingValues(start = Fib.Marge, end = Fib.Marge, top = Fib.S34, bottom = Fib.S5),
@@ -427,7 +427,7 @@ fun SignupView(
     onLogin: () -> Unit,
     below: @Composable () -> Unit = {},
 ) {
-    Backdrop(toits = Toits.Bas, paves = true) {
+    Backdrop(toits = Toits.Bas, proches = false) {
         FillScroll(
             androidx.compose.foundation.layout.PaddingValues(start = Fib.Marge, end = Fib.Marge, top = Fib.S13, bottom = Fib.S5),
             gap = Fib.S21,
@@ -567,7 +567,7 @@ fun VerifyEmailView(
     onBack: () -> Unit,
     below: @Composable () -> Unit = {},
 ) {
-    Backdrop(toits = Toits.Bas) {
+    Backdrop(toits = Toits.Bas, proches = false) {
         FillScroll(
             androidx.compose.foundation.layout.PaddingValues(start = Fib.Marge, end = Fib.Marge, top = Fib.S13, bottom = Fib.S5),
             top = {
@@ -677,7 +677,7 @@ fun SetupWaitView(
     onBack: (() -> Unit)?,
     onDetails: () -> Unit,
 ) {
-    Backdrop(toits = Toits.Haut, seine = true) {
+    Backdrop(toits = Toits.Haut, proches = false) {
         FillScroll(
             androidx.compose.foundation.layout.PaddingValues(start = Fib.Marge, end = Fib.Marge, top = Fib.S55, bottom = Fib.S21),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -775,7 +775,7 @@ fun PinView(
     submitLabel: String,
     onSubmit: () -> Unit,
 ) {
-    Backdrop(toits = Toits.Bas) {
+    Backdrop(toits = Toits.Bas, proches = false) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .padding(start = Fib.Marge, end = Fib.Marge, top = Fib.S13, bottom = Fib.S21),

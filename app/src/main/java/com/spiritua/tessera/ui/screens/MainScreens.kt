@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
 import com.spiritua.tessera.ui.components.navBarBottom
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
@@ -64,7 +66,12 @@ import androidx.compose.ui.platform.LocalContext
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.ui.components.Essaim
+import com.spiritua.tessera.ui.components.Flight
+import com.spiritua.tessera.ui.components.LucioleFlightLayer
 import com.spiritua.tessera.ui.components.SkyMath
+import com.spiritua.tessera.ui.components.VilleLumiere
+import com.spiritua.tessera.ui.components.VilleMath
+import com.spiritua.tessera.ui.theme.motionAllowed
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -103,7 +110,27 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
         visible.firstOrNull { Essaim.keyOf(it.id) == latest.key }?.let { SwarmUi(it.name, latest.count) }
     }
     val evening = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).let { it >= 18 || it < 5 }
+    // Une fenêtre allumée dans Paris = un message t'attend. À l'arrivée d'un message, la luciole part de la fenêtre du
+    // proche et l'apporte dans la liste.
+    val nonLus = visible.filter { it.badge > 0 }.map { it.id }
+    val fenetres = remember { mutableMapOf<String, Offset>() }
+    val dejaVus = remember { mutableSetOf<String>().apply { addAll(nonLus) } }
+    var vol by remember { mutableStateOf<Flight?>(null) }
+    val anime = motionAllowed()
+    LaunchedEffect(nonLus) {
+        VilleLumiere.attendues = nonLus.map { VilleMath.fenetreDe(it) }.toSet()
+        val nouveau = nonLus.firstOrNull { it !in dejaVus }
+        dejaVus.clear(); dejaVus.addAll(nonLus)
+        val place = nouveau?.let { fenetres[it] }
+        if (anime && nouveau != null && place != null) {
+            val i = VilleMath.fenetreDe(nouveau)
+            VilleLumiere.visiter(i)
+            vol = Flight(System.nanoTime(), place, golden = false, depuis = i, arrivee = place)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
     ConversationListView(
+        onFenetre = { id, p -> fenetres[id] = p },
         greeting = b1Greeting(account.handle, evening),
         dateLine = b1DateLine(now) + if (LocalModeSimple.current.actif) " · " + stringResource(R.string.mode_simple) else "",
         meInitial = account.handle.ifBlank { "L" },
@@ -186,6 +213,8 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
             }
         },
     )
+    LucioleFlightLayer(vol, onDone = { f -> if (vol?.id == f.id) vol = null })
+    }
 }
 
 /** « Bonsoir, Camille » (pseudo du compte). */

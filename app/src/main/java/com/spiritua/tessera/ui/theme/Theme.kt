@@ -143,6 +143,9 @@ val ManropeFamily = InterFamily
 /** Halo de luminance autour de l'ivoire (titres « allumés »). */
 val HaloTexte = Shadow(Color(0x47E0F296), Offset.Zero, 48f)
 
+/** Ombre de nuit très douce : les textes posés directement sur Paris restent lisibles à toute heure. */
+val OmbreNuit = Shadow(Color(0xB305070D), Offset(0f, 1f), 9f)
+
 /**
  * Échelle modulaire de raison √φ ≈ 1,272 à partir de 16 : 11 · 13 · 16 · 20 · 26 · 33 · 42 · 53.
  * Les noms historiques (Display, Title…) sont conservés et rangés dans la nouvelle échelle.
@@ -150,21 +153,21 @@ val HaloTexte = Shadow(Color(0x47E0F296), Offset.Zero, 48f)
 object TType {
     private const val LNUM = "lnum"
     val T53 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 53.sp, lineHeight = 56.sp, letterSpacing = 0.01.em, color = TColors.Ivoire, fontFeatureSettings = LNUM)
-    val T42 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 42.sp, lineHeight = 45.sp, color = TColors.Ivoire, fontFeatureSettings = LNUM)
-    val T33 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 33.sp, lineHeight = 36.sp, color = TColors.Ivoire, fontFeatureSettings = LNUM)
-    val T26 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 30.sp, color = TColors.Ivoire, fontFeatureSettings = LNUM)
+    val T42 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 42.sp, lineHeight = 45.sp, color = TColors.Ivoire, fontFeatureSettings = LNUM, shadow = OmbreNuit)
+    val T33 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 33.sp, lineHeight = 36.sp, color = TColors.Ivoire, fontFeatureSettings = LNUM, shadow = OmbreNuit)
+    val T26 = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 30.sp, color = TColors.Ivoire, fontFeatureSettings = LNUM, shadow = OmbreNuit)
     val T20 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, color = TColors.Texte)
     val T16 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, color = TColors.Texte)
     val T15 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = TColors.Texte)
-    val T13 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp, color = TColors.Texte2)
-    val T11 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.12.em, color = TColors.Texte3)
+    val T13 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp, color = TColors.Texte2, shadow = OmbreNuit)
+    val T11 = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.12.em, color = TColors.Texte3, shadow = OmbreNuit)
     /** Devise italique sous le nom. */
-    val Devise = TextStyle(fontFamily = SerifFamily, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 26.sp, color = TColors.Texte2)
+    val Devise = TextStyle(fontFamily = SerifFamily, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 26.sp, color = TColors.Texte2, shadow = OmbreNuit)
     /** Aide sous un champ. */
-    val Aide = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, color = TColors.Texte3)
+    val Aide = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, color = TColors.Texte3, shadow = OmbreNuit)
     /** Libellé de champ. */
     val Libelle = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 13.sp, color = TColors.Texte2)
-    val Meta = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 11.sp, color = TColors.Texte3)
+    val Meta = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 11.sp, color = TColors.Texte3, shadow = OmbreNuit)
 
     // ---- Noms historiques
     val Display = T33
@@ -172,8 +175,8 @@ object TType {
     val Heading = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp, color = TColors.Texte)
     val Label = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp, color = TColors.Texte)
     val Button = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 16.sp, color = TColors.Encre)
-    val Body = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp, color = TColors.Texte2)
-    val Small = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, color = TColors.Texte3)
+    val Body = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp, color = TColors.Texte2, shadow = OmbreNuit)
+    val Small = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, color = TColors.Texte3, shadow = OmbreNuit)
     val Caps = T11
 }
 

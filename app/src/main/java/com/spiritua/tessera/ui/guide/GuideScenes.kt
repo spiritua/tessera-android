@@ -170,7 +170,7 @@ fun EcranConversations() {
         )
     }
     Box(Modifier.fillMaxSize()) {
-        Backdrop {
+        Backdrop(toits = com.spiritua.tessera.ui.components.Toits.Haut) {
             ConversationListView(
                 greeting = stringResource(R.string.guide_ex_bonsoir),
                 dateLine = stringResource(R.string.guide_ex_date),
@@ -226,7 +226,7 @@ fun EcranConversation(
     val repere = LocalReperePhone.current
     val density = LocalDensity.current.density
     val peer = titre.substringBefore(' ')
-    Backdrop(lune = false) {
+    Backdrop(toits = com.spiritua.tessera.ui.components.Toits.Conversation, lune = false) {
         ConversationView(
             header = {
                 ConversationHeader(

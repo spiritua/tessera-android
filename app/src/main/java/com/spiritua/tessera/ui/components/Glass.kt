@@ -1,5 +1,7 @@
 package com.spiritua.tessera.ui.components
 
+import com.spiritua.tessera.ui.theme.motionAllowed
+import androidx.compose.animation.core.snap
 import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -91,14 +93,13 @@ import com.spiritua.tessera.ui.theme.TType
 fun Backdrop(
     modifier: Modifier = Modifier,
     toits: Toits = Toits.Bas,
-    seine: Boolean = false,
     lune: Boolean = true,
-    paves: Boolean = false,
+    proches: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
-) = SkyBackdrop(modifier, toits, seine, lune, paves, content)
+) = SkyBackdrop(modifier, toits, lune, proches, content)
 
-/** Verre fumé : #101728 à 66 %, reflet à 158°, filet zinc 10 %, liseré clair en haut, ombre douce. */
-private val VerreFond = Color(0xA8101728)
+/** Verre fumé : #101728 à 78 %, reflet à 158°, filet zinc 10 %, liseré clair en haut, ombre douce. */
+private val VerreFond = Color(0xC7101728)
 private val VerreFonce = Color(0xC7090D18)
 
 fun Modifier.glass(radius: Dp = Rayons.R21, fill: Color = VerreFond, edge: Color = TColors.FiletVerre): Modifier {
@@ -379,22 +380,40 @@ fun TopBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null
     }
 }
 
-/** Avatar : initiale en Garamond ivoire sur pastille colorée, reflet en haut à gauche. */
+/** Fenêtre haussmannienne : arrondie en haut, presque droite en bas. */
+fun formeFenetre(size: Dp): RoundedCornerShape = RoundedCornerShape(topStart = size * 0.43f, topEnd = size * 0.43f, bottomStart = size * 0.12f, bottomEnd = size * 0.12f)
+
+/**
+ * Avatar : la fenêtre du proche, à son initiale. [allumee] : un message attend, la fenêtre s'éclaire (jamais « en
+ * ligne »). [ring] : filet de lueur.
+ */
 @Composable
-fun Avatar(name: String, color: Color, size: Dp = 48.dp, ring: Boolean = false) {
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(lerpColor(color, TColors.Nuit3, 0.45f))
-            .drawBehind {
-                drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent), Offset(size.toPx() * 0.35f, size.toPx() * 0.3f), size.toPx() * 0.6f))
-            }
-            .border(if (ring) 2.dp else 1.dp, if (ring) TColors.Lueur else Color.White.copy(alpha = 0.10f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            name.take(1).uppercase(),
-            style = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.42f).sp, color = TColors.Ivoire),
-        )
+fun Avatar(name: String, color: Color, size: Dp = 48.dp, ring: Boolean = false, allumee: Boolean = false) {
+    val k by animateFloatAsState(if (allumee) 1f else 0f, if (motionAllowed()) tween(700) else snap(), label = "fenetre")
+    val forme = formeFenetre(size)
+    val eteint = lerpColor(color, TColors.Nuit3, 0.45f)
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(size * 0.86f, size)
+                .drawBehind {
+                    if (k > 0f) drawCircle(Brush.radialGradient(listOf(Color(0xFFF0B651).copy(alpha = 0.42f * k), Color(0x00F0B651)), center, this.size.height * 0.85f), this.size.height * 0.85f)
+                }
+                .clip(forme)
+                .background(Brush.verticalGradient(listOf(lerpColor(eteint, Color(0xFFFFE7A8), k), lerpColor(eteint, Color(0xFFE9A94A), k))))
+                .drawBehind {
+                    // Croisée de la fenêtre
+                    val trait = lerpColor(Color.White, Color(0xFF7A4A12), k).copy(alpha = 0.10f + 0.14f * k)
+                    drawLine(trait, Offset(this.size.width / 2, 0f), Offset(this.size.width / 2, this.size.height), 1.dp.toPx())
+                    drawLine(trait, Offset(0f, this.size.height * 0.36f), Offset(this.size.width, this.size.height * 0.36f), 1.dp.toPx())
+                }
+                .border(if (ring) 2.dp else 1.dp, if (ring) TColors.Lueur else lerpColor(Color.White.copy(alpha = 0.16f), Color(0xFFFFE9B5), k), forme),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                name.removePrefix("@").take(1).uppercase(),
+                style = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.42f).sp, color = lerpColor(TColors.Ivoire, Color(0xFF3E2406), k)),
+            )
+        }
     }
 }
 

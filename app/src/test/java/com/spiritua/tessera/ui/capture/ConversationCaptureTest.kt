@@ -64,11 +64,11 @@ class ConversationCaptureTest {
 
     private val out = File("build/nuit-captures").apply { mkdirs() }
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, moment: com.spiritua.tessera.ui.components.SkyMoment = EntryCaptureTest.NIGHT, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             Tr.init(LocalContext.current)
-            CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
+            CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides moment.copy(attendues = setOf(com.spiritua.tessera.ui.components.VilleMath.fenetresProches[0]))) {
                 TesseraTheme { content() }
             }
         }
@@ -83,8 +83,30 @@ class ConversationCaptureTest {
 
     private fun cipher(seed: Int, n: Int) = Random(seed).nextBytes(n)
 
-    @Test fun n06_conversations() = shot("b1-06-conversations") {
-        Backdrop {
+    @Test fun n06_conversations() = shot("b1-06-conversations") { liste() }
+
+    /** Le ciel suit l'heure réelle : aube, plein jour, soir (23 décembre). */
+    @Test fun n06b_aube() = shot("b1-06b-aube", EntryCaptureTest.NIGHT.copy(hour = 8.5f)) { liste() }
+    @Test fun n06c_jour() = shot("b1-06c-jour", EntryCaptureTest.NIGHT.copy(hour = 13f)) { liste() }
+    @Test fun n06d_soir() = shot("b1-06d-soir", EntryCaptureTest.NIGHT.copy(hour = 17.3f)) { liste() }
+
+    /** Lecture en plein jour : le cas le plus difficile pour des textes clairs. */
+    @Test fun n07c_conversation_jour() = shot("b1-07c-conversation-jour", EntryCaptureTest.NIGHT.copy(hour = 13f)) {
+        Backdrop(toits = com.spiritua.tessera.ui.components.Toits.Conversation, lune = false) {
+            ConversationView(
+                header = { header() }, dayLine = "Ce jour · tout s'efface demain à 13:00",
+                messages = listOf(
+                    MessageUi("m1", false, Kind.TEXT, ReadMode.MURMURE, at(12, 38), cipher = cipher(1, 120), canOpen = true),
+                    MessageUi("m3", true, Kind.TEXT, ReadMode.MURMURE, at(12, 43), openedByPeer = true, cipher = cipher(3, 70)),
+                ),
+                now = at(13, 0), readVisible = true, composer = { composer() },
+            )
+        }
+    }
+
+    @Composable
+    private fun liste() {
+        Backdrop(toits = com.spiritua.tessera.ui.components.Toits.Haut) {
             ConversationListView(
                 greeting = "Bonsoir, Camille",
                 dateLine = "Mardi 23 décembre · lune croissante",
@@ -110,7 +132,7 @@ class ConversationCaptureTest {
             )
             NavCapsule(current = "messages", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
         }
-    }
+        }
 
     @Composable
     private fun header(title: String = "Léa Martin") = ConversationHeader(

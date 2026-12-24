@@ -79,40 +79,18 @@ private val TeintesAvatar = listOf(
 
 fun teinteAvatar(key: String): Color = TeintesAvatar[Math.floorMod(key.lowercase().hashCode(), TeintesAvatar.size)]
 
-/**
- * Avatar des planches (.av) : initiale en Garamond ivoire sur la teinte, reflet radial à 35 % 30 %, filet blanc 10 %.
- * [halo] : filet de lueur et halo doux (avatar de l'appel).
- */
+/** Avatar des proches et des appels : la même fenêtre que [Avatar]. [halo] : filet et halo de lueur (appel en cours). */
 @Composable
 fun AvatarNuit(name: String, size: Dp = 48.dp, color: Color = teinteAvatar(name), halo: Boolean = false, modifier: Modifier = Modifier) {
-    val initial = name.trim().removePrefix("@").take(1).uppercase()
     Box(
-        modifier.size(size)
-            .drawBehind {
-                if (halo) {
-                    val r = this.size.minDimension / 2
-                    val glow = r + (r * 0.76f)
-                    drawCircle(Brush.radialGradient(listOf(TColors.Lueur.copy(alpha = 0.18f), TColors.Lueur.copy(alpha = 0f)), center, glow), glow)
-                }
+        modifier.size(size).drawBehind {
+            if (halo) {
+                val glow = this.size.minDimension * 0.88f
+                drawCircle(Brush.radialGradient(listOf(TColors.Lueur.copy(alpha = 0.18f), TColors.Lueur.copy(alpha = 0f)), center, glow), glow)
             }
-            .clip(CircleShape)
-            .background(color)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0f)),
-                        Offset(this.size.width * 0.35f, this.size.height * 0.3f), this.size.minDimension * 0.6f,
-                    ),
-                )
-            }
-            .border(1.dp, if (halo) TColors.Halo.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.10f), CircleShape),
+        },
         contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            initial,
-            style = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.4167f).sp, color = TColors.Ivoire),
-        )
-    }
+    ) { Avatar(name.trim(), color, size, ring = halo) }
 }
 
 /** Style d'un bouton rond. */

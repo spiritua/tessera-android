@@ -23,6 +23,7 @@ import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.guetteur.Oeil
 import com.spiritua.tessera.guetteur.Raison
 import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.ui.components.VilleLumiere
 import com.spiritua.tessera.ui.theme.Ambiance
 
 /** Contenus ouverts à surveiller. Une seule caméra pour toute l'appli, allumée tant qu'il y en a au moins un. */
@@ -68,6 +69,7 @@ internal fun GuetteurHost(container: AppContainer, api: GuetteurApi, onAnnonce: 
                 val aFermer = api.ouverts.values.toList()
                 if (aFermer.isNotEmpty()) {
                     aFermer.forEach { it(r) }
+                    VilleLumiere.eteindre()
                     Ambiance.soft(view)
                     onAnnonce(Tr.s(if (r == Raison.TELEPHONE) R.string.guetteur_alerte_telephone else R.string.guetteur_alerte_visage))
                 }

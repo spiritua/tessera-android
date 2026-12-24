@@ -57,6 +57,8 @@ import com.spiritua.tessera.ui.navigation.EmojiRoute
 import com.spiritua.tessera.ui.navigation.GoogleProfileRoute
 import com.spiritua.tessera.ui.navigation.HomeRoute
 import com.spiritua.tessera.ui.navigation.LexiconRoute
+import com.spiritua.tessera.ui.components.Backdrop
+import com.spiritua.tessera.ui.components.Toits
 import com.spiritua.tessera.ui.navigation.LegalRoute
 import com.spiritua.tessera.ui.screens.LegalDoc
 import com.spiritua.tessera.ui.screens.LegalScreen
@@ -279,7 +281,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         androidx.compose.runtime.CompositionLocalProvider(com.spiritua.tessera.ui.components.LocalNavBarShown provides (tab != null)) {
         NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {
             composable<HomeRoute> {
-                HomeScreen(
+                Backdrop(toits = Toits.Haut) { HomeScreen(
                     container,
                     onLink = { nav.navigate(ConversationRoute(it)) },
                     onRequests = { nav.goTab("demandes") },
@@ -287,10 +289,10 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onCircle = { nav.navigate(CircleRoute) },
                     onMosaic = { nav.goTab("mosaique") },
                     onAddContact = { nav.navigate(AddContactRoute) },
-                )
+                ) }
             }
-            composable<MosaicRoute> { MosaicScreen(container) }
-            composable<RequestsRoute> { RequestsScreen(container) }
+            composable<MosaicRoute> { Backdrop { MosaicScreen(container) } }
+            composable<RequestsRoute> { Backdrop { RequestsScreen(container) } }
             composable<ShieldRoute> {
                 ShieldScreen(
                     container, onSettings = { nav.navigate(SettingsRoute) }, onLexicon = { nav.navigate(LexiconRoute) }, onEmoji = { nav.navigate(EmojiRoute) },

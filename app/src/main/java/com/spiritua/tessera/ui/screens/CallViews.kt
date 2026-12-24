@@ -108,7 +108,7 @@ fun IncomingCallView(
     onReject: () -> Unit,
     onAccept: () -> Unit,
 ) {
-    Backdrop(toits = Toits.Haut, seine = true) {
+    Backdrop(toits = Toits.Haut, proches = false) {
         Column(
             Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = margeHaute(89.dp, 34.dp), bottom = margeBasse(55.dp, 21.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -209,7 +209,7 @@ fun ActiveCallView(
     onLocalClick: (() -> Unit)? = null,
     watermark: String? = null,
 ) {
-    Backdrop(toits = if (remoteVideo != null) Toits.Aucun else Toits.Haut, lune = remoteVideo == null) {
+    Backdrop(toits = if (remoteVideo != null) Toits.Aucun else Toits.Haut, lune = remoteVideo == null, proches = false) {
         if (remoteVideo != null) {
             Box(Modifier.fillMaxSize()) { remoteVideo() }
             Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(listOf(Color(0xD905070D), Color.Transparent))))
