@@ -104,7 +104,7 @@ Your data is never sold or rented.
 
 - The Cloud Firestore database is hosted in the European multi-region "eur3".
 - Firebase Authentication processes account data **exclusively in the United States**. Firebase Cloud Messaging and App Check are global services. The server functions (Cloud Functions) run in the European Union (europe-west1, Belgium). Google's and Cloudflare's STUN servers and Cloudflare's relay are global.
-- Transfers outside the EU made by Google rely on Google LLC's certification under the **EU–US Data Privacy Framework** and, failing that, on the European Commission's **Standard Contractual Clauses** included in Firebase's terms. The validity of the framework is being challenged before the Court of Justice of the EU; this section will be updated if its status changes. The framework for transfers to Cloudflare will be specified before this document is published.
+- Transfers outside the EU made by Google rely on Google LLC's certification under the **EU–US Data Privacy Framework** and, failing that, on the European Commission's **Standard Contractual Clauses** included in Firebase's terms. The validity of the framework is being challenged before the Court of Justice of the EU; this section will be updated if its status changes. For Cloudflare, its data processing addendum (cloudflare.com/cloudflare-customer-dpa) provides for the same framework for the United States and the standard contractual clauses for other transfers.
 
 ## 7. How long
 

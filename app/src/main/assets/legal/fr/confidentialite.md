@@ -104,7 +104,7 @@ Vos données ne sont ni vendues ni louées.
 
 - La base de données Cloud Firestore est hébergée dans la région multi-régionale européenne « eur3 ».
 - Firebase Authentication traite les données de compte **exclusivement aux États-Unis**. Firebase Cloud Messaging et App Check sont des services mondiaux. Les fonctions serveur (Cloud Functions) s'exécutent dans l'Union européenne (europe-west1, Belgique). Les serveurs STUN de Google et de Cloudflare et le relais de Cloudflare sont mondiaux.
-- Les transferts hors de l'Union européenne opérés par Google sont encadrés par la certification de Google LLC au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les **clauses contractuelles types** de la Commission européenne intégrées aux conditions de Firebase. La validité de ce cadre fait l'objet d'un recours devant la Cour de justice de l'Union européenne ; cette section sera mise à jour si sa situation change. L'encadrement des transferts vers Cloudflare sera précisé avant la publication de ce document.
+- Les transferts hors de l'Union européenne opérés par Google sont encadrés par la certification de Google LLC au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les **clauses contractuelles types** de la Commission européenne intégrées aux conditions de Firebase. La validité de ce cadre fait l'objet d'un recours devant la Cour de justice de l'Union européenne ; cette section sera mise à jour si sa situation change. Pour Cloudflare, son accord de traitement des données (cloudflare.com/cloudflare-customer-dpa) prévoit ce même cadre pour les États-Unis et les clauses contractuelles types pour les autres transferts.
 
 ## 7. Combien de temps
 

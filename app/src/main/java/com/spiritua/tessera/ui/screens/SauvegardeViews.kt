@@ -153,7 +153,7 @@ private fun Fenetres(proches: List<String>) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rangee.forEach { nom ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Avatar(nom, teinteCercle(nom), size = 54.dp, allumee = true)
+                        Avatar(nom, teinteCercle(nom), size = 54.dp)
                         Text(nom, style = TType.Aide.copy(color = TColors.Texte2), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                 }
