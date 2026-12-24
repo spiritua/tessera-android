@@ -33,6 +33,35 @@ class PortraitTest {
         }
     }
 
+    /**
+     * Détourage : aucun trou transparent enfermé dans la silhouette (tête qui flotte au-dessus du col, fond visible
+     * dans une capuche…). Seuls les jours voulus sont admis : l'espace entre les poings levés et la veste en tenue
+     * de sport sur les dessins d'origine, entre les oreilles du lapin en soirée, entre le bonnet et l'oreille de l'éléphant.
+     */
+    @Test fun `aucun portrait n'a de trou dans sa silhouette`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val jours = setOf("renard-sport", "chat-sport", "panda-sport", "chien-sport", "lapin-sport", "koala-sport", "tigre-sport",
+            "ours-sport", "singe-sport", "lapin-soiree", "elephant-dodo")
+        for (i in Portraits.catalogue(ctx)) {
+            if (i.code in jours) continue
+            val b = Portraits.charger(ctx, i)!!.corps
+            val w = b.width; val h = b.height
+            val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h)
+            // 0 = transparent non visité, 1 = opaque ou fond atteint depuis un bord
+            val vu = ByteArray(w * h) { if ((px[it] ushr 24) >= 128) 1 else 0 }
+            val pile = ArrayDeque<Int>()
+            fun pousse(k: Int) { if (vu[k].toInt() == 0) { vu[k] = 1; pile.addLast(k) } }
+            for (x in 0 until w) { pousse(x); pousse((h - 1) * w + x) }
+            for (y in 0 until h) { pousse(y * w); pousse(y * w + w - 1) }
+            while (pile.isNotEmpty()) {
+                val k = pile.removeLast(); val x = k % w; val y = k / w
+                if (x > 0) pousse(k - 1); if (x < w - 1) pousse(k + 1); if (y > 0) pousse(k - w); if (y < h - 1) pousse(k + w)
+            }
+            val enfermes = vu.count { it.toInt() == 0 }
+            assertTrue("${i.code} : $enfermes pixels transparents enfermés", enfermes <= 40)
+        }
+    }
+
     /** Fenêtre éteinte ou allumée, petite ou grande : l'animal est toujours là (il avait disparu une fois éteinte). */
     @Test fun `l animal est visible fenetre eteinte comme allumee`() {
         val ctx = RuntimeEnvironment.getApplication()
