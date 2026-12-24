@@ -130,7 +130,7 @@ object MediaPrep {
                     Os.close(fd)
                 }
             } else {
-                val f = File.createTempFile("p", ".bin", tmpDir).also { tmp = it }
+                val f = File.createTempFile("piece", ".bin", tmpDir).also { tmp = it }
                 f.writeBytes(bytes)
                 ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
             }

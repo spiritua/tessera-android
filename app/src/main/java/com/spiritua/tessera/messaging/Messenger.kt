@@ -903,7 +903,7 @@ class Messenger(
 
     companion object {
         const val ACCESS_KEY = "accessKey"
-        private val CODE_EMOJI = Regex("^[a-z0-9_-]{1,48}$")
+        private val CODE_EMOJI = Regex("^[a-z0-9_~-]{1,48}$")
         private val REPONSE = Regex("^[A-Za-z0-9_-]{8,64}$")
         /** Empreintes des derniers jetons de QR émis (32 o chacune, [QR_ISSUED_MAX] au plus). */
         private const val QR_ISSUED = "qr.issued"
