@@ -6,6 +6,7 @@ import android.os.Build
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.Contact
+import com.spiritua.tessera.data.Forme
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.data.VaultRepository
@@ -15,6 +16,8 @@ import com.spiritua.tessera.messaging.DeviceHooks
 import com.spiritua.tessera.messaging.IdentityMismatchException
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.messaging.Messenger
+import com.spiritua.tessera.messaging.Modifications
+import com.spiritua.tessera.messaging.TexteForme
 import com.spiritua.tessera.messaging.SealedContent
 import com.spiritua.tessera.messaging.UnverifiableException
 import com.spiritua.tessera.security.AccountStore
@@ -195,6 +198,21 @@ class DeviceManager(
         }
     }
 
+    override suspend fun editCopies(primaryMid: String, content: SealedContent) {
+        if (!dt.available) return
+        for (c in store.copies(primaryMid)) {
+            runCatching {
+                val d = if (c.box == BOX_PRIMARY) DeviceList.PRIMARY_ID else c.box.removePrefix("d").toInt()
+                val own = c.uid == me()
+                val ik = if (d == DeviceList.PRIMARY_ID) accountIdentity(c.uid) else verifiedDevices(c.uid)[d]
+                val ak = if (own) myAccessKey() else vault.contact(c.uid)?.ak?.let { b64d.decode(it) }
+                // Chaque copie a son propre identifiant : c'est elle que la modification désigne.
+                val copy = content.copy(re = c.mid, to = if (own) content.to else null)
+                if (ik != null && ak != null) sendCopy(c.uid, d, ik, ak, copy, sha256(Ids.secret32()))
+            }
+        }
+    }
+
     override suspend fun onOwnDeviceMessage(item: InboxItem, opened: MessageService.Opened): Boolean {
         val c = opened.content
         return when {
@@ -203,6 +221,10 @@ class DeviceManager(
                 if (isLinked && opened.senderDevice == DeviceList.PRIMARY_ID) {
                     c.text?.let { t -> runCatching { applySync(json.decodeFromString(SyncPayload.serializer(), t)) } }
                 }
+                true
+            }
+            c.kind == SealedContent.EDIT && c.to != null -> {
+                Modifications(vault).recevoir(c.to, deMoi = true, c, item.sentAt, franking = null)
                 true
             }
             c.kind in SealedContent.MESSAGE_KINDS && c.to != null -> {
@@ -221,7 +243,8 @@ class DeviceManager(
             SealedContent.VIDEO -> Kind.VIDEO
             else -> Kind.TEXT
         }
-        val payload = if (kind == Kind.TEXT) (c.text ?: "").toByteArray() else json.encodeToString(SealedContent.serializer(), c).toByteArray()
+        val modif = Modifications(vault).enAttente(to, deMoi = true, item.id, item.sentAt, c)
+        val payload = if (kind == Kind.TEXT) (modif?.texte ?: c.text ?: "").toByteArray() else json.encodeToString(SealedContent.serializer(), c).toByteArray()
         val media = try {
             SealedMedia.seal(payload, item.id)
         } finally {
@@ -232,6 +255,7 @@ class DeviceManager(
                 id = item.id, linkId = to, fromMe = true, kind = kind, mode = ReadMode.fromKey(c.mode),
                 sentAt = item.sentAt, expiry = vault.newExpiry(item.sentAt), media = media, serverId = item.id,
                 remote = kind != Kind.TEXT, fileName = c.name?.take(120), mime = c.mime?.take(80), size = c.size,
+                forme = if (kind == Kind.TEXT) TexteForme.de(c) else Forme.TEXTE, revision = modif?.rev ?: 0,
             ),
         )
     }

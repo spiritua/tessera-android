@@ -706,3 +706,54 @@ Sur un nouveau téléphone devenu principal, l'**identité Signal est neuve**. D
 ### 21.7 Avant toute mise en service
 
 Publier les règles ; corriger la politique de confidentialité, les conditions et la page de suppression (elles disent que la liste de contacts reste sur le téléphone et qu'aucune sauvegarde n'existe) ; brancher `mettreAJour()` (sans changement : aucun accès réseau).
+
+## 22. Messages : modification, position, autocollants, partage, « en train d'écrire » (moteur, sans écran ; branche `feat/messages-moteur`)
+
+### 22.1 Modifier un message texte (`messaging/Modifications.kt`, `circles/CircleEdits.kt`)
+
+- Contenu scellé `edit` (à deux) ou `c_edit` (Cercle) : message visé, nouveau texte, numéro de version. Une unité de quota ; pour le serveur, un message comme un autre.
+- **5 minutes, 5 fois** : même durée que le retrait. Celui qui reçoit fait foi : il compare les deux heures du **serveur** (60 s de tolérance d'envoi).
+- L'ancien texte est effacé des deux téléphones (magasin réécrit, clé détruite). Mention « modifié », et « modifié après lecture » si le message avait été ouvert.
+
+| Cas | Effet |
+|---|---|
+| Éclair déjà vu | ignorée : jamais de seconde vue |
+| Message retiré ou effacé | ignorée ; un retrait efface aussi une modification en attente |
+| Ouvert pendant la modification | `openPayload` et `lire` rendent la version actuelle |
+| Arrivée avant l'original | gardée chiffrée, 24 h et 50 au plus ; l'original n'est jamais enregistré |
+| Rejeu, désordre, autre auteur, hors délai | refusée |
+| Ancienne version de l'appli | type ignoré, l'original reste (une notification générique peut s'afficher) |
+
+- **Limite** : modifier efface aussi une preuve. Une insulte lue puis corrigée dans les 5 minutes ne peut plus être jointe à un signalement ; seule la version affichée, réengagée par son auteur, l'est.
+
+### 22.2 Position (`position/`)
+
+Une mesure à la demande, appli au premier plan, sans service Google Play ni permission d'arrière-plan. Elle voyage dans un message texte scellé (« geo:lat,lon ») ; forme et bornes sont vérifiées à la réception, sinon c'est un simple texte. Aucune carte n'est chargée. Au toucher seulement, une appli de cartes est ouverte : **elle apprend alors la position**. Conversations à deux seulement.
+
+### 22.3 Autocollants (`messaging/TexteForme.kt`)
+
+Seul le code « animal-tenue » part, scellé, en dernière ligne d'un texte lisible : une ancienne version affiche ce texte. Code absent du catalogue : texte de repli. L'engagement d'expéditeur couvre le code.
+
+### 22.4 Partager vers Luzelle (`partage/PartageEntrant.kt`)
+
+- Entrée `activity-alias` **désactivée** tant que l'écran n'existe pas. À l'arrivée, rien n'est lu ; le contenu n'est accessible qu'appli déverrouillée, 10 minutes, puis oublié (aussi au verrouillage).
+- Refusés : tout ce qui n'est pas `content://` d'une autre appli, les fournisseurs de Luzelle, les descripteurs de fichiers qui lui appartiennent.
+- 10 pièces ; 16 Mio par fichier (40 Mio pour une photo avant réduction) ; texte de 4 000 caractères ; la taille annoncée n'est pas crue.
+- Nature reconnue d'après les premiers octets : une photo « déguisée » en document est réencodée comme les autres (EXIF et position retirés). Photo illisible : refusée. Vidéo : transcodée, fichier temporaire écrasé puis effacé.
+- **Limite** : les métadonnées propres aux documents (auteur d'un PDF, d'un fichier Word) et aux fichiers audio ne sont pas retirées.
+
+### 22.5 « En train d'écrire » (`messaging/Frappe.kt`, règles `frappe/{f}` et `fcap/{uid}`)
+
+Réglage réciproque, **éteint au départ**, conversations à deux, téléphone principal seulement.
+
+- Réglage allumé, chaque vrai message porte, scellée, une clé propre au contact ; un message sans clé retire l'autorisation. Aucun message de service.
+- Le signal (64 octets chiffrés) est réécrit dans `frappe/{f}`, f étant dérivé de cette clé. Aucune fonction n'écoute cette collection : ni réveil, ni notification. Il n'est écouté que conversation à l'écran.
+- Un signal par 15 s au plus ; compteur séparé (30 par 10 min, 150 par jour) : les 60 unités des messages ne sont jamais touchées. Le signe disparaît après 18 s ou à l'arrivée du message.
+
+**Ce que le serveur peut déduire** : le contenu est chiffré et le document ne nomme personne, mais Firestore connaît le compte qui écrit et celui qui écoute. Google (ou qui lirait ses journaux) peut donc savoir que le compte A est en train d'écrire à B, à quel moment, et que B a cette conversation à l'écran. Aucun chiffrement ne cache cela ; seul un trafic factice permanent le ferait. **Ce que le contact apprend** : qu'on est devant la conversation à cet instant, donc une forme de présence. D'où le réglage éteint au départ.
+
+Attaques : `firebase/tests/attaques-frappe.test.js`, 25 affaiblissements dans `mutations.js`.
+
+### 22.6 Avant toute mise en service
+
+Publier les règles, relancer `tools/ttl/activer-ttl.sh` (groupe `frappe`) et redéployer le nettoyage (`frappe`, `fcap`). Corriger la politique de confidentialité (elle dit « aucune localisation ») et la fiche « Sécurité des données » de Google Play, passer l'entrée « Partager » à `enabled="true"` avec son écran.

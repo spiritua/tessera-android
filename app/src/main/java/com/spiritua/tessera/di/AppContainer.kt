@@ -27,10 +27,13 @@ import com.spiritua.tessera.notify.FastDelivery
 import com.spiritua.tessera.notify.SecurityNotifier
 import com.spiritua.tessera.transport.firebase.FirebaseDeviceTransport
 import com.spiritua.tessera.lex.ShorthandDictionary
+import com.spiritua.tessera.messaging.Frappe
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.ui.auth.AccountSetup
 import com.spiritua.tessera.notify.NotificationMemory
+import com.spiritua.tessera.partage.EnvoiLuzelle
+import com.spiritua.tessera.partage.PartageEntrant
 import com.spiritua.tessera.sauvegarde.SauvegardeService
 import com.spiritua.tessera.sauvegarde.SourceLuzelle
 import com.spiritua.tessera.security.AccountStore
@@ -46,6 +49,7 @@ import com.spiritua.tessera.transport.LocalDemoTransport
 import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
 import com.spiritua.tessera.transport.firebase.FirebaseCircleBackend
+import com.spiritua.tessera.transport.firebase.FirebaseFrappe
 import com.spiritua.tessera.transport.firebase.FirebaseSauvegarde
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
 import com.spiritua.tessera.transport.firebase.ServerFunctions
@@ -181,8 +185,14 @@ class AppContainer(context: Context) {
             .also { m ->
                 m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) }
                 m.extension = { item, from, content -> circles.onDirect(item, from, content) }
+                m.frappe = frappe
             }
     }
+
+    /** « En train d'écrire » (réglage éteint au départ) ; null en mode démo. */
+    val frappe: Frappe? by lazy { if (firebaseEnabled) Frappe(vault, account, FirebaseFrappe(), { devices.isLinked }) else null }
+    /** Contenu reçu du menu « Partager » d'Android. */
+    val partage: PartageEntrant by lazy { PartageEntrant(app, { sessionLock.locked.value }, EnvoiLuzelle({ messenger }, { circles })) }
 
     /** Cercles, coffres de Cercle, défis puzzle, partage avec consentement (mode serveur). */
     private val circlesLazy: Lazy<CircleEngine> = lazy {

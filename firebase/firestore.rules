@@ -796,6 +796,46 @@ service cloud.firestore {
     }
     // ===== fin sauvegarde =====
 
+    // ===== frappe =====
+    // « En train d'écrire » (docs/SECURITE.md § 22), réglage désactivé au départ. frappe/{f} : un signal de
+    // 64 octets chiffré, réécrit sur place. f = empreinte d'une clé que le destinataire a remise, scellée, à ce
+    // seul contact : ni expéditeur ni destinataire dans le document. Aucune fonction n'écoute cette collection :
+    // elle ne réveille aucun téléphone. Compteur À PART (fcap) : 30 signaux par 10 min et 150 par 24 h, sans
+    // jamais toucher aux 60 unités des vrais messages (rate).
+    function uniteFrappe(etiquette) {
+      let p = /databases/$(database)/documents/fcap/$(request.auth.uid);
+      let a = getAfter(p).data;
+      return a.m == etiquette
+        && ((exists(p) && a.n == get(p).data.n + 1)
+            || (a.ws == request.time && a.n == 1
+                && (!exists(p) || get(p).data.ws != request.time)));
+    }
+    function compteurFrappe() {
+      return seulement(['ws', 'n', 'ds', 'dn', 'm'])
+        && nouv().n is int && nouv().dn is int
+        && nouv().m is string && nouv().m.size() <= 48;
+    }
+    match /fcap/{uid} {
+      allow get: if estMoi(uid);
+      allow create: if estMoi(uid) && compteurFrappe()
+        && nouv().ws == request.time && nouv().n == 1
+        && nouv().ds == request.time && nouv().dn == 1;
+      allow update: if estMoi(uid) && compteurFrappe()
+        && avance('ws', 'n', duration.value(10, 'm'), 30) && avance('ds', 'dn', duration.value(24, 'h'), 150);
+      // Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).
+      allow delete: if estMoi(uid) && compteurNeutre();
+    }
+    match /frappe/{f} {
+      // Lecture unitaire par capacité (f secret, 128 bits) ; jamais de liste ni de suppression par un client.
+      allow get: if verifie();
+      allow create, update: if verifie() && idAlea(f)
+        && seulement(['c', 'exp']) && octets(nouv().c, 64)
+        && nouv().exp is timestamp
+        && nouv().exp > request.time && nouv().exp <= request.time + duration.value(10, 'm')
+        && uniteFrappe('f:' + f);
+    }
+    // ===== fin frappe =====
+
     // Tout le reste est fermé (refus par défaut).
   }
 }

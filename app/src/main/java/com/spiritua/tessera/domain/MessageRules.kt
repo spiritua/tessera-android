@@ -101,6 +101,31 @@ object RetractionRule {
 }
 
 /**
+ * Modification d'un message texte par son auteur. Même délai que le retrait : le temps de corriger une faute ou un
+ * mauvais mot, une seule durée à retenir ; au-delà, on ne réécrit pas ce que l'autre a lu et auquel il a répondu.
+ * Le téléphone qui reçoit fait foi : il compare les deux heures du SERVEUR (message et modification).
+ */
+object ModificationRule {
+    const val WINDOW_MS: Long = RetractionRule.WINDOW_MS
+    /** Temps d'envoi toléré à la réception : une modification lancée à 4 min 59 n'est pas perdue. */
+    const val TRANSIT_MS: Long = 60_000L
+    /** Modifications par message (chacune coûte une unité de quota). */
+    const val MAX = 5
+
+    enum class Verdict { ALLOWED, TOO_LATE, TOO_MANY }
+
+    fun senderCheck(sentAt: Long, now: Long, revision: Int): Verdict = when {
+        now < sentAt || now - sentAt > WINDOW_MS -> Verdict.TOO_LATE
+        revision >= MAX -> Verdict.TOO_MANY
+        else -> Verdict.ALLOWED
+    }
+
+    /** [revision] : version affichée ; [proposee] : version reçue. Un rejeu ou une version dépassée est refusé. */
+    fun recipientAccepts(sentAt: Long, editedAt: Long, revision: Int, proposee: Int): Boolean =
+        proposee in 1..MAX && proposee > revision && editedAt - sentAt in 0..(WINDOW_MS + TRANSIT_MS)
+}
+
+/**
  * Effacement local fondé sur l'heure SERVEUR d'envoi (champ at = serverTimestamp) et une horloge
  * MONOTONE (SystemClock.elapsedRealtime) : changer l'heure du téléphone ne prolonge rien.
  *

@@ -2,6 +2,7 @@ package com.spiritua.tessera.circles
 
 import com.spiritua.tessera.R
 import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.data.ModifEnAttente
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.security.EncryptedFileStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,8 +74,13 @@ data class CircleMessageInfo(
     val poll: String? = null,
     /** uid mentionnés (membres signés, vérifiés). */
     val mentions: List<String> = emptyList(),
+    /** Autocollant (kind reste [TEXT] : les écrans qui l'ignorent montrent le texte de repli). */
+    val autocollant: Boolean = false,
+    /** Nombre de modifications : > 0 = mention « modifié ». */
+    val revision: Int = 0,
 ) {
     val isMedia: Boolean get() = kind in CircleMedia.TYPES
+    val modifiable: Boolean get() = kind == TEXT && !autocollant
 
     companion object {
         const val TEXT = "text"
@@ -276,23 +282,59 @@ class CircleStore(private val store: EncryptedFileStore?) {
             _messages.value = _messages.value.filterNot { it.circleId == id }
             _pollEvents.value.filter { it.circleId == id }.forEach { store?.remove(K_POLL + it.id) }
             _pollEvents.value = _pollEvents.value.filterNot { it.circleId == id }
+            store?.removePrefix("$K_MODIF$id/")
         }
+    }
+
+    /**
+     * Remplace le texte d'un message : l'ancien est effacé (magasin réécrit, clé détruite). Faux si le message n'est pas
+     * un texte ordinaire de [from], ou porte déjà cette version.
+     */
+    fun remplacerTexte(id: String, from: String, rev: Int, texte: String, mentions: List<String>): Boolean = synchronized(lock) {
+        val m = _messages.value.firstOrNull { it.id == id } ?: return false
+        if (m.from != from || !m.info.modifiable || m.system || m.media == null || rev <= m.info.revision) return false
+        val next = m.copy(media = SealedMedia.seal(texte.toByteArray(), id), info = m.info.copy(revision = rev, mentions = mentions))
+        persist(next)
+        _messages.value = _messages.value.map { if (it.id == id) next else it }
+        m.media.destroy()
+        true
+    }
+
+    /** Modification arrivée avant son message : gardée 24 h au plus, version la plus récente seulement. */
+    fun garderModif(cid: String, e: ModifEnAttente) {
+        synchronized(lock) {
+            val s = store ?: return
+            val k = K_MODIF + cid + "/" + e.cible + "/" + e.lien
+            val connue = loadAll(k, ModifEnAttente.serializer()).firstOrNull()
+            if (connue != null && connue.rev >= e.rev) return
+            if (connue == null && s.keys(K_MODIF).size >= 50) return
+            put(K_MODIF, k.removePrefix(K_MODIF), ModifEnAttente.serializer(), e)
+        }
+    }
+
+    fun prendreModif(cid: String, cible: String, from: String): ModifEnAttente? = synchronized(lock) {
+        val k = "$K_MODIF$cid/$cible/$from"
+        loadAll(k, ModifEnAttente.serializer()).firstOrNull()?.also { store?.remove(k) }
     }
 
     fun addMessage(m: CircleMessage) {
         synchronized(lock) {
             if (_messages.value.any { it.id == m.id }) return
-            val media = m.media
-            put(
-                K_MSG, m.id, StoredCircleMessage.serializer(),
-                StoredCircleMessage(
-                    m.id, m.circleId, m.from, m.sentAt,
-                    media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
-                    media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info,
-                ),
-            )
+            persist(m)
             _messages.value = (_messages.value + m).sortedBy { it.sentAt }
         }
+    }
+
+    private fun persist(m: CircleMessage) {
+        val media = m.media
+        put(
+            K_MSG, m.id, StoredCircleMessage.serializer(),
+            StoredCircleMessage(
+                m.id, m.circleId, m.from, m.sentAt,
+                media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
+                media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info,
+            ),
+        )
     }
 
     fun addPollEvent(e: PollEvent) {
@@ -417,6 +459,9 @@ class CircleStore(private val store: EncryptedFileStore?) {
             val (oldPoll, keptPoll) = _pollEvents.value.partition { now - it.at >= day }
             oldPoll.forEach { store?.remove(K_POLL + it.id) }
             _pollEvents.value = keptPoll
+            store?.let { s ->
+                s.keys(K_MODIF).forEach { k -> if (loadAll(k, ModifEnAttente.serializer()).none { now - it.at < day }) s.remove(k) }
+            }
             val (oldCh, keptCh) = _challenges.value.partition { now - it.sentAt >= day }
             oldCh.forEach { store?.remove(K_CHAL + it.id) }
             _challenges.value = keptCh
@@ -456,6 +501,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         const val K_MSG = "m."
         const val K_POLL = "p."
         const val K_SEEN = "s."
+        const val K_MODIF = "e."
         const val K_VAULT = "v."
         const val K_OPEN = "o."
         const val K_CHAL = "d."

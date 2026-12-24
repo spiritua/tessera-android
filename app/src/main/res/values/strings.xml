@@ -1837,4 +1837,22 @@
     <string name="seul_auteur_clot_sondage">Seul l\'auteur clôt le sondage</string>
     <string name="sondage_clos">Ce sondage est clos</string>
     <string name="sondage_invalide">Un sondage a une question et de %1$d à %2$d choix différents.</string>
+    <!-- Messages : modification, position, autocollants, partage, frappe -->
+    <string name="autocollant">Autocollant</string>
+    <string name="autocollant_inconnu">Autocollant à découvrir dans une version plus récente de Luzelle</string>
+    <string name="position_partagee">Position partagée</string>
+    <string name="position_permission">Luzelle a besoin de votre accord pour lire la position, seulement pour cet envoi.</string>
+    <string name="position_indisponible">Position introuvable. Vérifiez que la localisation est activée, puis réessayez.</string>
+    <string name="aucune_appli_cartes">Aucune application de cartes sur ce téléphone.</string>
+    <string name="message_modifie">modifié</string>
+    <string name="message_modifie_apres_lecture">modifié après lecture</string>
+    <string name="modifier_message">Modifier</string>
+    <string name="modification_impossible">Ce message ne peut plus être modifié (5 minutes et 5 fois au plus).</string>
+    <string name="partage_verrouille">Déverrouillez Luzelle avant de choisir à qui envoyer.</string>
+    <string name="partage_expire">Ce partage a expiré. Recommencez depuis l\'autre application.</string>
+    <string name="partage_refuse">Ce contenu ne peut pas être partagé.</string>
+    <string name="partage_photo_illisible">Photo illisible : elle n\'a pas été envoyée.</string>
+    <string name="reglage_frappe">Montrer quand j\'écris</string>
+    <string name="reglage_frappe_detail">Réciproque : vous voyez vos proches écrire seulement si vous montrez que vous écrivez. L\'autre sait alors que vous êtes devant la conversation.</string>
+    <string name="en_train_d_ecrire">écrit…</string>
 </resources>

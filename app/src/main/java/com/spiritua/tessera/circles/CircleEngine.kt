@@ -7,8 +7,11 @@ import com.spiritua.tessera.crypto.Shamir
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.messaging.Autocollants
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.messaging.SealedContent
+import com.spiritua.tessera.messaging.TexteForme
 import com.spiritua.tessera.messaging.UnverifiableException
 import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
@@ -44,6 +47,7 @@ class CircleEngine(
     /** Fonctions réelles seulement avec le serveur (pas en mode démo hors ligne). */
     val available: Boolean get() = backend != null
 
+    private val edits = CircleEdits(this, d, store)
     private val processMutex = Mutex()
     private val sendMutex = Mutex()
 
@@ -457,6 +461,22 @@ class CircleEngine(
         store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(mentions = mentions)))
     }
 
+    /** Autocollant du catalogue : seul son code part, dans l'exemplaire scellé de chacun. */
+    suspend fun envoyerAutocollant(cid: String, code: String): Result<Unit> = runCatching {
+        require(Autocollants.connu(code)) { Tr.s(R.string.autocollant_inconnu) }
+        val t = TexteForme.autocollant(code)
+        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t, stk = code)) }
+        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(autocollant = true)))
+    }
+
+    /** Remplace chez tous le texte d'un de mes messages (mêmes limites que Messenger.modifier). */
+    suspend fun modifier(messageId: String, texte: String): Result<Unit> = edits.modifier(messageId, texte) { cid, ext ->
+        fanOut(cid) { d.content(Kinds.C_EDIT, ext) }
+    }
+
+    /** Texte ou autocollant (après déverrouillage), toujours dans sa version actuelle. */
+    fun lire(messageId: String): Result<ContenuTexte> = edits.lire(messageId)
+
     // ================================================================== Mentions
 
     /** uid → pseudo vérifié des membres SIGNÉS du Cercle, moi compris (liste de choix, surlignage : [MentionRules.spans]). */
@@ -649,10 +669,14 @@ class CircleEngine(
         val e = d.ext(c) ?: return
         when (c.kind) {
             Kinds.C_TEXT -> {
-                val t = e.text?.take(4000) ?: return
+                val recu = e.text?.take(4000) ?: return
+                val autocollant = TexteForme.de(recu, e.stk, null) == com.spiritua.tessera.data.Forme.AUTOCOLLANT
+                val modif = edits.enAttente(cid, m, from, ordinaire = !autocollant)
+                val t = modif?.texte ?: recu
                 val mentions = MentionRules.accept(t, e.mentions, mentionable(cid))
-                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mentions = mentions)))
+                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mentions = mentions, autocollant = autocollant, revision = modif?.rev ?: 0)))
             }
+            Kinds.C_EDIT -> edits.recevoir(cid, m, from, e)
             Kinds.C_MEDIA -> CircleMedia.descriptor(c, e.media)?.let { store.addMessage(mediaMessage(m.id, cid, from, m.at, it)) }
             Kinds.C_POLL -> {
                 val body = PollRules.clean(e.text ?: return, e.options ?: return) ?: return

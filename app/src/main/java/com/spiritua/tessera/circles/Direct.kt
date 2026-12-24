@@ -35,6 +35,8 @@ object Kinds {
     const val C_POLL = "c_poll"
     const val C_VOTE = "c_vote"
     const val C_CLOSE = "c_close"
+    /** Modification d'un message texte par son auteur. */
+    const val C_EDIT = "c_edit"
     const val V_SHARE = "v_share"
     const val V_ASK = "v_ask"
 
@@ -93,6 +95,9 @@ data class Ext(
     val poll: String? = null,
     val choice: Int? = null,
     val mentions: List<String>? = null,
+    // Modification (mid = message visé) : version du texte ; autocollant : code répété en dernière ligne du texte
+    val rev: Int? = null,
+    val stk: String? = null,
 )
 
 /** Contenu du coffre (chiffré par la clé du coffre, jamais en clair sur le serveur). */
