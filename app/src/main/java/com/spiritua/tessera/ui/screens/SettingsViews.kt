@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -91,17 +92,20 @@ class ReglagesActions(
     val onSimple: () -> Unit = {},
     val onGuetteur: (Boolean) -> Unit = {},
     val onGuetteurSensibilite: (Sensibilite) -> Unit = {},
+    val onAnimal: () -> Unit = {},
 )
 
 /** Carte de profil : avatar 55, nom en Garamond, pseudo, bouton « Mon QR ». */
 @Composable
-fun ProfilCarte(name: String, subtitle: String, showQr: Boolean, onQr: () -> Unit) {
+fun ProfilCarte(name: String, subtitle: String, showQr: Boolean, onQr: () -> Unit, onAnimal: () -> Unit = {}) {
     GlassCard(Modifier.fillMaxWidth(), reflet = true, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Fib.S13)) {
-            Avatar(name.ifBlank { "?" }, teinteCercle(name), size = 55.dp)
+            val changer = stringResource(R.string.ani_changer)
+            Box(Modifier.clickable(role = Role.Button, onClickLabel = changer, onClick = onAnimal)) { Avatar(name.ifBlank { "?" }, teinteCercle(name), size = 64.dp, allumee = true) }
             Column(Modifier.weight(1f)) {
                 Text(name, style = TType.T26.copy(fontSize = 24.sp, lineHeight = 28.sp), maxLines = 1)
                 Text(subtitle, style = TType.T13, maxLines = 1)
+                Text(stringResource(R.string.ani_changer), style = TType.Label.copy(color = TColors.Lueur), modifier = Modifier.clickable(role = Role.Button, onClick = onAnimal).padding(vertical = 8.dp))
             }
             if (showQr) GhostButton(stringResource(R.string.b3_mon_qr), height = 44.dp, modifier = Modifier.width(96.dp), onClick = onQr)
         }
@@ -148,7 +152,7 @@ fun SettingsView(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             EnTeteRetour(stringResource(R.string.reglages), onBack = a.onBack)
             Column(Modifier.padding(horizontal = MargeCarte).padding(top = Fib.S13, bottom = 21.dp)) {
-                ProfilCarte(ui.name, ui.subtitle, ui.canShowQr, a.onQr)
+                ProfilCarte(ui.name, ui.subtitle, ui.canShowQr, a.onQr, a.onAnimal)
                 CarteListe(Modifier.padding(top = Fib.S13)) { LigneReglage(stringResource(R.string.guide_reglage), stringResource(R.string.guide_reglage_detail), onClick = a.onGuide, trailing = { TIcon(TIcons.Chevron, tint = TColors.Texte3, size = 18.dp) }) }
 
                 TitreSection(stringResource(R.string.np_ambiance))

@@ -58,6 +58,10 @@ data class Contact(
     val addedAt: Long = 0L,
     /** Ajouté parce qu'il a scanné MON QR (pas encore accepté de mon côté). */
     val viaQr: Boolean = false,
+    /** Son image de profil (code « animal-tenue »), reçue scellée ; null = son initiale. */
+    val animal: String? = null,
+    /** Mon image de profil telle que ce contact l'a reçue ; null = jamais envoyée. */
+    val animalEnvoye: String? = null,
 ) {
     companion object {
         const val ACTIVE = "active"

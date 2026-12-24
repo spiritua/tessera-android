@@ -85,6 +85,8 @@ data class SealedContent(
         const val CALL = "call"
         /** Réaction : [re] = message visé, [text] = code d'un emoji maison (vide : réaction retirée). Scellée comme le reste. */
         const val REACTION = "react"
+        /** Image de profil : [text] = code « animal-tenue » d'un portrait de l'appli (vide : retour à l'initiale). */
+        const val ANIMAL = "animal"
         /** Appareil principal → appareils liés : contacts, pseudo, clé d'accès (texte = SyncPayload JSON). */
         const val SYNC = "sync"
         val MESSAGE_KINDS = setOf(TEXT, IMAGE, VOICE, FILE, VIDEO)

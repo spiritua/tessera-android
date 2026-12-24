@@ -26,6 +26,8 @@ data class AccountState(
     val wipeOnFails: Boolean = false,
     /** Appels : toujours passer par le relais (l'adresse IP n'est jamais révélée au correspondant, AUD-17). */
     val relayOnly: Boolean = false,
+    /** Mon image de profil : code « animal-tenue » (ui/components/Portraits), vide = mon initiale. */
+    val animal: String = "",
 )
 
 class AccountStore(private val store: EncryptedFileStore) {
@@ -48,6 +50,7 @@ class AccountStore(private val store: EncryptedFileStore) {
             simpleMode = store.getString("simple") == "1",
             wipeOnFails = store.getString("wipeFails") == "1",
             relayOnly = store.getString("relayOnly") == "1",
+            animal = store.getString("animal").orEmpty(),
         )
     }.getOrDefault(AccountState())
 
@@ -67,6 +70,7 @@ class AccountStore(private val store: EncryptedFileStore) {
         store.putString("simple", if (next.simpleMode) "1" else "0")
         store.putString("wipeFails", if (next.wipeOnFails) "1" else "0")
         store.putString("relayOnly", if (next.relayOnly) "1" else "0")
+        store.putString("animal", next.animal)
         _state.value = next
     }
 

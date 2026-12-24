@@ -331,7 +331,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 // ============================================================ Réglages
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}, onAnimal: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val modeSimple = LocalModeSimple.current
@@ -392,6 +392,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onDeleteAccount = onDeleteAccount,
             onWipe = { scope.launch { wipeThisDevice(container) } },
             onGuide = onGuide,
+            onAnimal = onAnimal,
             onSimple = { modeSimple.basculer() },
             onGuetteur = { v ->
                 if (v && !cameraAutorisee(context)) {

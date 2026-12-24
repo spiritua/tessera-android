@@ -491,6 +491,13 @@ class Messenger(
                 val cible = c.re?.let { vault.messageByServerId(it) }?.takeIf { it.linkId == from && !it.retracted } ?: return
                 vault.updateMessage(cible.id) { it.copy(saReaction = c.text?.takeIf { t -> CODE_EMOJI.matches(t) }) }
             }
+            SealedContent.ANIMAL -> {
+                signauxAppel += item.id
+                if (!replay) transport.deleteFromInbox(item.id)
+                if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) return
+                val code = c.text?.takeIf { CODE_ANIMAL.matches(it) }
+                vault.updateContact(from) { it.copy(animal = code) }
+            }
             in SealedContent.MESSAGE_KINDS -> {
                 if (contact == null || contact.status != Contact.ACTIVE || contact.blocked) {
                     if (!replay) transport.deleteFromInbox(item.id)
@@ -613,6 +620,25 @@ class Messenger(
         val ak = c.ak?.let { b64d.decode(it) } ?: throw IllegalStateException(Tr.s(R.string.cle_acces_inconnue))
         if (!checkIdentity(uid)) throw IdentityMismatchException()
         return c to ak
+    }
+
+    private val animalMutex = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Envoie mon image de profil, scellée, aux contacts qui ne l'ont pas encore (nouveau choix ou nouveau contact).
+     * Un échec est sans conséquence : la prochaine ouverture de l'appli réessaie.
+     */
+    suspend fun partagerAnimal(code: String) = animalMutex.withLock {
+        if (code.isNotEmpty() && !CODE_ANIMAL.matches(code)) return@withLock
+        for (c in vault.contacts.value.filter { it.status == Contact.ACTIVE && !it.blocked && !it.keyChanged && it.ak != null }) {
+            if (c.animalEnvoye.orEmpty() == code) continue
+            runCatching {
+                val (pret, ak) = ready(c.uid)
+                val content = SealedContent(Ids.random(), SealedContent.ANIMAL, text = code, sentAt = System.currentTimeMillis())
+                messages.sendContent(c.uid, ak, content, b64d.decode(pret.ik)).getOrThrow()
+                vault.updateContact(c.uid) { it.copy(animalEnvoye = code) }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        }
     }
 
     suspend fun sendText(uid: String, text: String, mode: ReadMode, reponseA: String? = null): Result<Unit> = runCatching {
@@ -904,6 +930,7 @@ class Messenger(
     companion object {
         const val ACCESS_KEY = "accessKey"
         private val CODE_EMOJI = Regex("^[a-z0-9_~-]{1,48}$")
+        private val CODE_ANIMAL = Regex("[a-z]{2,20}-[a-z]{2,12}")
         private val REPONSE = Regex("^[A-Za-z0-9_-]{8,64}$")
         /** Empreintes des derniers jetons de QR émis (32 o chacune, [QR_ISSUED_MAX] au plus). */
         private const val QR_ISSUED = "qr.issued"

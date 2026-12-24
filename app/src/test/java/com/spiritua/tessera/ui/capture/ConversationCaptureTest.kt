@@ -59,6 +59,7 @@ import kotlin.random.Random
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [30], qualifiers = "fr-w412dp-h915dp-xhdpi", application = Application::class)
 class ConversationCaptureTest {
+    private val PORTRAITS = mapOf("léa" to "chat-paris", "léa martin" to "chat-paris", "maman" to "koala-dodo", "hugo" to "lion-sport", "inès benali" to "lapin-pluie", "inès" to "lapin-pluie", "c" to "renard-fete")
 
     @get:Rule val compose = createComposeRule()
 
@@ -68,10 +69,11 @@ class ConversationCaptureTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             Tr.init(LocalContext.current)
-            CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides moment.copy(attendues = setOf(com.spiritua.tessera.ui.components.VilleMath.fenetresProches[0]))) {
+            CompositionLocalProvider(LocalMotion provides false, com.spiritua.tessera.ui.components.LocalPortraits provides PORTRAITS, LocalSkyMoment provides moment.copy(attendues = setOf(com.spiritua.tessera.ui.components.VilleMath.fenetresProches[0]))) {
                 TesseraTheme { content() }
             }
         }
+        for (c in PORTRAITS.values.toSet()) com.spiritua.tessera.ui.components.Portraits.info(org.robolectric.RuntimeEnvironment.getApplication(), c)?.let { com.spiritua.tessera.ui.components.Portraits.charger(org.robolectric.RuntimeEnvironment.getApplication(), it) }
         compose.mainClock.advanceTimeBy(200)
         compose.mainClock.advanceTimeBy(200)
         compose.onRoot().captureRoboImage(File(out, "$name.png").path)

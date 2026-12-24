@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -385,36 +386,19 @@ fun TopBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null
 fun formeFenetre(size: Dp): RoundedCornerShape = RoundedCornerShape(topStart = size * 0.43f, topEnd = size * 0.43f, bottomStart = size * 0.12f, bottomEnd = size * 0.12f)
 
 /**
- * Avatar : la fenêtre du proche, à son initiale. [allumee] : un message attend, la fenêtre s'éclaire (jamais « en
- * ligne »). [ring] : filet de lueur.
+ * Avatar : la fenêtre royale du proche, à son animal ou à son initiale. [allumee] : un message attend, la fenêtre
+ * s'éclaire (jamais « en ligne »). [ring] : halo de lueur.
  */
 @Composable
 fun Avatar(name: String, color: Color, size: Dp = 48.dp, ring: Boolean = false, allumee: Boolean = false) {
-    val k by animateFloatAsState(if (allumee) 1f else 0f, if (motionAllowed()) tween(700) else snap(), label = "fenetre")
-    val forme = formeFenetre(size)
-    val eteint = lerpColor(color, TColors.Nuit3, 0.45f)
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(size * 0.86f, size)
-                .drawBehind {
-                    if (k > 0f) drawCircle(Brush.radialGradient(listOf(Color(0xFFF0B651).copy(alpha = 0.42f * k), Color(0x00F0B651)), center, this.size.height * 0.85f), this.size.height * 0.85f)
-                }
-                .clip(forme)
-                .background(Brush.verticalGradient(listOf(lerpColor(eteint, Color(0xFFFFE7A8), k), lerpColor(eteint, Color(0xFFE9A94A), k))))
-                .drawBehind {
-                    // Croisée de la fenêtre
-                    val trait = lerpColor(Color.White, Color(0xFF7A4A12), k).copy(alpha = 0.10f + 0.14f * k)
-                    drawLine(trait, Offset(this.size.width / 2, 0f), Offset(this.size.width / 2, this.size.height), 1.dp.toPx())
-                    drawLine(trait, Offset(0f, this.size.height * 0.36f), Offset(this.size.width, this.size.height * 0.36f), 1.dp.toPx())
-                }
-                .border(if (ring) 2.dp else 1.dp, if (ring) TColors.Lueur else lerpColor(Color.White.copy(alpha = 0.16f), Color(0xFFFFE9B5), k), forme),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                name.removePrefix("@").take(1).uppercase(),
-                style = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.42f).sp, color = lerpColor(TColors.Ivoire, Color(0xFF3E2406), k)),
-            )
-        }
+    Box(
+        Modifier.size(size).drawBehind {
+            if (ring) drawCircle(Brush.radialGradient(listOf(TColors.Lueur.copy(alpha = 0.34f), TColors.Lueur.copy(alpha = 0f)), center, this.size.height * 0.80f), this.size.height * 0.80f)
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Le cadre déborde un peu de la case : la couronne et le balcon ne rapetissent pas l'animal.
+        FenetreRoyale(LocalPortraits.current[clePortrait(name)], name, color, size * 1.14f, Modifier.requiredSize(size * 1.14f * RATIO_FENETRE, size * 1.14f), allumee = allumee)
     }
 }
 

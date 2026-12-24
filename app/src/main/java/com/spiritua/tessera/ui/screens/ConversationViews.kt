@@ -292,7 +292,7 @@ fun ConversationListView(
                 Text(dateLine, style = TType.T13)
             }
             val profil = stringResource(R.string.b1_profil)
-            Box(Modifier.padding(end = 55.dp).clip(com.spiritua.tessera.ui.components.formeFenetre(48.dp)).clickable(role = Role.Button, onClick = onProfile).semantics { contentDescription = profil }) {
+            Box(Modifier.padding(end = 55.dp).clickable(role = Role.Button, onClick = onProfile).semantics { contentDescription = profil }) {
                 Avatar(meInitial, Color(0xFF5B4E80), size = 48.dp)
             }
         }

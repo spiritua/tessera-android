@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -144,6 +145,15 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
     // est remonté ici au-dessus du clavier (WindowInsets.ime, consommé : les imePadding et
     // navigationBarsPadding des écrans n'ajoutent pas de seconde marge). Les listes et colonnes défilantes
     // rétrécissent, et le champ qui a le focus reste visible.
+    // Animaux des proches et le mien : toutes les fenêtres (listes, conversations, appels) les montrent.
+    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
+    val portraits = remember(contacts, account.animal, account.handle) {
+        buildMap {
+            contacts.forEach { c -> c.animal?.let { put(com.spiritua.tessera.ui.components.clePortrait(c.handle), it) } }
+            if (account.animal.isNotBlank()) put(com.spiritua.tessera.ui.components.clePortrait(account.handle.ifBlank { "L" }), account.animal)
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(com.spiritua.tessera.ui.components.LocalPortraits provides portraits) {
     Box(Modifier.fillMaxSize().imePadding()) {
         when {
             !account.signedIn -> AuthFlow(container, fromOpening)
@@ -152,6 +162,7 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
             deviceRole == DeviceRole.PENDING -> PendingDeviceScreen(container)
             else -> MainFlow(container, activity)
         }
+    }
     }
 }
 
@@ -263,6 +274,17 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             container.transport.contactRequests().collect { items ->
                 runCatching { container.messenger.processRequests(items) }
             }
+        }
+    }
+
+    // Mon image de profil : envoyée scellée aux proches qui ne l'ont pas encore (nouveau choix, nouveau proche).
+    val monCompte by container.account.state.collectAsStateWithLifecycle()
+    val proches by container.vault.contacts.collectAsStateWithLifecycle()
+    val sansMonAnimal = proches.count { it.status == com.spiritua.tessera.data.Contact.ACTIVE && !it.blocked && !it.keyChanged && it.animalEnvoye.orEmpty() != monCompte.animal }
+    LaunchedEffect(container.transport, monCompte.animal, sansMonAnimal > 0) {
+        if (container.transport.isRemote && !container.devices.isLinked && sansMonAnimal > 0) {
+            delay(2_500)
+            container.messenger.partagerAnimal(monCompte.animal)
         }
     }
 
@@ -395,7 +417,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<CameraRoute>()
                 CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }, onAnimal = { nav.navigate(com.spiritua.tessera.ui.navigation.AnimalRoute) }) }
+            composable<com.spiritua.tessera.ui.navigation.AnimalRoute> { com.spiritua.tessera.ui.screens.AnimalScreen(container, onBack = { nav.popBackStack() }) }
             composable<com.spiritua.tessera.ui.navigation.GuideRoute> { e -> com.spiritua.tessera.ui.guide.GuideScreen(e.toRoute<com.spiritua.tessera.ui.navigation.GuideRoute>().start, onBack = { nav.popBackStack() }) }
             composable<DeleteAccountRoute> { AccountDeletionScreen(container, onBack = { nav.popBackStack() }, onLegal = { nav.navigate(LegalRoute(LegalDoc.DELETION.name)) }) }
             composable<VideoCameraRoute> { entry ->

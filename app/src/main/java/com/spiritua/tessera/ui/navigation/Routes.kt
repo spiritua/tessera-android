@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class CallRoute(val linkId: String, val video: Boolean)
 @Serializable data class ContactRoute(val linkId: String)
 @Serializable data object SettingsRoute
+@Serializable data object AnimalRoute
 @Serializable data object LexiconRoute
 @Serializable data object EmojiRoute
 

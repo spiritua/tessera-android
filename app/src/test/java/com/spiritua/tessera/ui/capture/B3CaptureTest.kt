@@ -155,6 +155,11 @@ class B3CaptureTest {
     @Config(qualifiers = "fr-w412dp-h2600dp-xhdpi")
     @Test fun n15b_reglages_complet() = shot("15b-reglages-complet", motion = true) { settings() }
 
+    /** Choix de l'animal de profil : animaux animés, figés à un instant. */
+    @Test fun n18_animal() = shot("18-animal", settle = { compose.waitUntil(8_000) { com.spiritua.tessera.ui.components.Portraits.enMemoire("renard-fete") != null }; compose.mainClock.advanceTimeBy(300) }) {
+        com.spiritua.tessera.ui.screens.AnimalView("camille_r", "renard-paris", {}, {}, instantFige = 33.3f)
+    }
+
     @Test fun n16_journal() = shot("16-journal-diagnostic") {
         Backdrop {
             Box(Modifier.fillMaxSize().background(Color(0x9E03050A)), contentAlignment = Alignment.Center) {
