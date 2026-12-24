@@ -458,13 +458,14 @@ fun ShieldScreen(container: AppContainer, onSettings: () -> Unit, onLexicon: () 
     ShieldView(
         heroTitle = stringResource(R.string.b3_tout_est_scelle),
         heroDetail = heroDetail,
-        checks = listOf(
+        checks = listOfNotNull(
             ConstatUi(stringResource(R.string.b3_chiffrement_bout_en_bout), "Signal"),
             ConstatUi(stringResource(R.string.captures_enregistrement_bloques)),
             ConstatUi(stringResource(R.string.b3_verrouillage_sortie)),
             ConstatUi(if (account.biometricEnabled) stringResource(R.string.b3_code_empreinte) else stringResource(R.string.b3_code_seul)),
             ConstatUi(stringResource(R.string.cle_materielle), if (KeystoreVault.isStrongBoxBacked) "StrongBox" else "TEE"),
             ConstatUi(stringResource(R.string.b3_efface_24h), stringResource(R.string.b3_partout), clock = true),
+            constatSauvegarde(container),
         ),
         devices = { DevicesCard(container, onLink = onLinkDevice) },
         extra = {

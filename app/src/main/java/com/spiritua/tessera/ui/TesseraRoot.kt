@@ -273,6 +273,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
     }
     // Appareils liés (surveillance de ma liste signée, synchronisation), livraison rapide.
     DeviceEffects(container)
+    // Sauvegarde des proches : mises à jour regroupées, demandes renvoyées par tranches, restauration proposée sur un nouveau téléphone.
+    com.spiritua.tessera.ui.screens.SauvegardeEffects(container, accueil = dest.contains("HomeRoute")) { nav.navigate(com.spiritua.tessera.ui.navigation.SauvegardeRoute(proposer = true)) }
     // Demandes de contact reçues (req/{moi}/items), traitées puis effacées du serveur.
     // Un appareil lié ne les traite pas : c'est le téléphone principal qui gère les contacts.
     LaunchedEffect(container.transport) {
@@ -426,7 +428,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                 val r = entry.toRoute<CameraRoute>()
                 CameraScreen(container, r.linkId, onBack = { nav.popBackStack() }, onSent = { nav.popBackStack() })
             }
-            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }, onAnimal = { nav.navigate(com.spiritua.tessera.ui.navigation.AnimalRoute) }) }
+            composable<SettingsRoute> { SettingsScreen(container, onBack = { nav.popBackStack() }, onLexicon = { nav.navigate(LexiconRoute) }, onLegal = { nav.navigate(LegalRoute()) }, onDeleteAccount = { nav.navigate(DeleteAccountRoute) }, onQr = { nav.navigate(AddContactRoute) }, onGuide = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute()) }, onAnimal = { nav.navigate(com.spiritua.tessera.ui.navigation.AnimalRoute) }, onSauvegarde = { nav.navigate(com.spiritua.tessera.ui.navigation.SauvegardeRoute()) }) }
+            composable<com.spiritua.tessera.ui.navigation.SauvegardeRoute> { e -> com.spiritua.tessera.ui.screens.SauvegardeScreen(container, e.toRoute<com.spiritua.tessera.ui.navigation.SauvegardeRoute>().proposer, onBack = { nav.popBackStack() }) }
             composable<com.spiritua.tessera.ui.navigation.AnimalRoute> { com.spiritua.tessera.ui.screens.AnimalScreen(container, onBack = { nav.popBackStack() }) }
             composable<com.spiritua.tessera.ui.navigation.GuideRoute> { e -> com.spiritua.tessera.ui.guide.GuideScreen(e.toRoute<com.spiritua.tessera.ui.navigation.GuideRoute>().start, onBack = { nav.popBackStack() }) }
             composable<DeleteAccountRoute> { AccountDeletionScreen(container, onBack = { nav.popBackStack() }, onLegal = { nav.navigate(LegalRoute(LegalDoc.DELETION.name)) }) }

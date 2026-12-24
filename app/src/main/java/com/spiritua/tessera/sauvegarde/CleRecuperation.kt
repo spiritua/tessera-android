@@ -61,12 +61,18 @@ class CleRecuperation internal constructor(octets: ByteArray) {
             return v shr (24 - BITS_SOMME)
         }
 
+        /** Saisie sans séparateurs, en majuscules, O lu 0, I et L lus 1 ; un caractère interdit est gardé tel quel. */
+        internal fun normaliser(saisie: String): String = buildString {
+            for (c in saisie) {
+                if (c.isWhitespace() || c == '\u00A0' || c in "-‐‑‒–—_.") continue
+                append(when (val m = c.uppercaseChar()) { 'O' -> '0'; 'I', 'L' -> '1'; else -> m })
+            }
+        }
+
         fun lire(saisie: String): Lecture {
             var n = BigInteger.ZERO
             var lus = 0
-            for (c in saisie) {
-                if (c.isWhitespace() || c == '\u00A0' || c in "-‐‑‒–—_.") continue
-                val x = when (val m = c.uppercaseChar()) { 'O' -> '0'; 'I', 'L' -> '1'; else -> m }
+            for (x in normaliser(saisie)) {
                 val v = ALPHABET.indexOf(x)
                 if (v < 0) return Lecture.Caractere(lus + 1)
                 lus++

@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class ContactRoute(val linkId: String)
 @Serializable data object SettingsRoute
 @Serializable data object AnimalRoute
+/** Sauvegarde chiffrée ; [proposer] : ouverte d'elle-même sur un nouveau téléphone. */
+@Serializable data class SauvegardeRoute(val proposer: Boolean = false)
 @Serializable data object LexiconRoute
 @Serializable data object EmojiRoute
 

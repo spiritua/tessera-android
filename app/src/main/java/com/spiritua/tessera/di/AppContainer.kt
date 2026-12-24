@@ -33,6 +33,7 @@ import com.spiritua.tessera.ui.auth.AccountSetup
 import com.spiritua.tessera.notify.NotificationMemory
 import com.spiritua.tessera.sauvegarde.SauvegardeService
 import com.spiritua.tessera.sauvegarde.SourceLuzelle
+import com.spiritua.tessera.sauvegarde.SuiviSauvegarde
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.security.PinManager
@@ -214,6 +215,23 @@ class AppContainer(context: Context) {
                 { account.state.value.uid },
             )
         }
+    }
+    /** Mises à jour automatiques de la sauvegarde, restauration proposée, demandes renvoyées ; null en mode démo. */
+    val suiviSauvegarde: SuiviSauvegarde? by lazy {
+        sauvegarde?.let { s ->
+            SuiviSauvegarde(s, sauvegardeStore, { account.state.value.uid }, alerter = { SecurityNotifier.show(app, Tr.s(R.string.sauv_alerte, Tr.s(it.texte))) })
+        }
+    }
+
+    /**
+     * Téléphone vidé : l'état de la sauvegarde part avec les contacts. Sinon, après reconnexion au même compte,
+     * la mise à jour automatique remplacerait la sauvegarde du serveur par une liste vide.
+     */
+    suspend fun oublierSauvegardeLocale() {
+        // Laisse finir un envoi en cours, qui sinon renoterait son état juste après.
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { sauvegarde?.oublier() }
+        sauvegardeStore.wipe()
+        suiviSauvegarde?.relire(null)
     }
     val reports: ReportService by lazy { ReportService(transport, vault, messenger, account) }
     val fastDelivery: FastDelivery by lazy { FastDelivery(store("fast")) }

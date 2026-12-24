@@ -111,6 +111,7 @@ suspend fun wipeThisDevice(container: AppContainer) {
     runCatching { container.fastDelivery.set(container.appContext, false) }
     runCatching { com.spiritua.tessera.notify.PushSetup.unregister(container) } // jeton FCM retiré du serveur
     container.transport.signOut()
+    runCatching { container.oublierSauvegardeLocale() } // avant les contacts : jamais une sauvegarde vide
     container.crypto.wipe()
     container.mailboxKeys.wipe()
     container.vault.wipe()

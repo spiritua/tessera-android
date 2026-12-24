@@ -227,6 +227,7 @@ fun DeletionIntro(onLegal: () -> Unit, onContinue: () -> Unit) {
                 stringResource(R.string.pieces_jointes_tu_as_envoyees) +
                 stringResource(R.string.cercles_tu_quittes_ceux_dont) +
                 stringResource(R.string.appareils_lies_liste_cles_boites) +
+                stringResource(R.string.suppr_sauvegarde) +
                 stringResource(R.string.sur_ce_telephone_cles_code),
             style = TType.Body,
         )
