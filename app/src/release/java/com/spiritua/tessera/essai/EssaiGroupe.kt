@@ -71,6 +71,7 @@ class EssaiGroupe : Activity() {
         override suspend fun ecouter(cid: String) = awaitCancellation()
     }
 
+    private companion object { @Volatile var dejaLance = false }
     private fun dire(s: String) { Log.i("APPELS", s) }
     private var tout = true
     private fun noter(quoi: String, ok: Boolean) { dire("resultat $quoi ok=$ok"); tout = tout && ok }
@@ -79,6 +80,8 @@ class EssaiGroupe : Activity() {
         val ok = withTimeoutOrNull(ms) { while (!f()) delay(50); true } == true
         if (!ok) {
             dire("ECHEC $quoi")
+            for ((th, pile) in Thread.getAllStackTraces()) if (th.name == "luzelle-appel-groupe" && pile.isNotEmpty() && pile.none { it.methodName == "take" })
+                dire("  FIL " + pile.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber })
             for ((u, t) in tels.toSortedMap()) t.etat.value.let { e -> dire("  $u ${e.phase} ${e.message} ${e.participants.map { it.uid + ":" + it.phase + ":" + it.erreur }}") }
         }
         return ok
@@ -91,6 +94,8 @@ class EssaiGroupe : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (dejaLance) return
+        dejaLance = true
         scope.launch {
             delay(1500)
             val u = (1..8).map { "u$it" }
