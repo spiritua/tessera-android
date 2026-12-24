@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
@@ -15,6 +16,14 @@ import kotlinx.coroutines.withContext
  */
 object VoicePlayer {
     const val RATE = 16_000
+
+    /** Pause, reprise et saut pendant l'écoute ; à la fin, la lecture se met en pause au début, prête à rejouer. */
+    class Commande(private val onFin: () -> Unit) {
+        @Volatile var enPause = false
+        /** Position demandée (0 à 1). */
+        @Volatile var saut: Float? = null
+        internal fun finie() { enPause = true; onFin() }
+    }
 
     /** Bruit « grésillement haché » tiré des octets chiffrés, portage de la démo. */
     fun scrambledNoise(ciphertext: ByteArray, seconds: Float): ShortArray {
@@ -37,9 +46,9 @@ object VoicePlayer {
 
     /**
      * Joue [pcm] (16 bits mono 16 kHz) jusqu'au bout ou jusqu'à annulation de la coroutine.
-     * [onProgress] reçoit l'avancement dans [0,1].
+     * Avec une [commande], elle dure jusqu'à annulation (pause, saut, réécoute). [onProgress] reçoit l'avancement dans [0,1].
      */
-    suspend fun play(pcm: ShortArray, onProgress: (Float) -> Unit = {}): Unit = withContext(Dispatchers.IO) {
+    suspend fun play(pcm: ShortArray, commande: Commande? = null, onProgress: (Float) -> Unit = {}): Unit = withContext(Dispatchers.IO) {
         val attrsBuilder = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -62,7 +71,29 @@ object VoicePlayer {
             track.play()
             val chunk = 1600
             var pos = 0
-            while (pos < pcm.size && isActive) {
+            while (isActive) {
+                if (commande != null) {
+                    commande.saut?.let { s ->
+                        commande.saut = null
+                        pos = (s.coerceIn(0f, 1f) * pcm.size).toInt()
+                        track.pause(); track.flush(); track.play()
+                        onProgress(pos / pcm.size.toFloat())
+                    }
+                    if (commande.enPause) {
+                        track.pause()
+                        while (commande.enPause && commande.saut == null && isActive) delay(40)
+                        if (!commande.enPause) track.play()
+                        continue
+                    }
+                }
+                if (pos >= pcm.size) {
+                    if (commande == null) break
+                    // Fin : on laisse sortir les derniers sons, puis on attend une éventuelle réécoute.
+                    delay(250)
+                    commande.finie()
+                    pos = 0
+                    continue
+                }
                 val count = minOf(chunk, pcm.size - pos)
                 val written = track.write(pcm, pos, count)
                 if (written <= 0) break

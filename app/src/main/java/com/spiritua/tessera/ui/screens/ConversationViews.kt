@@ -1024,13 +1024,17 @@ fun ComposerBar(
 }
 
 /** Enregistrement d'un vocal en cours : lanterne qui suit le niveau, durée, rond lumière pour arrêter et envoyer. */
+private const val CORBEILLE = "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v5.5M13.5 10.5v5.5"
+
 @Composable
-fun RecordingBar(level: Float, label: String, onStop: () -> Unit) {
+fun RecordingBar(level: Float, label: String, onCancel: () -> Unit = {}, onStop: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 21.dp, end = 8.dp, bottom = 21.dp, top = 8.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 21.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
+        // Renoncer au vocal : effacé de la mémoire, rien n'est envoyé.
+        VerreRond(52.dp, stringResource(R.string.voc_annuler), onCancel) { TIcon(CORBEILLE, tint = TColors.DangerVif, size = 21.dp, stroke = 1.8f) }
         LuciolePoint(size = (6f + 6f * level.coerceIn(0f, 1f)).dp)
         Text(label, style = TType.T13, modifier = Modifier.weight(1f))
         LueurRond(52.dp, stringResource(R.string.b1_envoyer), enabled = true, onClick = onStop) { TIcon(TIcons.Send, tint = TColors.Encre, size = 21.dp, stroke = 1.8f) }

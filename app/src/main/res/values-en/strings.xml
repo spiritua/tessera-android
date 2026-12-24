@@ -1745,4 +1745,7 @@
     <string name="rea_posees">Reactions</string>
     <string name="rea_reagir">React or reply</string>
     <string name="rea_impossible">Reaction not sent</string>
+    <string name="voc_annuler">Discard the voice note</string>
+    <string name="voc_pause">Pause</string>
+    <string name="voc_reprendre">Resume</string>
 </resources>

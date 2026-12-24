@@ -1,5 +1,9 @@
 package com.spiritua.tessera.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
@@ -183,6 +187,7 @@ fun ConversationScreen(
     var recSeconds by remember { mutableIntStateOf(0) }
     var recLevel by remember { mutableFloatStateOf(0f) }
     val recStop = remember { AtomicBoolean(false) }
+    val recAnnule = remember { AtomicBoolean(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
@@ -312,11 +317,13 @@ fun ConversationScreen(
     }
     fun startRecording() {
         recStop.set(false)
+        recAnnule.set(false)
         recording = true
         recSeconds = 0
         scope.launch {
             val pcm = runCatching { VoiceRecorder.record(recStop) { lvl, sec -> recLevel = lvl; recSeconds = sec } }.getOrNull()
             recording = false
+            if (recAnnule.get()) { pcm?.fill(0); status = null; return@launch }
             if (pcm == null || pcm.size < VoicePlayer.RATE / 2) {
                 status = if (pcm == null) Tr.s(R.string.micro_indisponible) else Tr.s(R.string.vocal_trop_court)
                 return@launch
@@ -330,6 +337,8 @@ fun ConversationScreen(
         container.sessionLock.endExternal()
         if (ok) startRecording() else status = Tr.s(R.string.autorise_micro_pour_enregistrer_vocal)
     }
+    // Retour arrière pendant l'enregistrement : le vocal est abandonné, jamais envoyé.
+    androidx.activity.compose.BackHandler(recording) { recAnnule.set(true); recStop.set(true) }
     fun recordVoice() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startRecording()
@@ -484,7 +493,7 @@ fun ConversationScreen(
             }
             reponse?.let { id -> messages.firstOrNull { it.id == id } }?.let { m -> ReponseEnCours(citer(m)) { reponse = null } }
             if (recording) {
-                RecordingBar(recLevel, stringResource(R.string.vocal_1_00_enregistre_memoire, RetractionRule.formatCountdown(recSeconds))) { recStop.set(true) }
+                RecordingBar(recLevel, stringResource(R.string.vocal_1_00_enregistre_memoire, RetractionRule.formatCountdown(recSeconds)), onCancel = { recAnnule.set(true); recStop.set(true) }) { recStop.set(true) }
             } else {
                 ComposerBar(
                     draft = draft,
@@ -772,6 +781,9 @@ fun OpenMessageScreen(
     var secondsLeft by remember { mutableIntStateOf(message.mode.windowMs.toInt() / 1000) }
     var animKey by remember { mutableIntStateOf(0) }
     var voiceProgress by remember { mutableFloatStateOf(0f) }
+    var ecouteEnPause by remember { mutableStateOf(false) }
+    var commande by remember { mutableStateOf<VoicePlayer.Commande?>(null) }
+    var ecoute by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val ctx = LocalContext.current
@@ -795,6 +807,7 @@ fun OpenMessageScreen(
 
         fun relock() {
             engine.lock()
+            ecoute?.cancel() // la voix en clair est effacée avec la lecture
             phase = 3
             animKey++
             // Éclair : une seule vue, la clé du contenu est détruite au rebrouillage.
@@ -803,8 +816,10 @@ fun OpenMessageScreen(
 
         LaunchedEffect(phase, permanent) {
             if (phase == 2 && !permanent) {
-                val end = SystemClock.elapsedRealtime() + message.mode.windowMs
+                var end = SystemClock.elapsedRealtime() + message.mode.windowMs
                 while (phase == 2) {
+                    // Un vocal en cours d'écoute n'est jamais coupé : le compte à rebours ne court qu'en pause ou à la fin.
+                    if (message.kind == Kind.VOICE && !ecouteEnPause) end = SystemClock.elapsedRealtime() + message.mode.windowMs
                     val left = ((end - SystemClock.elapsedRealtime()) / 1000).toInt()
                     secondsLeft = left.coerceAtLeast(0)
                     if (left <= 0) { relock(); break }
@@ -835,9 +850,19 @@ fun OpenMessageScreen(
                     if (message.kind == Kind.VOICE) {
                         val pcm = DemoMedia.bytesToShorts(plain)
                         plain.fill(0)
+                        val cmd = VoicePlayer.Commande {
+                            scope.launch {
+                                ecouteEnPause = true
+                                voiceProgress = 0f
+                                if (message.mode.singleView && phase == 2) relock() // Éclair : une seule écoute
+                            }
+                        }
+                        commande = cmd
+                        ecouteEnPause = false
                         phase = 2
-                        VoicePlayer.play(pcm) { voiceProgress = it }
-                        pcm.fill(0)
+                        ecoute = scope.launch {
+                            try { VoicePlayer.play(pcm, cmd) { voiceProgress = it } } finally { pcm.fill(0) }
+                        }
                         return@launch
                     }
                     val bmp = withContext(Dispatchers.Default) {
@@ -885,7 +910,16 @@ fun OpenMessageScreen(
                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))) {
                     if (message.kind == Kind.VOICE) {
                         Column(Modifier.fillMaxWidth().background(TColors.Card).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            WaveBars(NoiseFactory.waveBars(media.ciphertext), voiceProgress, locked = phase != 2, modifier = Modifier.fillMaxWidth().height(70.dp))
+                            WaveBars(
+                                NoiseFactory.waveBars(media.ciphertext), voiceProgress, locked = phase != 2,
+                                modifier = Modifier.fillMaxWidth().height(70.dp).pointerInput(phase) {
+                                    if (phase == 2 && !message.mode.singleView) detectTapGestures { p -> commande?.saut = p.x / size.width }
+                                },
+                            )
+                            if (phase == 2) {
+                                Spacer(Modifier.height(12.dp))
+                                BoutonLecture(ecouteEnPause) { ecouteEnPause = !ecouteEnPause; commande?.enPause = ecouteEnPause }
+                            }
                             Spacer(Modifier.height(12.dp))
                             Text(if (phase == 2) stringResource(R.string.voix_dechiffree_capture_son_bloquee) else stringResource(R.string.vocal_verrouille_tu_entends_bruit), style = TType.Small)
                             Spacer(Modifier.height(10.dp))
@@ -1089,5 +1123,20 @@ fun ToggleLine(title: String, detail: String, checked: Boolean, enabled: Boolean
             Text(detail, style = TType.Small)
         }
         TSwitch(checked, onChange, enabled)
+    }
+}
+
+/** Lecture ou pause d'un vocal ouvert. */
+@Composable
+private fun BoutonLecture(enPause: Boolean, onClick: () -> Unit) {
+    val nom = stringResource(if (enPause) R.string.voc_reprendre else R.string.voc_pause)
+    Box(
+        Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape).background(TColors.Lueur)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = nom, onClick = onClick)
+            .semantics { contentDescription = nom },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (enPause) TIcon(TIcons.Play, tint = TColors.Encre, size = 24.dp, filled = true)
+        else TIcon("M9 6v12M15 6v12", tint = TColors.Encre, size = 26.dp, stroke = 3.4f)
     }
 }
