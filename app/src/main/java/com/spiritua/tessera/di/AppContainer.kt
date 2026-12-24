@@ -27,12 +27,16 @@ import com.spiritua.tessera.notify.FastDelivery
 import com.spiritua.tessera.notify.SecurityNotifier
 import com.spiritua.tessera.transport.firebase.FirebaseDeviceTransport
 import com.spiritua.tessera.lex.ShorthandDictionary
+import com.spiritua.tessera.messaging.Frappe
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.ui.auth.AccountSetup
 import com.spiritua.tessera.notify.NotificationMemory
+import com.spiritua.tessera.partage.EnvoiLuzelle
+import com.spiritua.tessera.partage.PartageEntrant
 import com.spiritua.tessera.sauvegarde.SauvegardeService
 import com.spiritua.tessera.sauvegarde.SourceLuzelle
+import com.spiritua.tessera.sauvegarde.SuiviSauvegarde
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
 import com.spiritua.tessera.security.PinManager
@@ -46,6 +50,7 @@ import com.spiritua.tessera.transport.LocalDemoTransport
 import com.spiritua.tessera.transport.PurgeLedger
 import com.spiritua.tessera.transport.Transport
 import com.spiritua.tessera.transport.firebase.FirebaseCircleBackend
+import com.spiritua.tessera.transport.firebase.FirebaseFrappe
 import com.spiritua.tessera.transport.firebase.FirebaseSauvegarde
 import com.spiritua.tessera.transport.firebase.FirebaseTransport
 import com.spiritua.tessera.transport.firebase.ServerFunctions
@@ -197,8 +202,14 @@ class AppContainer(context: Context) {
             .also { m ->
                 m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) }
                 m.extension = { item, from, content -> circles.onDirect(item, from, content) }
+                m.frappe = frappe
             }
     }
+
+    /** « En train d'écrire » (réglage éteint au départ) ; null en mode démo. */
+    val frappe: Frappe? by lazy { if (firebaseEnabled) Frappe(vault, account, FirebaseFrappe(), { devices.isLinked }) else null }
+    /** Contenu reçu du menu « Partager » d'Android. */
+    val partage: PartageEntrant by lazy { PartageEntrant(app, { sessionLock.locked.value }, EnvoiLuzelle({ messenger }, { circles })) }
 
     /** Cercles, coffres de Cercle, défis puzzle, partage avec consentement (mode serveur). */
     private val circlesLazy: Lazy<CircleEngine> = lazy {
@@ -232,6 +243,23 @@ class AppContainer(context: Context) {
                 { account.state.value.uid },
             )
         }
+    }
+    /** Mises à jour automatiques de la sauvegarde, restauration proposée, demandes renvoyées ; null en mode démo. */
+    val suiviSauvegarde: SuiviSauvegarde? by lazy {
+        sauvegarde?.let { s ->
+            SuiviSauvegarde(s, sauvegardeStore, { account.state.value.uid }, alerter = { SecurityNotifier.show(app, Tr.s(R.string.sauv_alerte, Tr.s(it.texte))) })
+        }
+    }
+
+    /**
+     * Téléphone vidé : l'état de la sauvegarde part avec les contacts. Sinon, après reconnexion au même compte,
+     * la mise à jour automatique remplacerait la sauvegarde du serveur par une liste vide.
+     */
+    suspend fun oublierSauvegardeLocale() {
+        // Laisse finir un envoi en cours, qui sinon renoterait son état juste après.
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { sauvegarde?.oublier() }
+        sauvegardeStore.wipe()
+        suiviSauvegarde?.relire(null)
     }
     val reports: ReportService by lazy { ReportService(transport, vault, messenger, account) }
     val fastDelivery: FastDelivery by lazy { FastDelivery(store("fast")) }

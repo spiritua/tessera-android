@@ -109,18 +109,32 @@ fun EmojiGlyph(emoji: LucioleEmoji, size: Dp = 40.dp, modifier: Modifier = Modif
     }
 }
 
-/** Texte avec emojis en ligne (jetons « :code: » et anciens « :N: »). */
+/** Passage mis en valeur (mention). */
+internal val AccentTexte = androidx.compose.ui.text.SpanStyle(color = TColors.Lueur, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+
+/** Texte avec emojis en ligne (jetons « :code: » et anciens « :N: ») ; [accents] : passages de [text] mis en valeur. */
 @Composable
-fun EmojiText(text: String, style: TextStyle, modifier: Modifier = Modifier, emojiSize: Dp = 22.dp) {
+fun EmojiText(text: String, style: TextStyle, modifier: Modifier = Modifier, emojiSize: Dp = 22.dp, accents: List<IntRange> = emptyList()) {
     val loaded = rememberEmojiCatalog()
     val segments = remember(text, loaded) { if (loaded) EmojiTokens.parse(text) else listOf(EmojiTokens.Segment.Text(text)) }
-    if (segments.none { it is EmojiTokens.Segment.Emoji }) { Text(text, style = style, modifier = modifier); return }
+    if (accents.isEmpty() && segments.none { it is EmojiTokens.Segment.Emoji }) { Text(text, style = style, modifier = modifier); return }
     val inline = HashMap<String, InlineTextContent>()
     val annotated: AnnotatedString = buildAnnotatedString {
+        var pos = 0 // position dans [text]
         segments.forEachIndexed { i, s ->
             when (s) {
-                is EmojiTokens.Segment.Text -> append(s.text)
+                is EmojiTokens.Segment.Text -> {
+                    val debut = length
+                    append(s.text)
+                    for (a in accents) {
+                        val de = maxOf(a.first, pos) - pos
+                        val a2 = minOf(a.last + 1, pos + s.text.length) - pos
+                        if (de < a2) addStyle(AccentTexte, debut + de, debut + a2)
+                    }
+                    pos += s.text.length
+                }
                 is EmojiTokens.Segment.Emoji -> {
+                    pos += s.raw.length
                     val id = "e$i"
                     appendInlineContent(id, s.raw)
                     inline[id] = InlineTextContent(Placeholder(1.4.em, 1.4.em, PlaceholderVerticalAlign.TextCenter)) { EmojiGlyph(s.emoji, emojiSize) }

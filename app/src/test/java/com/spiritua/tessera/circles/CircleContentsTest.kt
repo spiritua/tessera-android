@@ -195,4 +195,25 @@ class CircleContentsTest {
         assertTrue(s.messages.value.isEmpty() && s.pollEvents.value.isEmpty())
         assertTrue(CircleStore(newStore(f)).run { messages.value.isEmpty() && pollEvents.value.isEmpty() })
     }
+
+    // ================================================================== Ouverture
+
+    @Test fun singleViewKeyIsDestroyedOnDisk() {
+        val f = Files.createTempDirectory("cercles").toFile().resolve("c.bin")
+        val media = SealedMedia.seal("secret".toByteArray(), "m1")
+        val s = CircleStore(newStore(f))
+        s.addMessage(CircleMessage("m1", "c", "bob000", System.currentTimeMillis(), media, info = CircleMessageInfo(mode = "ECLAIR")))
+        assertTrue(s.message("m1")!!.awaits("alice0"))
+        assertTrue("mon propre message n'attend pas", !s.message("m1")!!.awaits("bob000"))
+        s.markOpened("m1")
+        assertTrue(CircleStore(newStore(f)).message("m1")!!.run { opened && this.media != null && !awaits("alice0") })
+        s.consumeSingleView("m1")
+        assertTrue("clé effacée en mémoire", runCatching { media.open() }.isFailure)
+        for (store in listOf(s, CircleStore(newStore(f)))) assertTrue(store.message("m1")!!.run { opened && this.media == null })
+    }
+
+    @Test fun updateWarningOnlyWhenCrossingEight() {
+        assertTrue(CircleRules.needsUpdateWarning(8, 9) && CircleRules.needsUpdateWarning(1, 13))
+        assertTrue(!CircleRules.needsUpdateWarning(1, 8) && !CircleRules.needsUpdateWarning(9, 10))
+    }
 }

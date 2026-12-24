@@ -2,7 +2,9 @@ package com.spiritua.tessera.circles
 
 import com.spiritua.tessera.R
 import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.data.ModifEnAttente
 import com.spiritua.tessera.data.SealedMedia
+import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.security.EncryptedFileStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +23,8 @@ data class CircleMember(
     val keyChanged: Boolean = false,
     /** Numéros de sécurité comparés par l'utilisateur (« vérifier ce membre »), pour la clé [ik] actuelle. */
     val verified: Boolean = false,
+    /** Son image de profil (code « animal-tenue »), reçue scellée dans ses messages ; vide = son initiale. */
+    val animal: String = "",
 )
 
 @Serializable
@@ -57,7 +61,14 @@ data class Circle(
 data class CircleMessage(
     val id: String, val circleId: String, val from: String, val sentAt: Long, val media: SealedMedia?, val system: Boolean = false,
     val info: CircleMessageInfo = CircleMessageInfo(),
-)
+    /** Déjà ouvert sur ce téléphone. Rien n'est envoyé : un Cercle n'a pas de « lu ». */
+    val opened: Boolean = false,
+) {
+    val mode: ReadMode get() = ReadMode.fromKey(info.mode)
+
+    /** Attend d'être ouvert par moi : seule raison d'allumer la fenêtre de l'expéditeur (jamais « en ligne »). */
+    fun awaits(me: String): Boolean = !system && !opened && from != me
+}
 
 /**
  * Ce qu'il faut savoir d'un message avant de l'ouvrir. Absent des messages enregistrés par une ancienne version :
@@ -67,14 +78,21 @@ data class CircleMessage(
 data class CircleMessageInfo(
     /** [TEXT], [POLL], ou type de pièce jointe ([CircleMedia.TYPES]). */
     val kind: String = TEXT,
+    /** Durée de lecture choisie par l'expéditeur (texte et pièce jointe). */
+    val mode: String? = null,
     /** Pièce jointe. */
-    val mode: String? = null, val mime: String? = null, val fileName: String? = null, val size: Long = 0L, val durationMs: Long = 0L,
+    val mime: String? = null, val fileName: String? = null, val size: Long = 0L, val durationMs: Long = 0L,
     /** Sondage : référence ([PollRules.ref]). */
     val poll: String? = null,
     /** uid mentionnés (membres signés, vérifiés). */
     val mentions: List<String> = emptyList(),
+    /** Autocollant (kind reste [TEXT] : les écrans qui l'ignorent montrent le texte de repli). */
+    val autocollant: Boolean = false,
+    /** Nombre de modifications : > 0 = mention « modifié ». */
+    val revision: Int = 0,
 ) {
     val isMedia: Boolean get() = kind in CircleMedia.TYPES
+    val modifiable: Boolean get() = kind == TEXT && !autocollant
 
     companion object {
         const val TEXT = "text"
@@ -87,6 +105,7 @@ private data class StoredCircleMessage(
     val id: String, val circleId: String, val from: String, val sentAt: Long,
     val ct: String? = null, val key: String? = null, val nonce: String? = null, val aad: String? = null, val system: Boolean = false,
     val info: CircleMessageInfo = CircleMessageInfo(),
+    val opened: Boolean = false,
 )
 
 /** Coffre de Cercle tel que je le connais : MA part seulement (jamais celles des autres). */
@@ -240,7 +259,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         } else {
             null
         }
-        return CircleMessage(id, circleId, from, sentAt, media, system, info)
+        return CircleMessage(id, circleId, from, sentAt, media, system, info, opened)
     }
 
     private fun <T> put(prefix: String, id: String, ser: KSerializer<T>, value: T) {
@@ -276,24 +295,77 @@ class CircleStore(private val store: EncryptedFileStore?) {
             _messages.value = _messages.value.filterNot { it.circleId == id }
             _pollEvents.value.filter { it.circleId == id }.forEach { store?.remove(K_POLL + it.id) }
             _pollEvents.value = _pollEvents.value.filterNot { it.circleId == id }
+            store?.removePrefix("$K_MODIF$id/")
         }
+    }
+
+    /**
+     * Remplace le texte d'un message : l'ancien est effacé (magasin réécrit, clé détruite). Faux si le message n'est pas
+     * un texte ordinaire de [from], ou porte déjà cette version.
+     */
+    fun remplacerTexte(id: String, from: String, rev: Int, texte: String, mentions: List<String>): Boolean = synchronized(lock) {
+        val m = _messages.value.firstOrNull { it.id == id } ?: return false
+        if (m.from != from || !m.info.modifiable || m.system || m.media == null || rev <= m.info.revision) return false
+        val next = m.copy(media = SealedMedia.seal(texte.toByteArray(), id), info = m.info.copy(revision = rev, mentions = mentions))
+        persist(next)
+        _messages.value = _messages.value.map { if (it.id == id) next else it }
+        m.media.destroy()
+        true
+    }
+
+    /** Modification arrivée avant son message : gardée 24 h au plus, version la plus récente seulement. */
+    fun garderModif(cid: String, e: ModifEnAttente) {
+        synchronized(lock) {
+            val s = store ?: return
+            val k = K_MODIF + cid + "/" + e.cible + "/" + e.lien
+            val connue = loadAll(k, ModifEnAttente.serializer()).firstOrNull()
+            if (connue != null && connue.rev >= e.rev) return
+            if (connue == null && s.keys(K_MODIF).size >= 50) return
+            put(K_MODIF, k.removePrefix(K_MODIF), ModifEnAttente.serializer(), e)
+        }
+    }
+
+    fun prendreModif(cid: String, cible: String, from: String): ModifEnAttente? = synchronized(lock) {
+        val k = "$K_MODIF$cid/$cible/$from"
+        loadAll(k, ModifEnAttente.serializer()).firstOrNull()?.also { store?.remove(k) }
     }
 
     fun addMessage(m: CircleMessage) {
         synchronized(lock) {
             if (_messages.value.any { it.id == m.id }) return
-            val media = m.media
-            put(
-                K_MSG, m.id, StoredCircleMessage.serializer(),
-                StoredCircleMessage(
-                    m.id, m.circleId, m.from, m.sentAt,
-                    media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
-                    media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info,
-                ),
-            )
+            persist(m)
             _messages.value = (_messages.value + m).sortedBy { it.sentAt }
         }
     }
+
+    private fun persist(m: CircleMessage) {
+        val media = m.media
+        put(
+            K_MSG, m.id, StoredCircleMessage.serializer(),
+            StoredCircleMessage(
+                m.id, m.circleId, m.from, m.sentAt,
+                media?.let { b64.encodeToString(it.ciphertext) }, media?.let { b64.encodeToString(it.exportKey()) },
+                media?.let { b64.encodeToString(it.exportNonce()) }, media?.let { b64.encodeToString(it.exportAad()) }, m.system, m.info, m.opened,
+            ),
+        )
+    }
+
+    fun message(id: String): CircleMessage? = _messages.value.firstOrNull { it.id == id }
+
+    private fun updateMessage(id: String, transform: (CircleMessage) -> CircleMessage) {
+        synchronized(lock) {
+            val cur = message(id) ?: return
+            val next = transform(cur)
+            if (next === cur) return
+            persist(next)
+            _messages.value = _messages.value.map { if (it.id == id) next else it }
+        }
+    }
+
+    fun markOpened(id: String) = updateMessage(id) { if (it.opened) it else it.copy(opened = true) }
+
+    /** Éclair : après l'unique vue, la clé du contenu est détruite, en mémoire et sur le disque (plus rien à rouvrir). */
+    fun consumeSingleView(id: String) = updateMessage(id) { if (it.media == null) it else { it.media.destroy(); it.copy(opened = true, media = null) } }
 
     fun addPollEvent(e: PollEvent) {
         synchronized(lock) {
@@ -417,6 +489,9 @@ class CircleStore(private val store: EncryptedFileStore?) {
             val (oldPoll, keptPoll) = _pollEvents.value.partition { now - it.at >= day }
             oldPoll.forEach { store?.remove(K_POLL + it.id) }
             _pollEvents.value = keptPoll
+            store?.let { s ->
+                s.keys(K_MODIF).forEach { k -> if (loadAll(k, ModifEnAttente.serializer()).none { now - it.at < day }) s.remove(k) }
+            }
             val (oldCh, keptCh) = _challenges.value.partition { now - it.sentAt >= day }
             oldCh.forEach { store?.remove(K_CHAL + it.id) }
             _challenges.value = keptCh
@@ -456,6 +531,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         const val K_MSG = "m."
         const val K_POLL = "p."
         const val K_SEEN = "s."
+        const val K_MODIF = "e."
         const val K_VAULT = "v."
         const val K_OPEN = "o."
         const val K_CHAL = "d."

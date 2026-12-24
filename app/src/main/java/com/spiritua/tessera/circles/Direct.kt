@@ -37,6 +37,8 @@ object Kinds {
     const val C_CLOSE = "c_close"
     /** Signal d'appel de groupe (Ext.appel, calls/GroupeSignal.kt) : éphémère, jamais affiché ni gardé. */
     const val C_APPEL = "c_appel"
+    /** Modification d'un message texte par son auteur. */
+    const val C_EDIT = "c_edit"
     const val V_SHARE = "v_share"
     const val V_ASK = "v_ask"
 
@@ -86,6 +88,8 @@ data class Ext(
     val author: String? = null,
     val authorHandle: String? = null,
     val kindName: String? = null,
+    /** Image de profil de l'expéditeur (code « animal-tenue »), pour les membres qui ne sont pas ses contacts. */
+    val animal: String? = null,
     // Composition signée du Cercle (AUD-03), jointe aux invitations et à chaque message de Cercle
     val sr: String? = null,
     val ss: String? = null,
@@ -97,6 +101,9 @@ data class Ext(
     val mentions: List<String>? = null,
     /** Signal d'appel de groupe ; [cid] y est obligatoire et vérifié. */
     val appel: com.spiritua.tessera.calls.GroupeWire? = null,
+    // Modification (mid = message visé) : version du texte ; autocollant : code répété en dernière ligne du texte
+    val rev: Int? = null,
+    val stk: String? = null,
 )
 
 /** Contenu du coffre (chiffré par la clé du coffre, jamais en clair sur le serveur). */
@@ -128,6 +135,7 @@ class Direct(
 
     fun me(): String = account.state.value.uid
     fun myHandle(): String = account.state.value.handle
+    fun myAnimal(): String = account.state.value.animal
 
     fun ext(c: SealedContent): Ext? = c.ext?.let { runCatching { json.decodeFromString(Ext.serializer(), it) }.getOrNull() }
 

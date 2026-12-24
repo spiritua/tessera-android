@@ -331,7 +331,7 @@ fun ContactScreen(container: AppContainer, linkId: String, onBack: () -> Unit, o
 // ============================================================ Réglages
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}, onAnimal: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () -> Unit, onLegal: () -> Unit = {}, onDeleteAccount: () -> Unit = {}, onQr: (() -> Unit)? = null, onGuide: () -> Unit = {}, onAnimal: () -> Unit = {}, onSauvegarde: () -> Unit = {}) {
     val account by container.account.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val modeSimple = LocalModeSimple.current
@@ -351,6 +351,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()?.substringBefore('-') ?: ""
     }
+    val sauvegarde = etatSauvegardeCourt(container)
     SettingsView(
         ui = ReglagesUi(
             name = account.handle.ifBlank { container.transport.label },
@@ -374,6 +375,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             simple = LocalModeSimple.current.actif,
             guetteur = account.guetteur && cameraAutorisee(context),
             guetteurSensibilite = account.guetteurSensibilite,
+            sauvegarde = sauvegarde?.first,
+            sauvegardeAVerifier = sauvegarde?.second == true,
         ),
         a = ReglagesActions(
             onBack = onBack,
@@ -397,6 +400,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onWipe = { scope.launch { wipeThisDevice(container) } },
             onGuide = onGuide,
             onAnimal = onAnimal,
+            onSauvegarde = onSauvegarde,
             onSimple = { modeSimple.basculer() },
             onGuetteur = { v ->
                 if (v && !cameraAutorisee(context)) {

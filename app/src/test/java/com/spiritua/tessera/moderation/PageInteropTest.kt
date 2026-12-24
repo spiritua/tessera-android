@@ -45,7 +45,7 @@ class PageInteropTest {
             doFinal(b64.decode(s(kf, "ct")))
         }
         assertEquals(32, raw.size)
-        val priv = KeyFactory.getInstance("X25519").generatePrivate(PKCS8EncodedKeySpec(pkcs8Prefix + raw))
+        val priv = KeyFactory.getInstance("X25519", "SunEC").generatePrivate(PKCS8EncodedKeySpec(pkcs8Prefix + raw))
         val pub = b64.decode(s(kf, "pub"))
         assertEquals(EvidenceSealer.keyId(pub).joinToString("") { "%02x".format(it) }, s(kf, "k"))
 

@@ -114,6 +114,7 @@ class B3CaptureTest {
                 ConstatUi("Code + empreinte"),
                 ConstatUi("Clé matérielle", "StrongBox"),
                 ConstatUi("Tout s'efface après 24 h", "partout", clock = true),
+                ConstatUi("Sauvegarde des proches", "À jour"),
             ),
             devices = {
                 DevicesView(
@@ -138,7 +139,7 @@ class B3CaptureTest {
         ui = ReglagesUi(
             name = "camille_r", subtitle = "@camille_r",
             readVisible = true, shorthand = false, peek = true, biometric = true, wipeOnFails = false, relayOnly = false,
-            mutedCount = 1, devicesCount = 2, version = "1.0",
+            mutedCount = 1, devicesCount = 2, version = "1.0", sauvegarde = "À jour",
         ),
         a = ReglagesActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
         ambiance = { AmbianceSettings() },

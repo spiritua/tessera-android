@@ -3,11 +3,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Strict nécessaire : réseau, caméra (QR des contacts et des appareils, Guetteur si activé), micro (vocaux, appels),
-         notifications (« Nouveau message scellé »), biométrie. Aucun accès aux contacts ni à la position. -->
+         notifications (« Nouveau message scellé »), biométrie, position (une mesure, au moment où l'utilisateur l'envoie ; jamais en arrière-plan). Aucun accès aux contacts. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Position ponctuelle (position/Localisation) : ACCESS_BACKGROUND_LOCATION n'est volontairement pas déclarée. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Appel entrant reçu par réveil FCM : écran d'appel en plein écran (notify/Notifier.showIncomingCall). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -27,6 +30,9 @@
 
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
 
     <application
         android:name=".TesseraApp"
@@ -56,6 +62,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Menu « Partager » d'Android (partage/PartageEntrant). DÉSACTIVÉ tant que l'écran de choix n'existe pas :
+             sinon Luzelle s'y proposerait sans rien faire. Passer android:enabled à true avec l'écran. -->
+        <activity-alias
+            android:name=".PartageEntrant"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Appel en cours : micro (et caméra) gardés actifs appli en arrière-plan ou verrouillée. -->
         <service

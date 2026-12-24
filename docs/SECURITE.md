@@ -660,9 +660,9 @@ Client : `ContactQrTest` (format v2 sans `ak`, `TESSERA1` reconnu comme périmé
 - **Aucune image ne sort** : analyse en mémoire puis effacement. Le moteur est LiteRT 1.4.2 (aucune dépendance, aucune permission). MediaPipe Tasks 1.5.0 a été écarté car il embarque `datatransport` et `TasksStatsLogger` (statistiques envoyées à Google). Décodage maison comparé à MediaPipe sur les mêmes images : écarts de score de quelques centièmes.
 - **Limites, à ne jamais masquer** : angle mort sur les côtés, pénombre, téléphone caché, contact qui filme son propre écran. Le Guetteur réduit le risque, il ne le supprime pas. S'il ne peut pas surveiller (permission, appel, caméra occupée), l'appli le dit.
 
-## 21. Sauvegarde chiffrée des contacts (moteur, sans écran ; branche `feat/sauvegarde-moteur`)
+## 21. Sauvegarde chiffrée des contacts
 
-Code : `sauvegarde/` (`SauvegardeService` = interface des écrans, `CleRecuperation`, `EnveloppeSauvegarde`, `ContenuSauvegarde`, `SourceLuzelle`), `transport/firebase/FirebaseSauvegarde.kt`. **Rien ne se déclenche tout seul** : sans écran, aucune sauvegarde n'est créée.
+Code : `sauvegarde/` (`SauvegardeService` = interface des écrans, `CleRecuperation`, `EnveloppeSauvegarde`, `ContenuSauvegarde`, `SourceLuzelle`), `transport/firebase/FirebaseSauvegarde.kt`. Écrans : `ui/screens/SauvegardeScreen.kt` et `SauvegardeViews.kt`. **Facultative** : rien n'est envoyé avant que l'utilisateur ait retapé sa clé.
 
 ### 21.1 Contenu
 
@@ -671,7 +671,7 @@ Code : `sauvegarde/` (`SauvegardeService` = interface des écrans, `CleRecuperat
 
 ### 21.2 Clé et chiffrement
 
-- **Clé de récupération** : 128 bits aléatoires, 30 symboles base32 de Crockford en 6 groupes de 5, dont 22 bits de somme de contrôle. Montrée une fois, retapée pour confirmer, ni enregistrée ni envoyée. Le téléphone garde les clés **dérivées** dans le coffre local (couche 2) pour les mises à jour ; perdue, la clé ne se retrouve pas : on en crée une autre.
+- **Clé de récupération** : 128 bits aléatoires, 30 symboles base32 de Crockford en 6 groupes de 5, dont 22 bits de somme de contrôle. Montrée une fois, retapée pour confirmer, ni enregistrée ni envoyée. À l'écran : capture bloquée (FLAG_SECURE de toute l'appli), texte non sélectionnable, aucun bouton de copie, clavier sans suggestion ; gardée en mémoire le temps de l'écran seulement (le verrouillage de l'appli l'oublie, il faut alors en créer une autre). Le téléphone garde les clés **dérivées** dans le coffre local (couche 2) pour les mises à jour ; perdue, la clé ne se retrouve pas : on en crée une autre.
 - **Dérivation** : HKDF-SHA256, un « info » par usage (`contenu`, `temoin`), uid compris.
 - **Enveloppe** : `LZB1 ‖ compte(8) ‖ version(8) ‖ témoin(16) ‖ nonce(12) ‖ AES-256-GCM`, en-tête et uid en données associées, remplissage ISO 7816-4 jusqu'à 16, 64 ou 256 Kio.
 - **Refus nets** : clé fausse, octet modifié, autre compte, version inférieure à la dernière connue, ancien contenu présenté sous un numéro neuf, format inconnu.
@@ -700,13 +700,73 @@ Sur un nouveau téléphone devenu principal, l'**identité Signal est neuve**. D
 3. si la clé publiée d'un contact n'est plus celle épinglée, rien ne part avant accord ; une demande croisée signée d'une autre clé n'est jamais acceptée en silence (`ContactPlan.incoming(restaure = true)`) ;
 4. **Cercles** : la composition signée porte l'ancienne clé, le Cercle est donc inutilisable tel quel. Il est seulement listé « à rejoindre » : le responsable exclut l'ancienne entrée puis réinvite. Un Cercle dont on était responsable est à recréer. Les parts de coffre sont perdues.
 
-### 21.6 Limites
+`SuiviSauvegarde.renouerTout()` enchaîne les tranches (une toutes les 10 min, appli ouverte) et reprend après une fermeture : l'avancement est porté par `Contact.restauration`. La restauration est proposée **une fois** sur un nouveau téléphone, puis reste dans Réglages → Sauvegarde ; la date scellée et le nombre de contacts sont montrés avant de restaurer.
 
-- **Téléphone neuf** : il ne connaît aucune version. Contre un voleur du mot de passe, les règles suffisent ; un **serveur compromis** peut lui présenter un ancien document entier et cohérent. Les écrans doivent montrer la date de la sauvegarde avant de restaurer.
+### 21.6 Mise à jour automatique (`SuiviSauvegarde`)
+
+- Appli ouverte et déverrouillée : contacts, réglages, image et Cercles sont observés ; envoi après 30 s de calme, au plus un toutes les 10 min, hors du fil d'affichage. Sans différence avec le dernier envoi : aucun accès réseau. Un changement non envoyé à la fermeture repart à l'ouverture suivante.
+- Réseau ou quota : nouvel essai, sans alerte. Conflit, version ancienne ou sauvegarde disparue : arrêt, une notification, puis « À vérifier » dans les Réglages et le Bouclier.
+- **Téléphone vidé** (« Se déconnecter et tout effacer », appareil révoqué) : l'état local de la sauvegarde est effacé **avant** les contacts. Sinon, après reconnexion au même compte, une liste vide aurait remplacé la sauvegarde.
+
+### 21.7 Limites
+
+- **Téléphone neuf** : il ne connaît aucune version. Contre un voleur du mot de passe, les règles suffisent ; un **serveur compromis** peut lui présenter un ancien document entier et cohérent. D'où la date et le nombre de contacts affichés avant de restaurer : c'est à l'utilisateur de les reconnaître.
 - Un voleur du mot de passe peut vider ou écraser la sauvegarde (perte, pas de fuite).
 - Clé de récupération **et** accès au compte : la liste des contacts est lisible. Clé de contenu extraite d'un téléphone déverrouillé et instrumenté : idem (§ 11, point 14).
 - Appareils liés : seul le téléphone principal, dont la clé est celle publiée, crée, met à jour ou restaure.
 
-### 21.7 Avant toute mise en service
+### 21.8 Avant la mise en service
 
+Publier les règles **avant** l'appli ; faire relire les textes légaux (mis à jour, `docs/legal/DOSSIER-JURISTE.md`, questions 14 à 16).
 Publier les règles ; corriger la politique de confidentialité, les conditions et la page de suppression (elles disent que la liste de contacts reste sur le téléphone et qu'aucune sauvegarde n'existe) ; brancher `mettreAJour()` (sans changement : aucun accès réseau).
+
+## 22. Messages : modification, position, autocollants, partage, « en train d'écrire » (moteur, sans écran ; branche `feat/messages-moteur`)
+
+### 22.1 Modifier un message texte (`messaging/Modifications.kt`, `circles/CircleEdits.kt`)
+
+- Contenu scellé `edit` (à deux) ou `c_edit` (Cercle) : message visé, nouveau texte, numéro de version. Une unité de quota ; pour le serveur, un message comme un autre.
+- **5 minutes, 5 fois** : même durée que le retrait. Celui qui reçoit fait foi : il compare les deux heures du **serveur** (60 s de tolérance d'envoi).
+- L'ancien texte est effacé des deux téléphones (magasin réécrit, clé détruite). Mention « modifié », et « modifié après lecture » si le message avait été ouvert.
+
+| Cas | Effet |
+|---|---|
+| Éclair déjà vu | ignorée : jamais de seconde vue |
+| Message retiré ou effacé | ignorée ; un retrait efface aussi une modification en attente |
+| Ouvert pendant la modification | `openPayload` et `lire` rendent la version actuelle |
+| Arrivée avant l'original | gardée chiffrée, 24 h et 50 au plus ; l'original n'est jamais enregistré |
+| Rejeu, désordre, autre auteur, hors délai | refusée |
+| Ancienne version de l'appli | type ignoré, l'original reste (une notification générique peut s'afficher) |
+
+- **Limite** : modifier efface aussi une preuve. Une insulte lue puis corrigée dans les 5 minutes ne peut plus être jointe à un signalement ; seule la version affichée, réengagée par son auteur, l'est.
+
+### 22.2 Position (`position/`)
+
+Une mesure à la demande, appli au premier plan, sans service Google Play ni permission d'arrière-plan. Elle voyage dans un message texte scellé (« geo:lat,lon ») ; forme et bornes sont vérifiées à la réception, sinon c'est un simple texte. Aucune carte n'est chargée. Au toucher seulement, une appli de cartes est ouverte : **elle apprend alors la position**. Conversations à deux seulement.
+
+### 22.3 Autocollants (`messaging/TexteForme.kt`)
+
+Seul le code « animal-tenue » part, scellé, en dernière ligne d'un texte lisible : une ancienne version affiche ce texte. Code absent du catalogue : texte de repli. L'engagement d'expéditeur couvre le code.
+
+### 22.4 Partager vers Luzelle (`partage/PartageEntrant.kt`)
+
+- Entrée `activity-alias` **désactivée** tant que l'écran n'existe pas. À l'arrivée, rien n'est lu ; le contenu n'est accessible qu'appli déverrouillée, 10 minutes, puis oublié (aussi au verrouillage).
+- Refusés : tout ce qui n'est pas `content://` d'une autre appli, les fournisseurs de Luzelle, les descripteurs de fichiers qui lui appartiennent.
+- 10 pièces ; 16 Mio par fichier (40 Mio pour une photo avant réduction) ; texte de 4 000 caractères ; la taille annoncée n'est pas crue.
+- Nature reconnue d'après les premiers octets : une photo « déguisée » en document est réencodée comme les autres (EXIF et position retirés). Photo illisible : refusée. Vidéo : transcodée, fichier temporaire écrasé puis effacé.
+- **Limite** : les métadonnées propres aux documents (auteur d'un PDF, d'un fichier Word) et aux fichiers audio ne sont pas retirées.
+
+### 22.5 « En train d'écrire » (`messaging/Frappe.kt`, règles `frappe/{f}` et `fcap/{uid}`)
+
+Réglage réciproque, **éteint au départ**, conversations à deux, téléphone principal seulement.
+
+- Réglage allumé, chaque vrai message porte, scellée, une clé propre au contact ; un message sans clé retire l'autorisation. Aucun message de service.
+- Le signal (64 octets chiffrés) est réécrit dans `frappe/{f}`, f étant dérivé de cette clé. Aucune fonction n'écoute cette collection : ni réveil, ni notification. Il n'est écouté que conversation à l'écran.
+- Un signal par 15 s au plus ; compteur séparé (30 par 10 min, 150 par jour) : les 60 unités des messages ne sont jamais touchées. Le signe disparaît après 18 s ou à l'arrivée du message.
+
+**Ce que le serveur peut déduire** : le contenu est chiffré et le document ne nomme personne, mais Firestore connaît le compte qui écrit et celui qui écoute. Google (ou qui lirait ses journaux) peut donc savoir que le compte A est en train d'écrire à B, à quel moment, et que B a cette conversation à l'écran. Aucun chiffrement ne cache cela ; seul un trafic factice permanent le ferait. **Ce que le contact apprend** : qu'on est devant la conversation à cet instant, donc une forme de présence. D'où le réglage éteint au départ.
+
+Attaques : `firebase/tests/attaques-frappe.test.js`, 24 affaiblissements dans `mutations.js`.
+
+### 22.6 Avant toute mise en service
+
+Publier les règles, relancer `tools/ttl/activer-ttl.sh` (groupe `frappe`) et redéployer le nettoyage (`frappe`, `fcap`). Corriger la politique de confidentialité (elle dit « aucune localisation ») et la fiche « Sécurité des données » de Google Play, passer l'entrée « Partager » à `enabled="true"` avec son écran.

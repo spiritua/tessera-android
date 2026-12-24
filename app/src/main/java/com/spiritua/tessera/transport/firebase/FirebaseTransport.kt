@@ -879,6 +879,7 @@ class FirebaseTransport(
         batch.delete(db.collection(Schema.MAIL).document(uid))
         batch.commit().await()
 
+        runCatching { FirebaseFrappe.compteur(db, uid).delete().await() }
         // Compteurs anti-abus (quota rate et plafond des signalements rcap) : supprimés seulement s'ils
         // sont neutres (fenêtres échues), sinon les règles refusent et ils restent (sans profil associé).
         val counterDeleted = listOf(db.collection(Schema.RATE).document(uid), db.collection("rcap").document(uid)).map { ref ->

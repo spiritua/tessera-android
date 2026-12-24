@@ -1,18 +1,17 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.spiritua.tessera.ui.screens
 
-import com.spiritua.tessera.ui.emoji.EmojiOnly
-import com.spiritua.tessera.ui.emoji.EmojiOnlyView
-import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
 import com.spiritua.tessera.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.i18n.Tr
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,21 +41,20 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spiritua.tessera.circles.Circle
-import com.spiritua.tessera.circles.CircleMessage
 import com.spiritua.tessera.circles.CircleRules
 import com.spiritua.tessera.circles.VaultPlain
+import com.spiritua.tessera.circles.VaultRules
 import com.spiritua.tessera.data.Contact
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.ui.components.Avatar
 import com.spiritua.tessera.ui.components.Backdrop
-import com.spiritua.tessera.ui.components.DangerButton
+import com.spiritua.tessera.ui.components.EncartOr
 import com.spiritua.tessera.ui.components.GhostButton
 import com.spiritua.tessera.ui.components.GlassCard
 import com.spiritua.tessera.ui.components.JadeButton
 import com.spiritua.tessera.ui.components.Pill
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.components.TIcon
-import com.spiritua.tessera.ui.components.TriTexte
 import com.spiritua.tessera.ui.components.TIcons
 import com.spiritua.tessera.ui.nuit.ClesCoffre
 import com.spiritua.tessera.ui.nuit.EnTeteRetour
@@ -66,16 +64,10 @@ import com.spiritua.tessera.ui.nuit.TitreSection
 import com.spiritua.tessera.ui.theme.Fib
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private fun colorOf(uid: String) = teinteCercle(uid)
-private fun circleTime(t: Long) = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(t))
 
 // ============================================================ Liste
 
@@ -86,21 +78,25 @@ fun CirclesListScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Stri
     val vaults by container.circles.store.vaults.collectAsStateWithLifecycle()
     val active = circles.filter { it.status == Circle.ACTIVE }
     val invited = circles.filter { it.status == Circle.INVITED }
+    val me = container.account.state.collectAsStateWithLifecycle().value.uid
     val calm = stringResource(R.string.b3_cercle_calme)
     val sealed = stringResource(R.string.b3_cercle_message_scelle)
+    val cited = stringResource(R.string.cr_cite)
     val items = active.map { c ->
         val members = pluralStringResource(R.plurals.n_members, c.members.size, c.members.size) +
             if (c.invited.isNotEmpty()) stringResource(R.string.n_invited_suffix, c.invited.size) else ""
         val last = messages.lastOrNull { it.circleId == c.id && !it.system }
+        val waiting = messages.filter { it.circleId == c.id && it.awaits(me) }
         CercleUi(
             id = c.id,
             name = c.name,
-            members = c.members.map { uid -> MembreUi(c.roster[uid]?.handle?.ifBlank { null } ?: "?", teinteCercle(uid)) },
-            detail = members + " · " + if (last != null) sealed else calm,
+            members = c.members.map { uid -> MembreUi(c.roster[uid]?.handle?.ifBlank { null } ?: "?", teinteCercle(uid), attend = waiting.any { it.from == uid }) },
+            detail = members + " · " + if (waiting.any { me in it.info.mentions }) cited else if (last != null) sealed else calm,
+            unread = waiting.isNotEmpty(),
             vault = vaults.firstOrNull { it.circleId == c.id }?.let { it.k to it.members.size },
         )
     }
-    CirclesListView(
+    AvecPortraits(active) { CirclesListView(
         circles = items,
         invitedCount = invited.size,
         subtitle = stringResource(R.string.b3_cercles_sous_titre, CircleRules.MIN, CircleRules.MAX),
@@ -108,12 +104,12 @@ fun CirclesListScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Stri
         onBack = onBack,
         onOpen = onOpen,
         onNew = onNew,
-    )
+    ) }
 }
 
 /** Sélection de liens actifs (cases à cocher). */
 @Composable
-private fun ContactPicker(contacts: List<Contact>, selected: MutableList<String>, max: Int) {
+internal fun ContactPicker(contacts: List<Contact>, selected: MutableList<String>, max: Int) {
     if (contacts.isEmpty()) Text(stringResource(R.string.aucun_lien_disponible), style = TType.Small)
     contacts.forEach { c ->
         val on = c.uid in selected
@@ -152,6 +148,7 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
                 TitreSection(stringResource(R.string.invite_count, total, CircleRules.MAX))
                 ContactPicker(options, selected, CircleRules.MAX - 1)
                 Spacer(Modifier.height(10.dp))
+                if (CircleRules.needsUpdateWarning(1, total)) { AvertissementVersion(); Spacer(Modifier.height(10.dp)) }
                 Text(stringResource(R.string.chaque_invite_recoit_invitation_scellee), style = TType.Small)
                 Spacer(Modifier.height(12.dp))
                 JadeButton(
@@ -172,237 +169,10 @@ fun CircleNewScreen(container: AppContainer, onBack: () -> Unit, onCreated: (Str
     }
 }
 
-// ============================================================ Cercle : composition, messages, coffres
-
+/** Au-delà de 8 personnes, une ancienne version refuse la composition : ce téléphone ne parlerait plus avec les nouveaux membres. */
 @Composable
-fun CircleRoomScreen(container: AppContainer, circleId: String, onBack: () -> Unit, onVault: (String) -> Unit, onNewVault: () -> Unit) {
-    val engine = container.circles
-    val circles by engine.store.circles.collectAsStateWithLifecycle()
-    val allMessages by engine.store.messages.collectAsStateWithLifecycle()
-    val vaults by engine.store.vaults.collectAsStateWithLifecycle()
-    val contacts by container.vault.contacts.collectAsStateWithLifecycle()
-    val c = circles.firstOrNull { it.id == circleId }
-    val me = container.account.state.value.uid
-    val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var showInvite by remember { mutableStateOf(false) }
-    var confirmLeave by remember { mutableStateOf(false) }
-    val inviteSel = remember { mutableStateListOf<String>() }
-    var verifying by remember { mutableStateOf<String?>(null) }
-
-    fun act(block: suspend () -> Result<*>, ok: String?, after: () -> Unit = {}) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val r = block()
-            busy = false
-            if (r.isSuccess) { status = ok; after() } else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.action_impossible))
-        }
-    }
-
-    Backdrop {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            if (c == null) {
-                EnTeteRetour(stringResource(R.string.cercle), stringResource(R.string.tu_fais_plus_partie), onBack = onBack)
-                return@Column
-            }
-            val owner = c.owner == me
-            EnTeteRetour(c.name, pluralStringResource(R.plurals.circle_members_owner, c.members.size, c.members.size, if (owner) stringResource(R.string.toi_lower) else c.handleOf(c.owner)), onBack = onBack)
-            Column(Modifier.padding(horizontal = MargeCarte), verticalArrangement = Arrangement.spacedBy(Fib.S13)) {
-                // ---- Composition visible
-                GlassCard(Modifier.fillMaxWidth(), reflet = true) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Constellation(c.members.map { uid -> MembreUi(c.roster[uid]?.handle?.ifBlank { null } ?: "?", colorOf(uid)) }, box = 150.dp, avatar = 40.dp)
-                    }
-                    Spacer(Modifier.height(Fib.S8))
-                    Text(stringResource(R.string.composition), style = TType.Label)
-                    Spacer(Modifier.height(6.dp))
-                    c.members.forEach { uid ->
-                        val m = c.roster[uid]
-                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(m?.handle?.ifBlank { "?" } ?: "?", colorOf(uid), size = 30.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(if (uid == me) stringResource(R.string.toi) else c.handleOf(uid), style = TType.Label)
-                                val isContact = contacts.any { it.uid == uid }
-                                val unsignedHere = uid in c.unsigned
-                                listOfNotNull(
-                                    if (uid == c.owner) stringResource(R.string.b3_role_responsable) else null,
-                                    if (m?.keyChanged == true) stringResource(R.string.cle_securite_changee) else null,
-                                    if (unsignedHere) stringResource(R.string.membre_non_verifie) else null,
-                                    if (uid != me && !isContact && !unsignedHere && m?.keyChanged != true) {
-                                        if (m?.verified == true) stringResource(R.string.membre_verifie) else stringResource(R.string.membre_non_verifie)
-                                    } else null,
-                                ).joinToString(" · ").ifEmpty { stringResource(R.string.b3_role_membre) }.let { label ->
-                                    Text(
-                                        label,
-                                        style = TType.Small.copy(color = if (m?.keyChanged == true || unsignedHere) TColors.Gold else TColors.Muted),
-                                    )
-                                }
-                                // Membre qui n'est pas un contact : sa clé vient de la signature du responsable (AUD-03).
-                                if (uid != me && !isContact && !unsignedHere && m?.verified != true && m?.ik?.isNotBlank() == true) {
-                                    Text(stringResource(R.string.verifier_ce_membre), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable { verifying = uid })
-                                }
-                                if (verifying == uid) {
-                                    val number = remember(uid, m?.ik) { engine.memberSafetyNumber(c.id, uid) }
-                                    Text(number ?: "—", style = TType.Label)
-                                    Text(stringResource(R.string.verifier_membre_explication), style = TType.Small)
-                                    Text(stringResource(R.string.numeros_correspondent), style = TType.Small.copy(color = TColors.Jade), modifier = Modifier.clickable {
-                                        engine.markMemberVerified(c.id, uid); verifying = null
-                                    })
-                                }
-                            }
-                            if (owner && uid != me) {
-                                Text(stringResource(R.string.exclure), style = TType.Small.copy(color = TColors.Danger), modifier = Modifier.clickable {
-                                    act({ engine.exclude(c.id, uid) }, Tr.s(R.string.est_exclu_serveur_lui_refuse, c.handleOf(uid)))
-                                })
-                            }
-                        }
-                    }
-                    if (c.invited.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(stringResource(R.string.invites_pas_encore_membres) + c.invited.joinToString(", ") { c.handleOf(it) }, style = TType.Small)
-                    }
-                }
-                // Alertes de composition (AUD-03)
-                if (c.sr.isBlank() && !owner) {
-                    GlassCard(Modifier.fillMaxWidth(), selected = true) {
-                        Text(stringResource(R.string.composition_non_signee_banniere), style = TType.Small.copy(color = TColors.Gold))
-                    }
-                }
-                if (c.unsigned.isNotEmpty()) {
-                    GlassCard(Modifier.fillMaxWidth(), selected = true) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TIcon(TIcons.Alert, tint = TColors.Gold)
-                            Spacer(Modifier.width(10.dp))
-                            Text(stringResource(R.string.membres_non_signes_banniere, c.unsigned.joinToString(", ") { c.handleOf(it) }), style = TType.Small.copy(color = TColors.Gold))
-                        }
-                    }
-                }
-                if (owner && c.members.size + c.invited.size < CircleRules.MAX) {
-                    if (!showInvite) {
-                        GhostButton(stringResource(R.string.inviter_liens), Modifier.fillMaxWidth()) { showInvite = true }
-                    } else {
-                        val options = contacts.filter { it.status == Contact.ACTIVE && !it.blocked && it.uid !in c.members && it.uid !in c.invited }
-                        ContactPicker(options, inviteSel, CircleRules.MAX - c.members.size - c.invited.size)
-                        JadeButton(stringResource(R.string.envoyer_invitations), Modifier.fillMaxWidth(), enabled = inviteSel.isNotEmpty() && !busy) {
-                            act({ engine.invite(c.id, inviteSel.toList()) }, Tr.s(R.string.invitations_scellees_envoyees)) { inviteSel.clear(); showInvite = false }
-                        }
-                    }
-                }
-
-                // ---- Coffres
-                TitreSection(stringResource(R.string.coffres_cercle))
-                val mine = vaults.filter { it.circleId == c.id }
-                if (mine.isEmpty()) Text(stringResource(R.string.aucun_coffre_coffre_ne_ouvre), style = TType.Small)
-                mine.forEach { v ->
-                    GlassCard(Modifier.fillMaxWidth(), onClick = { onVault(v.id) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TIcon(TIcons.Key, tint = TColors.Gold)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(v.title, style = TType.Heading)
-                                Text(stringResource(R.string.cles_sur_pour_ouvrir, v.k, v.members.size), style = TType.Small)
-                                if (v.members.toSet() != c.members.toSet()) Text(stringResource(R.string.composition_change_recree_ce_coffre), style = TType.Small.copy(color = TColors.Gold))
-                            }
-                            TIcon(TIcons.Chevron, tint = TColors.Muted, size = 18.dp)
-                        }
-                    }
-                }
-                if (c.members.size >= 3) GhostButton(stringResource(R.string.nouveau_coffre), Modifier.fillMaxWidth(), onClick = onNewVault)
-
-                // ---- Messages
-                TitreSection(stringResource(R.string.b3_messages_24h))
-                val msgs = allMessages.filter { it.circleId == c.id }
-                if (msgs.isEmpty()) Text(stringResource(R.string.aucun_message_chaque_message_est), style = TType.Small)
-                msgs.forEach { m -> CircleMessageRow(c, m, me) }
-                Spacer(Modifier.height(4.dp))
-                TField(draft, { draft = it }, stringResource(R.string.message_au_cercle), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.MESSAGE_MAX, emojis = true)
-                JadeButton(if (busy) stringResource(R.string.scellement) else pluralStringResource(R.plurals.seal_for_members, c.members.size - 1, c.members.size - 1), Modifier.fillMaxWidth(), enabled = draft.isNotBlank() && !busy) {
-                    val t = draft
-                    act({ engine.sendText(c.id, t) }, null) { draft = "" }
-                }
-                status?.let { MessageEtat(it) }
-
-                // ---- Départ, dissolution
-                Spacer(Modifier.height(10.dp))
-                if (!confirmLeave) {
-                    GhostButton(if (owner) stringResource(R.string.quitter_cercle_passe_autre_membre) else stringResource(R.string.quitter_cercle), Modifier.fillMaxWidth(), color = TColors.Text2) { confirmLeave = true }
-                } else {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.quitter, c.name), style = TType.Heading)
-                        Text(stringResource(R.string.tu_ne_pourras_plus_lire), style = TType.Body)
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GhostButton(stringResource(R.string.annuler), Modifier.weight(1f)) { confirmLeave = false }
-                            DangerButton(stringResource(R.string.quitter_2), Modifier.weight(1f)) { act({ engine.leave(c.id) }, null, onBack) }
-                        }
-                        if (owner) {
-                            Spacer(Modifier.height(8.dp))
-                            DangerButton(stringResource(R.string.dissoudre_cercle_pour_tous), Modifier.fillMaxWidth()) { act({ engine.dissolve(c.id) }, null, onBack) }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
-}
-
-/** Message de Cercle : scellé ; un toucher l'ouvre 30 s (déchiffré en mémoire), puis il se rebrouille. */
-@Composable
-private fun CircleMessageRow(c: Circle, m: CircleMessage, me: String) {
-    var shown by remember(m.id) { mutableStateOf<String?>(null) }
-    var left by remember(m.id) { mutableIntStateOf(0) }
-    val simple = LocalModeSimple.current.actif
-    suspend fun lire(): String? = withContext(Dispatchers.Default) {
-        // Pièce jointe ou sondage : pas encore d'écran ; ne jamais afficher la description brute (elle porte la clé).
-        if (m.info.kind != com.spiritua.tessera.circles.CircleMessageInfo.TEXT) return@withContext com.spiritua.tessera.i18n.Tr.s(R.string.contenu_cercle_prochaine_version)
-        runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrNull()
-    }
-    // Mode simple : lisible en permanence ; retour en sécurité : tout se remélange aussitôt.
-    LaunchedEffect(simple) { if (!m.system) shown = if (simple) lire() else null }
-    LaunchedEffect(shown, simple) {
-        if (shown != null && !simple) {
-            left = 30
-            while (left > 0) { delay(1000); left-- }
-            shown = null
-        }
-    }
-    Surveiller(shown != null && !simple && !m.system) { shown = null }
-    val scope = rememberCoroutineScope()
-    if (m.system) {
-        val text = remember(m.id) { runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrDefault("") }
-        Text(text, style = TType.Small.copy(color = TColors.Muted), modifier = Modifier.padding(vertical = 2.dp))
-        return
-    }
-    // Uniquement des emojis : dessinés directement après déchiffrement local, jamais brouillés.
-    val catalog = rememberEmojiCatalog()
-    val emojis = remember(m.id, catalog) { EmojiOnly.of(m.media) }
-    if (emojis != null) {
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (m.from == me) stringResource(R.string.toi) else c.handleOf(m.from), style = TType.Label, modifier = Modifier.weight(1f))
-                Text(circleTime(m.sentAt), style = TType.Small)
-            }
-            Spacer(Modifier.height(4.dp))
-            EmojiOnlyView(emojis)
-        }
-        return
-    }
-    GlassCard(Modifier.fillMaxWidth(), onClick = {
-        if (shown == null) scope.launch { shown = lire() } else if (!simple) shown = null
-    }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (m.from == me) stringResource(R.string.toi) else c.handleOf(m.from), style = TType.Label, modifier = Modifier.weight(1f))
-            Text(circleTime(m.sentAt) + if (shown != null && !simple) stringResource(R.string.s, left) else "", style = TType.Small)
-        }
-        Spacer(Modifier.height(4.dp))
-        TriTexte(m.media?.ciphertext ?: ByteArray(0), shown, Modifier.fillMaxWidth(), TType.Body)
-        if (shown == null) Text(stringResource(R.string.texte_scelle_touche_pour_ouvrir), style = TType.Small.copy(color = TColors.JadeLight))
-    }
+internal fun AvertissementVersion() = EncartOr {
+    Text(stringResource(R.string.cr_plus_de_8, CircleRules.OLD_MAX), style = TType.Small.copy(color = TColors.OrTexte))
 }
 
 // ============================================================ Coffre : création
@@ -422,12 +192,13 @@ fun VaultNewScreen(container: AppContainer, circleId: String, onBack: () -> Unit
             EnTeteRetour(stringResource(R.string.nouveau_coffre), c?.name ?: "", onBack = onBack)
             Column(Modifier.padding(horizontal = MargeCarte, vertical = Fib.S13)) {
                 if (c == null || n < 3) { Text(stringResource(R.string.il_faut_cercle_au_moins), style = TType.Body); return@Column }
+                if (n > VaultRules.MAX_MEMBERS) { Text(stringResource(R.string.coffre_membres_au_plus, VaultRules.MAX_MEMBERS), style = TType.Body); return@Column }
                 TField(title, { title = it }, stringResource(R.string.titre_ex_code_portail), maxLength = InputRules.VAULT_TITLE_MAX)
                 Spacer(Modifier.height(10.dp))
                 TField(secret, { secret = it }, stringResource(R.string.contenu_secret), singleLine = false, imeAction = ImeAction.Default, maxLength = InputRules.VAULT_SECRET_MAX)
                 Spacer(Modifier.height(14.dp))
                 TitreSection(stringResource(R.string.cles_necessaires_sur, k, n))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (i in 2..n) {
                         GhostButton("$i", color = if (i == k) TColors.Jade else TColors.Text2) { k = i }
                     }
@@ -483,7 +254,7 @@ fun VaultScreen(container: AppContainer, vaultId: String, onBack: () -> Unit) {
                 GlassCard(Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.detenteurs_part), style = TType.Label)
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         v.members.forEach { uid -> Pill(if (uid == me) stringResource(R.string.toi_lower) else (circle?.handleOf(uid) ?: stringResource(R.string.membre_lower)), TColors.Zinc2) }
                     }
                     Spacer(Modifier.height(8.dp))

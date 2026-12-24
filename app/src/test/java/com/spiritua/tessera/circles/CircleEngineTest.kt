@@ -3,8 +3,11 @@ package com.spiritua.tessera.circles
 import android.app.Application
 import com.spiritua.tessera.crypto.CryptoEngine
 import com.spiritua.tessera.data.Kind
+import com.spiritua.tessera.data.ModifEnAttente
 import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.messaging.Autocollants
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
@@ -137,7 +140,7 @@ class CircleEngineTest {
 
     private fun phone(uid: String): CircleEngine {
         val account = AccountStore(file("compte-$uid"))
-        account.update { it.copy(uid = uid, handle = HANDLES.getValue(uid)) }
+        account.update { it.copy(uid = uid, handle = HANDLES.getValue(uid), animal = ANIMALS[uid].orEmpty()) }
         val crypto = FakeCrypto(uid)
         val transport = FakeTransport(uid)
         val direct = Direct(crypto, MessageService(crypto, transport, { uid }), { error("inutile ici") }, VaultRepository(file("coffre-$uid")), account)
@@ -193,6 +196,23 @@ class CircleEngineTest {
         assertTrue(b.sendMedia(cid, Kind.FILE, ByteArray(10), null, "x.txt", ReadMode.MURMURE).isFailure)
         assertTrue("rien n'est déposé dans le Cercle", msgs.value.isEmpty())
         assertTrue(b.store.messages.value.none { it.info.isMedia })
+    }
+
+    @Test fun readModeAndProfilePictureTravelSealed() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        b.sendText(cid, "une seule fois", ReadMode.ECLAIR).getOrThrow()
+        for (e in listOf(a, c)) {
+            until("texte reçu") { e.last("text") != null }
+            assertEquals(ReadMode.ECLAIR, e.last("text")!!.mode)
+            assertTrue(e.last("text")!!.awaits(e.store.circle(cid)!!.members.first { it != BOB }))
+            assertEquals("image de profil de l'expéditeur", "tigre-sport", e.store.circle(cid)!!.roster[BOB]!!.animal)
+            assertTrue("clé signée gardée", e.store.circle(cid)!!.roster[BOB]!!.ik.isNotBlank())
+        }
+        // Code malformé (ancien client modifié) : ignoré.
+        a.sendText(cid, "bonjour").getOrThrow()
+        until("texte d'Alice reçu") { c.store.messages.value.any { it.from == ALICE } }
+        assertEquals("", c.store.circle(cid)!!.roster[ALICE]!!.animal)
+        assertEquals(ReadMode.MURMURE, c.store.messages.value.first { it.from == ALICE }.mode)
     }
 
     @Test fun pollVotesAndClosureAgreeOnEveryPhone() = runBlocking {
@@ -291,7 +311,68 @@ class CircleEngineTest {
 
     @kotlinx.serialization.Serializable private data class AncienExt(val cid: String? = null, val text: String? = null)
 
+    @Test fun editsReplaceTheTextOnEveryPhone() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        a.sendText(cid, "rdv 21 h").getOrThrow()
+        for (e in listOf(b, c)) until("texte") { e.last("text") != null }
+        val id = a.last("text")!!.id
+        val old = b.last("text")!!.media!!
+        assertTrue("seul l'auteur", b.modifier(id, "x").isFailure)
+        a.modifier(id, "rdv 20 h @bob").getOrThrow()
+        for (e in listOf(a, b, c)) {
+            until("modifié") { e.last("text")!!.info.revision == 1 }
+            assertEquals(ContenuTexte.Texte("rdv 20 h @bob"), e.lire(id).getOrThrow())
+            assertEquals(1, e.store.messages.value.size)
+        }
+        assertTrue("mention ajoutée", b.mentionsMe(b.last("text")!!))
+        assertTrue("ancien texte effacé", runCatching { old.open() }.isFailure)
+        // Le serveur rejoue la même modification sous un autre identifiant.
+        val doc = msgs.value.last()
+        msgs.value = msgs.value + ServerCircleMsg(Ids.random(), doc.env, doc.order, doc.slot, doc.at + 1)
+        a.sendText(cid, "fin").getOrThrow()
+        until("suite") { b.store.messages.value.size == 2 }
+        assertEquals(1, b.store.messages.value.first { it.id == id }.info.revision)
+    }
+
+    @Test fun editBeforeOriginalAndForeignEdit() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB)
+        a.sendText(cid, "un").getOrThrow()
+        until("premier") { b.last("text") != null }
+        val id = a.last("text")!!.id
+        a.modifier(id, "deux").getOrThrow()
+        until("modifié") { b.last("text")!!.info.revision == 1 }
+        // Carol reçoit la modification d'abord (original retenu par le serveur), puis l'original.
+        val all = msgs.value
+        msgs.value = all.filter { it.id != id }
+        val c = phone(CAROL)
+        until("modification vue") { c.store.isSeen(all.last().id) }
+        assertTrue(c.store.messages.value.isEmpty())
+        msgs.value = all
+        until("original reçu") { c.last("text") != null }
+        assertEquals(ContenuTexte.Texte("deux"), c.lire(id).getOrThrow())
+        assertEquals(1, c.last("text")!!.info.revision)
+        // Une modification de Bob en attente pour un message d'Alice ne compte pas.
+        c.store.garderModif(cid, ModifEnAttente("Z".repeat(22), BOB, false, 1, "piraté", System.currentTimeMillis()))
+        assertEquals(null, c.store.prendreModif(cid, "Z".repeat(22), ALICE))
+    }
+
+    @Test fun stickerIsACodeInsideAReadableText() = runBlocking {
+        Autocollants.catalogue = { setOf("renard-paris") }
+        val a = phone(ALICE); val b = phone(BOB)
+        assertTrue(a.envoyerAutocollant(cid, "licorne-espace").isFailure)
+        a.envoyerAutocollant(cid, "renard-paris").getOrThrow()
+        until("autocollant") { b.last("text") != null }
+        val m = b.last("text")!!
+        assertTrue(m.info.autocollant)
+        assertEquals(ContenuTexte.Autocollant("renard-paris", true), b.lire(m.id).getOrThrow())
+        assertTrue(a.modifier(a.last("text")!!.id, "x").isFailure)
+        Autocollants.catalogue = { emptySet() }
+        assertEquals(ContenuTexte.Autocollant("renard-paris", false), b.lire(m.id).getOrThrow())
+        assertTrue(blobs.isEmpty())
+    }
+
     private companion object {
+        val ANIMALS = mapOf("bob0000001" to "tigre-sport", "alice00001" to "../secret")
         const val ALICE = "alice00001"
         const val BOB = "bob0000001"
         const val CAROL = "carol00001"

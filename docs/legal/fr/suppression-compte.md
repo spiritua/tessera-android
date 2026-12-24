@@ -1,7 +1,7 @@
 # Suppression du compte et des données — Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.3 du 24 décembre 2026. Application : **Luzelle** (anciennement Luciole et Tessera) — Développeur : **Boris Arnaud TABWE ESSOME**.
+> Version 0.4 du 24 décembre 2026. Application : **Luzelle** (anciennement Luciole et Tessera) — Développeur : **Boris Arnaud TABWE ESSOME**.
 
 Cette page explique comment supprimer votre compte Luzelle et les données qui y sont associées, ce qui est supprimé, ce qui est conservé et pendant combien de temps. Vous n'avez pas besoin de réinstaller l'application pour faire votre demande.
 
@@ -24,7 +24,9 @@ Nous pouvons vous demander une confirmation pour éviter qu'un tiers supprime vo
 
 ## 2. Effacer seulement ce téléphone
 
-Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone » détruit immédiatement, sur ce téléphone, vos clés, votre code et vos messages. **Cela ne supprime pas votre compte sur le serveur** : pour cela, utilisez « Supprimer mon compte » ci-dessus.
+Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone » détruit immédiatement, sur ce téléphone, vos clés, votre code et vos messages. **Cela ne supprime ni votre compte ni votre sauvegarde chiffrée sur le serveur** : pour cela, utilisez « Supprimer mon compte » ci-dessus.
+
+**Supprimer seulement votre sauvegarde chiffrée** : Réglages → Sauvegarde → « Supprimer la sauvegarde ». Son contenu est effacé du serveur ; un numéro de version et une date restent jusqu'à la suppression du compte, pour empêcher de remettre en place une ancienne copie.
 
 ## 3. Ce qui est supprimé
 
@@ -35,6 +37,7 @@ Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone »
 - les pièces jointes chiffrées que vous avez envoyées et les autorisations de partage vous concernant ;
 - les vidéos et fichiers temporaires de l'application sur ce téléphone, ainsi que tout son contenu local (clés, code, contacts, messages) ;
 - vos appareils liés : liste signée, clés publiques et boîtes de ces appareils sur le serveur ;
+- votre sauvegarde chiffrée, si vous en avez créé une ;
 - vos jetons de notification (un par appareil) ;
 - vos compteurs anti-abus (envois et plafond de signalements), s'ils n'ont pas servi depuis 24 heures (voir ci-dessous).
 
@@ -48,7 +51,7 @@ Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone »
 - **Sauvegardes et journaux de Google** : Google efface les données supprimées de ses systèmes de sauvegarde dans un délai de 180 jours au plus ; ses journaux de connexion (adresse IP) sont conservés quelques semaines.
 - **Obligation légale** : si une autorité judiciaire a demandé la conservation de certaines données avant votre demande, elles peuvent être conservées le temps exigé par la loi.
 
-L'Éditeur ne détient jamais le contenu déchiffré de vos messages : il n'y a donc pas de copie lisible à supprimer de son côté.
+L'Éditeur ne détient jamais le contenu déchiffré de vos messages : il n'y a donc pas de copie lisible à supprimer de son côté. Il ne peut pas non plus lire votre sauvegarde chiffrée.
 
 ## 5. Questions
 

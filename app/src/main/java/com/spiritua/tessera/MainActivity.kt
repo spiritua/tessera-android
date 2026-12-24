@@ -1,6 +1,7 @@
 package com.spiritua.tessera
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
@@ -43,11 +44,22 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         val container = (application as TesseraApp).container
+        if (savedInstanceState == null) recevoirPartage(intent)
         setContent {
             TesseraTheme {
                 TesseraRoot(container = container, activity = this)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        recevoirPartage(intent)
+    }
+
+    /** Menu « Partager » : gardé jusqu'au déverrouillage ; l'Intent est vidé pour ne pas resservir à la recréation. */
+    private fun recevoirPartage(i: Intent?) {
+        if ((application as TesseraApp).container.partage.recevoir(i)) setIntent(Intent(this, MainActivity::class.java))
     }
 
     override fun onStop() {

@@ -40,7 +40,7 @@ import com.spiritua.tessera.ui.theme.TType
 // ============================================================ Planche « Bouclier » (Nuit de Paris)
 
 /** Une protection constatée : texte, méta à droite, [clock] : horloge or (effacement 24 h). */
-data class ConstatUi(val text: String, val meta: String? = null, val clock: Boolean = false)
+data class ConstatUi(val text: String, val meta: String? = null, val clock: Boolean = false, val ok: Boolean = true)
 
 /** Un appareil de la liste « Vos appareils ». [onRevoke] null : pas de bouton « Retirer ». */
 data class AppareilUi(
@@ -75,7 +75,7 @@ fun ShieldHero(title: String, detail: String) {
 fun ShieldChecks(items: List<ConstatUi>) {
     GlassCard(Modifier.fillMaxWidth(), padding = 0.dp) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = Fib.S8)) {
-            items.forEach { LigneConstat(it.text, it.meta, it.clock) }
+            items.forEach { LigneConstat(it.text, it.meta, it.clock, it.ok) }
         }
     }
 }

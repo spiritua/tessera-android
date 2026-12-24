@@ -7,8 +7,11 @@ import com.spiritua.tessera.crypto.Shamir
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.messaging.Autocollants
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.messaging.SealedContent
+import com.spiritua.tessera.messaging.TexteForme
 import com.spiritua.tessera.messaging.UnverifiableException
 import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
@@ -44,6 +47,7 @@ class CircleEngine(
     /** Fonctions réelles seulement avec le serveur (pas en mode démo hors ligne). */
     val available: Boolean get() = backend != null
 
+    private val edits = CircleEdits(this, d, store)
     private val processMutex = Mutex()
     private val sendMutex = Mutex()
 
@@ -230,7 +234,7 @@ class CircleEngine(
         val c = store.circle(cid) ?: return content
         if (c.sr.isBlank()) return content
         val e = d.ext(content) ?: Ext()
-        return d.content(content.kind, e.copy(sr = c.sr, ss = c.ss), content)
+        return d.content(content.kind, e.copy(sr = c.sr, ss = c.ss, animal = d.myAnimal()), content)
     }
 
     /** Numéro de sécurité avec un membre (clé signée par le responsable, ou clé épinglée du contact). */
@@ -449,13 +453,31 @@ class CircleEngine(
         throw last ?: IllegalStateException(Tr.s(R.string.envoi_impossible_2))
     }
 
-    suspend fun sendText(cid: String, text: String): Result<Unit> = runCatching {
+    suspend fun sendText(cid: String, text: String, mode: ReadMode = ReadMode.MURMURE): Result<Unit> = runCatching {
         val t = com.spiritua.tessera.security.InputRules.cleanText(text, com.spiritua.tessera.security.InputRules.MESSAGE_MAX)
         require(t.isNotEmpty() && t.length <= 4000) { Tr.s(R.string.message_vide_ou_trop_long) }
         val mentions = MentionRules.find(t, mentionable(cid) - me())
-        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t, mentions = mentions.ifEmpty { null })) }
-        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(mentions = mentions)))
+        val base = SealedContent(Ids.random(), Kinds.C_TEXT, mode = mode.name, sentAt = System.currentTimeMillis())
+        val content = d.content(Kinds.C_TEXT, Ext(text = t, mentions = mentions.ifEmpty { null }), base)
+        val mid = fanOut(cid) { content }
+        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(mode = mode.name, mentions = mentions)))
     }
+
+    /** Autocollant du catalogue : seul son code part, dans l'exemplaire scellé de chacun. */
+    suspend fun envoyerAutocollant(cid: String, code: String): Result<Unit> = runCatching {
+        require(Autocollants.connu(code)) { Tr.s(R.string.autocollant_inconnu) }
+        val t = TexteForme.autocollant(code)
+        val mid = fanOut(cid) { d.content(Kinds.C_TEXT, Ext(text = t, stk = code)) }
+        store.addMessage(CircleMessage(mid, cid, me(), System.currentTimeMillis(), SealedMedia.seal(t.toByteArray(), mid), info = CircleMessageInfo(autocollant = true)))
+    }
+
+    /** Remplace chez tous le texte d'un de mes messages (mêmes limites que Messenger.modifier). */
+    suspend fun modifier(messageId: String, texte: String): Result<Unit> = edits.modifier(messageId, texte) { cid, ext ->
+        fanOut(cid) { d.content(Kinds.C_EDIT, ext) }
+    }
+
+    /** Texte ou autocollant (après déverrouillage), toujours dans sa version actuelle. */
+    fun lire(messageId: String): Result<ContenuTexte> = edits.lire(messageId)
 
     // ================================================================== Mentions
 
@@ -630,6 +652,10 @@ class CircleEngine(
     fun nomAppel(cid: String, uid: String): String =
         d.vault.contact(uid)?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: store.circle(cid)?.handleOf(uid) ?: Tr.s(R.string.membre)
 
+    /** Image de profil : celle du contact, sinon celle que le membre a jointe à ses messages de Cercle. */
+    fun animalAppel(cid: String, uid: String): String? =
+        d.vault.contact(uid)?.animal?.takeIf { it.isNotBlank() } ?: store.circle(cid)?.roster?.get(uid)?.animal?.takeIf { it.isNotBlank() }
+
     /** Heure serveur d'un dépôt récent (le mien compris), si elle est connue. */
     fun heureServeur(cid: String, mid: String): Long? = serverTimes[cid]?.get(mid)
 
@@ -690,18 +716,30 @@ class CircleEngine(
                 if (!known.keyChanged) store.updateCircle(cid) { it.copy(roster = it.roster + (from to known.copy(keyChanged = true, verified = false))) }
                 continue
             }
+            runCatching { d.ext(opened.content)?.animal?.let { noteAnimal(cid, from, it) } }
             runCatching { handleCircle(cid, m, from, opened.content) }
         }
+    }
+
+    /** Image de profil jointe par l'expéditeur (déjà authentifié) : un code de portrait de l'appli, ou vide. */
+    private fun noteAnimal(cid: String, from: String, code: String) {
+        if (code.isNotEmpty() && !ANIMAL.matches(code)) return
+        val known = store.circle(cid)?.roster?.get(from) ?: CircleMember(from)
+        if (known.animal != code) store.updateCircle(cid) { it.copy(roster = it.roster + (from to (it.roster[from] ?: known).copy(animal = code))) }
     }
 
     private suspend fun handleCircle(cid: String, m: ServerCircleMsg, from: String, c: SealedContent) {
         val e = d.ext(c) ?: return
         when (c.kind) {
             Kinds.C_TEXT -> {
-                val t = e.text?.take(4000) ?: return
+                val recu = e.text?.take(4000) ?: return
+                val autocollant = TexteForme.de(recu, e.stk, null) == com.spiritua.tessera.data.Forme.AUTOCOLLANT
+                val modif = edits.enAttente(cid, m, from, ordinaire = !autocollant)
+                val t = modif?.texte ?: recu
                 val mentions = MentionRules.accept(t, e.mentions, mentionable(cid))
-                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mentions = mentions)))
+                store.addMessage(CircleMessage(m.id, cid, from, m.at, SealedMedia.seal(t.toByteArray(), m.id), info = CircleMessageInfo(mode = ReadMode.fromKey(c.mode).name, mentions = mentions, autocollant = autocollant, revision = modif?.rev ?: 0)))
             }
+            Kinds.C_EDIT -> edits.recevoir(cid, m, from, e)
             Kinds.C_MEDIA -> CircleMedia.descriptor(c, e.media)?.let { store.addMessage(mediaMessage(m.id, cid, from, m.at, it)) }
             Kinds.C_POLL -> {
                 val body = PollRules.clean(e.text ?: return, e.options ?: return) ?: return
@@ -919,4 +957,9 @@ class CircleEngine(
     }
 
     fun wipe() = store.wipe()
+
+    private companion object {
+        /** Même forme que ui/components/Portraits.CODE. */
+        val ANIMAL = Regex("[a-z]{2,20}-[a-z]{2,12}")
+    }
 }

@@ -1,7 +1,7 @@
 # Luzelle Terms of Use
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.3, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
+> Version 0.4, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; optional encrypted backup; call relay; Circles of up to 13 people; evidence attached to reports, signed messages). The French version prevails in case of discrepancy.
 
 ## 1. Purpose
 
@@ -12,7 +12,10 @@ By creating an account, you accept these Terms and the Privacy Policy. If you do
 ## 2. The Service in short
 
 - **End-to-end encryption.** Your messages, images, voice notes, files and calls are encrypted on your phone before they are sent. Only you and your recipients hold the keys. The Publisher and its host (Google Firebase) only see encrypted data and a few technical metadata described in the Privacy Policy.
-- **Ephemeral.** Content disappears at the latest 24 hours after it is sent. There is no server-side backup or history.
+- **Ephemeral.** Content disappears at the latest 24 hours after it is sent. There is no server-side backup or history of your messages.
+- **Circles.** A Circle brings together 3 to 13 people, who can exchange messages, photos, voice notes, files, videos and polls, encrypted in the same way. Votes are not anonymous: every member sees who voted for what.
+- **Optional backup of your contacts.** If you turn it on, your contact list, their profile pictures, some settings and the list of your Circles are kept on the server, encrypted with a recovery key that only you hold. Your messages are never in it.
+- **Calls.** They go directly from one phone to the other or, if that is impossible or if you choose so, through a Cloudflare relay that only carries encrypted streams.
 - **No phone number, no address book.** Contacts find you by your exact @handle or by QR code.
 - **Free and ad-free.** The Service is provided free of charge, with no advertising and no sale of data.
 - **Free software.** The app's source code is published under the AGPL-3.0 licence.
@@ -29,7 +32,8 @@ If the Publisher learns that an account belongs to someone under 15, it may susp
 
 - You sign up with a verified e-mail address and a password (or, if offered, with a Google account), and choose a unique @handle.
 - You protect access to the app with a code (at least 6 digits) and, if you wish, your phone's biometrics.
-- **Your keys stay on your phone.** If you lose your phone or your code, or delete the app, your messages and keys cannot be recovered: neither the Publisher nor anyone else can restore them.
+- **Your keys stay on your phone.** If you lose your phone or your code, or delete the app, your messages and keys cannot be recovered: neither the Publisher nor anyone else can restore them. If you created a backup, it lets you find your contact list again on a new phone; each contact must then accept your new key, and each Circle requires a new invitation.
+- **Your recovery key is your responsibility.** It is shown only once. If you lose it, the Publisher can neither recover it nor open your backup. Do not share it with anyone.
 - You are responsible for keeping your password and code confidential. Tell the Publisher promptly about any unauthorised use of your account.
 - An account is personal. You may not transfer, sell or lend your account or @handle.
 
@@ -60,7 +64,7 @@ The AGPL-3.0 licence lets you study, modify and redistribute the app's code; it 
 ## 7. Reporting abuse
 
 - **In the app**: from an opened message ("Report this message") or from a contact's page ("Report"), choose a reason (spam, harassment, illegal content, impersonation, minor, other). A report sends your account identifier, the reported account's identifier, the reason and the date. **If you wish, you can attach 1 to 10 messages received from that person** and a comment: they are decrypted on your phone, then encrypted again for the Publisher's moderation key only, which is kept offline. Neither Google nor other users can read them, and no other message is sent (Privacy Policy, section 3.5).
-- **Signed messages**: to prevent fake messages from being made up, every message you send (text, photo, voice note, file) carries your signature inside the encryption (a "sender commitment"). Its recipient can therefore prove to the Publisher, in a report, that you wrote it: **a message you send cannot be denied** towards its recipient.
+- **Signed messages**: to prevent fake messages from being made up, every message you send in a one-to-one conversation (text, photo, voice note, file) carries your signature inside the encryption (a "sender commitment"). Its recipient can therefore prove to the Publisher, in a report, that you wrote it: **such a message cannot be denied** towards its recipient.
 - **By e-mail**: borisessome16@gmail.com (subject "Report"). Anyone, even without an account, can notify content or conduct they consider illegal, stating as precisely as possible the @handle concerned, the nature of the problem and, if they wish, their contact details.
 - You can block a contact at any time: they can no longer write to you.
 - In case of immediate danger, call **112** (in France also **17**). In France, illegal content can be reported at **internet-signalement.gouv.fr** (Pharos); online harassment of young people: **3018**; children at risk: **119**.
@@ -78,7 +82,7 @@ The Publisher handles reports diligently and in a non-arbitrary way, and tells y
 The Service runs on Google Firebase's free tier, with quotas shared by all users. The Publisher strives to keep it available but does not guarantee continuous availability. In particular:
 
 - notifications may be delayed (usually a few seconds; up to about 15 minutes with the app closed, if Google's notification service is unavailable or the phone restricts the app);
-- some audio or video calls may fail depending on your network;
+- some audio or video calls may fail depending on your network, or if the call relay is unavailable;
 - the Service may be interrupted for maintenance, if quotas are exhausted, or during an attack.
 
 **The Service cannot be used to reach emergency services.**
@@ -88,7 +92,7 @@ The Publisher may change the Service, or end it with at least 30 days' notice sa
 ## 10. Liability
 
 - The Service is provided free of charge, "as is". The Publisher uses reasonable means to keep it secure but cannot guarantee that it is free of vulnerabilities.
-- The Publisher is not liable for content exchanged between users, which it cannot know, for what your recipients do with what you send them, or for data loss caused by losing your phone or code.
+- The Publisher is not liable for content exchanged between users, which it cannot know, for what your recipients do with what you send them, or for data loss caused by losing your phone, code or recovery key.
 - Nothing in these Terms excludes or limits the Publisher's liability for gross negligence or wilful misconduct, for personal injury, or any liability that cannot be excluded by law, in particular consumer law.
 
 ## 11. Intellectual property
