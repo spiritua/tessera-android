@@ -201,7 +201,7 @@ const MUTATIONS = [
   // ===== formulaires =====
   ['formulaires : charte du pseudo d\'origine (« _ » en bordure)', "&& h.matches('^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$')", "&& h.matches('^[a-z0-9_]{3,20}$')"],
   ['formulaires : pseudos réservés (liste) acceptés', "\n        && !(h in pseudosReserves())", ''],
-  ['formulaires : pseudos réservés (motif) acceptés', "\n        && !h.matches('.*([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_)).*')", ''],
+  ['formulaires : pseudos réservés (motif) acceptés', "\n        && !h.matches('.*([l1i]_*u_*c_*[i1l]_*[o0]_*[l1i]_*[e3]|[l1i]_*u_*[z2]_*[e3]_*[l1i]_*[l1i]_*[e3]|[t7]_*[e3]_*[s5]_*[s5]_*[e3]_*r_*[a4]|m_*[o0]_*d_*[e3]_*r_*[a4]_*[t7]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[e3]_*[l1i]|[o0]_*f_*f_*[i1l]_*c_*[i1l]_*[a4]_*[l1i]|[s5]_*u_*p_*p_*[o0]_*r_*[t7]|h_*[e3]_*[l1i]_*p_*d_*[e3]_*[s5]_*k|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*[e3]|[s5]_*[e3]_*c_*u_*r_*[i1l]_*[t7]_*y|(^|_)[a4]_*d_*m_*[i1l]_*n|[a4]_*d_*m_*[i1l]_*n($|_)|(^|_)[s5]_*[t7]_*[a4]_*f_*f|[s5]_*[t7]_*[a4]_*f_*f($|_)).*')", ''],
   ['formulaires : variantes chiffrées non reconnues', "!h.matches('.*([l1i]_*u_*c_*[i1l]", "!h.matches('.*(l_*u_*c_*i"],
   ['formulaires : « admin » seulement en fin', "|(^|_)[a4]_*d_*m_*[i1l]_*n|", '|'],
   ['formulaires : « staff » seulement en début', "|[s5]_*[t7]_*[a4]_*f_*f($|_))", ')'],
