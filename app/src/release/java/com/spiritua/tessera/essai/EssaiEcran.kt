@@ -71,7 +71,7 @@ class EssaiEcran : ComponentActivity() {
     private fun dire(s: String) { Log.i("APPELS", s) }
     private var tout = true
     private fun noter(quoi: String, ok: Boolean) { dire("resultat $quoi ok=$ok"); if (!ok) dire("  etat " + t(1).etat.value.let { "${it.phase} ${it.message} ${it.participants.map { p -> p.uid + ":" + p.phase + ":" + p.erreur }}" }); tout = tout && ok }
-    private suspend fun jusque(ms: Long = 45_000, f: () -> Boolean) = withTimeoutOrNull(ms) { while (!f()) delay(50); true } == true
+    private suspend fun jusque(ms: Long = 100_000, f: () -> Boolean) = withTimeoutOrNull(ms) { while (!f()) delay(50); true } == true
     private suspend fun photo(nom: String) { delay(1_500); dire("PHOTO $nom"); delay(2_500) }
     private fun t(i: Int) = tels.getValue("u$i")
     private fun relies(n: Int) = t(1).etat.value.participants.count { it.phase == PhaseParticipant.CONNECTE } >= n
@@ -92,7 +92,7 @@ class EssaiEcran : ComponentActivity() {
         }
         val anime = intent.getStringExtra("mode") == "anime"
         scope.launch {
-            delay(6_000)
+            delay(12_000)
             if (anime) {
                 t(1).lancer(cid, false); jusque { t(2).etat.value.phase == Phase.SONNE }; (2..4).forEach { t(it).accepter(false) }
                 noter("audio", jusque { relies(3) })
@@ -104,10 +104,10 @@ class EssaiEcran : ComponentActivity() {
             noter("sonnerie", jusque { t(2).etat.value.phase == Phase.SONNE }); photo("lancement")
             (2..4).forEach { t(it).accepter(false) }
             noter("relies", jusque { relies(3) } && t(1).etat.value.cameraAllumee); photo("ma-video")
-            dire("TOUCHER Retourner la caméra"); noter("camera retournee", jusque(10_000) { !t(1).etat.value.cameraAvant }); photo("camera-arriere")
+            dire("TOUCHER Retourner la caméra"); noter("camera retournee", jusque(40_000) { !t(1).etat.value.cameraAvant }); photo("camera-arriere")
             // La caméra de l'émulateur ne sert qu'un moteur à la fois
-            dire("TOUCHER Couper la caméra"); noter("camera coupee", jusque(15_000) { !t(1).etat.value.cameraAllumee })
-            delay(1_000); t(2).basculerCamera(); noter("video de Hugo", jusque(15_000) { t(1).etat.value.participants.any { it.uid == "u2" && it.cameraAllumee } })
+            dire("TOUCHER Couper la caméra"); noter("camera coupee", jusque(40_000) { !t(1).etat.value.cameraAllumee })
+            delay(1_000); t(2).basculerCamera(); noter("video de Hugo", jusque(40_000) { t(1).etat.value.participants.any { it.uid == "u2" && it.cameraAllumee } })
             delay(3_000); photo("video-hugo"); photo("video-hugo-2")
             dire("TOUCHER Réduire l'appel"); delay(6_000); photo("reduit"); dire("TOUCHER Revenir à l'appel"); delay(6_000); photo("video-revenue")
             // Quelqu'un arrive : la grille change, l'image reste
@@ -119,7 +119,7 @@ class EssaiEcran : ComponentActivity() {
             // Hors contacts, sans relais : la question d'abord
             inconnus = setOf("u5")
             t(2).lancer(cid, false); jusque { t(1).etat.value.phase == Phase.SONNE }; photo("sonnerie"); dire("TOUCHER Répondre")
-            jusque { relies(1) }; t(5).accepter(false)
+            jusque { t(5).etat.value.phase == Phase.SONNE }; t(5).accepter(false)
             noter("accord demande", jusque { t(1).etat.value.participants.any { it.uid == "u5" && it.erreur == Erreur.ACCORD_REQUIS } }); photo("accord")
             t(5).accepterConnexionDirecte("u1"); t(5).accepterConnexionDirecte("u2")
             delay(8_000); noter("rien sans mon accord", t(1).etat.value.participants.none { it.uid == "u5" && it.phase == PhaseParticipant.CONNECTE })

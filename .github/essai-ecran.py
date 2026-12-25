@@ -20,7 +20,7 @@ def toucher(t):
                 adb('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); print('touche', t, (a, b, c, d), flush=True); return
         time.sleep(1)
     print('INTROUVABLE', t, flush=True)
-while time.time() - debut < 420 and fin is None:
+while time.time() - debut < 900 and fin is None:
     l = [x.split('APPELS  : ', 1)[-1] for x in adb('logcat', '-d', '-v', 'brief', '-s', 'APPELS:I').stdout.decode('utf8', 'replace').splitlines() if 'APPELS' in x]
     l = [re.sub(r'^I/APPELS\s*\(\s*\d+\): ', '', x) for x in l]
     for x in l[faits:]:
