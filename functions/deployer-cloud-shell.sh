@@ -11,7 +11,7 @@
 #  Il ne touche JAMAIS à la coupure automatique de la facturation (tools/coupure-facturation) : la
 #  relancer remettrait la simulation en place. Il ne publie pas non plus les règles Firestore.
 #
-#  Relais des appels (relaisAppel) : déployé seulement si les secrets TURN_CLE_ID et TURN_CLE_JETON existent
+#  Relais des appels (relaisAppel) : déployé seulement si les secrets METERED_APP et METERED_CLE_SECRETE existent
 #  dans Secret Manager (README, « Relais des appels »). Absents : les autres fonctions sont déployées quand même.
 #
 #  Options (variables d'environnement) :
@@ -77,7 +77,7 @@ etape "Dépendances des fonctions"
 printf 'IMPOSER_APP_CHECK=%s\n' "$IMPOSER_APP_CHECK" > "$ICI/src/.env.$PROJET"
 echo "  IMPOSER_APP_CHECK=$IMPOSER_APP_CHECK"
 
-etape "Relais des appels (secrets TURN_CLE_ID et TURN_CLE_JETON)"
+etape "Relais des appels (secrets METERED_APP et METERED_CLE_SECRETE)"
 # Un secret déclaré mais absent ferait échouer le déploiement de TOUTES les fonctions : relaisAppel n'est déclarée
 # (fichier relais.actif, lu par index.js) que si les deux secrets ont une version active. Aucune valeur n'est lue ici.
 secret_actif() {
@@ -95,15 +95,15 @@ secret_actif() {
 }
 rm -f "$ICI/src/relais.actif"
 RELAIS="non"
-if secret_actif TURN_CLE_ID && secret_actif TURN_CLE_JETON; then
+if secret_actif METERED_APP && secret_actif METERED_CLE_SECRETE; then
   : > "$ICI/src/relais.actif"
   RELAIS="oui"
-  echo "  secrets présents : relaisAppel sera déployée."
+  echo "  secrets présents : relaisAppel et renouvelerRelais seront déployées."
 else
   avert "secrets absents ou désactivés : relaisAppel n'est pas déployée, les appels restent en direct (STUN). Voir functions/README.md."
 fi
 
-etape "Déploiement des fonctions (codebase tessera : revoquerSessions, relaisAppel si ses secrets existent, reveilBoite, reveilAppareil, reveilDemande, nettoyageQuotidien)"
+etape "Déploiement des fonctions (codebase tessera : revoquerSessions, relaisAppel et renouvelerRelais si leurs secrets existent, reveilBoite, reveilAppareil, reveilDemande, nettoyageQuotidien)"
 deployer() { (cd "$ICI" && firebase deploy --only functions:tessera --project "$PROJET" --non-interactive --force); }
 if ! deployer; then
   # Premier déploiement de déclencheurs Firestore : les droits d'Eventarc mettent parfois quelques

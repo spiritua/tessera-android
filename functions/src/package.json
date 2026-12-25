@@ -6,7 +6,7 @@
   "main": "index.js",
   "engines": { "node": "22" },
   "scripts": {
-    "verifier": "for f in *.js test/*.js; do node --check \"$f\" || exit 1; done && node -e \"const f=require('./index.js'); const n=Object.keys(f).sort().join(' '); const r=require('fs').existsSync('relais.actif')?'relaisAppel ':''; if(n!=='nettoyageQuotidien '+r+'reveilAppareil reveilBoite reveilDemande revoquerSessions'){console.error('exports inattendus : '+n);process.exit(1)} console.log('fonctions : '+n)\"",
+    "verifier": "for f in *.js test/*.js; do node --check \"$f\" || exit 1; done && node -e \"const f=require('./index.js'); const n=Object.keys(f).sort().join(' '); const r=require('fs').existsSync('relais.actif')?'relaisAppel renouvelerRelais ':''; if(n!=='nettoyageQuotidien '+r+'reveilAppareil reveilBoite reveilDemande revoquerSessions'){console.error('exports inattendus : '+n);process.exit(1)} console.log('fonctions : '+n)\"",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {

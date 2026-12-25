@@ -28,6 +28,6 @@ Les copies embarquées sont lues par `ui/screens/LegalScreen.kt`. **Toute modifi
    - **jetons de notification** (`push/{uid}/tok/{d}`, réveils FCM sans contenu) : supprimés à la déconnexion, à la suppression du compte, ou après 60 jours sans renouvellement (`nettoyageQuotidien`) ; mentionnés dans Confidentialité et Suppression ;
    - **lien depuis l'inscription** : la case « J'accepte les conditions » n'ouvre pas encore les documents (raccordement décrit dans le rapport de l'agent juridique) ;
    - connexion **Google** annoncée « si proposée » : non implémentée côté appli à ce jour.
-9. **Sauvegarde chiffrée, relais Cloudflare, Cercles jusqu'à 13 personnes** : textes mis à jour (Confidentialité v0.7, CGU et Suppression v0.4) ; questions 14 à 16 du `DOSSIER-JURISTE.md`.
+9. **Sauvegarde chiffrée, relais des appels (Metered, éteint au lancement), Cercles jusqu'à 13 personnes** : textes mis à jour (Confidentialité v0.7, CGU et Suppression v0.4) ; questions 14 à 16 du `DOSSIER-JURISTE.md`.
    **Position, messages modifiés, « écrit »** : Confidentialité v0.8, CGU v0.5 ; questions 17 à 19 et fiche « Sécurité des données » de Google Play dans le même dossier.
 10. **Médiation de la consommation** (C. consom. L612-1) : a priori non applicable à un particulier fournissant un service gratuit ; à confirmer si le Service devient payant ou professionnel.

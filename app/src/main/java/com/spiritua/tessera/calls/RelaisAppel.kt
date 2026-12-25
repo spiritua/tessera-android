@@ -24,7 +24,8 @@ class PlanIce(val serveurs: List<ServeurIce>, val relaisSeulement: Boolean, val 
 /**
  * Relais TURN des appels : identifiants temporaires délivrés par la fonction serveur relaisAppel (functions/src/relais.js),
  * gardés en mémoire seulement, jusqu'à [MARGE_MS] avant leur expiration : un appel qui commence a donc au moins cette
- * durée devant lui. À l'expiration, Cloudflare ferme aussi les connexions établies (docs/SECURITE.md § 12.4).
+ * durée devant lui. À l'expiration, le relais ferme aussi les connexions établies (docs/SECURITE.md § 12.4).
+ * Rien ici ne dépend du fournisseur : il se change, s'allume ou s'éteint côté serveur.
  *
  * [obtenir] n'échoue jamais et n'attend jamais plus que demandé : sans réponse, liste vide et l'appel se fait avec STUN.
  * La demande continue alors en arrière-plan, l'appel suivant en profite.
@@ -103,7 +104,7 @@ class RelaisAppel(
         const val ATTENTE_MS = 4_000L
         /** « Toujours relayer » : sans relais l'appel est refusé, on laisse donc plus de temps. */
         const val ATTENTE_RELAIS_SEUL_MS = 10_000L
-        /** Sur 2 h : les mêmes identifiants resservent 30 min, tout appel garde au moins 1 h 30. */
+        /** Le serveur donne au moins 1 h 35 : tout appel commence avec 1 h 30 au moins. */
         const val MARGE_MS = 90 * 60_000L
         const val PAUSE_ECHEC_MS = 10_000L
         private const val DEMANDE_MS = 15_000L

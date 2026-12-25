@@ -73,6 +73,16 @@ describe('Frappe : usage légitime', () => {
   });
 });
 
+describe('Relais des appels : réserve d\'identifiants', () => {
+  it('RL01 relais/actuel n\'est ni lisible ni modifiable par un client', async () => {
+    await h.seed('relais/actuel', { ids: [], tentative: 1, epuise: false });
+    await ko(h.get(A, 'relais/actuel'), 'RL01 lecture');
+    await ko(h.list(A, 'relais', { limit: 1 }), 'RL01 liste');
+    await ko(h.batch(A, [{ op: 'set', path: 'relais/actuel', data: { ids: [], tentative: 0, epuise: true } }]), 'RL01 écriture');
+    await ko(h.batch(A, [{ op: 'delete', path: 'relais/actuel' }]), 'RL01 suppression');
+  });
+});
+
 describe('Frappe : attaques', () => {
   it('FR01 découvrir ou effacer les signaux', async () => {
     await ok(poser(A), 'préparation');

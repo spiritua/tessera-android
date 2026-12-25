@@ -17,7 +17,7 @@ En créant un compte, vous acceptez les Conditions et la Politique de confidenti
 - **Position.** Vous pouvez envoyer votre position dans une conversation à deux : elle est mesurée une seule fois, à votre demande, et chiffrée comme un message. Il n'y a aucun suivi. L'application de cartes où elle est ouverte la reçoit et applique ses propres règles.
 - **Cercles.** Un Cercle réunit 3 à 13 personnes, qui peuvent y échanger messages, photos, vocaux, fichiers, vidéos et sondages, chiffrés de la même façon. Les votes ne sont pas anonymes : chaque membre voit qui a voté quoi.
 - **Sauvegarde facultative de vos proches.** Si vous l'activez, la liste de vos contacts, leurs images de profil, certains réglages et la liste de vos Cercles sont gardés sur le serveur, chiffrés avec une clé de secours que vous seul détenez. Vos messages n'y figurent jamais.
-- **Appels.** Ils passent directement d'un téléphone à l'autre ou, si c'est impossible ou si vous le choisissez, par un relais de Cloudflare qui ne transporte que des flux chiffrés.
+- **Appels.** Ils passent directement d'un téléphone à l'autre ou, si c'est impossible ou si vous le choisissez, par un relais de la société Metered qui ne transporte que des flux chiffrés. Ce relais est éteint au lancement ; tant qu'il l'est, les appels sont seulement directs.
 - **Sans numéro de téléphone ni carnet d'adresses.** Vos contacts vous trouvent par votre @pseudo exact ou par QR code.
 - **Gratuit et sans publicité.** Le Service est fourni à titre gratuit, sans publicité ni revente de données.
 - **Logiciel libre.** Le code source de l'application est publié sous licence AGPL-3.0.

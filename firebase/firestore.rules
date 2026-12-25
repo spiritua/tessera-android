@@ -838,6 +838,6 @@ service cloud.firestore {
     }
     // ===== fin frappe =====
 
-    // Tout le reste est fermé (refus par défaut).
+    // Tout le reste est fermé (refus par défaut), dont relais/actuel (identifiants du relais, functions/src/relais.js).
   }
 }

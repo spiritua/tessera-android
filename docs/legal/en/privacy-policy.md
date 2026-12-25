@@ -1,7 +1,7 @@
 # Luzelle Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.8, 25 December 2026 (name Luzelle, formerly Luciole and Tessera; location sent on request; edited messages and the version kept for a report; "typing"; optional encrypted backup; Cloudflare call relay; Circles of up to 13 people, with attachments and polls; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
+> Version 0.8, 25 December 2026 (name Luzelle, formerly Luciole and Tessera; location sent on request; edited messages and the version kept for a report; "typing"; optional encrypted backup; Metered call relay, off at launch; Circles of up to 13 people, with attachments and polls; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
@@ -61,7 +61,7 @@ Your public identity key, public pre-keys and their signatures, your registratio
 - **Firebase Cloud Messaging**: one notification token per device, stored on the server and readable only by your account and by the server function that sends wake-ups. A wake-up contains nothing (no content, no name, no sender, no message type): your phone then fetches its encrypted messages itself. At most one wake-up every 10 seconds per device.
 - **"Typing" (optional, off by default)**: if you and your contact both turn on "Show when you are typing", your phone drops, while you type, a short encrypted signal that only this contact can open. They then see that you have the conversation open. Google can know when you are typing, to which account, and that this account has the conversation on screen; never what you type. Each signal replaces the previous one. With the setting off, nothing is sent.
 - **Calls**: to set up a call, your phone queries public STUN servers (Google and Cloudflare) to discover its public IP address; these servers see your IP address and the time, never the sound, the picture or who you are calling. When possible, the call then goes directly from one phone to the other (peer-to-peer), end-to-end encrypted: the person you call therefore sees your IP address.
-- **Call relay (Cloudflare)**: when a direct connection is impossible (often on 4G), or if you turn on "Calls: always relay", the call goes through a Cloudflare relay server (TURN). For this, your phone asks a server function for temporary credentials, then contacts the relay when the call is set up, even if the direct connection is used in the end. Cloudflare only sees **encrypted streams**, the **IP addresses**, the time and the volume; never the sound or the picture. Your account identifier is not sent to it. With "always relay", your IP address is not sent to the person you call and the STUN servers are not used. If the relay is not available, some calls do not go through.
+- **Call relay (Metered)**: this relay is off when the Service launches; the Publisher can turn it on or off without an app update. While it is off, no call goes through it and Metered receives nothing. **When it is on** and a direct connection is impossible (often on 4G), or if you turn on "Calls: always relay", the call goes through a relay server (TURN) of Metered, a Canadian company. For this, your phone asks a server function for temporary credentials, then contacts the relay when the call is set up, even if the direct connection is used in the end. Metered only sees **encrypted streams**, the **IP addresses** and ports, the temporary credential (the same one for several users), the time and the volume; never the sound or the picture. Your account identifier is not sent to it. With "always relay", your IP address is not sent to the person you call and the STUN servers are not used. If the relay is off or unavailable, some calls do not go through, and "always relay" refuses them.
 
 ### 3.7 What stays only on your phone
 
@@ -101,9 +101,9 @@ We do no profiling, no advertising and no automated decision-making with legal e
 
 ## 5. Who receives your data
 
-- **Google**, the Publisher's processor for hosting (Firebase: Authentication, Cloud Firestore, Cloud Messaging, App Check) and for the **server functions** (Google Cloud Functions, region europe-west1, Belgium) that send notification wake-ups, issue the temporary credentials for the call relay, sign out all your sessions at your request and run the daily clean-up; these functions receive no content in clear. Framework: "Firebase Data Processing and Security Terms" and Google Cloud terms. Google's sub-processors: firebase.google.com/terms/subprocessors.
+- **Google**, the Publisher's processor for hosting (Firebase: Authentication, Cloud Firestore, Cloud Messaging, App Check) and for the **server functions** (Google Cloud Functions, region europe-west1, Belgium) that send notification wake-ups, issue the temporary credentials for the call relay when it is on, sign out all your sessions at your request and run the daily clean-up; these functions receive no content in clear. Framework: "Firebase Data Processing and Security Terms" and Google Cloud terms. Google's sub-processors: firebase.google.com/terms/subprocessors.
 - **Cloudflare** and **Google**, for the public STUN servers used by calls (`stun.cloudflare.com`, `stun.l.google.com`): they only receive your phone's IP address when a call is set up (section 3.6).
-- **Cloudflare**, for the call relay: it carries encrypted streams and sees the IP addresses, the time and the volume (section 3.6).
+- **Metered** (Next Path Software Consulting Inc., Ontario, Canada), for the call relay, only when it is on: it carries encrypted streams and sees the IP addresses, the time and the volume (section 3.6). Framework: its data processing agreement (metered.ca/gdpr), which is part of its terms.
 - **Other users**: your @handle and public keys; your contacts receive what you send them; your "read" status if you keep it visible; Circle members see the member list and each person's vote in polls.
 - **The maps app on your phone**, only when you open a location in it (section 3.10).
 - **Authorities** with legal power, on a lawful request. The Publisher can only disclose what it holds: it does not hold the decrypted content of your messages, apart from evidence attached to a report.
@@ -113,8 +113,8 @@ Your data is never sold or rented.
 ## 6. Where your data is
 
 - The Cloud Firestore database is hosted in the European multi-region "eur3".
-- Firebase Authentication processes account data **exclusively in the United States**. Firebase Cloud Messaging and App Check are global services. The server functions (Cloud Functions) run in the European Union (europe-west1, Belgium). Google's and Cloudflare's STUN servers and Cloudflare's relay are global.
-- Transfers outside the EU made by Google rely on Google LLC's certification under the **EU–US Data Privacy Framework** and, failing that, on the European Commission's **Standard Contractual Clauses** included in Firebase's terms. The validity of the framework is being challenged before the Court of Justice of the EU; this section will be updated if its status changes. For Cloudflare, its data processing addendum (cloudflare.com/cloudflare-customer-dpa) provides for the same framework for the United States and the standard contractual clauses for other transfers.
+- Firebase Authentication processes account data **exclusively in the United States**. Firebase Cloud Messaging and App Check are global services. The server functions (Cloud Functions) run in the European Union (europe-west1, Belgium). Google's and Cloudflare's STUN servers are global. Metered's relay, when it is on, relies on main facilities in Canada and on servers in several regions of the world.
+- Transfers outside the EU made by Google rely on Google LLC's certification under the **EU–US Data Privacy Framework** and, failing that, on the European Commission's **Standard Contractual Clauses** included in Firebase's terms. The validity of the framework is being challenged before the Court of Justice of the EU; this section will be updated if its status changes. For Cloudflare, its data processing addendum (cloudflare.com/cloudflare-customer-dpa) provides for the same framework for the United States and the standard contractual clauses for other transfers. For Metered, its policy relies, for data sent to Canada, on the European Commission's adequacy decision; its processing agreement states that the relay may also go through countries without an adequacy decision.
 
 ## 7. How long
 
@@ -128,6 +128,7 @@ Your data is never sold or rented.
 - **Notification token**: as long as the device is signed in; deleted on sign-out, on account deletion, or automatically if it has not been renewed for 60 days (the app renews it at least every 30 days).
 - **Google's sign-in logs (IP address)**: a few weeks, according to Google.
 - **Reports and attached evidence**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims; they are deleted automatically 12 months after they are filed.
+- **Call relay, when it is on**: Metered states that it keeps connection data, including IP addresses, for 30 days.
 - **On your phone**: messages are erased at the latest 24 hours after sending; everything else until you delete the app or use "Sign out and erase everything from this phone".
 
 ## 8. Security

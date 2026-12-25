@@ -18,9 +18,9 @@ class RelaisAppelTest {
     @Volatile private var t = 1_000L
     @Volatile private var demandes = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val ttlS = 2 * 3600 // functions/src/relais.js, TTL_S
+    private val ttlS = 2 * 3600 // le moins que donne la réserve en marche normale (functions/src/relais.js)
 
-    private fun reponse(ttl: Any? = ttlS, urls: List<String> = listOf("turn:turn.cloudflare.com:3478?transport=udp")) =
+    private fun reponse(ttl: Any? = ttlS, urls: List<String> = listOf("turn:relais.exemple.org:3478?transport=udp")) =
         mapOf("ttl" to ttl, "iceServers" to listOf(mapOf("urls" to urls, "username" to "u", "credential" to "secret")))
 
     private fun relais(fixe: List<ServeurIce> = emptyList(), demander: suspend () -> Any?) =
@@ -39,6 +39,17 @@ class RelaisAppelTest {
         t += 1
         assertEquals(1, r.obtenir().size)
         assertEquals(2, demandes)
+    }
+
+    /** Le fournisseur se change côté serveur : aucun nom d'hôte de relais, aucune règle propre à l'un d'eux dans l'appli. */
+    @Test fun `tout fournisseur convient et aucun n'est nomme dans l'appli`() {
+        val urls = listOf("turn:a.exemple.org:80", "turn:b.exemple.net:80?transport=tcp", "turns:c.exemple.com:443?transport=tcp")
+        assertEquals(urls, RelaisAppel.lire(reponse(urls = urls))!!.serveurs.single().urls)
+        val dossier = listOf(java.io.File("src/main"), java.io.File("app/src/main")).first { it.isDirectory }
+        val sources = dossier.walkTopDown().filter { it.extension == "kt" || it.name == "strings.xml" }
+        val nommes = sources.filter { f -> Regex("metered|openrelay|turn\\.cloudflare", RegexOption.IGNORE_CASE).containsMatchIn(f.readText()) }
+        assertEquals(emptyList<String>(), nommes.map { it.name }.toList())
+        assertTrue("les STUN restent", CallConfig.STUN_URLS.any { "stun.cloudflare.com" in it })
     }
 
     @Test fun `serveurs perimes et demande en echec - plus de relais`() = runBlocking {
