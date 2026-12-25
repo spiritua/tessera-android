@@ -298,6 +298,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
             _pollEvents.value.filter { it.circleId == id }.forEach { store?.remove(K_POLL + it.id) }
             _pollEvents.value = _pollEvents.value.filterNot { it.circleId == id }
             store?.removePrefix("$K_MODIF$id/")
+            store?.remove(K_CURSEUR + id)
         }
     }
 
@@ -388,6 +389,9 @@ class CircleStore(private val store: EncryptedFileStore?) {
     }
 
     fun isSeen(id: String): Boolean = store?.contains(K_SEEN + id) == true
+    /** Heure (serveur) jusqu'à laquelle tous les messages de ce Cercle ont été traités ; 0 si on ne sait pas. */
+    fun curseur(cid: String): Long = store?.getString(K_CURSEUR + cid)?.toLongOrNull() ?: 0L
+    fun avancerCurseur(cid: String, at: Long) { if (at > curseur(cid)) store?.putString(K_CURSEUR + cid, at.toString()) }
     fun markSeen(id: String) { store?.putString(K_SEEN + id, System.currentTimeMillis().toString()) }
 
     // ------------------------------------------------------------------ Coffres
@@ -534,6 +538,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
         const val K_POLL = "p."
         const val K_SEEN = "s."
         const val K_MODIF = "e."
+        const val K_CURSEUR = "lu."
         const val K_VAULT = "v."
         const val K_OPEN = "o."
         const val K_CHAL = "d."

@@ -207,7 +207,7 @@ fun PortraitCercle(id: String, nom: String, hauteur: Dp, allumee: Boolean = fals
 
 // ------------------------------------------------------------------------------------------------- En-tête
 
-/** [onAppel] null : pas de bouton (l'appel de groupe n'est pas encore branché). */
+/** [onAppel] null : pas de bouton d'appel. */
 @Composable
 fun CercleEnTete(id: String, nom: String, detail: String, alerte: Boolean, onBack: () -> Unit, onInfos: () -> Unit, onAppel: (() -> Unit)? = null) {
     Row(

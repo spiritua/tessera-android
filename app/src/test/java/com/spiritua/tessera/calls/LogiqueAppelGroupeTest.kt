@@ -392,4 +392,90 @@ class LogiqueAppelGroupeTest {
         assertEquals(Fin.IMPOSSIBLE, l.session!!.fin)
         assertFalse("rien n'a été annoncé", l.session!!.annonce)
     }
+
+    /**
+     * Deux téléphones se proposent une connexion en même temps. Sans cette règle, chacun répond à l'offre de l'autre en
+     * abandonnant la sienne : l'appel finit par se rétablir après un délai, ce que les essais simulés ne voient pas toujours.
+     */
+    @Test fun offresCroiseesUneSeuleGagne() {
+        class Cote(val uid: String, val autre: String) {
+            var n = 0
+            val l = LogiqueAppelGroupe({ uid }, { (uid + "x".repeat(22)).take(19) + "%03d".format(n++) }, { setOf(autre) })
+            /** Dans l'appel, une offre faite à l'autre ; [partie] : déjà déposée. Renvoie mon offre. */
+            fun offrir(partie: Boolean): LienWire {
+                l.recevoir(cid, autre, GroupeWire(G, "in", p = listOf(autre)), 1, 0, 0, false)
+                val o = l.rejoindre(cid, false, 0).filterIsInstance<Effet.CreerOffre>().single()
+                val w = LienWire(o.lid, "o", "o")
+                if (partie) {
+                    val e = l.pret(autre, w, 0).filterIsInstance<Effet.Envoyer>().single()
+                    l.envoiFini(e.lot, true, 0)
+                }
+                assertEquals(if (partie) Etape.OFFERT else Etape.PREPARE_OFFRE, lien.etape)
+                return w
+            }
+            val lien get() = l.session!!.liens.getValue(autre)
+            fun lire(w: LienWire, now: Long) = l.recevoir(cid, autre, GroupeWire(G, "in", p = listOf(autre), l = w), 1, 0, now, false)
+        }
+        for (partie in listOf(false, true)) {
+            val petit = Cote("u01", "u02"); val grand = Cote("u02", "u01")
+            val offrePetit = petit.offrir(partie); val offreGrand = grand.offrir(partie)
+            // Le plus petit garde son offre et n'y répond pas.
+            assertTrue("offre partie=$partie", petit.lire(offreGrand, 1_000).isEmpty())
+            assertEquals(offrePetit.i, petit.lien.lid)
+            assertTrue(petit.lien.offrant)
+            // Le plus grand ferme la sienne et répond.
+            val effets = grand.lire(offrePetit, 1_000)
+            assertEquals(listOf(offreGrand.i), effets.filterIsInstance<Effet.Fermer>().map { it.lid })
+            assertEquals(offrePetit.i, effets.filterIsInstance<Effet.CreerReponse>().single().lid)
+            assertEquals(Etape.PREPARE_REPONSE, grand.lien.etape)
+        }
+        // Mon offre est partie depuis longtemps : l'autre ne l'a pas eue, je réponds à la sienne.
+        val petit = Cote("u01", "u02")
+        petit.offrir(partie = true)
+        val juste = LienWire("J".repeat(22), "o", "o")
+        assertTrue(petit.lire(juste, LogiqueAppelGroupe.CROISEMENT_OFFRE_MS - 1).isEmpty())
+        assertEquals(1, petit.lire(juste, LogiqueAppelGroupe.CROISEMENT_OFFRE_MS).filterIsInstance<Effet.CreerReponse>().size)
+    }
+
+    /** Attaque : un membre déclare présents des gens qui ne le sont pas, pour faire croire l'appel complet. */
+    @Test fun fauxPresentsNePrennentAucunePlace() {
+        val gens = noms(13)
+        fun tel(uid: String) = LogiqueAppelGroupe({ uid }, object : () -> String { var n = 0; override fun invoke() = (uid + "x".repeat(22)).take(19) + "%03d".format(n++) }, { gens.toSet() - uid })
+        val menteur = "u13"
+        val faux = GroupeWire(G, "in", p = gens - "u01" - "u12")
+
+        // Vu du dehors : rejoignable, et on entre.
+        val dehors = tel("u12")
+        dehors.recevoir(cid, menteur, faux, 1, 0, 0, false)
+        dehors.recevoir(cid, "u11", GroupeWire(G, "in", p = listOf("u11")), 2, 0, 0, false)
+        assertFalse(dehors.enCours(0).single().complet)
+        val offres = dehors.rejoindre(cid, false, 0).filterIsInstance<Effet.CreerOffre>().map { it.uid }
+        assertEquals(Phase.CONNEXION, dehors.session!!.phase)
+        assertEquals("les vrais présents d'abord", setOf("u11", menteur), offres.take(2).toSet())
+        assertTrue(offres.size <= GroupeSignal.MAX - 1)
+
+        // Vu du dedans : les faux présents cèdent leur place à chaque vraie personne, jusqu'à 7.
+        val dedans = tel("u01")
+        dedans.lancer(cid, false, 0)
+        val g = dedans.session!!.gid
+        dedans.recevoir(cid, menteur, faux.copy(g = g), 2, 0, 0, false)
+        assertTrue(dedans.session!!.liens.values.count { it.vivant } <= GroupeSignal.MAX - 1)
+        val vrais = gens.subList(6, 12)
+        for (u in vrais) {
+            val o = LienWire((u + "o".repeat(22)).take(22), "o", "o")
+            val e = dedans.recevoir(cid, u, GroupeWire(g, "in", p = listOf(u), l = o), 3, 0, 100, false)
+            assertEquals("$u entre", o.i, e.filterIsInstance<Effet.CreerReponse>().single().lid)
+        }
+        assertEquals((vrais + menteur).toSet(), dedans.session!!.liens.filterValues { it.vivant }.keys)
+        // Sept vraies personnes : la suivante n'en chasse aucune.
+        val trop = LienWire("T".repeat(22), "o", "o")
+        assertTrue(dedans.recevoir(cid, "u02", GroupeWire(g, "in", p = listOf("u02"), l = trop), 4, 0, 200, false).none { it is Effet.CreerReponse || it is Effet.Fermer })
+
+        // Huit personnes qui se signalent elles-mêmes : là, c'est complet.
+        val juste = tel("u12")
+        for (i in 1..8) juste.recevoir(cid, "u%02d".format(i), GroupeWire(G, "in", p = listOf("u%02d".format(i))), i.toLong(), 0, 0, false)
+        assertTrue(juste.enCours(0).single().complet)
+    }
+
+    private companion object { val G = "g".repeat(22) }
 }

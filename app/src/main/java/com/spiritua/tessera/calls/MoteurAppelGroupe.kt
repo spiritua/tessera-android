@@ -155,7 +155,8 @@ class MoteurAppelGroupe(
     private var ecoute: Job? = null
     private var ecouteCid = ""
     private var retour: Job? = null
-    private var directAccepte = false
+    /** Personnes hors de mes contacts à qui j'accepte de montrer mon adresse IP, pour cet appel. */
+    private val directAcceptes = HashSet<String>()
     private var relaisSeulement = false
     private var microCoupe = false
     private var cameraAllumee = false
@@ -216,7 +217,7 @@ class MoteurAppelGroupe(
         preparation = p
         retour?.cancel()
         messageFin = null
-        directAccepte = false
+        directAcceptes.clear()
         relaisSeulement = relayOnly()
         microCoupe = false
         hautParleur = video
@@ -271,12 +272,11 @@ class MoteurAppelGroupe(
     override fun oublierManques() { scope.launch { logique.oublierManques(); publier() } }
     override fun relancer(uid: String?) { scope.launch { faire(logique.relancer(uid, maintenant())) } }
 
-    override fun accepterConnexionDirecte() {
+    override fun accepterConnexionDirecte(uid: String) {
         scope.launch {
             val s = logique.session?.takeIf { it.engage } ?: return@launch
-            directAccepte = true
-            s.liens.values.filter { it.erreur == LogiqueAppelGroupe.Erreur.ACCORD_REQUIS }.map { it.uid }
-                .forEach { faire(logique.relancer(it, maintenant())) }
+            directAcceptes += uid
+            if (s.liens[uid]?.erreur == LogiqueAppelGroupe.Erreur.ACCORD_REQUIS) faire(logique.relancer(uid, maintenant()))
         }
     }
 
@@ -418,7 +418,7 @@ class MoteurAppelGroupe(
         val toujours = relaisSeulement || relayOnly()
         val serveurs = relais(if (toujours) RelaisAppel.ATTENTE_RELAIS_SEUL_MS else RelaisAppel.ATTENTE_MS)
         encoreLa(r)
-        val plan = when (val p = PlanLien.pour(serveurs, toujours, canal.contact(r.uid), directAccepte)) {
+        val plan = when (val p = PlanLien.pour(serveurs, toujours, canal.contact(r.uid), r.uid in directAcceptes)) {
             is PlanLien.Ouvert -> p.plan
             PlanLien.SansRelais -> { impossible(r, LogiqueAppelGroupe.Erreur.RELAIS_ABSENT); return null }
             PlanLien.AccordRequis -> { impossible(r, LogiqueAppelGroupe.Erreur.ACCORD_REQUIS); return null }

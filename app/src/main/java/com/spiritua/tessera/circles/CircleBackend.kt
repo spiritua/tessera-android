@@ -31,9 +31,11 @@ interface CircleBackend {
 
     // --- Messages de Cercle ---
     suspend fun postMessage(cid: String, mid: String, env: ByteArray, order: List<String>, slot: Int): Result<Unit>
-    fun messages(cid: String): Flow<List<ServerCircleMsg>>
-    /** Seulement les messages déposés après [depuis] (heure du téléphone) : écoute légère pendant un appel de groupe. */
-    fun messagesDepuis(cid: String, depuis: Long): Flow<List<ServerCircleMsg>> = messages(cid)
+    /**
+     * Messages de moins de 24 h déposés après [depuis] (heure du serveur, ms ; 0 : tous), des plus anciens aux plus récents,
+     * puis en direct. Chaque liste suit la précédente sans trou ; des messages déjà donnés peuvent revenir.
+     */
+    fun messages(cid: String, depuis: Long): Flow<List<ServerCircleMsg>>
     /** Supprime les messages expirés (plus de 24 h + marge) ; renvoie leur nombre. */
     suspend fun purgeMessages(cid: String): Int
 

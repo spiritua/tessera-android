@@ -99,7 +99,7 @@ fun CircleRoomScreen(
     onBack: () -> Unit,
     onInfos: () -> Unit,
     onOpen: (String) -> Unit,
-    /** Appel de groupe : null (bouton absent) tant que son moteur n'est pas branché. */
+    /** Appeler le Cercle, ou rejoindre son appel ; null : bouton absent. */
     onAppel: (() -> Unit)? = null,
 ) {
     val engine = container.circles
@@ -263,6 +263,7 @@ fun CircleRoomScreen(
     val ui = remember(messages, votes, c) { messages.map { Triple(it, sondageUi(engine, c, it, me), noteSysteme(it)) } }
         .map { (m, s, note) -> messageUi(engine, c, m, me, s, note, ouvertures, pseudos, now) }
     val alertes = alertesCercle(c, me, contacts)
+    val appel = appelsEnCours(container, listOf(c)) { _, video -> Tr.s(if (video) R.string.ag_en_cours_video else R.string.ag_en_cours) }[circleId]
     val visibles by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
     val mention = ui.indexOfFirst { it.cite && it.attend }.takeIf { it >= 0 && ui[it].id !in visibles }
     val imeBas = WindowInsets.ime.getBottom(LocalDensity.current)
@@ -276,6 +277,7 @@ fun CircleRoomScreen(
                         c.id, c.name, if (account.simpleMode) n + " · " + stringResource(R.string.mode_simple) else n,
                         alerte = alertes.isNotEmpty(), onBack = onBack, onInfos = onInfos, onAppel = onAppel,
                     )
+                    if (appel != null && onAppel != null) BandeauAppelEnCours(appel, onAppel, Modifier.padding(horizontal = 13.dp, vertical = 5.dp))
                 },
                 alertes = alertes,
                 onInfos = onInfos,

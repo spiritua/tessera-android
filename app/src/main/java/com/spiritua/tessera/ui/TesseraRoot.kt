@@ -314,6 +314,8 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         if (container.transport.isRemote) runCatching { container.circles.run() }
     }
 
+    // Cercle à appeler ou à rejoindre : choix audio ou vidéo, puis autorisations (AppelsCercleHost).
+    var appelCercle by remember { mutableStateOf<String?>(null) }
     fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: Tr.s(R.string.contact)
 
     // Le geste « cercle » : listes et conversations ; une fois en mode simple, partout où l'on lit.
@@ -373,7 +375,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<CircleRoute> {
                 if (container.transport.isRemote) {
-                    CirclesListScreen(container, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(CircleRoomRoute(it)) }, onNew = { nav.navigate(CircleNewRoute) })
+                    CirclesListScreen(container, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(CircleRoomRoute(it)) }, onNew = { nav.navigate(CircleNewRoute) }, onAppel = { appelCercle = it })
                 } else {
                     CircleScreen(onBack = { nav.popBackStack() }, onVault = { nav.navigate(MultiKeyRoute) })
                 }
@@ -383,7 +385,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             }
             composable<CircleRoomRoute> { e ->
                 val r = e.toRoute<CircleRoomRoute>()
-                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onInfos = { nav.navigate(CircleInfoRoute(r.circleId)) }, onOpen = { nav.navigate(PieceCercleRoute(it)) })
+                CircleRoomScreen(container, r.circleId, onBack = { nav.popBackStack() }, onInfos = { nav.navigate(CircleInfoRoute(r.circleId)) }, onOpen = { nav.navigate(PieceCercleRoute(it)) }, onAppel = if (container.appelsGroupe == null) null else ({ appelCercle = r.circleId }))
             }
             composable<CircleInfoRoute> { e ->
                 val r = e.toRoute<CircleInfoRoute>()
@@ -488,6 +490,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         com.spiritua.tessera.ui.guide.GuideWelcome(onStart = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute(com.spiritua.tessera.ui.guide.GuideCatalog.PARCOURS)) })
         // Appel en cours ou entrant : au-dessus de tout (sonnerie appli ouverte et déverrouillée).
         CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) }, onMessage = { uid -> nav.navigate(ConversationRoute(uid)) })
+        com.spiritua.tessera.ui.screens.AppelsCercleHost(container, appelCercle) { appelCercle = it }
     }
     }
 }

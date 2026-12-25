@@ -53,20 +53,29 @@ Limites : le vote n'est **pas anonyme** pour les membres (chacun voit qui a vot�
 - **Autocollants** : montrés sans bulle et sans ouverture, texte de repli pour un code inconnu. **Position** : pas dans un Cercle.
 - **Emplacement prêt** : `CircleRoomScreen(onAppel)` ; null = rien d'affiché.
 
-## 1 ter. Appels de groupe (moteur, sans écran ; branche `feat/appel-groupe-moteur`)
+## 1 ter. Appels de groupe
 
-Code : `calls/GroupeSignal.kt` (format, compression, réglages, limite), `calls/LogiqueAppelGroupe.kt` (décisions, pur), `calls/MoteurAppelGroupe.kt` (WebRTC), `calls/AppelsGroupe.kt` (API de l'écran et lien avec les Cercles). **Éteint** tant que `AppContainer.ECRANS_APPEL_GROUPE` vaut faux : les signaux sont ignorés, le téléphone ne sonne pas.
+Code : `calls/GroupeSignal.kt` (format, compression, réglages, limite), `calls/LogiqueAppelGroupe.kt` (décisions, pur), `calls/MoteurAppelGroupe.kt` (WebRTC), `calls/AppelsGroupe.kt` (API de l'écran et lien avec les Cercles), `ui/screens/AppelGroupeScreen.kt` (autorisations, vidéo) et `AppelGroupeViews.kt` (vues). `AppContainer.ECRANS_APPEL_GROUPE` à faux éteint tout : signaux ignorés, le téléphone ne sonne pas.
 
 - **Maillage** : une connexion DTLS-SRTP par paire de personnes. Aucun serveur ne mélange ni ne voit le son ou l'image ; un relais TURN ne transporte que des paquets chiffrés.
 - **Signaux** (`c_appel`) : `ring` (je sonne), `in` (je suis là, avec éventuellement une offre ou une réponse), `out` (je pars). Ils voyagent comme un message de Cercle : un seul document, un exemplaire scellé par membre signé. Chaque exemplaire porte l'offre ou la réponse destinée à ce membre seul. Le serveur ne distingue pas un signal d'un message, mais voit des dépôts rapprochés de plusieurs membres.
 - **Qui** : membres actuels du serveur ET présents dans la composition signée, clé inchangée (`CircleEngine.autorisesAppel`). Le Cercle est répété dans le contenu scellé, ce qui empêche de recopier un signal d'un Cercle à l'autre. Un membre exclu, ou dont la clé change, est coupé dès que le téléphone l'apprend.
 - **Empreintes DTLS** : chaque SDP, empreinte comprise, est scellé par la session Signal de la paire ; WebRTC refuse tout autre certificat. Une réponse cite en plus l'empreinte de l'offre. « Connecté » n'est affiché qu'après la poignée de main DTLS. Quatre emojis par paire.
-- **Adresse IP** : avec un contact, même règle que l'appel à deux. Avec un membre qui n'est pas un contact, relais d'office ; si le relais manque, la connexion attend un accord explicite (`ACCORD_REQUIS`). « Toujours relayer » l'emporte sur tout : sans relais, l'appel est refusé.
+- **Adresse IP** : avec un contact, même règle que l'appel à deux. Avec un membre qui n'est pas un contact, relais d'office ; si le relais manque, la connexion attend un accord explicite (`ACCORD_REQUIS`), demandé et valable personne par personne, pour cet appel seulement. « Toujours relayer » l'emporte sur tout : sans relais, l'appel est refusé.
 - **Arrivée** : le nouveau venu propose une connexion à tous les présents, en un dépôt ; chacun répond en un dépôt. Offres croisées : l'uid le plus petit l'emporte.
 - **Deux appels lancés ensemble** (moins de 90 s d'écart, heure du serveur) : tous passent sur le premier. Au-delà, un nouvel appel n'emporte personne.
 - **Coupure** : nouvelle connexion automatique, 3 essais, puis échec affiché. **Fin** quand il ne reste qu'une personne. L'appelant laisse sonner 45 s.
 - **Occupé** : un appel à deux en cours empêche la sonnerie de groupe (appel manqué, encore rejoignable) ; un appel de groupe fait répondre « occupé » à un appel à deux.
 - **Appel long** : un seul participant dépose un rappel toutes les 4 min ; après 9 min sans nouvelles, l'appel n'est plus proposé.
+
+- **Faux présents** : chaque signal cite les personnes connues, et un membre peut mentir. Seule une personne qui s'est signalée elle-même compte dans la limite de 8 ; les autres sont essayées en dernier et cèdent leur place. Contrepartie : une appli relancée plus de 9 min après l'entrée des 8 participants ne sait pas que l'appel est complet, et l'essai de rejoindre échoue.
+
+### Écran
+
+- Contour vert et mention « parle » pour qui parle. Les fenêtres restent éteintes : allumée signifie « un message vous attend ».
+- Dès qu'une caméra tourne, les images de profil se figent (chauffe). Le décor est immobile pendant tout l'appel.
+- L'écran reste allumé : éteint, il verrouillerait l'appli. Pas d'image dans l'image, comme pour l'appel à deux.
+- Toucher un participant montre ses 4 emojis et dit si la connexion est directe ou relayée.
 
 ### Pourquoi 8 personnes au plus
 
@@ -83,7 +92,7 @@ Code : `calls/GroupeSignal.kt` (format, compression, réglages, limite), `calls/
 
 - Sonnerie seulement appli ouverte et déverrouillée, comme l'appel à deux.
 - Les signaux restent chiffrés sur le serveur jusqu'à l'expiration des messages (24 h) : un membre ne peut pas effacer le document commun. Un appel à 8 dépose une quarantaine de documents, téléchargés par chaque membre.
-- `messages()` lit au plus 200 documents sur 24 h, les plus anciens d'abord : un Cercle très actif peut manquer une sonnerie. Pendant un appel, l'écoute ne porte que sur les 10 dernières minutes.
+- `messages()` lit 200 documents à la fois, des plus anciens aux plus récents, et continue jusqu'au dernier (`circles/LectureMessages.kt`) ; la place atteinte est gardée sur le téléphone, donc une réouverture ne relit que la suite (plus 30 s de recul). Pendant un appel, une seconde écoute ne porte que sur les 10 dernières minutes.
 - Chaque participant relié en direct apprend l'adresse IP des autres (contacts seulement, sauf accord).
 
 ## 2. Coffre de Cercle (Shamir k sur n)

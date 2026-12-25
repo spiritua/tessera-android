@@ -123,8 +123,8 @@ interface AppelsGroupe {
     fun basculerHautParleur()
     /** Réessaie une personne en échec (null : toutes). */
     fun relancer(uid: String? = null)
-    /** Accord explicite, pour cet appel seulement : relier en direct des personnes hors de mes contacts. Sans effet sur « toujours relayer ». */
-    fun accepterConnexionDirecte()
+    /** Accord explicite, pour cette personne et cet appel seulement : la relier en direct. Sans effet sur « toujours relayer ». */
+    fun accepterConnexionDirecte(uid: String)
     fun imageLocale(sink: VideoSink?)
     fun imageDistante(uid: String, sink: VideoSink?)
 }

@@ -272,7 +272,7 @@ private fun statusLine(st: CallEngine.CallState, now: Long): String = when (st.p
     Phase.IDLE -> ""
 }
 
-private fun formatElapsed(since: Long, now: Long): String {
+internal fun formatElapsed(since: Long, now: Long): String {
     val s = ((maxOf(now, SystemClock.elapsedRealtime()) - since) / 1000L).coerceAtLeast(0L)
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
 }

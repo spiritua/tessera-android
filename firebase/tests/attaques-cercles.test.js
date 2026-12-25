@@ -131,6 +131,17 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
     await ok(h.get(A, `circles/${cid}/msgs/${mid}`), 'lecture');
     await ok(ecrire(A, cid, [A.uid, Bo.uid, C.uid], { s: 4096 }), 'palier 4 Kio');
   });
+  it('LC22 plus de 200 messages : page suivante, toujours bornée à 200 et à 24 h', async () => {
+    const cid = await cercle();
+    const mid = idAlea();
+    await ok(ecrire(Bo, cid, [A.uid, Bo.uid, C.uid], { mid }), 'envoi');
+    const chemin = `circles/${cid}/msgs`;
+    const suite = ['at', T.ago(2 * H), mid];
+    await ok(h.list(C, chemin, { limit: 200, where: vivants(), suite }), 'page suivante');
+    await ko(h.list(C, chemin, { limit: 201, where: vivants(), suite }), 'page trop grande');
+    await ko(h.list(C, chemin, { limit: 200, suite }), 'la place seule ne prouve pas les 24 h');
+    await ko(h.list(D, chemin, { limit: 200, where: vivants(), suite }), 'non-membre');
+  });
   it('LC20 Cercle de 13 : 13e invité, message au plus grand palier, pièce jointe pour les 12 autres', async () => {
     const membres = [A.uid, ...foule(12)];
     const plein = await cercle({ m: membres.slice(0, 11), inv: [] });

@@ -72,7 +72,7 @@ private fun colorOf(uid: String) = teinteCercle(uid)
 // ============================================================ Liste
 
 @Composable
-fun CirclesListScreen(container: AppContainer, onBack: () -> Unit, onOpen: (String) -> Unit, onNew: () -> Unit) {
+fun CirclesListScreen(container: AppContainer, onBack: () -> Unit, onOpen: (String) -> Unit, onNew: () -> Unit, onAppel: (String) -> Unit = {}) {
     val circles by container.circles.store.circles.collectAsStateWithLifecycle()
     val messages by container.circles.store.messages.collectAsStateWithLifecycle()
     val vaults by container.circles.store.vaults.collectAsStateWithLifecycle()
@@ -104,6 +104,8 @@ fun CirclesListScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Stri
         onBack = onBack,
         onOpen = onOpen,
         onNew = onNew,
+        appels = appelsEnCours(container, active) { c, _ -> c.name }.values.toList(),
+        onAppel = onAppel,
     ) }
 }
 

@@ -6,11 +6,14 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import com.spiritua.tessera.circles.CircleBackend
+import com.spiritua.tessera.circles.LectureMessages
 import com.spiritua.tessera.circles.ServerCircle
 import com.spiritua.tessera.circles.ServerCircleMsg
 import com.spiritua.tessera.circles.ServerGrant
@@ -20,6 +23,7 @@ import com.spiritua.tessera.transport.Schema
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.tasks.await
 import java.util.Date
 
@@ -153,26 +157,33 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
         }
     }
 
-    override fun messages(cid: String): Flow<List<ServerCircleMsg>> = ecouterMessages(cid, listCutoff())
+    override fun messages(cid: String, depuis: Long): Flow<List<ServerCircleMsg>> =
+        LectureMessages({ d, apres -> ecouterPage(cid, d, apres) }).suivre(depuis, Schema.LIST_WINDOW_MS)
 
-    override fun messagesDepuis(cid: String, depuis: Long): Flow<List<ServerCircleMsg>> =
-        ecouterMessages(cid, maxOf(listCutoff(), com.google.firebase.Timestamp(java.util.Date(depuis))))
-
-    private fun ecouterMessages(cid: String, apres: com.google.firebase.Timestamp): Flow<List<ServerCircleMsg>> = callbackFlow {
-        val reg = msgs(cid).whereGreaterThan("at", apres).limit(200).addSnapshotListener { snap, error ->
-            if (error != null || snap == null) return@addSnapshotListener
+    private fun ecouterPage(cid: String, depuis: Long, apres: LectureMessages.Repere?): Flow<LectureMessages.Page> = callbackFlow {
+        var q = msgs(cid).whereGreaterThan("at", Timestamp(Date(depuis))).orderBy("at").orderBy(FieldPath.documentId())
+        if (apres != null) q = q.startAfter(Timestamp(apres.secondes, apres.nanos), apres.id)
+        val reg = q.limit(LectureMessages.LIMITE.toLong()).addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
+            // La copie locale peut avoir des trous : seule une réponse du serveur fait avancer la lecture.
+            if (snap == null || snap.metadata.isFromCache) return@addSnapshotListener
             val now = System.currentTimeMillis()
-            val list = snap.documents.mapNotNull { d ->
-                if (d.metadata.hasPendingWrites()) return@mapNotNull null
+            val poses = snap.documents.filter { !it.metadata.hasPendingWrites() }
+            val list = poses.mapNotNull { d ->
                 val env = d.getBlob("env")?.toBytes() ?: return@mapNotNull null
                 val at = d.getTimestamp("at")?.toDate()?.time ?: return@mapNotNull null
                 if (now - at >= 24L * 3_600_000) return@mapNotNull null
                 ServerCircleMsg(d.id, env, d.strings("r"), (d.getLong("s") ?: 0L).toInt(), at)
             }
-            trySend(list)
+            val fin = poses.lastOrNull()?.let { d -> d.getTimestamp("at")?.let { LectureMessages.Repere(it.seconds, it.nanoseconds, d.id) } }
+            trySend(LectureMessages.Page(list, fin, pleine = snap.size() >= LectureMessages.LIMITE))
         }
         awaitClose { reg.remove() }
-    }
+        // Chaque état contient le précédent : si la lecture prend du retard, seul le dernier compte.
+    }.conflate()
 
     /**
      * Les règles refusent désormais toute liste de messages de plus de 24 h (audit X19) : la purge

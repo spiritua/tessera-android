@@ -239,9 +239,11 @@ class Emulateur {
     });
   }
   async get(user, p) { const F = this.fsmod; const db = this._ctx(user).firestore(); return this._try(() => F.getDoc(F.doc(db, p))); }
-  async list(user, coll, { limit, where = [] } = {}) {
+  /** suite = [champ, valeur, id] : page suivante, triée par ce champ puis par identifiant (le moteur local n'en tient pas compte). */
+  async list(user, coll, { limit, where = [], suite } = {}) {
     const F = this.fsmod; const db = this._ctx(user).firestore();
     const c = where.map(([champ, op, valeur]) => F.where(champ, op, this._conv(valeur)));
+    if (suite) c.push(F.orderBy(suite[0]), F.orderBy(F.documentId()), F.startAfter(this._conv(suite[1]), suite[2]));
     if (limit !== undefined) c.push(F.limit(limit));
     return this._try(() => F.getDocs(F.query(F.collection(db, coll), ...c)));
   }
