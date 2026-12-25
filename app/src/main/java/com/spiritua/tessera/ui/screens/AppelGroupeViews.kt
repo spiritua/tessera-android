@@ -529,7 +529,7 @@ fun ParticipantView(p: Participant, onRelancer: () -> Unit, onFermer: () -> Unit
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(Modifier.height(with(LocalDensity.current) { 42.sp.toDp() }), contentAlignment = Alignment.Center) { Text(e.glyph, fontSize = 32.sp, lineHeight = 40.sp, maxLines = 1) }
-                                Text(n, style = TType.T13.copy(fontSize = 12.sp, color = TColors.Texte), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(n, style = TType.T13.copy(fontSize = 12.sp * (1.5f / LocalDensity.current.fontScale).coerceAtMost(1f), color = TColors.Texte), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
