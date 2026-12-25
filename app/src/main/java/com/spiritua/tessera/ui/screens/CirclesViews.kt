@@ -123,11 +123,15 @@ fun CirclesListView(
     onBack: (() -> Unit)?,
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
+    /** Appels à rejoindre. */
+    appels: List<AppelEnCoursUi> = emptyList(),
+    onAppel: (String) -> Unit = {},
 ) {
     Backdrop {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().navBarBottom()) {
             EnTeteOnglet(stringResource(R.string.cercles), subtitle, onBack = onBack)
             Column(Modifier.padding(horizontal = MargeCarte).padding(top = 21.dp, bottom = 34.dp), verticalArrangement = Arrangement.spacedBy(Fib.S13)) {
+                appels.forEach { a -> BandeauAppelEnCours(a, { onAppel(a.cid) }) }
                 if (invitedCount > 0) {
                     MessageEtat(androidx.compose.ui.res.pluralStringResource(R.plurals.circle_invites_pending_tab, invitedCount, invitedCount))
                 }

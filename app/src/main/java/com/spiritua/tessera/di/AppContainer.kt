@@ -267,10 +267,7 @@ class AppContainer(context: Context) {
     val pushState: EncryptedFileStore by lazy { store("push") }
 
     companion object {
-        /**
-         * À passer à vrai avec les écrans des appels de groupe, pas avant : sans eux le téléphone sonnerait sans rien pour
-         * répondre. Faux : les signaux reçus sont ignorés, comme par une ancienne version.
-         */
-        const val ECRANS_APPEL_GROUPE = false
+        /** Écrans des appels de groupe branchés (AppelGroupeScreen). Faux : les signaux reçus sont ignorés, comme par une ancienne version. */
+        const val ECRANS_APPEL_GROUPE = true
     }
 }

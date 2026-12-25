@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -285,6 +286,9 @@ internal class PeintreFenetre {
     }
 }
 
+/** Vrai dans l'écran d'appel de groupe : ses fenêtres restent animées alors que le décor du dessous est arrêté. */
+val LocalFenetresDAppel = compositionLocalOf { false }
+
 /**
  * Fenêtre royale, de hauteur [hauteur] : l'animal [code], ou l'initiale de [nom] à défaut. [allumee] : un message attend,
  * jamais « en ligne ». [toucher] : instant du dernier toucher (horloge d'animation, ms), fait rebondir l'animal.
@@ -301,7 +305,7 @@ fun FenetreRoyale(
     val grand = hauteur >= 120.dp
     val cadre = remember(grand) { Portraits.cadre(context, grand) }
     val peintre = remember { PeintreFenetre() }
-    val anime = mouvement && portrait != null && !VilleLumiere.couverte && instantFige == null
+    val anime = mouvement && portrait != null && (LocalFenetresDAppel.current || !VilleLumiere.couverte) && instantFige == null
     val horloge = rememberHorlogePortrait(anime, if (grand) 30L else 60L)
     val debut = remember(portrait != null) { longArrayOf(0L) }
     Box(modifier.size(hauteur * RATIO_FENETRE, hauteur), contentAlignment = Alignment.Center) {
