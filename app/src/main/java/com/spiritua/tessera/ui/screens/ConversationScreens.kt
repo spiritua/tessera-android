@@ -22,7 +22,9 @@ import com.spiritua.tessera.data.Contact
 import com.spiritua.tessera.data.Retract
 import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.VoiceRecorder
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.messaging.Messenger
+import com.spiritua.tessera.position.Localisation
 import java.util.concurrent.atomic.AtomicBoolean
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
@@ -61,6 +63,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -88,10 +92,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.spiritua.tessera.audio.VoicePlayer
 import com.spiritua.tessera.data.ChatMessage
 import com.spiritua.tessera.data.DemoMedia
+import com.spiritua.tessera.data.Forme
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.domain.Expiry
@@ -131,6 +139,9 @@ import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateMapOf
@@ -200,6 +211,13 @@ fun ConversationScreen(
 
     // Réponse à un message précis (identifiant local), gardée jusqu'à l'envoi ou l'annulation.
     var reponse by rememberSaveable(linkId) { mutableStateOf<String?>(null) }
+    // Modification d'un de mes messages : son texte est dans la barre de saisie, mon brouillon est mis de côté.
+    var modif by remember(linkId) { mutableStateOf<String?>(null) }
+    var brouillon by remember(linkId) { mutableStateOf<TextFieldValue?>(null) }
+    var showStickers by remember { mutableStateOf(false) }
+    var feuille by remember(linkId) { mutableStateOf<Feuille?>(null) }
+    var ecrit by remember(linkId) { mutableStateOf(false) }
+    val champ = remember { FocusRequester() }
     // Tous les emojis ouverts pour réagir à ce message.
     var reactionPour by remember { mutableStateOf<String?>(null) }
     fun refReponse(): String? = reponse?.let { id -> container.vault.message(id)?.takeUnless { it.retracted }?.refCommune }
@@ -220,6 +238,14 @@ fun ConversationScreen(
             // Des emojis peuvent être visibles sans être rouverts : effacés à 24 h même si l'écran reste ouvert.
             val elapsed = SystemClock.elapsedRealtime()
             if (container.vault.messages.value.any { it.linkId == linkId && it.expiry.isExpiredAfterReboot(elapsed, now) }) container.vault.purgeExpired()
+        }
+    }
+    // « Écrit » : écouté seulement conversation au premier plan et appli déverrouillée (l'écran n'existe pas sinon).
+    val cycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(linkId, account.frappe) {
+        val f = container.frappe?.takeIf { account.frappe } ?: run { ecrit = false; return@LaunchedEffect }
+        cycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try { if (!container.sessionLock.locked.value) f.ecrit(linkId).collect { ecrit = it } } finally { ecrit = false }
         }
     }
     if (remote) {
@@ -350,6 +376,17 @@ fun ConversationScreen(
     fun sendDraft() {
         val text = InputRules.cleanText(EmojiDraft.encode(draft.text), InputRules.MESSAGE_MAX)
         if (text.isEmpty()) { draft = TextFieldValue(); return }
+        modif?.let { id ->
+            sending = true
+            status = Tr.s(R.string.scellement)
+            scope.launch {
+                val r = container.messenger.modifier(id, text)
+                if (r.isSuccess) { modif = null; draft = brouillon ?: TextFieldValue(); brouillon = null; status = null; Ambiance.tick(view) }
+                else status = FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.modification_impossible))
+                sending = false
+            }
+            return
+        }
         val before = mineIds()
         if (!remote) {
             container.vault.sendText(linkId, text, mode)
@@ -379,8 +416,91 @@ fun ConversationScreen(
         }
     }
 
+    fun envoyerAutocollant(code: String) {
+        if (sending) return
+        showStickers = false
+        sending = true
+        status = Tr.s(R.string.scellement)
+        val before = mineIds()
+        scope.launch {
+            val r = container.messenger.envoyerAutocollant(linkId, code, refReponse())
+            status = if (r.isSuccess) null else FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
+            sending = false
+            if (r.isSuccess) { reponse = null; celebrate(before) }
+        }
+    }
+    /** Une mesure, un envoi. La permission vient d'être accordée, ou l'était déjà. */
+    fun envoyerPosition() {
+        if (sending) return
+        sending = true
+        status = Tr.s(R.string.position_recherche)
+        val before = mineIds()
+        scope.launch {
+            val r = Localisation.mesurer(context).mapCatching { p -> container.messenger.envoyerPosition(linkId, p, mode).getOrThrow() }
+            status = if (r.isSuccess) null else FirebaseErrors.safe(r.exceptionOrNull(), Tr.s(R.string.envoi_impossible))
+            sending = false
+            if (r.isSuccess) celebrate(before)
+        }
+    }
+    val demanderPosition = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        container.sessionLock.endExternal()
+        if (Localisation.permise(context)) envoyerPosition() else feuille = Feuille.Refusee
+    }
+
     val direct = rememberDirectEmojis(container.vault, linkId, listState) { if (remote) container.messenger.markOpened(it) }
     val textes = rememberTextesOuverts(container, linkId, account.biometricEnabled, account.simpleMode, listState) { status = it }
+    val autocollants = rememberAutocollants(linkId)
+
+    /** Biométrie si elle est exigée pour lire (jamais en mode simple). */
+    fun apresBiometrie(suite: () -> Unit) {
+        val activity = context.fragmentActivity()
+        if (!account.simpleMode && account.biometricEnabled && activity != null && BiometricGate.isAvailable(activity)) {
+            BiometricGate.prompt(activity) { ok -> if (ok) suite() else status = Tr.s(R.string.ouverture_annulee) }
+        } else suite()
+    }
+    fun annulerModif() { modif = null; draft = brouillon ?: TextFieldValue(); brouillon = null; status = null }
+    fun commencerModif(id: String) {
+        val m = container.vault.message(id) ?: return
+        fun go() {
+            scope.launch {
+                val plain = container.messenger.openPayload(m).getOrNull()
+                if (plain == null) { status = Tr.s(R.string.dechiffrement_impossible); return@launch }
+                val texte = EmojiDraft.decode(String(plain, Charsets.UTF_8))
+                plain.fill(0)
+                if (modif == null) brouillon = draft
+                modif = id
+                reponse = null
+                status = null
+                showEmoji = false; showAttach = false; showStickers = false; reactionPour = null
+                draft = TextFieldValue(texte, TextRange(texte.length))
+                runCatching { champ.requestFocus() }
+                keyboard?.show()
+            }
+        }
+        // Texte déjà lisible à l'écran : pas de seconde empreinte. Sinon, même porte que pour le relire.
+        if (textes.ouverts[id]?.clair != null || direct(m) != null) go() else apresBiometrie { go() }
+    }
+    val enModif = modif?.let { id -> messages.firstOrNull { it.id == id } }
+    // Délai passé (ou message retiré) pendant la correction : le bandeau disparaît, le texte tapé reste.
+    if (modif != null && !sending && (enModif == null || !container.messenger.modifiable(enModif, now))) {
+        LaunchedEffect(modif) { modif = null; brouillon = null; status = Tr.s(R.string.modification_impossible) }
+    }
+    androidx.activity.compose.BackHandler(modif != null) { annulerModif() }
+
+    /** Ouvre l'appli de cartes. Éclair : une seule fois, la clé est détruite ensuite. */
+    fun ouvrirCarte(id: String) {
+        val m = container.vault.message(id)?.takeUnless { it.retracted || it.media == null } ?: return
+        apresBiometrie {
+            scope.launch {
+                val lieu = (container.messenger.lire(id).getOrNull() as? ContenuTexte.Lieu)?.position
+                if (lieu == null) { status = Tr.s(R.string.dechiffrement_impossible); return@launch }
+                container.vault.markOpened(id)
+                scope.launch { container.messenger.markOpened(m) } // publication du « lu », sans attendre le réseau
+                if (!Localisation.ouvrirCarte(context, lieu)) status = Tr.s(R.string.aucune_appli_cartes)
+                else if (m.mode.singleView) container.vault.consumeSingleView(id)
+            }
+        }
+    }
     val title = link?.name?.let { if (remote) "@$it" else it } ?: stringResource(R.string.lien)
     val peerName = link?.name ?: stringResource(R.string.contact)
     val parRef = messages.associateBy { it.refCommune }
@@ -389,6 +509,7 @@ fun ConversationScreen(
         m.toUi(
             direct(m), textes.ouverts[m.id], textes.photos[m.id].takeIf { account.simpleMode }, textes.choisi == m.id,
             citation = m.reponseA?.takeUnless { m.retracted }?.let { ref -> parRef[ref]?.let { citer(it) } ?: citationEffacee() },
+            autocollant = autocollants(m), modifiable = remote && canSend && container.messenger.modifiable(m, now),
         )
     }
     // Feuille de retrait : se ferme d'elle-même si le retrait n'est plus possible (ouvert, délai passé).
@@ -398,6 +519,7 @@ fun ConversationScreen(
     if (retractId != null && !retractOk) LaunchedEffect(retractId) { retractId = null }
     val retractMsg = if (retractOk) candidate else null
 
+    CompositionLocalProvider(LocalPair provides peerName) {
     Backdrop(toits = Toits.Conversation, lune = false) {
         ConversationView(
             header = {
@@ -411,6 +533,7 @@ fun ConversationScreen(
                     onContact = onContact,
                     onCall = onCall,
                     onChallenge = if (remote) onChallenge else null,
+                    ecrit = ecrit,
                 )
             },
             banner = if (remote && contact != null && (contact.keyChanged || contact.status != Contact.ACTIVE || contact.blocked)) {
@@ -434,16 +557,25 @@ fun ConversationScreen(
             sealingId = sealingId,
             listState = listState,
             // Un texte s'ouvre sur place ; photos, vidéos, vocaux et fichiers gardent leur écran.
-            onOpen = { id -> if (messages.any { it.id == id && it.kind == Kind.TEXT }) textes.basculer(id) else onOpen(id) },
+            onOpen = { id ->
+                val m = messages.firstOrNull { it.id == id }
+                when {
+                    m?.kind != Kind.TEXT -> onOpen(id)
+                    m.forme != Forme.POSITION -> textes.basculer(id)
+                    account.cartesAverti -> ouvrirCarte(id)
+                    else -> feuille = Feuille.Cartes(id)
+                }
+            },
             onShareText = onShareText,
             onReportText = if (remote) onReportText else null,
             onRepondre = if (canSend) ({ id -> reponse = id }) else null,
             onReagir = if (remote && canSend) ({ id, code -> reagir(id, code) }) else null,
-            onPlusReactions = { id -> reactionPour = id; showEmoji = false; showAttach = false; keyboard?.hide(); focusManager.clearFocus() },
+            onPlusReactions = { id -> reactionPour = id; showEmoji = false; showAttach = false; showStickers = false; keyboard?.hide(); focusManager.clearFocus() },
             onVoirCite = { id ->
                 val i = ui.indexOfFirst { it.id == id }
                 if (i >= 0) scope.launch { listState.animateScrollToItem(i + 1, -160) }
             },
+            onModifier = { commencerModif(it) },
             onSentTap = { retractId = it },
             onBubbleBounds = { id, r -> bubbleBounds[id] = r },
             blurred = retractMsg != null,
@@ -467,29 +599,43 @@ fun ConversationScreen(
                     height = if (imeBottom > 0) 230.dp else 310.dp,
                 )
             }
+            if (showStickers) {
+                PanneauAutocollants({ envoyerAutocollant(it) }, Modifier.padding(horizontal = 8.dp, vertical = 6.dp), hauteur = if (imeBottom > 0) 190.dp else 236.dp, actif = !sending)
+            }
             if (showAttach) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (remote && canSend) {
-                        AttachAction(TIcons.Image, stringResource(R.string.galerie)) {
-                            showAttach = false
-                            container.sessionLock.beginExternal()
-                            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                val fermer = { showAttach = false }
+                GrilleJoindre(
+                    buildList {
+                        if (remote && canSend) {
+                            add(ActionJoindre(TIcons.Image, stringResource(R.string.galerie)) {
+                                fermer()
+                                container.sessionLock.beginExternal()
+                                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            })
+                            add(ActionJoindre(TIcons.Camera, stringResource(R.string.photo)) { fermer(); onCamera() })
+                            add(ActionJoindre(TIcons.Play, stringResource(R.string.video)) {
+                                fermer()
+                                container.sessionLock.beginExternal()
+                                pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            })
+                            add(ActionJoindre(TIcons.Video, stringResource(R.string.filmer)) { fermer(); onVideoCamera() })
+                            add(ActionJoindre(TIcons.File, stringResource(R.string.fichier)) {
+                                fermer()
+                                container.sessionLock.beginExternal()
+                                pickFile.launch(arrayOf("*/*"))
+                            })
+                            add(ActionJoindre(MsgIcons.Autocollant, stringResource(R.string.autocollant)) { fermer(); showStickers = true; keyboard?.hide(); focusManager.clearFocus() })
+                            add(ActionJoindre(MsgIcons.Lieu, stringResource(R.string.position_court)) { fermer(); if (!sending) feuille = Feuille.Confirmer })
                         }
-                        AttachAction(TIcons.Camera, stringResource(R.string.photo)) { showAttach = false; onCamera() }
-                        AttachAction(TIcons.Play, stringResource(R.string.video)) {
-                            showAttach = false
-                            container.sessionLock.beginExternal()
-                            pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                        }
-                        AttachAction(TIcons.Video, stringResource(R.string.filmer)) { showAttach = false; onVideoCamera() }
-                        AttachAction(TIcons.File, stringResource(R.string.fichier)) {
-                            showAttach = false
-                            container.sessionLock.beginExternal()
-                            pickFile.launch(arrayOf("*/*"))
-                        }
-                    }
-                    AttachAction(TIcons.Piece, stringResource(R.string.b1_sceller)) { showAttach = false; onSeal() }
-                }
+                        add(ActionJoindre(TIcons.Piece, stringResource(R.string.b1_sceller)) { fermer(); onSeal() })
+                    },
+                )
+            }
+            if (enModif != null) {
+                ModificationEnCours(
+                    RetractionRule.secondsLeft(enModif.sentAt, now),
+                    stringResource(if (enModif.openedByPeer) R.string.modif_info_lu else R.string.modif_info, peerName),
+                ) { annulerModif() }
             }
             reponse?.let { id -> messages.firstOrNull { it.id == id } }?.let { m -> ReponseEnCours(citer(m)) { reponse = null } }
             if (recording) {
@@ -500,24 +646,35 @@ fun ConversationScreen(
                     onDraft = { new ->
                         val e = engine
                         val expanded = if (account.shorthandEnabled && e != null) e.onTextChanged(draft.text, new.text) else null
+                        val tape = new.text != draft.text && new.text.isNotBlank()
                         draft = if (expanded != null) TextFieldValue(expanded, TextRange(expanded.length)) else new
+                        // Hors de la recomposition : le signal ne doit pas être annulé par la lettre suivante.
+                        if (tape && canSend && modif == null) container.frappe?.let { f -> scope.launch { f.jeTape(linkId) } }
                     },
                     placeholder = if (account.shorthandEnabled) stringResource(R.string.b1_message_abrege) else stringResource(R.string.b1_message_scelle),
-                    onAttach = { showAttach = !showAttach; showEmoji = false },
+                    onAttach = { showAttach = !showAttach; showEmoji = false; showStickers = false },
                     onEmoji = {
                         val open = !showEmoji
                         showEmoji = open
                         showAttach = false
+                        showStickers = false
                         // Le panneau d'emojis prend la place du clavier.
                         if (open) { keyboard?.hide(); focusManager.clearFocus() }
                     },
-                    onFieldFocus = { showEmoji = false },
+                    onFieldFocus = { showEmoji = false; showStickers = false },
                     ready = draft.text.isNotBlank() && canSend && !sending,
                     onSend = { sendDraft() },
-                    micEnabled = remote && canSend && !sending,
+                    micEnabled = remote && canSend && !sending && modif == null,
                     onMic = { recordVoice() },
                     modeLabel = mode.b1Label,
                     onMode = { mode = ReadMode.entries[(mode.ordinal + 1) % ReadMode.entries.size] },
+                    onAutocollants = if (remote && canSend && modif == null) ({
+                        showStickers = !showStickers
+                        showEmoji = false; showAttach = false
+                        if (showStickers) { keyboard?.hide(); focusManager.clearFocus() }
+                    }) else null,
+                    onPosition = if (remote && canSend && modif == null) ({ if (!sending) { showStickers = false; keyboard?.hide(); focusManager.clearFocus(); feuille = Feuille.Confirmer } }) else null,
+                    focus = champ,
                 )
             }
         }
@@ -529,12 +686,41 @@ fun ConversationScreen(
                 now = now,
                 peerName = peerName,
                 onReply = { reponse = retractMsg.id; retractId = null },
+                onModifier = if (retractMsg.modifiable) ({ val id = retractMsg.id; retractId = null; commencerModif(id) }) else null,
                 onReact = { retractId = null; showEmoji = true; showAttach = false },
                 onRetract = { val id = retractMsg.id; retractId = null; retract(id) },
                 onKeep = { retractId = null },
             )
         }
+        when (val f = feuille) {
+            null -> Unit
+            Feuille.Confirmer -> ConfirmerPosition(peerName, onEnvoyer = {
+                feuille = null
+                if (Localisation.permise(context)) envoyerPosition()
+                else {
+                    container.sessionLock.beginExternal()
+                    demanderPosition.launch(Localisation.PERMISSIONS)
+                }
+            }, onFermer = { feuille = null })
+            Feuille.Refusee -> PositionRefusee(onReglages = {
+                feuille = null
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))) }
+            }, onFermer = { feuille = null })
+            is Feuille.Cartes -> AvertirCartes(onOuvrir = {
+                feuille = null
+                container.account.update { it.copy(cartesAverti = true) }
+                ouvrirCarte(f.id)
+            }, onFermer = { feuille = null })
+        }
     }
+    }
+}
+
+/** Feuilles de la position : avant l'envoi, permission refusée, première ouverture dans une appli de cartes. */
+private sealed interface Feuille {
+    data object Confirmer : Feuille
+    data object Refusee : Feuille
+    data class Cartes(val id: String) : Feuille
 }
 
 /**
@@ -552,24 +738,26 @@ internal fun rememberDirectEmojis(vault: VaultRepository, linkId: String, listSt
     val cache = remember(linkId, catalog) { HashMap<String, List<LucioleEmoji>?>() }
     val flashing = remember(linkId) { mutableStateMapOf<String, Boolean>() }
     val direct: (ChatMessage) -> List<LucioleEmoji>? = { m ->
-        if (m.kind != Kind.TEXT || m.retracted || m.media == null) null
-        else (if (m.id in cache) cache[m.id] else EmojiOnly.of(m.media).also { cache[m.id] = it })
+        val cle = m.id + "/" + m.revision // un message modifié est relu
+        if (m.kind != Kind.TEXT || m.forme != Forme.TEXTE || m.retracted || m.media == null) null
+        else (if (cle in cache) cache[cle] else EmojiOnly.of(m.media).also { cache[cle] = it })
             ?.takeIf { EmojiOnly.visible(m.fromMe, m.mode, m.opened, m.id in flashing) }
     }
     val scope = rememberCoroutineScope()
     LaunchedEffect(linkId, catalog) {
         // Éléments réellement à l'écran seulement (LazyColumn en compose d'autres à l'avance).
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { keys ->
+        combine(snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }, vault.messages.map { l -> l.sumOf { it.revision } }.distinctUntilChanged()) { k, _ -> k }.collect { keys ->
             for (key in keys) {
                 val m = (key as? String)?.let { vault.message(it) } ?: continue
-                if (m.fromMe || m.opened || direct(m) == null) continue
+                val autocollant = m.forme == Forme.AUTOCOLLANT && !m.mode.singleView && m.media != null
+                if (m.fromMe || m.versionActuelleLue || !(autocollant || direct(m) != null)) continue
                 if (m.mode.singleView) {
                     flashing[m.id] = true
                     scope.launch {
                         delay(m.mode.windowMs)
                         vault.consumeSingleView(m.id)
                         flashing.remove(m.id)
-                        cache.remove(m.id)
+                        cache.keys.removeAll { it.startsWith(m.id + "/") }
                     }
                 }
                 vault.markOpened(m.id) // tout de suite ; la publication du « lu » suit
@@ -607,7 +795,7 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
     fun fermer(id: String) {
         val o = ouverts[id] ?: return
         if (o.clair == null) return
-        ouverts[id] = TexteOuvert(o.cipher, null, 0)
+        ouverts[id] = TexteOuvert(o.cipher, null, 0, o.revision)
         if (uneVue.remove(id)) vault.consumeSingleView(id)
         scope.launch { delay(TriLettres.FERMETURE_MS); ouverts.remove(id) }
     }
@@ -617,7 +805,6 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
         val media = m.media ?: return
         if (m.mode.singleView && (m.opened || m.fromMe)) { onStatus(Tr.s(R.string.eclair_ce_message_ne_ouvre)); return }
         if (!enCours.add(m.id)) return
-        val cipher = media.ciphertext
         fun go() {
             // Ouverture notée AVANT l'affichage : un retrait arrivant maintenant sera refusé (déjà ouvert).
             if (!m.fromMe) {
@@ -633,14 +820,19 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
                 if (auto && !simpleActuel) { plain.fill(0); return@launch } // retour en sécurité entre-temps
                 val clair = InputRules.displayText(String(plain, Charsets.UTF_8))
                 plain.fill(0)
-                if (auto) { ouverts[m.id] = TexteOuvert(cipher, clair, -1); return@launch }
+                // La version ouverte est celle du coffre maintenant, pas forcément celle que l'écran tenait.
+                val lu = vault.message(m.id) ?: m
+                if (!m.fromMe && lu.revision != m.revision) vault.markOpened(m.id)
+                val cipher = lu.media?.ciphertext ?: media.ciphertext
+                if (auto) { ouverts[m.id] = TexteOuvert(cipher, clair, -1, lu.revision); return@launch }
                 onStatus(null)
                 val fin = SystemClock.elapsedRealtime() + TriLettres.DUREE_MS.toLong() + m.mode.windowMs
-                ouverts[m.id] = TexteOuvert(cipher, clair, (m.mode.windowMs / 1000).toInt())
-                while (ouverts[m.id]?.clair != null) {
+                ouverts[m.id] = TexteOuvert(cipher, clair, (m.mode.windowMs / 1000).toInt(), lu.revision)
+                while (true) {
+                    val o = ouverts[m.id]?.takeIf { it.clair != null } ?: break
                     val reste = ((fin - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtMost((m.mode.windowMs / 1000).toInt())
                     if (reste <= 0) { fermer(m.id); break }
-                    if (ouverts[m.id]?.secondes != reste) ouverts[m.id] = TexteOuvert(cipher, clair, reste)
+                    if (o.secondes != reste) ouverts[m.id] = TexteOuvert(o.cipher, o.clair, reste, o.revision)
                     delay(250)
                 }
             }
@@ -649,6 +841,23 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
         if (!auto && !simple && biometrie && activity != null && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok ->
             if (ok) go() else { enCours.remove(m.id); onStatus(Tr.s(R.string.ouverture_annulee)) }
         } else go()
+    }
+
+    // Modifié pendant qu'il est ouvert : le nouveau texte prend la place de l'ancien, sans prolonger la lecture.
+    LaunchedEffect(linkId) {
+        vault.messages.collect { liste ->
+            for (m in liste) {
+                val o = ouverts[m.id] ?: continue
+                if (o.clair == null || o.revision == m.revision || m.media == null) continue
+                val plain = container.messenger.openPayload(m).getOrNull() ?: continue
+                val clair = InputRules.displayText(String(plain, Charsets.UTF_8))
+                plain.fill(0)
+                val lu = vault.message(m.id) ?: continue
+                val encore = ouverts[m.id]?.takeIf { it.clair != null } ?: continue // refermé entre-temps
+                if (!m.fromMe) vault.markOpened(m.id)
+                ouverts[m.id] = TexteOuvert(lu.media?.ciphertext ?: encore.cipher, clair, encore.secondes, lu.revision)
+            }
+        }
     }
 
     /** Photo du mode simple : déchiffrée en mémoire, réduite à la taille de la bulle. */
@@ -684,7 +893,7 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
             for (k in keys) {
                 val m = (k as? String)?.let { vault.message(it) } ?: continue
                 if (m.retracted || m.media == null || m.mode.singleView) continue
-                if (m.kind == Kind.TEXT && m.id !in ouverts && EmojiOnly.of(m.media) == null) ouvrir(m, auto = true)
+                if (m.kind == Kind.TEXT && m.forme == Forme.TEXTE && m.id !in ouverts && EmojiOnly.of(m.media) == null) ouvrir(m, auto = true)
                 if (m.kind == Kind.IMAGE && m.id !in photos) chargerPhoto(m)
             }
         }

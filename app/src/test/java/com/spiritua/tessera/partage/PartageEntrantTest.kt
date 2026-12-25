@@ -59,6 +59,9 @@ class PartageEntrantTest {
     private var verrouille = false
     private var heure = 1_000L
     private var uidFichier = Process.myUid() + 1
+    private val vers = mutableListOf<Destination>()
+    private var refuse: Destination? = null
+    private var preparations = 0
     private val textes = mutableListOf<String>()
     private val envoyes = mutableListOf<Triple<Kind, ByteArray, String>>()
     private val videos = mutableListOf<File>()
@@ -66,11 +69,14 @@ class PartageEntrantTest {
     private val moi = Destination.Contact("bob0000001")
 
     private val envoi = object : EnvoiPartage {
-        override suspend fun texte(d: Destination, texte: String, mode: ReadMode) { textes += texte }
+        override suspend fun texte(d: Destination, texte: String, mode: ReadMode) { vers += d; check(d != refuse) { "réseau" }; textes += texte }
         override suspend fun piece(d: Destination, kind: Kind, octets: ByteArray, mime: String, nom: String, mode: ReadMode) {
+            vers += d
+            check(d != refuse) { "réseau" }
             envoyes += Triple(kind, octets.copyOf(), "$mime $nom")
         }
         override suspend fun video(d: Destination, video: VideoPrep.Prepared, mode: ReadMode) {
+            vers += d
             assertTrue(video.file.exists())
             videos += video.file
             check(!enPanne) { "réseau" }
@@ -78,7 +84,7 @@ class PartageEntrantTest {
     }
     private val partage = PartageEntrant(
         app, { verrouille }, envoi,
-        preparerVideo = { VideoPrep.Prepared(VideoPrep.newTempFile(app).apply { writeBytes(ByteArray(100) { 1 }) }, VideoPrep.Meta(1, 1, 1, 0), false) },
+        preparerVideo = { preparations++; VideoPrep.Prepared(VideoPrep.newTempFile(app).apply { writeBytes(ByteArray(100) { 1 }) }, VideoPrep.Meta(1, 1, 1, 0), false) },
         proprietaire = { uidFichier }, horloge = { heure },
     )
 
@@ -226,11 +232,61 @@ class PartageEntrantTest {
         assertEquals(PartageEntrant.Type.FICHIER, n(""))
     }
 
-    @Test fun `entree declaree et desactivee tant qu il n y a pas d ecran`() {
+    @Test fun `plusieurs destinataires, echecs par element et par destinataire`() = runBlocking {
+        val lea = Destination.Contact("lea")
+        val cercle = Destination.Cercle("batignolles")
+        refuse = lea
+        val mp4 = ByteArray(4) + "ftypisom".toByteArray() + ByteArray(40)
+        partage.recevoir(intent(uri("a.pdf", "application/pdf", ByteArray(5) { 1 }), uri("vide", "text/plain", ByteArray(0)), uri("v.mp4", "video/mp4", mp4), texte = "salut"))
+        val pas = mutableListOf<Pair<Int, Int>>()
+        val r = partage.envoyer(listOf(moi, lea, cercle, moi), ReadMode.SOUFFLE) { n, t -> pas += n to t }.getOrThrow()
+        // Texte : léa échoue. PDF : léa échoue. Fichier vide : échec pour les trois. Vidéo : les trois.
+        assertEquals(listOf(0 to lea, 1 to lea, 2 to moi, 2 to lea, 2 to cercle), r.echecs.map { it.index to it.destination })
+        assertEquals(12 - 5, r.envoyes)
+        assertEquals("doublon retiré", listOf(moi, lea, cercle), vers.take(3))
+        assertEquals("transcodée une seule fois", 1, preparations)
+        assertTrue(videos.none { it.exists() })
+        assertEquals(0 to 12, pas.first())
+        assertEquals(11 to 12, pas.last())
+        assertTrue(pas.zipWithNext().all { (a, b) -> b.first >= a.first })
+        assertFalse(partage.disponible.value)
+    }
+
+    @Test fun `nombre de destinataires borne, le partage n est pas perdu`() = runBlocking {
+        partage.recevoir(intent(texte = "x"))
+        assertTrue(partage.envoyer(emptyList<Destination>(), ReadMode.MURMURE).isFailure)
+        assertTrue(partage.envoyer((0..PartageEntrant.MAX_DESTINATIONS).map { Destination.Contact("c$it") }, ReadMode.MURMURE).isFailure)
+        assertTrue(textes.isEmpty())
+        assertEquals(1, partage.envoyer(moi, ReadMode.MURMURE).getOrThrow().envoyes)
+    }
+
+    @Test fun `apercu seulement deverrouille, seulement une vraie photo`() = runBlocking {
+        partage.recevoir(intent(uri("a.jpg", "image/jpeg", photoGps()), uri("b.jpg", "image/jpeg", "%PDF-1.7".toByteArray()), texte = "t"))
+        verrouille = true
+        assertEquals(null, partage.apercu(1))
+        verrouille = false
+        assertNotNull(partage.apercu(1))
+        assertEquals("texte", null, partage.apercu(0))
+        assertEquals("hors limites", null, partage.apercu(9))
+        uidFichier = Process.myUid()
+        assertEquals("fichier de Luzelle", null, partage.apercu(1))
+    }
+
+    @Test fun `un nouveau partage remplace le precedent et previent l ecran`() = runBlocking {
+        partage.recevoir(intent(texte = "un"))
+        val n = partage.numero.value
+        partage.recevoir(intent(texte = "deux"))
+        assertEquals(n + 1, partage.numero.value)
+        assertEquals("deux", partage.contenu().getOrThrow().elements.single().texte)
+    }
+
+    @Test fun `entree declaree, sans raccourci de contact expose au systeme`() {
         val m = listOf("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml").map(::File).first { it.exists() }.readText()
         val alias = assertNotNullEt(Regex("<activity-alias[\\s\\S]*?</activity-alias>").find(m)?.value)
         assertTrue(alias.contains("android:name=\".PartageEntrant\""))
-        assertTrue(alias.contains("android:enabled=\"false\""))
+        assertTrue(alias.contains("android:enabled=\"true\""))
+        assertFalse(m.contains("android.app.shortcuts"))
+        assertFalse(m.contains("chooser_target_service"))
     }
     private fun assertNotNullEt(s: String?): String { assertNotNull(s); return s!! }
 }

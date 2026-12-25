@@ -720,13 +720,13 @@ Sur un nouveau téléphone devenu principal, l'**identité Signal est neuve**. D
 Publier les règles **avant** l'appli ; faire relire les textes légaux (mis à jour, `docs/legal/DOSSIER-JURISTE.md`, questions 14 à 16).
 Publier les règles ; corriger la politique de confidentialité, les conditions et la page de suppression (elles disent que la liste de contacts reste sur le téléphone et qu'aucune sauvegarde n'existe) ; brancher `mettreAJour()` (sans changement : aucun accès réseau).
 
-## 22. Messages : modification, position, autocollants, partage, « en train d'écrire » (moteur, sans écran ; branche `feat/messages-moteur`)
+## 22. Messages : modification, position, autocollants, partage, « en train d'écrire » (moteur : `feat/messages-moteur` ; écrans : `feat/nuit-paris-messages2`)
 
 ### 22.1 Modifier un message texte (`messaging/Modifications.kt`, `circles/CircleEdits.kt`)
 
 - Contenu scellé `edit` (à deux) ou `c_edit` (Cercle) : message visé, nouveau texte, numéro de version. Une unité de quota ; pour le serveur, un message comme un autre.
 - **5 minutes, 5 fois** : même durée que le retrait. Celui qui reçoit fait foi : il compare les deux heures du **serveur** (60 s de tolérance d'envoi).
-- L'ancien texte est effacé des deux téléphones (magasin réécrit, clé détruite). Mention « modifié », et « modifié après lecture » si le message avait été ouvert.
+- L'ancien texte est effacé chez l'auteur, et chez le destinataire **s'il ne l'avait pas lu** (magasin réécrit, clé détruite). Mention « modifié », et « modifié après lecture » si le message avait été ouvert.
 
 | Cas | Effet |
 |---|---|
@@ -737,20 +737,24 @@ Publier les règles ; corriger la politique de confidentialité, les conditions 
 | Rejeu, désordre, autre auteur, hors délai | refusée |
 | Ancienne version de l'appli | type ignoré, l'original reste (une notification générique peut s'afficher) |
 
-- **Limite** : modifier efface aussi une preuve. Une insulte lue puis corrigée dans les 5 minutes ne peut plus être jointe à un signalement ; seule la version affichée, réengagée par son auteur, l'est.
+- **Version lue gardée pour un signalement** (`ChatMessage.versionsLues`). Sans elle, modifier effacerait une preuve : une insulte lue puis corrigée ne pourrait plus être signalée. Chaque version réellement ouverte (`revisionLue`) reste scellée dans le magasin avec son propre engagement d'expéditeur, jusqu'à l'effacement du message (24 h). Aucun écran ne l'affiche ; l'écran de signalement propose seulement de la joindre (`ReportService.preuves`), et la modération la vérifie comme un autre message. L'auteur en est informé au-dessus du champ pendant qu'il modifie.
+- **Limites** : un Éclair ne laisse aucune ancienne version (une seule vue). Dans un Cercle, rien n'est gardé : ses messages ne portent pas d'engagement d'expéditeur et ne se joignent pas à un signalement.
 
 ### 22.2 Position (`position/`)
 
 Une mesure à la demande, appli au premier plan, sans service Google Play ni permission d'arrière-plan. Elle voyage dans un message texte scellé (« geo:lat,lon ») ; forme et bornes sont vérifiées à la réception, sinon c'est un simple texte. Aucune carte n'est chargée. Au toucher seulement, une appli de cartes est ouverte : **elle apprend alors la position**. Conversations à deux seulement.
 
+Écran : confirmation avant l'envoi, permission demandée à ce moment. La carte de message ne montre jamais les coordonnées. En mode sécurité, l'ouvrir demande l'empreinte ; avertissement la première fois ; un Éclair ne s'ouvre qu'une fois.
+
 ### 22.3 Autocollants (`messaging/TexteForme.kt`)
 
-Seul le code « animal-tenue » part, scellé, en dernière ligne d'un texte lisible : une ancienne version affiche ce texte. Code absent du catalogue : texte de repli. L'engagement d'expéditeur couvre le code.
+Seul le code « animal-tenue » part, scellé, en dernière ligne d'un texte lisible : une ancienne version affiche ce texte. Code absent du catalogue : texte de repli. L'engagement d'expéditeur couvre le code. Un autocollant s'affiche directement, même en mode sécurité, comme les messages faits d'emojis : il est noté « lu » dès qu'il est à l'écran. Appli verrouillée, rien n'est affiché.
 
 ### 22.4 Partager vers Luzelle (`partage/PartageEntrant.kt`)
 
-- Entrée `activity-alias` **désactivée** tant que l'écran n'existe pas. À l'arrivée, rien n'est lu ; le contenu n'est accessible qu'appli déverrouillée, 10 minutes, puis oublié (aussi au verrouillage).
+- Entrée `activity-alias` active, écran `ui/screens/PartageScreen.kt`. Aucun raccourci de partage : Android ne connaît le nom d'aucun proche. À l'arrivée, rien n'est lu ; le contenu n'est accessible qu'appli déverrouillée, 10 minutes, puis oublié (aussi au verrouillage).
 - Refusés : tout ce qui n'est pas `content://` d'une autre appli, les fournisseurs de Luzelle, les descripteurs de fichiers qui lui appartiennent.
+- 10 destinataires au plus ; chaque élément est préparé une fois, puis scellé à part pour chacun. Les échecs sont comptés par élément et par destinataire. Verrouiller le téléphone arrête l'envoi en cours.
 - 10 pièces ; 16 Mio par fichier (40 Mio pour une photo avant réduction) ; texte de 4 000 caractères ; la taille annoncée n'est pas crue.
 - Nature reconnue d'après les premiers octets : une photo « déguisée » en document est réencodée comme les autres (EXIF et position retirés). Photo illisible : refusée. Vidéo : transcodée, fichier temporaire écrasé puis effacé.
 - **Limite** : les métadonnées propres aux documents (auteur d'un PDF, d'un fichier Word) et aux fichiers audio ne sont pas retirées.
@@ -769,4 +773,4 @@ Attaques : `firebase/tests/attaques-frappe.test.js`, 24 affaiblissements dans `m
 
 ### 22.6 Avant toute mise en service
 
-Publier les règles, relancer `tools/ttl/activer-ttl.sh` (groupe `frappe`) et redéployer le nettoyage (`frappe`, `fcap`). Corriger la politique de confidentialité (elle dit « aucune localisation ») et la fiche « Sécurité des données » de Google Play, passer l'entrée « Partager » à `enabled="true"` avec son écran.
+Publier les règles, relancer `tools/ttl/activer-ttl.sh` (groupe `frappe`) et redéployer le nettoyage (`frappe`, `fcap`). Publier la politique de confidentialité v0.8 et mettre à jour la fiche « Sécurité des données » de Google Play (`docs/legal/DOSSIER-JURISTE.md`, § 9).

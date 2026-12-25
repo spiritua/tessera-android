@@ -19,6 +19,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object AnimalRoute
 /** Sauvegarde chiffrée ; [proposer] : ouverte d'elle-même sur un nouveau téléphone. */
 @Serializable data class SauvegardeRoute(val proposer: Boolean = false)
+/** Contenu reçu du menu « Partager » d'Android : choix des destinataires. */
+@Serializable data object PartageRoute
 @Serializable data object LexiconRoute
 @Serializable data object EmojiRoute
 

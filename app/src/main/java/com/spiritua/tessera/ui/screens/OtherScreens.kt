@@ -377,6 +377,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             guetteurSensibilite = account.guetteurSensibilite,
             sauvegarde = sauvegarde?.first,
             sauvegardeAVerifier = sauvegarde?.second == true,
+            frappe = account.frappe.takeIf { container.frappe != null && !container.devices.isLinked },
         ),
         a = ReglagesActions(
             onBack = onBack,
@@ -401,6 +402,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onGuide = onGuide,
             onAnimal = onAnimal,
             onSauvegarde = onSauvegarde,
+            onFrappe = { v -> container.frappe?.regler(v) },
             onSimple = { modeSimple.basculer() },
             onGuetteur = { v ->
                 if (v && !cameraAutorisee(context)) {

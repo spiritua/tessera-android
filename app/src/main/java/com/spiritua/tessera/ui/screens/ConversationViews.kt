@@ -10,6 +10,8 @@ import com.spiritua.tessera.ui.emoji.EmojiTextField
 import com.spiritua.tessera.ui.emoji.LucioleEmoji
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.isImeVisible
 import com.spiritua.tessera.ui.components.navBarBottom
@@ -86,6 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -107,11 +110,13 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.spiritua.tessera.R
 import com.spiritua.tessera.data.ChatMessage
+import com.spiritua.tessera.data.Forme
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.data.Retract
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.domain.RetractionRule
 import com.spiritua.tessera.media.MediaPrep
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.puzzle.NoiseFactory
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.ui.components.Avatar
@@ -217,24 +222,36 @@ class MessageUi(
     val citation: Citation? = null,
     val maReaction: String? = null,
     val saReaction: String? = null,
+    /** Nombre de modifications ; > 0 : mention « modifié ». */
+    val revision: Int = 0,
+    val modifieApresLecture: Boolean = false,
+    /** Encore modifiable par moi maintenant. */
+    val modifiable: Boolean = false,
+    /** Autocollant, montré directement et sans bulle. */
+    val autocollant: ContenuTexte.Autocollant? = null,
+    val position: Boolean = false,
 ) {
     /** Lisible sans compte à rebours (mode simple). */
     val permanent: Boolean get() = photo != null || (clair != null && secondes < 0)
 }
 
 /** [emojis] : emojis à montrer directement (déjà filtrés par EmojiOnly.visible), ou null. */
-fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null, photo: PhotoClaire? = null, actions: Boolean = false, citation: Citation? = null): MessageUi = MessageUi(
+fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = null, photo: PhotoClaire? = null, actions: Boolean = false, citation: Citation? = null, autocollant: ContenuTexte.Autocollant? = null, modifiable: Boolean = false): MessageUi = MessageUi(
     id, fromMe, kind, mode, sentAt, opened, openedByPeer, retracted, retractState,
     cipher = ouvert?.cipher ?: media?.ciphertext ?: ByteArray(0), size = size,
     // Mes propres textes se relisent aussi sur place (jamais un Éclair : une seule vue, pour le destinataire).
-    canOpen = emojis == null && !retracted && media != null &&
-        (if (fromMe) kind == Kind.TEXT && !mode.singleView else !(opened && mode.singleView)),
+    canOpen = emojis == null && autocollant == null && !retracted && media != null &&
+        (if (fromMe) kind == Kind.TEXT && forme != Forme.POSITION && !mode.singleView else !(opened && mode.singleView)),
     emojis = emojis, clair = ouvert?.clair, secondes = ouvert?.secondes ?: 0,
     photo = photo, actions = actions, citation = citation, maReaction = maReaction, saReaction = saReaction,
+    revision = revision, modifieApresLecture = modifieApresLecture, modifiable = modifiable, autocollant = autocollant, position = kind == Kind.TEXT && forme == Forme.POSITION,
 )
 
-/** Texte en cours de lecture dans la conversation. [clair] null : il se remélange. [secondes] < 0 : mode simple, sans fin. */
-class TexteOuvert(val cipher: ByteArray, val clair: String?, val secondes: Int)
+/**
+ * Texte en cours de lecture dans la conversation. [clair] null : il se remélange. [secondes] < 0 : mode simple, sans fin.
+ * [revision] : version montrée ; l'écran relit le message si elle est dépassée.
+ */
+class TexteOuvert(val cipher: ByteArray, val clair: String?, val secondes: Int, val revision: Int = 0)
 
 /** Ce que montre l'aperçu d'une conversation. */
 enum class PreviewKind { Scelle, Vocal, Retire, Simple }
@@ -490,6 +507,9 @@ fun ConversationHeader(
     onContact: () -> Unit,
     onCall: (Boolean) -> Unit,
     onChallenge: (() -> Unit)?,
+    /** Le proche m'écrit (réglage réciproque) ; [phaseEcrit] fige les points dans les captures. */
+    ecrit: Boolean = false,
+    phaseEcrit: Float? = null,
 ) {
     Row(
         Modifier.fillMaxWidth()
@@ -514,9 +534,13 @@ fun ConversationHeader(
                         TIcon(TIcons.Alert, tint = TColors.Or, size = 13.dp, stroke = 1.8f)
                         Text(alert, style = MetaStyle.copy(color = TColors.Or), maxLines = 1)
                     }
+                } else if (ecrit) {
+                    PoliceBornee(1.35f) { EcritIndicateur(title, phase = phaseEcrit) }
                 } else if (sealed) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Sceau(stringResource(R.string.b1_scelle_bout))
+                        // Trois boutons à droite ou grande police : le sceau court, jamais un texte coupé.
+                        val court = onChallenge != null || LocalDensity.current.fontScale > 1.15f
+                        PoliceBornee(1f) { Sceau(stringResource(if (court) R.string.b1_scelle_court else R.string.b1_scelle_bout)) }
                         if (hint != null) Text(hint, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -610,6 +634,7 @@ fun ConversationView(
     /** Réagir : (message, code d'emoji ou null pour retirer) ; [onPlusReactions] ouvre tous les emojis. */
     onReagir: ((String, String?) -> Unit)? = null,
     onPlusReactions: ((String) -> Unit)? = null,
+    onModifier: ((String) -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     SuivreLeBas(messages.size, messages.lastOrNull()?.fromMe == true, listState)
@@ -643,6 +668,7 @@ fun ConversationView(
                         BarreReactions(
                             m.maReaction, { code -> menu = null; onReagir(m.id, code) }, { menu = null; onPlusReactions?.invoke(m.id) },
                             onRepondre?.let { f -> { menu = null; f(m.id) } },
+                            onModifier?.takeIf { m.modifiable }?.let { f -> { menu = null; f(m.id) } },
                         )
                         Spacer(Modifier.height(5.dp))
                     }
@@ -765,7 +791,7 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
             m.canOpen -> onOpen
             else -> null
         }
-        val clickLabel = if (m.clair != null && !m.permanent) stringResource(R.string.rebrouiller) else if (m.permanent && !m.fromMe) stringResource(R.string.mode_simple_actions) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
+        val clickLabel = if (m.position && m.canOpen) stringResource(R.string.position_ouvrir) else if (m.clair != null && !m.permanent) stringResource(R.string.rebrouiller) else if (m.permanent && !m.fromMe) stringResource(R.string.mode_simple_actions) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
         m.citation?.let { c -> CitationView(c, Modifier.widthIn(max = 284.dp), onClick = if (c.id != null && onVoirCite != null) ({ onVoirCite(c.id) }) else null) }
         val s = seal.value
         val scale = if (sealing && motion) 1f + 0.04f * (1f - s).coerceIn(0f, 1f) else 1f
@@ -798,12 +824,21 @@ private fun ActionsTexte(onShare: (() -> Unit)?, onReport: (() -> Unit)?, onRepo
 
 @Composable
 private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, clickLabel: String?) {
+    val pair = LocalPair.current
     val moi = m.fromMe
     when {
         m.retracted -> Bulle(moi, Modifier.widthIn(max = 280.dp)) {
             Text(stringResource(R.string.message_retire), style = BulleTexte.copy(color = TColors.Texte3, fontStyle = FontStyle.Italic))
         }
-        m.emojis != null -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) { EmojiOnlyView(m.emojis) }
+        m.autocollant != null ->
+            if (m.autocollant.connu) AutocollantMessage(m.autocollant.code, click, clickLabel)
+            else Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) { AutocollantInconnu() }
+        m.position -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) {
+            CartePosition(moi, pair, ouvrable = m.canOpen, epuisee = m.opened && m.mode.singleView)
+        }
+        m.emojis != null -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) {
+            Column { EmojiOnlyView(m.emojis); if (m.revision > 0) MentionModifie(m.modifieApresLecture) }
+        }
         m.photo != null -> Bulle(moi, padding = PaddingValues(5.dp), seal = seal, onClick = click, clickLabel = clickLabel) { PhotoOuverte(m.photo, m.cipher) }
         m.kind == Kind.IMAGE || m.kind == Kind.VIDEO -> {
             val what = if (m.kind == Kind.IMAGE) R.string.b1_photo_mode else R.string.b1_video_mode
@@ -832,9 +867,14 @@ private fun BubbleContent(m: MessageUi, seal: Float, click: (() -> Unit)?, click
                 if (m.size > 0) Text(MediaPrep.humanSize(m.size), style = MetaStyle)
             }
         }
-        else -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) { SealedText(m) }
+        else -> Bulle(moi, seal = seal, onClick = click, clickLabel = clickLabel) {
+            Column { SealedText(m); if (m.revision > 0) MentionModifie(m.modifieApresLecture, Modifier.padding(top = 2.dp)) }
+        }
     }
 }
+
+/** Nom du proche, pour les bulles qui le citent. */
+internal val LocalPair = androidx.compose.runtime.compositionLocalOf { "" }
 
 /** Libellé court du mode de lecture : « Murmure 30 s », « Éclair, 1 vue ». */
 val ReadMode.b1Label: String
@@ -867,7 +907,7 @@ private fun MessageMeta(m: MessageUi, now: Long, verdict: RetractionRule.Verdict
         }
         return
     }
-    if (m.emojis != null) {
+    if (m.emojis != null || m.autocollant != null || (m.position && !m.retracted)) {
         // Rien à révéler ; en Éclair, l'unique vue est en cours.
         Text(if (m.mode.singleView) "$time · ${m.mode.b1Label}" else time, style = MetaStyle, modifier = pad)
         return
@@ -985,6 +1025,10 @@ fun ComposerBar(
     onFieldFocus: () -> Unit = {},
     /** Ce que lit TalkBack sur le « + ». */
     joindre: String = stringResource(R.string.b1_joindre),
+    /** Boutons Autocollants et Position (null : absents). Ils s'effacent dès qu'on écrit, ou si la place manque ; « + » les garde. */
+    onAutocollants: (() -> Unit)? = null,
+    onPosition: (() -> Unit)? = null,
+    focus: FocusRequester? = null,
 ) {
     // Clavier ouvert : marge basse réduite (l'inset de navigation est déjà absorbé par le clavier).
     val imeOpen = WindowInsets.isImeVisible
@@ -1000,8 +1044,15 @@ fun ComposerBar(
             TIcon(TIcons.Hourglass, tint = TColors.Or2, size = 13.dp, stroke = 1.6f)
             Text(modeLabel, style = MetaStyle.copy(color = TColors.Texte2, fontSize = 12.sp))
         }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VerreRond(52.dp, joindre, onAttach) { TIcon(TIcons.Plus, tint = TColors.Or2, size = 22.dp, stroke = 1.7f) }
+        val largeur = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
+        val place = if (draft.text.isNotEmpty() || LocalDensity.current.fontScale > 1.15f || largeur < 340f) 0 else if (largeur < 400f) 1 else 2
+        val raccourcis = place > 0 && (onAutocollants != null || onPosition != null)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(if (raccourcis) 5.dp else 8.dp)) {
+            VerreRond(if (raccourcis) 48.dp else 52.dp, joindre, onAttach) { TIcon(TIcons.Plus, tint = TColors.Or2, size = 22.dp, stroke = 1.7f) }
+            if (raccourcis) {
+                if (onAutocollants != null) VerreRond(48.dp, stringResource(R.string.autocollants), onAutocollants) { TIcon(MsgIcons.Autocollant, tint = TColors.Or2, size = 21.dp, stroke = 1.7f) }
+                if (onPosition != null && place > 1) VerreRond(48.dp, stringResource(R.string.position_bouton), onPosition) { TIcon(MsgIcons.Lieu, tint = TColors.Or2, size = 21.dp, stroke = 1.7f) }
+            }
             val shape = RoundedCornerShape(26.dp)
             EmojiTextField(
                 value = draft,
@@ -1010,18 +1061,18 @@ fun ComposerBar(
                 maxLength = InputRules.MESSAGE_MAX,
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) onFieldFocus() }.semantics { contentDescription = placeholder },
+                modifier = Modifier.weight(1f).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (it.isFocused) onFieldFocus() }.semantics { contentDescription = placeholder },
                 decorationBox = { inner ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color(0xCC101728)).border(1.dp, TColors.FiletChamp, shape)
-                            .padding(start = 21.dp, end = 6.dp),
+                            .padding(start = if (raccourcis) 13.dp else 21.dp, end = if (raccourcis) 0.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                            if (draft.text.isEmpty()) Text(placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (draft.text.isEmpty()) Text(if (raccourcis) placeholder.removeSuffix("…") else placeholder, style = TType.T16.copy(color = TColors.Placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
-                        RoundIconButton(TIcons.Smile, stringResource(R.string.b1_emojis), tint = TColors.Texte3, iconSize = 20.dp, modifier = Modifier.size(40.dp), onClick = onEmoji)
+                        RoundIconButton(TIcons.Smile, stringResource(R.string.b1_emojis), tint = TColors.Texte3, iconSize = 20.dp, modifier = Modifier.size(if (raccourcis) 36.dp else 40.dp), onClick = onEmoji)
                     }
                 },
             )
@@ -1070,6 +1121,7 @@ fun RetractOverlay(
     onReact: () -> Unit,
     onRetract: () -> Unit,
     onKeep: () -> Unit,
+    onModifier: (() -> Unit)? = null,
 ) {
     val motion = motionAllowed()
     val enter = remember(message.id) { Animatable(if (motion) 1f else 0f) }
@@ -1086,20 +1138,20 @@ fun RetractOverlay(
             ) {
                 Box(Modifier.scale(1.03f).shadow(21.dp, bulleShape(true), clip = false, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))) {
                     BubbleContent(message, 0f, null, null)
-                    Box(Modifier.matchParentSize().border(1.dp, TColors.Or.copy(alpha = 0.35f), bulleShape(true)))
+                    if (message.autocollant == null) Box(Modifier.matchParentSize().border(1.dp, TColors.Or.copy(alpha = 0.35f), bulleShape(true)))
                 }
                 Text("${b1hhmm(message.sentAt)} · ${stringResource(R.string.b1_pas_ouvert)}", style = MetaStyle.copy(color = TColors.Texte2), modifier = Modifier.padding(end = 5.dp))
             }
         }
         RetractSheet(
             peerName, secondsLeft, onReply, onReact, onRetract, onKeep,
-            Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = enter.value * size.height },
+            Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = enter.value * size.height }, onModifier,
         )
     }
 }
 
 @Composable
-fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReact: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReact: () -> Unit, onRetract: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier, onModifier: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
     Column(
         modifier.fillMaxWidth()
@@ -1109,6 +1161,7 @@ fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReac
             .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.06f), 0.3f to Color.White.copy(alpha = 0f)))
             .drawBehind { drawLine(Color(0x1FD6E0F0), Offset(34.dp.toPx(), 0.5.dp.toPx()), Offset(size.width - 34.dp.toPx(), 0.5.dp.toPx()), 1.dp.toPx()) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(start = 21.dp, end = 21.dp, top = 13.dp, bottom = 34.dp),
     ) {
@@ -1128,8 +1181,12 @@ fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReac
             modifier = Modifier.padding(top = 21.dp).fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x99060912)).padding(horizontal = 16.dp, vertical = 13.dp),
         )
         Spacer(Modifier.height(13.dp))
+        if (onModifier != null) {
+            SheetAction(MsgIcons.Crayon, stringResource(R.string.modifier_message), onModifier)
+            FiletFeuille()
+        }
         SheetAction(B1Icons.Reply, stringResource(R.string.b1_repondre), onReply)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(0f to TColors.Zinc2.copy(alpha = 0f), 0.2f to TColors.Zinc2.copy(alpha = 0.14f), 0.8f to TColors.Zinc2.copy(alpha = 0.14f), 1f to TColors.Zinc2.copy(alpha = 0f))))
+        FiletFeuille()
         SheetAction(TIcons.Smile, stringResource(R.string.b1_ajouter_emoji), onReact)
         Spacer(Modifier.height(13.dp))
         DangerButton(stringResource(R.string.b1_retirer_deux), Modifier.fillMaxWidth(), onClick = onRetract)
@@ -1137,6 +1194,10 @@ fun RetractSheet(peerName: String, secondsLeft: Int, onReply: () -> Unit, onReac
         LinkButton(stringResource(R.string.b1_garder), Modifier.fillMaxWidth(), onClick = onKeep)
     }
 }
+
+@Composable
+private fun FiletFeuille() =
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(0f to TColors.Zinc2.copy(alpha = 0f), 0.2f to TColors.Zinc2.copy(alpha = 0.14f), 0.8f to TColors.Zinc2.copy(alpha = 0.14f), 1f to TColors.Zinc2.copy(alpha = 0f))))
 
 @Composable
 private fun SheetAction(icon: String, label: String, onClick: () -> Unit) {

@@ -2,6 +2,7 @@ package com.spiritua.tessera.partage
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Process
 import android.provider.OpenableColumns
@@ -15,9 +16,10 @@ import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.VideoPrep
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.security.InputRules
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,7 +61,8 @@ class PartageEntrant(
     /** Pour l'écran de choix. [type] et [nom] d'une pièce sont ceux annoncés par l'autre appli, à titre indicatif. */
     data class Element(val type: Type, val texte: String? = null, val nom: String? = null)
     data class Contenu(val elements: List<Element>, val refuses: Int)
-    class Echec(val index: Int, val cause: Throwable)
+    class Echec(val index: Int, val destination: Destination, val cause: Throwable)
+    /** [envoyes] : envois réussis, un par élément ET par destinataire. */
     class Bilan(val envoyes: Int, val echecs: List<Echec>)
 
     private class Attente(val texte: String?, val uris: List<Uri>, val refuses: Int, val at: Long) {
@@ -71,6 +74,10 @@ class PartageEntrant(
     /** Vrai si un partage attend. Après déverrouillage, l'écran lit [contenu] puis propose les destinataires. */
     val disponible: StateFlow<Boolean> = _disponible.asStateFlow()
 
+    private val _numero = MutableStateFlow(0)
+    /** Avance à chaque partage reçu : un nouveau partage remplace celui que l'écran montrait. */
+    val numero: StateFlow<Int> = _numero.asStateFlow()
+
     /** Appelé par MainActivity. Ignore tout ce qui n'est pas passé par l'entrée « Partager » déclarée au manifeste. */
     fun recevoir(intent: Intent?): Boolean {
         if (intent == null || intent.component?.className != ENTREE || intent.action !in ACTIONS) return false
@@ -79,6 +86,7 @@ class PartageEntrant(
         val a = runCatching { lire(intent) }.getOrNull() ?: Attente(null, emptyList(), 1, horloge())
         attente = if (a.taille + a.refuses == 0) Attente(null, emptyList(), 1, a.at) else a
         _disponible.value = true
+        _numero.value++
         return true
     }
 
@@ -129,26 +137,72 @@ class PartageEntrant(
     }
 
     /**
-     * Envoie tout, dans l'ordre, à une destination ; un élément en échec n'arrête pas les suivants. Le partage est
-     * oublié ensuite. [avant] : numéro de l'élément qui commence (à partir de 0) et total.
+     * Petite image d'une photo partagée, pour l'aperçu : en mémoire seulement, appli déverrouillée. [index] : place dans
+     * [Contenu.elements]. Null pour tout le reste (la nature est lue dans le fichier, pas dans le type annoncé).
      */
-    suspend fun envoyer(d: Destination, mode: ReadMode, avant: (Int, Int) -> Unit = { _, _ -> }): Result<Bilan> = runCatching {
+    suspend fun apercu(index: Int, maxDim: Int = 900): Bitmap? = runCatching {
+        val a = exiger()
+        val uri = a.uris.getOrNull(index - if (a.texte == null) 0 else 1) ?: return null
+        withContext(Dispatchers.IO) {
+            val mime = context.contentResolver.getType(uri).orEmpty()
+            val octets = ouvrir(uri) { flux ->
+                val tete = lireTete(flux)
+                if (Nature.de(tete, mime) == Type.PHOTO) lireTout(tete, flux, MAX_PHOTO) else null
+            } ?: return@withContext null
+            try { MediaPrep.image(octets, maxDim) } finally { octets.fill(0) }
+        }
+    }.getOrNull()
+
+    suspend fun envoyer(d: Destination, mode: ReadMode, avant: (Int, Int) -> Unit = { _, _ -> }): Result<Bilan> = envoyer(listOf(d), mode, avant)
+
+    /**
+     * Envoie tout, dans l'ordre, à chaque destination ([MAX_DESTINATIONS] au plus) ; un échec n'arrête pas les suivants.
+     * Chaque élément n'est lu et préparé qu'une fois, puis scellé à part pour chacun. Le partage est oublié ensuite.
+     * [avant] : envois déjà traités (à partir de 0) et total.
+     */
+    suspend fun envoyer(destinations: List<Destination>, mode: ReadMode, avant: (Int, Int) -> Unit = { _, _ -> }): Result<Bilan> = runCatching {
+        val cibles = destinations.distinct()
+        require(cibles.size in 1..MAX_DESTINATIONS) { Tr.s(R.string.partage_trop_de_destinataires, MAX_DESTINATIONS) }
         val a = exiger()
         oublier() // un seul envoi par partage, même si l'écran appelle deux fois
         val echecs = ArrayList<Echec>()
-        val taches: List<suspend () -> Unit> =
-            listOfNotNull(a.texte?.let { t -> suspend { envoi.texte(d, t, mode) } }) + a.uris.map { u -> suspend { piece(d, u, mode) } }
-        taches.forEachIndexed { i, tache ->
-            avant(i, a.taille)
-            try {
-                tache()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                echecs += Echec(i, e)
+        val total = a.taille * cibles.size
+        var traites = 0
+        /** Un envoi par destination ; [i] : élément. */
+        suspend fun chacun(i: Int, action: suspend (Destination) -> Unit) {
+            for (d in cibles) {
+                avant(traites, total)
+                try {
+                    action(d)
+                } catch (e: Throwable) {
+                    // Écran quitté : on s'arrête. Un délai réseau dépassé est un échec comme un autre.
+                    currentCoroutineContext().ensureActive()
+                    echecs += Echec(i, d, e)
+                }
+                traites++
             }
         }
-        Bilan(taches.size - echecs.size, echecs)
+        /** Lecture ou préparation impossible : rien n'est parti, l'élément échoue pour tous. */
+        suspend fun element(i: Int, action: suspend () -> Unit) {
+            val debut = traites
+            avant(traites, total)
+            try {
+                action()
+            } catch (e: Throwable) {
+                currentCoroutineContext().ensureActive()
+                if (traites == debut) {
+                    cibles.forEach { echecs += Echec(i, it, e) }
+                    traites += cibles.size
+                }
+            }
+        }
+        val texte = a.texte
+        if (texte != null) element(0) { chacun(0) { d -> envoi.texte(d, texte, mode) } }
+        a.uris.forEachIndexed { n, uri ->
+            val i = n + if (texte == null) 0 else 1
+            element(i) { piece(uri, mode) { action -> chacun(i, action) } }
+        }
+        Bilan(total - echecs.size, echecs)
     }
 
     /** Annulation, verrouillage, fin d'envoi. */
@@ -174,7 +228,8 @@ class PartageEntrant(
         }
     }
 
-    private suspend fun piece(d: Destination, uri: Uri, mode: ReadMode) {
+    /** Lit et prépare [uri] une fois ; [envoyer] répète l'envoi pour chaque destination. */
+    private suspend fun piece(uri: Uri, mode: ReadMode, envoyer: suspend (suspend (Destination) -> Unit) -> Unit) {
         var type = Type.FICHIER
         val octets = withContext(Dispatchers.IO) {
             val mime = context.contentResolver.getType(uri).orEmpty()
@@ -191,7 +246,7 @@ class PartageEntrant(
             // Transcodée : ni position, ni date, ni XMP. Le fichier temporaire est réécrit par des zéros puis effacé.
             val v = preparerVideo(uri)
             try {
-                envoi.video(d, v, mode)
+                envoyer { d -> envoi.video(d, v, mode) }
             } finally {
                 withContext(Dispatchers.IO + NonCancellable) { VideoPrep.secureDelete(v.file) }
             }
@@ -204,10 +259,11 @@ class PartageEntrant(
                 // Toujours réencodée (EXIF et GPS disparaissent) ; illisible = refusée, jamais envoyée telle quelle.
                 val jpeg = withContext(Dispatchers.Default) { MediaPrep.compressImage(octets) } ?: throw IllegalStateException(Tr.s(R.string.partage_photo_illisible))
                 propre = jpeg
-                envoi.piece(d, Kind.IMAGE, jpeg, "image/jpeg", "photo.jpg", mode)
+                envoyer { d -> envoi.piece(d, Kind.IMAGE, jpeg, "image/jpeg", "photo.jpg", mode) }
             } else {
                 val mime = withContext(Dispatchers.IO) { context.contentResolver.getType(uri) } ?: "application/octet-stream"
-                envoi.piece(d, Kind.FILE, octets, mime.take(80), withContext(Dispatchers.IO) { nom(uri) }, mode)
+                val nom = withContext(Dispatchers.IO) { nom(uri) }
+                envoyer { d -> envoi.piece(d, Kind.FILE, octets, mime.take(80), nom, mode) }
             }
         } finally {
             octets.fill(0)
@@ -238,9 +294,10 @@ class PartageEntrant(
     }
 
     companion object {
-        /** Entrée « Partager » du manifeste (activity-alias), désactivée tant que l'écran n'existe pas. */
+        /** Entrée « Partager » du manifeste (activity-alias) ; écran : ui/screens/PartageScreen. */
         const val ENTREE = "com.spiritua.tessera.PartageEntrant"
         const val MAX_PIECES = 10
+        const val MAX_DESTINATIONS = 10
         const val VALIDITE_MS = 10 * 60_000L
         /** Photo d'origine, avant réduction. */
         const val MAX_PHOTO = 40 shl 20

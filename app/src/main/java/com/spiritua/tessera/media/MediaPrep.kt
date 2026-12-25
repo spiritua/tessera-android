@@ -63,12 +63,22 @@ object MediaPrep {
 
     /** Image quelconque (galerie) → JPEG réduit, orientation EXIF appliquée (Android 9+). */
     fun compressImage(bytes: ByteArray): ByteArray? {
+        val bmp = image(bytes, MAX_IMAGE_DIM) ?: return null
+        return try {
+            jpeg(bmp)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /** Image quelconque réduite à [maxDim], en mémoire seulement ; null si elle est illisible. */
+    fun image(bytes: ByteArray, maxDim: Int): Bitmap? {
         val decoded: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
                     val w = info.size.width
                     val h = info.size.height
-                    val scale = minOf(1f, MAX_IMAGE_DIM.toFloat() / max(w, h))
+                    val scale = minOf(1f, maxDim.toFloat() / max(w, h))
                     if (scale < 1f) decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }
@@ -76,12 +86,7 @@ object MediaPrep {
         } else {
             null
         }
-        val bmp = decoded ?: BitmapLoader.decode(bytes, MAX_IMAGE_DIM) ?: return null
-        return try {
-            jpeg(bmp)
-        } finally {
-            bmp.recycle()
-        }
+        return decoded ?: BitmapLoader.decode(bytes, maxDim)
     }
 
     /** Lit un document choisi par l'utilisateur (sélecteur système), sans dépasser [maxBytes]. */

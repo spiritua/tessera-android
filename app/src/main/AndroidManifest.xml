@@ -63,12 +63,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Menu « Partager » d'Android (partage/PartageEntrant). DÉSACTIVÉ tant que l'écran de choix n'existe pas :
-             sinon Luzelle s'y proposerait sans rien faire. Passer android:enabled à true avec l'écran. -->
+        <!-- Menu « Partager » d'Android (partage/PartageEntrant, ui/screens/PartageScreen). Rien n'est lu ni montré avant le
+             déverrouillage. Volontairement sans raccourcis de partage : le système ne connaît aucun nom de proche. -->
         <activity-alias
             android:name=".PartageEntrant"
             android:targetActivity=".MainActivity"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

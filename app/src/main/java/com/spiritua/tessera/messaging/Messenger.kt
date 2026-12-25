@@ -740,7 +740,8 @@ class Messenger(
 
     /**
      * Remplace le texte d'un de mes messages chez les deux (une unité de quota). Déjà lu : permis, et signalé
-     * ([ChatMessage.modifieApresLecture]). L'ancien texte est effacé des deux téléphones.
+     * ([ChatMessage.modifieApresLecture]). L'ancien texte est effacé ici ; chez l'autre aussi, sauf s'il l'avait lu : son
+     * téléphone le garde alors scellé jusqu'à l'effacement du message, pour un signalement ([ChatMessage.versionsLues]).
      */
     suspend fun modifier(messageId: String, texte: String): Result<Unit> = runCatching {
         require(texte.isNotBlank() && texte.length <= com.spiritua.tessera.security.InputRules.MESSAGE_MAX) { Tr.s(R.string.message_vide_ou_trop_long) }
@@ -881,7 +882,8 @@ class Messenger(
 
     /** Contenu clair à afficher (après biométrie) : texte, ou pièce jointe téléchargée et déchiffrée. */
     suspend fun openPayload(m: ChatMessage): Result<ByteArray> = runCatching {
-        val media = m.media ?: throw IllegalStateException(Tr.s(R.string.message_efface))
+        // Un écran peut tenir un message modifié entre-temps : toujours la version actuelle.
+        val media = (vault.message(m.id) ?: m).media ?: throw IllegalStateException(Tr.s(R.string.message_efface))
         val plain = try {
             media.open()
         } catch (e: java.security.GeneralSecurityException) {

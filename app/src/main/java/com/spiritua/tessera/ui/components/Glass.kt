@@ -428,7 +428,7 @@ fun Sceau(text: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         TIcon(TIcons.Lock2, tint = TColors.Or, size = 13.dp, stroke = 2f)
-        Text(text, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 0.04.em, color = TColors.Or))
+        Text(text, style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 0.04.em, color = TColors.Or), maxLines = 1, softWrap = false)
     }
 }
 

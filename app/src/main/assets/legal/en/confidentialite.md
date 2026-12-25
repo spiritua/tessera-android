@@ -1,13 +1,13 @@
 # Luzelle Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.7, 24 December 2026 (name Luzelle, formerly Luciole and Tessera; optional encrypted backup; Cloudflare call relay; Circles of up to 13 people, with attachments and polls; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
+> Version 0.8, 25 December 2026 (name Luzelle, formerly Luciole and Tessera; location sent on request; edited messages and the version kept for a report; "typing"; optional encrypted backup; Cloudflare call relay; Circles of up to 13 people, with attachments and polls; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
 - **We cannot read your messages.** Text, images, voice notes, files and calls are end-to-end encrypted on your phone (Signal protocol). Only you and your recipients have the keys. The only exception: messages that a recipient chooses to attach to a report (section 3.5).
 - **We collect the minimum**: your e-mail address, your @handle, your public keys and technical metadata (who writes to which mailbox, when, approximate size).
-- **No phone number, no address book, no location, no advertising, no analytics.**
+- **No phone number, no address book, no location tracking, no advertising, no analytics.** Your location is read only if you send it yourself in a message, once; it leaves sealed and we never receive it in clear (section 3.10).
 - **All content disappears within 24 hours at most.**
 - **Optional backup of your contacts**: if you turn it on, it is encrypted with a key that only you hold; we cannot read it (section 3.9).
 - **Hosting**: Google Firebase. The database is in Europe (region "eur3"); Google's sign-in service (Firebase Authentication) processes data in the United States.
@@ -50,13 +50,15 @@ Your public identity key, public pre-keys and their signatures, your registratio
 - a per-account usage counter (number of actions over 10 minutes and 24 hours, volume of attachments sent over 24 hours, and a technical label naming the last object created, e.g. the destination mailbox of the last message);
 - reports: reporter's identifier, reported account's identifier, reason and date, and a counter limiting each account to 10 reports per 24 hours;
 - **evidence attached to a report, if the reporter chooses to**: 1 to 10 messages they received from the reported person, decrypted on their phone then **encrypted again for the Publisher's moderation key only**, which is kept offline. It may contain the text and attachments of those messages (768 KiB at most in total), the @handles and identifiers of both people, the reported person's public identity key, a comment from the reporter and each message's sender commitment. Neither Google nor any other user can read it; the Publisher opens it only to handle the report;
-- **sender commitments**: every message in a one-to-one conversation (text, photo, voice note, file) carries, inside the encryption, a signature by its sender over a hash of the content, the sender, the recipient, the message identifier and its date. It lets moderation check that a message attached to a report was really sent by the reported person. Consequence: **a message signed this way cannot be denied** towards its recipient, who can prove to a third party (in particular to moderation) that its sender wrote it.
+- **sender commitments**: every message in a one-to-one conversation (text, photo, voice note, file) carries, inside the encryption, a signature by its sender over a hash of the content, the sender, the recipient, the message identifier and its date. It is computed again each time the message is edited. It lets moderation check that a message attached to a report was really sent by the reported person. Consequence: **a message signed this way cannot be denied** towards its recipient, who can prove to a third party (in particular to moderation) that its sender wrote it;
+- **edited messages**: a text can be edited by its author for 5 minutes. If you had already read it, your phone also keeps the old version, encrypted, with its signature, until the message is erased as usual (24 hours). It is not shown to you again and is only used to be attached, if you decide so, to a report. The author is told so when editing. A message not yet read, or in Flash mode, leaves no old version.
 
 ### 3.6 Technical data processed by Google
 
 - **Connection metadata**: on every request Google sees your device's IP address, your account identifier, the time and volume of traffic;
 - **Firebase App Check / Play Integrity**: a token proving the app is genuine, valid for 7 days at most (30 days at most with replay protection);
 - **Firebase Cloud Messaging**: one notification token per device, stored on the server and readable only by your account and by the server function that sends wake-ups. A wake-up contains nothing (no content, no name, no sender, no message type): your phone then fetches its encrypted messages itself. At most one wake-up every 10 seconds per device.
+- **"Typing" (optional, off by default)**: if you and your contact both turn on "Show when you are typing", your phone drops, while you type, a short encrypted signal that only this contact can open. They then see that you have the conversation open. Google can know when you are typing, to which account, and that this account has the conversation on screen; never what you type. Each signal replaces the previous one. With the setting off, nothing is sent.
 - **Calls**: to set up a call, your phone queries public STUN servers (Google and Cloudflare) to discover its public IP address; these servers see your IP address and the time, never the sound, the picture or who you are calling. When possible, the call then goes directly from one phone to the other (peer-to-peer), end-to-end encrypted: the person you call therefore sees your IP address.
 - **Call relay (Cloudflare)**: when a direct connection is impossible (often on 4G), or if you turn on "Calls: always relay", the call goes through a Cloudflare relay server (TURN). For this, your phone asks a server function for temporary credentials, then contacts the relay when the call is set up, even if the direct connection is used in the end. Cloudflare only sees **encrypted streams**, the **IP addresses**, the time and the volume; never the sound or the picture. Your account identifier is not sent to it. With "always relay", your IP address is not sent to the person you call and the STUN servers are not used. If the relay is not available, some calls do not go through.
 
@@ -70,7 +72,7 @@ The camera is used to scan QR codes and to take photos or record videos you choo
 
 ### 3.8 What we do not collect
 
-Phone number, address book, location, advertising ID, usage statistics, crash reports, the content of your messages (except evidence that a recipient attaches to a report, section 3.5).
+Phone number, address book, readable location or tracking of your movements, advertising ID, usage statistics, crash reports, the content of your messages (except evidence that a recipient attaches to a report, section 3.5).
 
 ### 3.9 Your encrypted backup (optional)
 
@@ -82,9 +84,15 @@ It is off by default. If you create it (Settings → Backup), your phone encrypt
 - **On a new phone**, restoring sends a new request to your contacts: they see that your key has changed and must accept it.
 - **Deleting it**: Settings → Backup → "Delete the backup".
 
+### 3.10 Your location (only if you send it)
+
+- **On request, once.** Your phone measures your location when you confirm sending it in a one-to-one conversation, never before, never in the background and never repeatedly. Android asks for your permission at that moment; you can grant an approximate location only, or refuse.
+- **Sealed.** It travels in an end-to-end encrypted message, like a text, and is erased within 24 hours. The Publisher and Google never receive it in clear, and nothing tells the server that this message contains a location. Exception: if your recipient attaches this message to a report (section 3.5), the Publisher reads it to handle that report.
+- **Your maps app.** Luzelle does not display a map. If you tap "Open in maps", the location is passed to the maps app on your phone, which handles it under its own rules. A warning is shown the first time.
+
 ## 4. Purposes and legal bases
 
-- **Providing the Service** (account, @handle, keys, message delivery, attachments, Circles, calls and their relay, encrypted backup if you turn it on, 24-hour deletion): performance of the contract formed by the Terms of Use (Article 6(1)(b) GDPR).
+- **Providing the Service** (account, @handle, keys, message delivery, attachments, Circles, calls and their relay, encrypted backup if you turn it on, location if you send it, "typing" signal if you turn it on, 24-hour deletion): performance of the contract formed by the Terms of Use (Article 6(1)(b) GDPR).
 - **Securing the Service and fighting abuse** (e-mail verification, App Check, quotas, handling reports and reviewing attached evidence, sender commitments, suspending accounts): legitimate interest of the Publisher and users in a safe service (Article 6(1)(f) GDPR).
 - **Complying with legal obligations and requests from authorities**: legal obligation (Article 6(1)(c) GDPR).
 
@@ -96,6 +104,7 @@ We do no profiling, no advertising and no automated decision-making with legal e
 - **Cloudflare** and **Google**, for the public STUN servers used by calls (`stun.cloudflare.com`, `stun.l.google.com`): they only receive your phone's IP address when a call is set up (section 3.6).
 - **Cloudflare**, for the call relay: it carries encrypted streams and sees the IP addresses, the time and the volume (section 3.6).
 - **Other users**: your @handle and public keys; your contacts receive what you send them; your "read" status if you keep it visible; Circle members see the member list and each person's vote in polls.
+- **The maps app on your phone**, only when you open a location in it (section 3.10).
 - **Authorities** with legal power, on a lawful request. The Publisher can only disclose what it holds: it does not hold the decrypted content of your messages, apart from evidence attached to a report.
 
 Your data is never sold or rented.
@@ -109,6 +118,8 @@ Your data is never sold or rented.
 ## 7. How long
 
 - **Messages, requests, attachments**: unreadable 24 hours after sending (the server refuses to serve them), then physically deleted by their owner's app and, on the server, by Cloud Firestore's **automatic deletion** (TTL) at each item's deadline, backed up by a daily clean-up task. This automatic deletion usually happens within 24 hours of the deadline, so expired content — still encrypted and unreadable — may remain stored for about one more day.
+- **Old version of a message edited after being read**: on the recipient's phone only, until the message is erased (24 hours).
+- **"Typing" signal**: replaced by the next one, worthless after 30 seconds, then removed by the server's automatic deletion.
 - **Sharing authorisations**: valid 10 minutes, then deleted by the app and by the server's automatic deletion.
 - **Account, profile, @handle, public keys, settings**: as long as your account exists; deleted immediately when you delete your account in the app (Settings → "Delete my account"), or within 30 days of an e-mail request. Google then erases its backups within 180 days at most.
 - **Encrypted backup** (if you created one): as long as your account exists or until you delete it. Each update replaces the previous one. When you delete it, its content is erased; a version number and a date remain, which prevent an old copy from being put back, and are deleted with the account.
