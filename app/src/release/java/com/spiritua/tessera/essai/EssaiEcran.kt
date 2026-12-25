@@ -72,7 +72,7 @@ class EssaiEcran : ComponentActivity() {
     private var tout = true
     private fun noter(quoi: String, ok: Boolean) { dire("resultat $quoi ok=$ok"); if (!ok) dire("  etat " + t(1).etat.value.let { "${it.phase} ${it.message} ${it.participants.map { p -> p.uid + ":" + p.phase + ":" + p.erreur }}" }); tout = tout && ok }
     private suspend fun jusque(ms: Long = 45_000, f: () -> Boolean) = withTimeoutOrNull(ms) { while (!f()) delay(50); true } == true
-    private suspend fun photo(nom: String) { delay(700); dire("PHOTO $nom"); delay(2_500) }
+    private suspend fun photo(nom: String) { delay(1_500); dire("PHOTO $nom"); delay(2_500) }
     private fun t(i: Int) = tels.getValue("u$i")
     private fun relies(n: Int) = t(1).etat.value.participants.count { it.phase == PhaseParticipant.CONNECTE } >= n
     private suspend fun repos() { tels.values.forEach { it.raccrocher() }; jusque { tels.values.all { it.etat.value.phase == Phase.REPOS } }; delay(500) }
@@ -92,7 +92,7 @@ class EssaiEcran : ComponentActivity() {
         }
         val anime = intent.getStringExtra("mode") == "anime"
         scope.launch {
-            delay(2_000)
+            delay(6_000)
             if (anime) {
                 t(1).lancer(cid, false); jusque { t(2).etat.value.phase == Phase.SONNE }; (2..4).forEach { t(it).accepter(false) }
                 noter("audio", jusque { relies(3) })

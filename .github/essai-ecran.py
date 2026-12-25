@@ -6,6 +6,7 @@ os.makedirs('/tmp/cap', exist_ok=True)
 mode = sys.argv[1]
 adb('shell', 'am', 'force-stop', P)
 adb('shell', 'settings', 'put', 'global', 'animator_duration_scale', '1' if mode == 'anime' else '0')
+print(adb('shell', 'cmd', 'locale', 'set-app-locales', P, '--user', '0', '--locales', 'fr-FR').stderr.decode())
 adb('logcat', '-c')
 print(adb('shell', 'am', 'start', '-W', '-n', f'{P}/{P}.essai.EssaiEcran', '-e', 'mode', mode).stdout.decode())
 faits, fin, debut = 0, None, time.time()
