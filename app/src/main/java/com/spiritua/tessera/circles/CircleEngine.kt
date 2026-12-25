@@ -92,7 +92,7 @@ class CircleEngine(
                     coroutineScope {
                         for ((cid, status) in keys) {
                             launch { b.watchCircle(cid).collect { sc -> onCircleDoc(cid, sc) } }
-                            if (status == Circle.ACTIVE) launch { b.messages(cid).collect { list -> process(cid, list) } }
+                            if (status == Circle.ACTIVE) launch { b.messages(cid, store.curseur(cid)).collect { list -> process(cid, list, suivi = true) } }
                         }
                     }
                 }
@@ -673,17 +673,22 @@ class CircleEngine(
         val b = backend ?: return
         coroutineScope {
             launch { b.watchCircle(cid).collect { sc -> onCircleDoc(cid, sc) } }
-            launch { b.messagesDepuis(cid, System.currentTimeMillis() - 10 * 60_000L).collect { process(cid, it) } }
+            launch { b.messages(cid, System.currentTimeMillis() - 10 * 60_000L).collect { process(cid, it, suivi = false) } }
         }
     }
 
     // ================================================================== Réception
 
-    private suspend fun process(cid: String, list: List<ServerCircleMsg>) = processMutex.withLock {
+    /** Expéditeurs pas encore vérifiables (réseau) : réessayés à chaque arrivée. Le repère de lecture les attend. */
+    private val aReessayer = HashMap<String, Map<String, ServerCircleMsg>>()
+
+    /** [suivi] : l'écoute principale, sans trou, dont la place atteinte est gardée ; l'autre ne couvre que les 10 dernières minutes. */
+    private suspend fun process(cid: String, list: List<ServerCircleMsg>, suivi: Boolean) = processMutex.withLock {
         // Deux écoutes possibles pendant un appel, dont une partielle : on complète au lieu de remplacer.
         val limite = System.currentTimeMillis() - 25L * 3_600_000
         serverTimes[cid] = serverTimes[cid].orEmpty().filterValues { it > limite } + list.associate { it.id to it.at }
-        for (m in list.sortedBy { it.at }) {
+        val attente = LinkedHashMap<String, ServerCircleMsg>()
+        for (m in (aReessayer[cid].orEmpty().filterValues { it.at > limite } + list.associateBy { it.id }).values.sortedBy { it.at }) {
             if (store.isSeen(m.id)) {
                 store.settlePollEvent(m.id, m.at)
                 continue
@@ -691,7 +696,7 @@ class CircleEngine(
             val slot = GroupEnvelope.slotFor(m.env, m.order, m.slot, me())
             if (slot == null) { store.markSeen(m.id); continue }
             val opened = d.messages.open(InboxItem(m.id, slot, m.at, "s")).getOrElse { e ->
-                if (e !is UnverifiableException) store.markSeen(m.id)
+                if (e !is UnverifiableException) store.markSeen(m.id) else attente[m.id] = m
                 null
             } ?: continue
             store.markSeen(m.id)
@@ -718,6 +723,11 @@ class CircleEngine(
             }
             runCatching { d.ext(opened.content)?.animal?.let { noteAnimal(cid, from, it) } }
             runCatching { handleCircle(cid, m, from, opened.content) }
+        }
+        aReessayer[cid] = attente.entries.toList().takeLast(50).associate { it.key to it.value }
+        if (suivi) {
+            val lu = attente.values.minOfOrNull { it.at - 1 } ?: list.maxOfOrNull { it.at }
+            if (lu != null) store.avancerCurseur(cid, lu)
         }
     }
 

@@ -81,7 +81,7 @@ Code : `calls/GroupeSignal.kt` (format, compression, réglages, limite), `calls/
 
 - Sonnerie seulement appli ouverte et déverrouillée, comme l'appel à deux.
 - Les signaux restent chiffrés sur le serveur jusqu'à l'expiration des messages (24 h) : un membre ne peut pas effacer le document commun. Un appel à 8 dépose une quarantaine de documents, téléchargés par chaque membre.
-- `messages()` lit au plus 200 documents sur 24 h, les plus anciens d'abord : un Cercle très actif peut manquer une sonnerie. Pendant un appel, l'écoute ne porte que sur les 10 dernières minutes.
+- `messages()` lit 200 documents à la fois, des plus anciens aux plus récents, et continue jusqu'au dernier (`circles/LectureMessages.kt`) ; la place atteinte est gardée sur le téléphone, donc une réouverture ne relit que la suite (plus 30 s de recul). Pendant un appel, une seconde écoute ne porte que sur les 10 dernières minutes.
 - Chaque participant relié en direct apprend l'adresse IP des autres (contacts seulement, sauf accord).
 
 ## 2. Coffre de Cercle (Shamir k sur n)

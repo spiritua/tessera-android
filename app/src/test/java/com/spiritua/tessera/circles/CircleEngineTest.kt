@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -56,6 +57,9 @@ class CircleEngineTest {
     private val msgs = MutableStateFlow<List<ServerCircleMsg>>(emptyList())
     private val blobs = ConcurrentHashMap<String, Pair<ByteArray, List<String>>>()
     @Volatile private var onUpload: () -> Unit = {}
+
+    /** Départ demandé par chaque écoute des messages. */
+    private val departs = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Long>>()
 
     @After fun stop() = scope.cancel()
 
@@ -107,7 +111,10 @@ class CircleEngineTest {
         override fun me() = uid
         override suspend fun fetchCircle(cid: String) = Result.success(circle.value)
         override fun watchCircle(cid: String): Flow<ServerCircle?> = circle
-        override fun messages(cid: String): Flow<List<ServerCircleMsg>> = msgs
+        override fun messages(cid: String, depuis: Long): Flow<List<ServerCircleMsg>> {
+            departs += uid to depuis
+            return msgs.map { l -> l.filter { it.at > depuis } }
+        }
         override suspend fun postMessage(cid: String, mid: String, env: ByteArray, order: List<String>, slot: Int) = runCatching {
             check(order == circle.value!!.members && env.size == slot * order.size) { "règles" }
             synchronized(msgs) {
@@ -249,6 +256,25 @@ class CircleEngineTest {
         assertTrue(b.mentionsMe(b.last("text")!!))
         assertFalse(c.mentionsMe(c.last("text")!!))
         assertNotEquals(emptyList<String>(), a.last("text")!!.info.mentions)
+    }
+
+    @Test fun readingResumesWhereItStopped() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB)
+        repeat(3) { a.sendText(cid, "n$it").getOrThrow() }
+        until("trois textes") { b.store.messages.value.count { it.from == ALICE } == 3 }
+        val lu = msgs.value.last().at
+        until("repère au dernier message") { b.store.curseur(cid) == lu }
+        // L'écoute partielle d'un appel ne déplace pas le repère : elle peut laisser un trou derrière elle.
+        val d = phone(CAROL)
+        until("Carol a tout lu") { d.store.curseur(cid) == lu }
+        assertEquals("première écoute : tout", 0L, departs.first { it.first == BOB }.second)
+        // Appli relancée : même magasin, départ au repère, rien en double.
+        val relance = CircleStore(file("cercles-$BOB"))
+        assertEquals(lu, relance.curseur(cid))
+        assertEquals(3, relance.messages.value.count { it.from == ALICE })
+        // Quitter le Cercle oublie sa place : une nouvelle invitation relit les 24 dernières heures.
+        relance.removeCircle(cid)
+        assertEquals(0L, relance.curseur(cid))
     }
 
     // ------------------------------------------------------------------ Appels de groupe
