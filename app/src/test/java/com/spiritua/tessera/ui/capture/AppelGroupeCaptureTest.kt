@@ -308,7 +308,8 @@ class AppelGroupeCaptureTest {
     private fun hote(m: Moteur) = montrer {
         AppelGroupeHote(m, moi, demande, { demande = it }, { "Les Batignolles" to 5 }, { _, u -> gens.getOrNull(u.drop(1).toIntOrNull() ?: 0)?.first ?: u }, { _, _ -> null }, relaisSeulement = false)
     }
-    private fun pause() { compose.mainClock.advanceTimeBy(500); compose.waitForIdle() }
+    /** Deux fois : un état changé hors de l'écran n'est vu qu'au passage suivant (horloge manuelle). */
+    private fun pause() = repeat(2) { compose.waitForIdle(); compose.mainClock.advanceTimeBy(500) }
     private fun toucher(texte: String) { compose.onNodeWithText(texte).performClick(); pause() }
     private fun toucherImage(d: String) { compose.onNodeWithContentDescription(d).performClick(); pause() }
     private fun autoriser(vararg p: String) = shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(*p)
