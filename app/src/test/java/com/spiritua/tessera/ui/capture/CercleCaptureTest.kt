@@ -114,11 +114,12 @@ class CercleCaptureTest {
     private fun at(h: Int, m: Int): Long = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 23, h, m, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     private fun chiffre(n: Int, taille: Int = 180) = Random(n).nextBytes(taille)
 
+    private var aPrecharger: List<String>? = null
+
     private fun montrer(police: Float? = null, content: @Composable () -> Unit) {
         val app = RuntimeEnvironment.getApplication()
-        portraits.values.forEach { c -> Portraits.info(app, c)?.let { Portraits.charger(app, it) } }
-        for (c in ordreAutocollants(Portraits.catalogue(app).map { it.code }).take(16)) Portraits.info(app, c)?.let { Portraits.charger(app, it) }
-        Portraits.catalogue(app).filter { it.tenue == "paris" }.forEach { Portraits.charger(app, it) }
+        val codes = aPrecharger ?: Portraits.catalogue(app).filter { it.tenue == "paris" }.map { it.code } + listOf("chat-fete", "panda-dodo")
+        for (c in codes + portraits.values) Portraits.info(app, c)?.let { Portraits.charger(app, it) }
         compose.mainClock.autoAdvance = false
         compose.setContent {
             Tr.init(LocalContext.current)
@@ -277,8 +278,12 @@ class CercleCaptureTest {
         Ecran(listOf(colle(1, "Hugo", "chat-fete", attend = true), colle(2, "Boris", "panda-dodo"), colle(3, "Inès", "dragon-lune", connu = false)))
     }
 
-    @Test fun c16_panneau_autocollants() = shot("16-panneau-autocollants") {
-        Ecran(demo()) { PanneauAutocollants({}, Modifier.padding(horizontal = 8.dp, vertical = 6.dp)); composer() }
+    @Test fun c16_panneau_autocollants() {
+        // Chargés avant l'affichage, et sans dépasser le cache : un portrait évincé se rechargerait sur un autre fil que l'horloge de test.
+        aPrecharger = ordreAutocollants(Portraits.catalogue(RuntimeEnvironment.getApplication()).map { it.code }).take(16) + "ours-paris"
+        shot("16-panneau-autocollants") {
+            Ecran(demo()) { PanneauAutocollants({}, Modifier.padding(horizontal = 8.dp, vertical = 6.dp)); composer() }
+        }
     }
 
     private fun modifie(id: Int, nom: String, clair: String?, apres: Boolean = false, modifiable: Boolean = false, revision: Int = 1) =
