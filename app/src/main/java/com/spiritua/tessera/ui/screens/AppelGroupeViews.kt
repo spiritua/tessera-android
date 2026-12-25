@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +96,7 @@ import com.spiritua.tessera.ui.components.Toits
 import com.spiritua.tessera.ui.components.glass
 import com.spiritua.tessera.ui.theme.LocalMotion
 import com.spiritua.tessera.ui.theme.Mouvement
+import com.spiritua.tessera.ui.theme.OmbreNuit
 import com.spiritua.tessera.ui.theme.TColors
 import com.spiritua.tessera.ui.theme.TType
 import com.spiritua.tessera.ui.theme.motionAllowed
@@ -172,7 +175,7 @@ fun AppelGroupeView(
     val autres = etat.participants.size - montres.size
     // Dès qu'une image tourne, les portraits se figent : le téléphone chauffe moins.
     val filme = tuiles.any { it.video }
-    Backdrop(toits = Toits.Haut, lune = false, proches = false, anime = false) {
+    Backdrop(toits = Toits.Conversation, lune = false, proches = false, anime = false) {
         CompositionLocalProvider(LocalFenetresDAppel provides true, LocalMotion provides (motionAllowed() && !filme)) {
             Column(
                 Modifier.fillMaxSize().padding(top = margeHaute(13.dp, 5.dp), bottom = margeBasse(21.dp, 13.dp)),
@@ -249,18 +252,21 @@ private fun tuile(p: Participant): TuileUi {
 private fun Grille(tuiles: List<TuileUi>, largeur: Dp, hauteur: Dp, filme: Boolean, actions: ActionsAppelGroupe, video: @Composable BoxScope.(String) -> Unit) {
     val ecart = 10.dp
     val densite = LocalDensity.current
-    val colonnes = GrilleAppel.colonnes(tuiles.size, large = largeur > hauteur * 1.2f)
-    val lignes = GrilleAppel.lignes(tuiles.size, colonnes)
     val nom = with(densite) { 23.sp.toDp() }
     val mention = with(densite) { 18.sp.toDp() }
     // Marges 12 + 12, 6 entre l'image et le nom ; en cas d'échec, un bouton de 48 dp remplace la mention.
     val autour = 30.dp + nom + if (tuiles.any { it.bouton != null }) maxOf(48.dp, mention * 2) else mention
+    fun place(c: Int): Dp = GrilleAppel.lignes(tuiles.size, c).let { (hauteur - ecart * (it - 1)) / it }
+    val voulues = GrilleAppel.colonnes(tuiles.size, large = largeur > hauteur * 1.2f)
+    // Petit écran : trois colonnes plutôt que des personnes hors de l'écran, si les noms y tiennent.
+    val colonnes = if (voulues == 2 && tuiles.size > 4 && place(2) - autour < 48.dp && densite.fontScale <= 1.3f) 3 else voulues
+    val lignes = GrilleAppel.lignes(tuiles.size, colonnes)
     val l = (largeur - ecart * (colonnes - 1)) / colonnes
-    val dispo = (hauteur - ecart * (lignes - 1)) / lignes
+    val dispo = place(colonnes)
     val fenetre = minOf(dispo - autour, (l - 24.dp) * 0.74f / RATIO_FENETRE, 200.dp).coerceAtLeast(48.dp)
     val h = if (filme) maxOf(dispo, 48.dp + autour).coerceAtMost(l * 1.5f) else fenetre + autour
     Layout(
-        content = { for (t in tuiles) key(t.uid) { Tuile(t, fenetre, actions, video) } },
+        content = { for (t in tuiles) key(t.uid) { Tuile(t, fenetre, centrer = filme, actions, video) } },
         modifier = Modifier.verticalScroll(rememberScrollState()),
     ) { mesurables, _ ->
         val e = ecart.roundToPx()
@@ -279,13 +285,15 @@ private fun Grille(tuiles: List<TuileUi>, largeur: Dp, hauteur: Dp, filme: Boole
 }
 
 @Composable
-private fun Tuile(t: TuileUi, fenetre: Dp, actions: ActionsAppelGroupe, video: @Composable BoxScope.(String) -> Unit) {
+private fun Tuile(t: TuileUi, fenetre: Dp, centrer: Boolean, actions: ActionsAppelGroupe, video: @Composable BoxScope.(String) -> Unit) {
     val forme = RoundedCornerShape(20.dp)
     val bord by animateColorAsState(if (t.parle) TColors.Lueur else Color(0x24D6E0F0), if (motionAllowed()) tween(300) else snap(), label = "parle")
     val dite = listOfNotNull(
         t.nom, t.mention, if (t.muet) stringResource(R.string.ag_micro_coupe) else null, if (t.video) stringResource(R.string.ag_en_video) else null,
     ).joinToString(", ")
     val voir = stringResource(R.string.ag_voir)
+    // Très grande police : le bouton seul, l'image pâlie dit déjà l'échec.
+    val serre = LocalDensity.current.fontScale > 1.3f
     Box(
         Modifier.clip(forme).background(Color(0xBD090F1D))
             .then(if (t.moi) Modifier else Modifier.clickable(onClickLabel = voir, role = Role.Button) { actions.voir(t.uid) })
@@ -307,7 +315,7 @@ private fun Tuile(t: TuileUi, fenetre: Dp, actions: ActionsAppelGroupe, video: @
                 }
             }
         } else {
-            Column(Modifier.matchParentSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Column(Modifier.matchParentSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = if (centrer) Arrangement.Center else Arrangement.Top) {
                 Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
                     FenetreRoyale(t.animal, t.nom, teinteCercle(t.uid), fenetre, Modifier.alpha(if (t.attenue) 0.55f else 1f))
                     Spacer(Modifier.height(6.dp))
@@ -322,7 +330,7 @@ private fun Tuile(t: TuileUi, fenetre: Dp, actions: ActionsAppelGroupe, video: @
                     ) {
                         Text(
                             buildAnnotatedString {
-                                append(t.mention.orEmpty() + " · ")
+                                if (!serre) append(t.mention.orEmpty() + " · ")
                                 withStyle(SpanStyle(color = TColors.Lueur, fontWeight = FontWeight.SemiBold)) { append(t.bouton) }
                             },
                             style = TType.T13.copy(lineHeight = 18.sp, fontWeight = FontWeight.Normal), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -367,7 +375,10 @@ fun SonnerieGroupeView(
     nomCercle: String, par: String, parUid: String, animal: String?, video: Boolean, presents: List<String>, note: String?,
     onRefuser: () -> Unit, onRepondre: (camera: Boolean) -> Unit,
 ) {
+    val densite = LocalDensity.current
     Backdrop(toits = Toits.Haut, proches = false, anime = false) {
+        // Petit écran ou grande police : l'image laisse la place au nom du Cercle et de l'appelant.
+        val haut = with(densite) { (LocalWindowInfo.current.containerSize.height.toDp() * 0.26f / fontScale).coerceIn(72.dp, 184.dp) }
         CompositionLocalProvider(LocalFenetresDAppel provides true) {
             Column(
                 Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = margeHaute(55.dp, 21.dp), bottom = margeBasse(55.dp, 21.dp)),
@@ -377,23 +388,25 @@ fun SonnerieGroupeView(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Sceau(stringResource(if (video) R.string.b2_appel_video_chiffre else R.string.b2_appel_audio_chiffre))
-                    Spacer(Modifier.height(34.dp))
-                    FenetreRoyale(animal, prenom(par), teinteCercle(parUid), 184.dp, Modifier.clearAndSetSemantics {}, rideaux = true)
+                    PoliceBornee { Sceau(stringResource(if (video) R.string.b2_appel_video_chiffre else R.string.b2_appel_audio_chiffre)) }
+                    Spacer(Modifier.height(if (haut < 184.dp) 13.dp else 34.dp))
+                    FenetreRoyale(animal, prenom(par), teinteCercle(parUid), haut, Modifier.clearAndSetSemantics {}, rideaux = true)
                     Spacer(Modifier.height(21.dp))
                     Text(nomCercle, style = TType.T42, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     Spacer(Modifier.height(5.dp))
-                    Text(stringResource(R.string.ag_appelle, prenom(par)), style = TType.T16.copy(color = TColors.Texte2), textAlign = TextAlign.Center)
-                    if (presents.size > 1) Text(stringResource(R.string.ag_en_cours) + " · " + nomsCourts(presents), style = TType.T13, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
+                    Text(stringResource(R.string.ag_appelle, prenom(par)), style = TType.T16.copy(shadow = OmbreNuit), textAlign = TextAlign.Center)
+                    if (presents.size > 1) Text(stringResource(R.string.ag_en_cours) + " · " + nomsCourts(presents), style = TType.T13.copy(color = TColors.Texte), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
                 }
                 if (note != null) Text(note, style = TType.T13.copy(color = TColors.Texte), textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
-                if (video) PuceReponse(stringResource(R.string.ag_sans_camera), Modifier.padding(vertical = 13.dp)) { onRepondre(false) }
+                if (video) PoliceBornee { PuceReponse(stringResource(R.string.ag_sans_camera), Modifier.padding(vertical = 13.dp)) { onRepondre(false) } }
+                PoliceBornee {
                 Row(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(horizontal = 34.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     BoutonRondLibelle(B2Icons.Combine, stringResource(R.string.refuser), Rond.Danger, size = 72.dp, gap = 13.dp, rotation = 135f, onClick = onRefuser)
                     BoutonRondLibelle(
                         if (video) B2Icons.Camera else B2Icons.Combine, stringResource(R.string.b2_repondre), Rond.Lueur, size = 72.dp, gap = 13.dp,
                         description = stringResource(if (video) R.string.b2_repondre_video else R.string.b2_repondre), onClick = { onRepondre(video) },
                     )
+                }
                 }
             }
         }
@@ -403,7 +416,7 @@ fun SonnerieGroupeView(
 /** Appel terminé, ou pas commencé : la raison, en une phrase. */
 @Composable
 fun FinGroupeView(cid: String, nomCercle: String, message: String, onFermer: () -> Unit) {
-    Backdrop(toits = Toits.Haut, proches = false, anime = false) {
+    Backdrop(toits = Toits.Conversation, proches = false, anime = false) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 34.dp).navigationBarsPadding().statusBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -412,11 +425,18 @@ fun FinGroupeView(cid: String, nomCercle: String, message: String, onFermer: () 
             Spacer(Modifier.height(21.dp))
             Text(nomCercle, style = TType.T33, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
-            Text(message, style = TType.T16.copy(color = TColors.Texte2), textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+            Text(message, style = TType.T16, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
             Spacer(Modifier.height(34.dp))
-            GhostButton(stringResource(R.string.fermer), Modifier.widthIn(min = 180.dp), onClick = onFermer)
+            PoliceBornee { GhostButton(stringResource(R.string.fermer), Modifier.widthIn(min = 180.dp), onClick = onFermer) }
         }
     }
+}
+
+/** Boutons de hauteur fixe : leur texte grandit jusqu'à 1,3 fois, pour ne jamais être coupé. */
+@Composable
+private fun PoliceBornee(content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.3f)), content = content)
 }
 
 // ------------------------------------------------------------------------------------------------- Feuilles
@@ -469,7 +489,7 @@ fun DepartAppelView(
         }
         if (complet) {
             Spacer(Modifier.height(21.dp))
-            GhostButton(stringResource(R.string.fermer), Modifier.fillMaxWidth(), onClick = onFermer)
+            PoliceBornee { GhostButton(stringResource(R.string.fermer), Modifier.fillMaxWidth(), onClick = onFermer) }
             return@Feuille
         }
         if (relaisSeulement) Phrase(stringResource(R.string.ag_relais_seul), TColors.OrTexte)
@@ -497,15 +517,21 @@ fun ParticipantView(p: Participant, onRelancer: () -> Unit, onFermer: () -> Unit
         if (p.verification.size == 4 && p.phase == PhaseParticipant.CONNECTE) {
             val noms = p.verification.map { it.name }
             val desc = stringResource(R.string.ag_comparer_desc, noms.joinToString(", "))
-            Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = desc }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                p.verification.forEachIndexed { i, e ->
-                    val forme = RoundedCornerShape(13.dp)
-                    Column(
-                        Modifier.weight(1f).clip(forme).background(TColors.Or.copy(alpha = 0.08f)).border(1.dp, TColors.Or.copy(alpha = 0.22f), forme).padding(vertical = 10.dp, horizontal = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(e.glyph, fontSize = 32.sp, lineHeight = 40.sp)
-                        Text(noms[i], style = TType.T13.copy(color = TColors.Texte), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Très grande police : deux par ligne, les noms restent entiers.
+            val parLigne = if (LocalDensity.current.fontScale > 1.3f) 2 else 4
+            Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = desc }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                p.verification.zip(noms).chunked(parLigne).forEach { ligne ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((e, n) in ligne) {
+                            val forme = RoundedCornerShape(13.dp)
+                            Column(
+                                Modifier.weight(1f).clip(forme).background(TColors.Or.copy(alpha = 0.08f)).border(1.dp, TColors.Or.copy(alpha = 0.22f), forme).padding(vertical = 10.dp, horizontal = 1.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(Modifier.height(with(LocalDensity.current) { 42.sp.toDp() }), contentAlignment = Alignment.Center) { Text(e.glyph, fontSize = 32.sp, lineHeight = 40.sp, maxLines = 1) }
+                                Text(n, style = TType.T13.copy(fontSize = 12.sp, color = TColors.Texte), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
@@ -522,10 +548,10 @@ fun ParticipantView(p: Participant, onRelancer: () -> Unit, onFermer: () -> Unit
         }
         Spacer(Modifier.height(21.dp))
         if (p.phase == PhaseParticipant.ECHEC) {
-            JadeButton(stringResource(if (p.erreur == Erreur.ACCORD_REQUIS) R.string.ag_repondre_accord else R.string.ag_relancer), Modifier.fillMaxWidth(), onClick = onRelancer)
+            PoliceBornee { JadeButton(stringResource(if (p.erreur == Erreur.ACCORD_REQUIS) R.string.ag_repondre_accord else R.string.ag_relancer), Modifier.fillMaxWidth(), onClick = onRelancer) }
             Spacer(Modifier.height(8.dp))
         }
-        GhostButton(stringResource(R.string.fermer), Modifier.fillMaxWidth(), onClick = onFermer)
+        PoliceBornee { GhostButton(stringResource(R.string.fermer), Modifier.fillMaxWidth(), onClick = onFermer) }
     }
 }
 
@@ -535,9 +561,9 @@ fun AccordDirectView(nom: String, onAccepter: () -> Unit, onRefuser: () -> Unit)
     Feuille(stringResource(R.string.ag_accord_titre, prenom(nom)), onRefuser) {
         Phrase(stringResource(R.string.ag_accord_texte, prenom(nom)), TColors.Texte)
         Spacer(Modifier.height(21.dp))
-        GhostButton(stringResource(R.string.ag_accord_non), Modifier.fillMaxWidth(), onClick = onRefuser)
+        PoliceBornee { GhostButton(stringResource(R.string.ag_accord_non), Modifier.fillMaxWidth(), onClick = onRefuser) }
         Spacer(Modifier.height(8.dp))
-        GhostButton(stringResource(R.string.ag_accord_oui), Modifier.fillMaxWidth(), color = TColors.Or, onClick = onAccepter)
+        PoliceBornee { GhostButton(stringResource(R.string.ag_accord_oui), Modifier.fillMaxWidth(), color = TColors.Or, onClick = onAccepter) }
     }
 }
 
@@ -547,9 +573,9 @@ fun MicroRefuseView(bloque: Boolean, onAutoriser: () -> Unit, onFermer: () -> Un
     Feuille(stringResource(R.string.micro_refuse), onFermer) {
         Phrase(stringResource(R.string.ag_micro_texte))
         Spacer(Modifier.height(21.dp))
-        JadeButton(stringResource(if (bloque) R.string.ag_reglages else R.string.ag_micro_autoriser), Modifier.fillMaxWidth(), onClick = onAutoriser)
+        PoliceBornee { JadeButton(stringResource(if (bloque) R.string.ag_reglages else R.string.ag_micro_autoriser), Modifier.fillMaxWidth(), onClick = onAutoriser) }
         Spacer(Modifier.height(8.dp))
-        GhostButton(stringResource(R.string.annuler), Modifier.fillMaxWidth(), onClick = onFermer)
+        PoliceBornee { GhostButton(stringResource(R.string.annuler), Modifier.fillMaxWidth(), onClick = onFermer) }
     }
 }
 

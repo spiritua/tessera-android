@@ -423,7 +423,7 @@ SDP complet (candidats ICE + a=fingerprint DTLS)
 
 ### 12.5 Appels de groupe
 
-Moteur sans écran, éteint par défaut : `docs/CERCLES.md` § 1 ter (protocole, limite de 8 personnes, adresse IP, limites).
+`docs/CERCLES.md` § 1 ter (protocole, écran, limite de 8 personnes, adresse IP, limites).
 
 ---
 
