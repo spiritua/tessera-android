@@ -204,3 +204,6 @@ gradle.taskGraph.whenReady {
         throw GradleException("Release sans keystore (TS_KEYSTORE_FILE) : signature avec la clé debug refusée (audit AUD-13).")
     }
 }
+
+// DIAGNOSTIC TEMPORAIRE : traces complètes dans le journal.
+tasks.withType<Test>().configureEach { testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }

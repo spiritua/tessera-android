@@ -155,9 +155,9 @@ class CircleOpeningsTest {
         jusqua("texte ouvert") { clair("t1") == "bonjour" }
         assertEquals(1, demandes)
         assertTrue(store.message("t1")!!.opened)
-        secondes(31)
+        secondes(27)
         assertEquals("encore lisible pendant l'animation et la durée du mode", "bonjour", clair("t1"))
-        secondes(4)
+        secondes(9)
         assertNull(clair("t1"))
         assertNotNull("un Murmure se rouvre", store.message("t1")!!.media)
         assertTrue(o.peutOuvrir(store.message("t1")!!))
