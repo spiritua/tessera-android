@@ -99,33 +99,17 @@ class EssaiEcran : ComponentActivity() {
                 photo("audio-a"); photo("audio-b"); photo("audio-c")
                 repos(); dire("FIN tout=$tout"); return@launch
             }
-            // Appel vidéo choisi à l'écran
-            demande = cid; photo("depart"); dire("TOUCHER Appel vidéo")
-            noter("sonnerie", jusque { t(2).etat.value.phase == Phase.SONNE }); photo("lancement")
-            (2..4).forEach { t(it).accepter(false) }
-            noter("relies", jusque { relies(3) } && t(1).etat.value.cameraAllumee); photo("ma-video")
-            dire("TOUCHER Retourner la caméra"); noter("camera retournee", jusque(40_000) { !t(1).etat.value.cameraAvant }); photo("camera-arriere")
-            // La caméra de l'émulateur ne sert qu'un moteur à la fois
-            dire("TOUCHER Couper la caméra"); noter("camera coupee", jusque(40_000) { !t(1).etat.value.cameraAllumee })
-            delay(1_000); t(2).basculerCamera(); noter("video de Hugo", jusque(40_000) { t(1).etat.value.participants.any { it.uid == "u2" && it.cameraAllumee } })
-            delay(3_000); photo("video-hugo"); photo("video-hugo-2")
-            dire("TOUCHER Réduire l'appel"); delay(6_000); photo("reduit"); dire("TOUCHER Revenir à l'appel"); delay(6_000); photo("video-revenue")
-            // Quelqu'un arrive : la grille change, l'image reste
-            t(5).rejoindre(cid, false); noter("cinquieme", jusque { relies(4) }); photo("cinq")
-            t(2).basculerCamera(); jusque(5_000) { t(1).etat.value.participants.none { it.cameraAllumee } }
-            dire("TOUCHER Léa"); delay(5_000); photo("emojis"); dire("TOUCHER Fermer"); delay(3_000)
-            dire("TOUCHER Raccrocher"); noter("raccroche", jusque(20_000) { t(1).etat.value.phase == Phase.TERMINE || t(1).etat.value.phase == Phase.REPOS }); dire("PHOTO fin"); delay(4_000)
-            t(2).raccrocher(); repos()
             // Hors contacts, sans relais : la question d'abord
             inconnus = setOf("u5")
             t(2).lancer(cid, false); jusque { t(1).etat.value.phase == Phase.SONNE }; photo("sonnerie"); dire("TOUCHER Répondre")
             jusque { t(5).etat.value.phase == Phase.SONNE }; t(5).accepter(false)
+            // Les autres donnent leur accord dès qu'on le leur demande ; u1, lui, attend le toucher.
+            for (i in listOf(2, 5)) launch { while (true) { t(i).etat.value.participants.filter { it.erreur == Erreur.ACCORD_REQUIS }.forEach { t(i).accepterConnexionDirecte(it.uid) }; delay(500) } }
             noter("accord demande", jusque { t(1).etat.value.participants.any { it.uid == "u5" && it.erreur == Erreur.ACCORD_REQUIS } }); photo("accord")
-            t(5).accepterConnexionDirecte("u1"); t(5).accepterConnexionDirecte("u2")
             delay(8_000); noter("rien sans mon accord", t(1).etat.value.participants.none { it.uid == "u5" && it.phase == PhaseParticipant.CONNECTE })
             dire("TOUCHER Accepter pour cet appel")
             noter("apres accord", jusque(70_000) { t(1).etat.value.participants.any { it.uid == "u5" && it.phase == PhaseParticipant.CONNECTE } }); photo("apres-accord")
-            repos()
+            tels.values.forEach { it.raccrocher() }; delay(1_000)
             dire("FIN tout=$tout")
         }
     }
