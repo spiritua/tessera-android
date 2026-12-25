@@ -81,6 +81,49 @@ class LectureMessagesTest {
         j.cancelAndJoin()
     }
 
+    /** Attaque : un membre noie le Cercle, dans son quota (60 par 10 min, 600 par jour). Les autres doivent rester lisibles. */
+    private fun inondation(depots: Int, enLigne: Boolean) = runBlocking {
+        val s = Serveur()
+        val t = Tel()
+        var j = if (enLigne) brancher(s, t) else null
+        val honnetes = mutableListOf<String>()
+        repeat(depots) { i ->
+            if (i % 60 == 0) s.now += 600_000
+            s.now += 50
+            s.deposer(s.now, id = "attaque%04d".format(i))
+            // Un message honnête au milieu, à la même heure exacte que l'un des siens.
+            if (i % 50 == 25) honnetes += s.deposer(s.now)
+            if (enLigne) repeat(12) { yield() }
+        }
+        s.now += 1_000
+        honnetes += s.deposer(s.now)
+        if (j == null) j = brancher(s, t)
+        calme()
+        assertTrue("honnêtes reçus", t.recus.containsAll(honnetes))
+        assertEquals(depots + honnetes.size, t.recus.size)
+        val total = depots + honnetes.size
+        // En direct, chaque renouvellement (tous les 200) relit au plus les 30 dernières secondes : une rafale de 60 et les honnêtes.
+        assertTrue("lus ${s.lus} pour $total", s.lus <= total + (total / LIMITE + 1) * 63)
+        assertTrue(s.plusGrande <= LIMITE)
+        // Puis en direct : le suivant arrive, pour une seule lecture.
+        val lus = s.lus
+        s.now += 60_000
+        val apres = s.deposer(s.now)
+        calme()
+        assertTrue(apres in t.recus)
+        assertTrue(s.lus - lus <= 1 + 63)
+        j.cancelAndJoin()
+        // Rouvrir ne refait pas payer l'inondation.
+        val avant = s.lus
+        s.now += 60_000
+        brancher(s, t).let { calme(); it.cancelAndJoin() }
+        assertTrue("relus ${s.lus - avant}", s.lus - avant <= 1)
+    }
+
+    @Test fun inondationDe200ParUnSeulMembre() { inondation(200, enLigne = false); inondation(200, enLigne = true) }
+
+    @Test fun inondationDe600ParUnSeulMembre() { inondation(600, enLigne = false); inondation(600, enLigne = true) }
+
     @Test fun enDirectSansToutRelire() = runBlocking {
         val s = Serveur()
         val t = Tel()

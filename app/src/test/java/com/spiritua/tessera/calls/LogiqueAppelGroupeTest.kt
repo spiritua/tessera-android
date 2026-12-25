@@ -437,5 +437,45 @@ class LogiqueAppelGroupeTest {
         assertEquals(1, petit.lire(juste, LogiqueAppelGroupe.CROISEMENT_OFFRE_MS).filterIsInstance<Effet.CreerReponse>().size)
     }
 
+    /** Attaque : un membre déclare présents des gens qui ne le sont pas, pour faire croire l'appel complet. */
+    @Test fun fauxPresentsNePrennentAucunePlace() {
+        val gens = noms(13)
+        fun tel(uid: String) = LogiqueAppelGroupe({ uid }, object : () -> String { var n = 0; override fun invoke() = (uid + "x".repeat(22)).take(19) + "%03d".format(n++) }, { gens.toSet() - uid })
+        val menteur = "u13"
+        val faux = GroupeWire(G, "in", p = gens - "u01" - "u12")
+
+        // Vu du dehors : rejoignable, et on entre.
+        val dehors = tel("u12")
+        dehors.recevoir(cid, menteur, faux, 1, 0, 0, false)
+        dehors.recevoir(cid, "u11", GroupeWire(G, "in", p = listOf("u11")), 2, 0, 0, false)
+        assertFalse(dehors.enCours(0).single().complet)
+        val offres = dehors.rejoindre(cid, false, 0).filterIsInstance<Effet.CreerOffre>().map { it.uid }
+        assertEquals(Phase.CONNEXION, dehors.session!!.phase)
+        assertEquals("les vrais présents d'abord", setOf("u11", menteur), offres.take(2).toSet())
+        assertTrue(offres.size <= GroupeSignal.MAX - 1)
+
+        // Vu du dedans : les faux présents cèdent leur place à chaque vraie personne, jusqu'à 7.
+        val dedans = tel("u01")
+        dedans.lancer(cid, false, 0)
+        val g = dedans.session!!.gid
+        dedans.recevoir(cid, menteur, faux.copy(g = g), 2, 0, 0, false)
+        assertTrue(dedans.session!!.liens.values.count { it.vivant } <= GroupeSignal.MAX - 1)
+        val vrais = gens.subList(6, 12)
+        for (u in vrais) {
+            val o = LienWire((u + "o".repeat(22)).take(22), "o", "o")
+            val e = dedans.recevoir(cid, u, GroupeWire(g, "in", p = listOf(u), l = o), 3, 0, 100, false)
+            assertEquals("$u entre", o.i, e.filterIsInstance<Effet.CreerReponse>().single().lid)
+        }
+        assertEquals((vrais + menteur).toSet(), dedans.session!!.liens.filterValues { it.vivant }.keys)
+        // Sept vraies personnes : la suivante n'en chasse aucune.
+        val trop = LienWire("T".repeat(22), "o", "o")
+        assertTrue(dedans.recevoir(cid, "u02", GroupeWire(g, "in", p = listOf("u02"), l = trop), 4, 0, 200, false).none { it is Effet.CreerReponse || it is Effet.Fermer })
+
+        // Huit personnes qui se signalent elles-mêmes : là, c'est complet.
+        val juste = tel("u12")
+        for (i in 1..8) juste.recevoir(cid, "u%02d".format(i), GroupeWire(G, "in", p = listOf("u%02d".format(i))), i.toLong(), 0, 0, false)
+        assertTrue(juste.enCours(0).single().complet)
+    }
+
     private companion object { val G = "g".repeat(22) }
 }
