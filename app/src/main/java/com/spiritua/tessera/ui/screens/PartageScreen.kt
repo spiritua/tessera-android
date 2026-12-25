@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -301,7 +302,7 @@ private fun LigneDestinataire(d: DestinataireUi, choisi: Boolean, libre: Boolean
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Même animal que dans l'en-tête et la liste des Cercles ; 50 dp = hauteur du cadre d'un Avatar de 44 dp.
-            if (d.destination is Destination.Cercle) PortraitCercle(d.destination.id, d.nom, 50.dp, d.allumee)
+            if (d.destination is Destination.Cercle) Box(Modifier.size(44.dp).wrapContentSize(unbounded = true)) { PortraitCercle(d.destination.id, d.nom, 50.dp, d.allumee) }
             else Avatar(d.nom.removePrefix("@"), d.couleur, size = 44.dp, allumee = d.allumee)
             Text(d.nom, style = TType.T16, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Box(
