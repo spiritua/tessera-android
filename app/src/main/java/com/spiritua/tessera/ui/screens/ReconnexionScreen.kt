@@ -40,6 +40,7 @@ import com.spiritua.tessera.ui.auth.GoogleSignIn
 import com.spiritua.tessera.ui.components.Avatar
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.GhostButton
+import com.spiritua.tessera.ui.components.InputErrors
 import com.spiritua.tessera.ui.components.JadeButton
 import com.spiritua.tessera.ui.components.TField
 import com.spiritua.tessera.ui.theme.TColors
@@ -155,9 +156,9 @@ fun ReconnexionView(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Avatar(handle.ifBlank { "L" }, size = 84.dp)
+            Avatar(handle.ifBlank { "L" }, teinteCercle(handle), size = 84.dp)
             Spacer(Modifier.height(14.dp))
-            Text(stringResource(R.string.reprise_titre), style = TType.H1, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.reprise_titre), style = TType.T26, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.reprise_texte), style = TType.Body, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
