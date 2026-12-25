@@ -2074,4 +2074,12 @@
     <string name="partage_reessayer">To try again, share these items again from the other app.</string>
     <string name="partage_trop_de_destinataires">Choose between 1 and %1$d recipients.</string>
     <string name="b1_scelle_court">Sealed</string>
+    <string name="reprise_titre">Sign in again</string>
+    <string name="reprise_texte">This phone was signed out. Your contacts and messages are still here: sign in again to write and receive.</string>
+    <string name="reprise_bouton">Sign in</string>
+    <string name="reprise_en_cours">Signing in…</string>
+    <string name="reprise_email">Your email</string>
+    <string name="reprise_autre_compte">This is not this phone\'s account. Choose the same account as before.</string>
+    <string name="reprise_lien_envoye">If this account has a password, a link has just been emailed.</string>
+    <string name="reprise_lien_echec">The link could not be sent. Check the email and the network.</string>
 </resources>

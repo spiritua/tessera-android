@@ -108,7 +108,7 @@ fun DeviceEffects(container: AppContainer) {
 }
 
 /** Effacement complet de CE téléphone (révocation, ou demande de l'utilisateur). */
-suspend fun wipeThisDevice(container: AppContainer) {
+suspend fun wipeThisDevice(container: AppContainer) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
     runCatching { container.fastDelivery.set(container.appContext, false) }
     runCatching { com.spiritua.tessera.notify.PushSetup.unregister(container) } // jeton FCM retiré du serveur
     container.transport.signOut()

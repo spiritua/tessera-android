@@ -2,6 +2,8 @@
 
 package com.spiritua.tessera.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -164,9 +166,38 @@ fun TesseraRoot(container: AppContainer, activity: FragmentActivity) {
             !pinSet -> PinScreen(container, activity, setup = true) { pinSet = true }
             locked -> PinScreen(container, activity, setup = false) {}
             deviceRole == DeviceRole.PENDING -> PendingDeviceScreen(container)
-            else -> MainFlow(container, activity)
+            else -> SessionServeurHost(container) { MainFlow(container, activity) }
         }
     }
+    }
+}
+
+/**
+ * Session du serveur fermée : écran de reconnexion PAR-DESSUS l'appli (qui reste composée, pour ne jamais interrompre un
+ * effacement ou une suppression de compte en cours). Session rouverte : l'appli repart de zéro, ses écoutes comprises.
+ */
+@Composable
+private fun SessionServeurHost(container: AppContainer, contenu: @Composable () -> Unit) {
+    val uid by com.spiritua.tessera.ui.screens.rememberSessionServeur(container)
+    val compteUid = container.account.state.collectAsStateWithLifecycle().value.uid
+    // Une session d'un autre compte n'est jamais acceptée : elle vaut une session fermée.
+    val ouverte = uid != null && (!container.transport.isRemote || com.spiritua.tessera.ui.screens.RepriseSession.memeCompte(compteUid, uid.orEmpty()))
+    var reprises by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var perdue by remember { mutableStateOf(false) }
+    LaunchedEffect(ouverte) {
+        if (ouverte) {
+            if (perdue) { perdue = false; reprises++; com.spiritua.tessera.notify.PushSetup.syncAsync(container) }
+        } else {
+            delay(1_500) // déconnexion volontaire en cours : elle remplace l'écran d'elle-même
+            perdue = true
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.runtime.key(reprises) { contenu() }
+        if (perdue) {
+            androidx.activity.compose.BackHandler {}
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) { com.spiritua.tessera.ui.screens.ReconnexionScreen(container) }
+        }
     }
 }
 

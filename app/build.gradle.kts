@@ -31,8 +31,8 @@ android {
         applicationId = "com.spiritua.tessera"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         // Appels : serveur TURN FACULTATIF (relais quand le pair-à-pair échoue : 4G à NAT symétrique,
         // réseaux d'entreprise). Fourni par l'environnement (secrets GitHub TS_TURN_*), vide par défaut.

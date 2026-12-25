@@ -2090,4 +2090,12 @@
     <string name="partage_reessayer">Pour réessayer, partagez de nouveau ces éléments depuis l\'autre appli.</string>
     <string name="partage_trop_de_destinataires">Choisissez entre 1 et %1$d destinataires.</string>
     <string name="b1_scelle_court">Scellé</string>
+    <string name="reprise_titre">Reconnectez-vous</string>
+    <string name="reprise_texte">La connexion de ce téléphone a été fermée. Vos proches et vos messages sont toujours là : reconnectez-vous pour écrire et recevoir.</string>
+    <string name="reprise_bouton">Me reconnecter</string>
+    <string name="reprise_en_cours">Connexion…</string>
+    <string name="reprise_email">Votre e-mail</string>
+    <string name="reprise_autre_compte">Ce n\'est pas le compte de ce téléphone. Choisissez le même compte qu\'avant.</string>
+    <string name="reprise_lien_envoye">Si ce compte a un mot de passe, un lien vient de partir par e-mail.</string>
+    <string name="reprise_lien_echec">Le lien n\'a pas pu partir. Vérifiez l\'e-mail et le réseau.</string>
 </resources>
