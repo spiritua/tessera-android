@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spiritua.tessera.R
 import com.spiritua.tessera.audio.VoicePlayer
 import com.spiritua.tessera.circles.Circle
+import com.spiritua.tessera.circles.CircleEdits
 import com.spiritua.tessera.circles.CircleEngine
 import com.spiritua.tessera.circles.CircleMessage
 import com.spiritua.tessera.circles.CircleMessageInfo
@@ -61,6 +63,7 @@ import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.lex.ShorthandEngine
 import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.VoiceRecorder
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
@@ -124,6 +127,11 @@ fun CircleRoomScreen(
     var busy by remember { mutableStateOf(false) }
     var plus by remember { mutableStateOf(false) }
     var showEmoji by remember { mutableStateOf(false) }
+    var stickers by remember { mutableStateOf(false) }
+    // Modification d'un de mes messages : son texte est dans la barre de saisie, mon brouillon est mis de côté.
+    var modif by remember(circleId) { mutableStateOf<String?>(null) }
+    var brouillon by remember(circleId) { mutableStateOf<TextFieldValue?>(null) }
+    val champ = remember { FocusRequester() }
     var sondage by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf("") }
     val choix = remember { mutableStateListOf("", "") }
@@ -218,14 +226,42 @@ fun CircleRoomScreen(
     }
     fun fermerSondage() { sondage = false; question = ""; choix.clear(); choix.addAll(listOf("", "")) }
     // Retour pendant l'enregistrement : le vocal est abandonné, jamais envoyé.
-    BackHandler(plus || showEmoji) { plus = false; showEmoji = false }
+    fun annulerModif() { modif = null; draft = brouillon ?: TextFieldValue(); brouillon = null; status = null }
+    BackHandler(modif != null) { annulerModif() }
+    BackHandler(plus || showEmoji || stickers) { plus = false; showEmoji = false; stickers = false }
     BackHandler(sondage) { fermerSondage() }
     BackHandler(recording) { recAnnule.set(true); recStop.set(true) }
 
-    val ouvertures = rememberOuverturesCercle(container, circleId, account, listState, onOpen) { status = it }
+    val porte = rememberPorte(account)
+    val ouvertures = rememberOuverturesCercle(engine, circleId, account, listState, porte, onOpen) { status = it }
+
+    fun commencerModif(id: String) {
+        val m = engine.store.message(id) ?: return
+        fun go() {
+            scope.launch {
+                val texte = (withContext(Dispatchers.Default) { engine.lire(id) }.getOrNull() as? ContenuTexte.Texte)?.texte?.let { EmojiDraft.decode(it) }
+                if (texte == null) { status = Tr.s(R.string.dechiffrement_impossible); return@launch }
+                if (modif == null) brouillon = draft
+                modif = id
+                status = null
+                plus = false; showEmoji = false; stickers = false
+                draft = TextFieldValue(texte, TextRange(texte.length))
+                runCatching { champ.requestFocus() }
+                keyboard?.show()
+            }
+        }
+        // Texte déjà lisible à l'écran : pas de seconde empreinte. Sinon, même porte que pour le relire.
+        if (ouvertures.textes[id]?.clair != null || ouvertures.emojis(m) != null) go()
+        else porte { ok -> if (ok) go() else status = Tr.s(R.string.ouverture_annulee) }
+    }
+    val enModif = modif?.let { id -> messages.firstOrNull { it.id == id } }
+    // Délai passé pendant la correction : le bandeau disparaît, le texte tapé reste.
+    if (modif != null && !busy && (enModif == null || !CircleEdits.modifiable(enModif, me, now))) {
+        LaunchedEffect(modif) { modif = null; brouillon = null; status = Tr.s(R.string.modification_impossible) }
+    }
     val pseudos = remember(c, account.handle) { engine.mentionable(circleId) }
     val ui = remember(messages, votes, c) { messages.map { Triple(it, sondageUi(engine, c, it, me), noteSysteme(it)) } }
-        .map { (m, s, note) -> messageUi(engine, c, m, me, s, note, ouvertures, pseudos) }
+        .map { (m, s, note) -> messageUi(engine, c, m, me, s, note, ouvertures, pseudos, now) }
     val alertes = alertesCercle(c, me, contacts)
     val visibles by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
     val mention = ui.indexOfFirst { it.cite && it.attend }.takeIf { it >= 0 && ui[it].id !in visibles }
@@ -250,8 +286,13 @@ fun CircleRoomScreen(
                     ouvrir = ouvertures.basculer,
                     pleinEcran = onOpen,
                     sauter = ouvertures.sauter,
-                    voter = { id, i -> act(Tr.s(R.string.scellement), { engine.vote(id, i) }) },
+                    voter = { id, i ->
+                        // Toucher mon choix le retire, comme dans la démonstration.
+                        val mien = ui.firstOrNull { it.id == id }?.sondage?.monChoix == i
+                        act(Tr.s(R.string.scellement), { if (mien) engine.unvote(id) else engine.vote(id, i) })
+                    },
                     clore = { id -> act(Tr.s(R.string.scellement), { engine.closePoll(id) }) },
+                    modifier = { commencerModif(it) },
                 ),
                 onVoirMention = mention?.let { i -> { scope.launch { listState.animateScrollToItem(i + 1) } } },
             ) {
@@ -280,6 +321,13 @@ fun CircleRoomScreen(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), height = if (imeBas > 0) 230.dp else 310.dp,
                     )
                 }
+                if (stickers) {
+                    PanneauAutocollants(
+                        { code -> stickers = false; act(Tr.s(R.string.scellement), { engine.envoyerAutocollant(circleId, code) }) },
+                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp), hauteur = if (imeBas > 0) 190.dp else 236.dp, actif = !busy,
+                    )
+                }
+                if (enModif != null) ModificationEnCours(RetractionRule.secondsLeft(enModif.sentAt, now), stringResource(R.string.modif_info_cercle)) { annulerModif() }
                 if (plus) {
                     fun externe(lancer: () -> Unit) { plus = false; container.sessionLock.beginExternal(); lancer() }
                     PanneauPlus(
@@ -287,6 +335,7 @@ fun CircleRoomScreen(
                         onVocal = { vocal() },
                         onSondage = { plus = false; sondage = true },
                         onMention = { plus = false; draft = SaisieMention.ouvrir(draft) },
+                        onAutocollant = { plus = false; stickers = true; keyboard?.hide(); focus.clearFocus() },
                         onVideo = { externe { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) } },
                         onFichier = { externe { pickFile.launch(arrayOf("*/*")) } },
                     )
@@ -299,24 +348,28 @@ fun CircleRoomScreen(
                         draft = if (etendu != null) TextFieldValue(etendu, TextRange(etendu.length)) else new
                     },
                     placeholder = stringResource(R.string.message_au_cercle),
-                    onAttach = { plus = !plus; showEmoji = false },
+                    onAttach = { if (modif == null) { plus = !plus; showEmoji = false; stickers = false } },
                     onEmoji = {
                         showEmoji = !showEmoji
                         plus = false
+                        stickers = false
                         if (showEmoji) { keyboard?.hide(); focus.clearFocus() }
                     },
-                    onFieldFocus = { showEmoji = false },
+                    onFieldFocus = { showEmoji = false; stickers = false },
                     ready = draft.text.isNotBlank() && !busy,
                     onSend = {
                         val t = InputRules.cleanText(EmojiDraft.encode(draft.text), InputRules.MESSAGE_MAX)
+                        val cible = modif
                         if (t.isEmpty()) draft = TextFieldValue()
+                        else if (cible != null) act(Tr.s(R.string.scellement), { engine.modifier(cible, t) }) { annulerModif(); Ambiance.tick(view) }
                         else act(Tr.s(R.string.scellement), { engine.sendText(circleId, t, mode) }) { draft = TextFieldValue() }
                     },
-                    micEnabled = !busy,
+                    micEnabled = !busy && modif == null,
                     onMic = { vocal() },
                     modeLabel = mode.b1Label,
                     onMode = { mode = ReadMode.entries[(mode.ordinal + 1) % ReadMode.entries.size] },
                     joindre = stringResource(R.string.cr_ajouter),
+                    focus = champ,
                 )
             }
         }
@@ -336,7 +389,7 @@ private fun sondageUi(engine: CircleEngine, c: Circle, m: CircleMessage, me: Str
 private fun noteSysteme(m: CircleMessage): String? =
     if (!m.system) null else runCatching { InputRules.displayText(String(m.media?.open() ?: ByteArray(0), Charsets.UTF_8)) }.getOrDefault("")
 
-private fun messageUi(engine: CircleEngine, c: Circle, m: CircleMessage, me: String, sondage: SondageUi?, note: String?, o: OuverturesCercle, pseudos: Map<String, String>): MessageCercleUi {
+private fun messageUi(engine: CircleEngine, c: Circle, m: CircleMessage, me: String, sondage: SondageUi?, note: String?, o: OuverturesCercle, pseudos: Map<String, String>, now: Long): MessageCercleUi {
     val texte = o.textes[m.id]
     val clair = note ?: texte?.clair
     return MessageCercleUi(
@@ -371,5 +424,9 @@ private fun messageUi(engine: CircleEngine, c: Circle, m: CircleMessage, me: Str
         voix = o.voix?.takeIf { it.id == m.id },
         taille = m.info.size,
         sondage = sondage,
+        revision = m.info.revision,
+        modifieApresLecture = m.info.modifieApresLecture,
+        modifiable = CircleEdits.modifiable(m, me, now),
+        autocollant = o.autocollant(m),
     )
 }

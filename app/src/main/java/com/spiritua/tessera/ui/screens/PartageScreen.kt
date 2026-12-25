@@ -300,7 +300,9 @@ private fun LigneDestinataire(d: DestinataireUi, choisi: Boolean, libre: Boolean
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Avatar(d.nom.removePrefix("@"), d.couleur, size = 44.dp, allumee = d.allumee)
+            // Même animal que dans l'en-tête et la liste des Cercles ; 50 dp = hauteur du cadre d'un Avatar de 44 dp.
+            if (d.destination is Destination.Cercle) PortraitCercle(d.destination.id, d.nom, 50.dp, d.allumee)
+            else Avatar(d.nom.removePrefix("@"), d.couleur, size = 44.dp, allumee = d.allumee)
             Text(d.nom, style = TType.T16, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Box(
                 Modifier.size(24.dp).clip(CircleShape).background(if (choisi) TColors.Lueur else Color.Transparent)

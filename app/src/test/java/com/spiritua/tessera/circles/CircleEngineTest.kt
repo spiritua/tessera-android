@@ -241,6 +241,26 @@ class CircleEngineTest {
         assertEquals(1, msgs.value.map { it.slot }.toSet().size)
     }
 
+    @Test fun voteCanBeWithdrawnUntilClosure() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        val all = listOf(a, b, c)
+        b.createPoll(cid, "Où ?", listOf("Paris", "Douala")).getOrThrow()
+        all.forEach { e -> until("sondage reçu") { e.last("poll") != null } }
+        val id = b.last("poll")!!.id
+        fun CircleEngine.votes() = last("poll")!!.let { tally(it, poll(it)!!) }.votes
+        val avant = msgs.value.size
+        a.unvote(id).getOrThrow()
+        assertEquals("rien à retirer : rien d'envoyé", avant, msgs.value.size)
+        a.vote(id, 0).getOrThrow(); c.vote(id, 1).getOrThrow()
+        all.forEach { e -> until("votes") { e.votes() == mapOf(ALICE to 0, CAROL to 1) } }
+        a.unvote(id).getOrThrow()
+        all.forEach { e -> until("retrait") { e.votes() == mapOf(CAROL to 1) } }
+        b.closePoll(id).getOrThrow()
+        all.forEach { e -> until("clôture") { e.last("poll")!!.let { e.tally(it, e.poll(it)!!) }.closedAt != null } }
+        assertTrue(c.unvote(id).isFailure)
+        all.forEach { e -> assertEquals(mapOf(CAROL to 1), e.votes()) }
+    }
+
     @Test fun mentionReachesOnlyTheNamedMember() = runBlocking {
         val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
         a.sendText(cid, "@bob regarde, @fantome aussi").getOrThrow()

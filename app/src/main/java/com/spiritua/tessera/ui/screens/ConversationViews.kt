@@ -700,6 +700,8 @@ fun Bulle(
     clickLabel: String? = null,
     /** Verre plus couvrant de mes bulles : textes fins et sondages lisibles devant les façades. */
     dense: Boolean = false,
+    /** Ce que TalkBack annonce pour l'appui long (« Réagir » par défaut). */
+    longLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = bulleShape(moi)
@@ -722,7 +724,7 @@ fun Bulle(
             .then(
                 if (onClick != null || long != null) Modifier.combinedClickable(
                     role = Role.Button, onClickLabel = clickLabel.takeIf { onClick != null },
-                    onLongClickLabel = if (long != null) com.spiritua.tessera.i18n.Tr.s(R.string.rea_reagir) else null, onLongClick = long, onClick = onClick ?: {},
+                    onLongClickLabel = if (long != null) longLabel ?: com.spiritua.tessera.i18n.Tr.s(R.string.rea_reagir) else null, onLongClick = long, onClick = onClick ?: {},
                 ) else Modifier,
             )
             .padding(padding),

@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.spiritua.tessera.R
 import com.spiritua.tessera.audio.VoicePlayer
+import com.spiritua.tessera.circles.CircleEngine
 import com.spiritua.tessera.circles.CircleMessage
 import com.spiritua.tessera.circles.CircleMessageInfo
 import com.spiritua.tessera.data.ChatMessage
@@ -27,6 +28,7 @@ import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.domain.LocalExpiry
 import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.messaging.SealedContent
 import com.spiritua.tessera.puzzle.BitmapLoader
 import com.spiritua.tessera.puzzle.PuzzleEngine
@@ -40,6 +42,9 @@ import com.spiritua.tessera.ui.emoji.rememberEmojiCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -86,7 +91,26 @@ internal class OuverturesCercle(
     /** Ouvre, met en pause ou rebrouille. */
     val basculer: (String) -> Unit,
     val sauter: (String, Float) -> Unit,
+    /** Autocollant montré sans l'ouvrir. */
+    val autocollant: (CircleMessage) -> ContenuTexte.Autocollant?,
 )
+
+/** Contrôle avant d'ouvrir : la suite reçoit faux si l'empreinte est refusée. */
+internal typealias Porte = (suite: (Boolean) -> Unit) -> Unit
+
+/** Empreinte si elle est activée ; jamais en mode simple. */
+@Composable
+internal fun rememberPorte(account: AccountState): Porte {
+    val context = LocalContext.current
+    val actuel by rememberUpdatedState(account)
+    return remember(context) {
+        { suite ->
+            val activity = context.fragmentActivity()
+            if (!actuel.simpleMode && actuel.biometricEnabled && activity != null && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity, suite)
+            else suite(true)
+        }
+    }
+}
 
 /**
  * Mêmes règles qu'en conversation à deux (rememberTextesOuverts, OpenMessageScreen) : biométrie si elle est activée,
@@ -94,13 +118,11 @@ internal class OuverturesCercle(
  * l'écran, rebrouillage par le Guetteur. Une photo Éclair, ou « Regarder avec le cercle », s'ouvre en plein écran.
  */
 @Composable
-internal fun rememberOuverturesCercle(container: AppContainer, circleId: String, account: AccountState, listState: LazyListState, onPleinEcran: (String) -> Unit, onStatus: (String?) -> Unit): OuverturesCercle {
-    val engine = container.circles
+internal fun rememberOuverturesCercle(engine: CircleEngine, circleId: String, account: AccountState, listState: LazyListState, porte: Porte, onPleinEcran: (String) -> Unit, onStatus: (String?) -> Unit): OuverturesCercle {
     val store = engine.store
     val me = account.uid
     val simple = account.simpleMode
     val simpleActuel by rememberUpdatedState(simple)
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val largeur = with(LocalDensity.current) { 230.dp.toPx() }.toInt().coerceIn(200, 640)
     val textes = remember(circleId) { mutableStateMapOf<String, TexteOuvert>() }
@@ -118,7 +140,7 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
     fun fermerTexte(id: String) {
         val o = textes[id] ?: return
         if (o.clair == null) return
-        textes[id] = TexteOuvert(o.cipher, null, 0)
+        textes[id] = TexteOuvert(o.cipher, null, 0, o.revision)
         finVue(id)
         scope.launch { delay(TriLettres.FERMETURE_MS); textes.remove(id) }
     }
@@ -141,10 +163,7 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
             }
             scope.launch { try { lire() } finally { enCours.remove(m.id) } }
         }
-        val activity = context.fragmentActivity()
-        if (!auto && !simpleActuel && account.biometricEnabled && activity != null && BiometricGate.isAvailable(activity)) BiometricGate.prompt(activity) { ok ->
-            if (ok) go() else { enCours.remove(m.id); onStatus(Tr.s(R.string.ouverture_annulee)) }
-        } else go()
+        if (auto) go() else porte { ok -> if (ok) go() else { enCours.remove(m.id); onStatus(Tr.s(R.string.ouverture_annulee)) } }
     }
 
     /** Compte à rebours du mode ; [encore] faux l'arrête, [suspendu] le fait repartir du début. */
@@ -161,23 +180,53 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
         }
     }
 
-    fun ouvrirTexte(m: CircleMessage, auto: Boolean = false) {
-        val media = m.media ?: return
-        val cipher = media.ciphertext
-        ouvrir(m, auto) {
-            val clair = withContext(Dispatchers.Default) {
-                runCatching { media.open().let { b -> InputRules.displayText(String(b, Charsets.UTF_8)).also { b.fill(0) } } }.getOrNull()
+    /** Texte actuel du magasin, avec le chiffré et la version relevés AVANT la lecture : au pire il est relu une fois de trop. */
+    suspend fun lireTexte(id: String, secondes: Int): TexteOuvert? {
+        val m = store.message(id) ?: return null
+        val cipher = m.media?.ciphertext ?: return null
+        val clair = withContext(Dispatchers.Default) {
+            when (val c = engine.lire(id).getOrNull()) {
+                is ContenuTexte.Texte -> InputRules.displayText(c.texte)
+                is ContenuTexte.Autocollant -> Tr.s(R.string.autocollant) // Éclair seulement : les autres se montrent sans s'ouvrir
+                else -> null
             }
-            if (clair == null) { if (!auto) onStatus(Tr.s(R.string.dechiffrement_impossible)); return@ouvrir }
-            if (auto) { if (simpleActuel) textes[m.id] = TexteOuvert(cipher, clair, -1); return@ouvrir }
-            onStatus(null)
+        } ?: return null
+        return TexteOuvert(cipher, clair, secondes, m.info.revision)
+    }
+
+    /** Modifié pendant qu'il est ouvert : le nouveau texte remplace l'ancien, sans prolonger la lecture. */
+    suspend fun actualiser(id: String) {
+        while (true) {
+            val o = textes[id]?.takeIf { it.clair != null } ?: return
+            val m = store.message(id)
+            if (m?.info?.revision == o.revision) return
+            val neuf = lireTexte(id, 0)
+            if (neuf == null) { fermerTexte(id); return } // effacé entre-temps : jamais l'ancienne version
+            val encore = textes[id]?.takeIf { it.clair != null } ?: return // refermé entre-temps
+            textes[id] = TexteOuvert(neuf.cipher, neuf.clair, encore.secondes, neuf.revision)
+        }
+    }
+
+    fun ouvrirTexte(m: CircleMessage, auto: Boolean = false) {
+        if (m.media == null) return
+        ouvrir(m, auto) {
+            val o = lireTexte(m.id, if (auto) -1 else (m.mode.windowMs / 1000).toInt())
+            if (o == null) { if (!auto) onStatus(Tr.s(R.string.dechiffrement_impossible)); return@ouvrir }
+            if (auto && !simpleActuel) return@ouvrir // retour en sécurité entre-temps
+            if (!auto) onStatus(null)
             enCours.remove(m.id)
-            textes[m.id] = TexteOuvert(cipher, clair, (m.mode.windowMs / 1000).toInt())
+            textes[m.id] = o
+            actualiser(m.id)
+            if (auto) return@ouvrir
             compter(
                 m, TriLettres.DUREE_MS.toLong(), { textes[m.id]?.clair != null },
-                afficher = { r -> if (r != null && textes[m.id]?.secondes != r) textes[m.id] = TexteOuvert(cipher, clair, r) },
+                afficher = { r -> textes[m.id]?.let { t -> if (r != null && t.clair != null && t.secondes != r) textes[m.id] = TexteOuvert(t.cipher, t.clair, r, t.revision) } },
             ) { fermerTexte(m.id) }
         }
+    }
+
+    LaunchedEffect(circleId) {
+        store.messages.collect { textes.keys.toList().forEach { actualiser(it) } }
     }
 
     fun ouvrirPhoto(m: CircleMessage) {
@@ -259,9 +308,18 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
     val catalogue = rememberEmojiCatalog()
     val lus = remember(circleId, catalogue) { HashMap<String, List<LucioleEmoji>?>() }
     val emojis: (CircleMessage) -> List<LucioleEmoji>? = { m ->
-        if (m.system || m.info.kind != CircleMessageInfo.TEXT || m.media == null) null
-        else (if (m.id in lus) lus[m.id] else EmojiOnly.of(m.media).also { lus[m.id] = it })
+        val cle = m.id + "/" + m.info.revision // un message modifié est relu
+        if (m.system || !m.info.modifiable || m.media == null) null
+        else (if (cle in lus) lus[cle] else EmojiOnly.of(m.media).also { lus[cle] = it })
             ?.takeIf { EmojiOnly.visible(m.from == me, m.mode, m.opened, m.id in uneVue) }
+    }
+
+    // Autocollants : même règle que les emojis (le dessin ne dit rien de privé) ; un Éclair reste scellé.
+    val colles = remember(circleId) { HashMap<String, ContenuTexte.Autocollant?>() }
+    val autocollant: (CircleMessage) -> ContenuTexte.Autocollant? = { m ->
+        if (!m.info.autocollant || m.mode.singleView || m.media == null) null
+        else if (m.id in colles) colles[m.id]
+        else (engine.lire(m.id).getOrNull() as? ContenuTexte.Autocollant).also { colles[m.id] = it }
     }
 
     LaunchedEffect(circleId, simple, catalogue) {
@@ -273,22 +331,30 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
             textes.filterValues { it.secondes < 0 }.keys.toList().forEach { fermerTexte(it) }
         }
         // Éléments réellement à l'écran seulement (LazyColumn en compose d'autres à l'avance).
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { cles ->
+        combine(
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } },
+            store.messages.map { l -> l.filter { it.circleId == circleId }.sumOf { it.info.revision } }.distinctUntilChanged(),
+        ) { cles, _ -> cles }.collect { cles ->
             for (k in cles) {
                 val m = (k as? String)?.let { store.message(it) } ?: continue
                 if (m.system) continue
-                if (m.info.kind == CircleMessageInfo.POLL) { store.markOpened(m.id); continue }
+                if (m.info.kind == CircleMessageInfo.POLL || autocollant(m) != null) { store.markOpened(m.id); continue }
                 if (emojis(m) != null) {
                     if (m.from == me || m.opened) continue
                     if (m.mode.singleView) {
                         uneVue[m.id] = true
-                        scope.launch { delay(m.mode.windowMs); lus.remove(m.id); finVue(m.id) }
+                        scope.launch {
+                            delay(m.mode.windowMs)
+                            lus.keys.removeAll { it.startsWith(m.id + "/") }
+                            fermerTexte(m.id) // devenu un texte ouvert entre-temps : même fin, pas de seconde vue
+                            finVue(m.id)
+                        }
                     }
                     store.markOpened(m.id)
                     continue
                 }
                 if (!simple || m.media == null || m.mode.singleView) continue
-                if (m.info.kind == CircleMessageInfo.TEXT && m.id !in textes) ouvrirTexte(m, auto = true)
+                if (m.info.modifiable && m.id !in textes) ouvrirTexte(m, auto = true)
                 if (m.info.kind == SealedContent.IMAGE && m.id !in claires) chargerPhoto(m)
             }
         }
@@ -317,7 +383,7 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
         textes, photos, claires, voix, emojis,
         peutOuvrir = { m ->
             // Comme à deux : je relis mes textes, pas mes pièces jointes ; un Éclair ne se rouvre pas.
-            m.media != null && !m.system && !ferme(m) && (m.from != me || m.info.kind == CircleMessageInfo.TEXT)
+            m.media != null && !m.system && !ferme(m) && autocollant(m) == null && (m.from != me || m.info.kind == CircleMessageInfo.TEXT)
         },
         basculer = basculer@{ id ->
             val m = store.message(id) ?: return@basculer
@@ -340,5 +406,6 @@ internal fun rememberOuverturesCercle(container: AppContainer, circleId: String,
             }
         },
         sauter = { id, x -> voix?.takeIf { it.id == id }?.let { v -> v.avance = x.coerceIn(0f, 1f); v.commande?.saut = x } },
+        autocollant = autocollant,
     )
 }

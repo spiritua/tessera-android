@@ -34,7 +34,7 @@ Coût : chaque membre télécharge le document entier (n exemplaires), soit 13 �
 Tout voyage dans l'exemplaire scellé de chaque membre (`SealedContent.kind` + `Ext`). Le document `msgs/{mid}` ne change pas : ni type, ni expéditeur, ni vote en clair.
 
 - **Photo, vocal, fichier, vidéo** (`c_media`) : la pièce jointe est chiffrée **une fois** (clé neuve), déposée avec pour lecteurs déclarés les membres signés sans moi ; la clé est dans l'exemplaire de chacun. Une clé de membre changée bloque l'envoi avant le dépôt. Si la composition change pendant le dépôt, le message n'est pas envoyé (« recommencez ») ; le blob, sans clé diffusée, expire en 24 h. La description reçue est contrôlée et bornée (`CircleMedia.descriptor`), puis rescellée localement ; le contenu n'est téléchargé qu'à l'ouverture.
-- **Sondage** (`c_poll`) : une question, 2 à 6 choix différents. **Vote** (`c_vote`) : le dernier vote d'un membre compte. **Clôture** (`c_close`) : retenue seulement si elle vient de l'auteur ; les votes postérieurs (heure du serveur) ne comptent pas. Le résultat est recalculé à partir des événements, donc identique quel que soit leur ordre d'arrivée. Le sondage est désigné par auteur + identifiant scellé, pas par l'identifiant du document, que le serveur pourrait échanger.
+- **Sondage** (`c_poll`) : une question, 2 à 6 choix différents. **Vote** (`c_vote`) : le dernier vote d'un membre compte ; `choice = -2` retire son vote. **Clôture** (`c_close`) : retenue seulement si elle vient de l'auteur ; les votes postérieurs (heure du serveur) ne comptent pas. Le résultat est recalculé à partir des événements, donc identique quel que soit leur ordre d'arrivée. Le sondage est désigné par auteur + identifiant scellé, pas par l'identifiant du document, que le serveur pourrait échanger.
 - **Mentions** : `c_text` avec la liste des uid cités. L'expéditeur et le destinataire ne retiennent que des membres signés dont le pseudo vérifié figure dans le texte.
 - **24 h** : messages, votes et clôtures effacés localement ; blobs par TTL.
 
@@ -49,7 +49,9 @@ Limites : le vote n'est **pas anonyme** pour les membres (chacun voit qui a vot�
 - **Fenêtre allumée** : un message de ce membre n'a pas encore été ouvert sur ce téléphone. Rien n'est envoyé : pas de « lu » ni d'« en ligne » dans un Cercle.
 - **Image de profil** : chaque message de Cercle porte, scellé, le code du portrait de l'expéditeur (`Ext.animal`), pour les membres qui ne sont pas ses contacts. L'image du Cercle est tirée de son identifiant, rien n'est envoyé.
 - **Sondage** : question, choix et votes sont lisibles dès l'arrivée, sans brouillage ; le Guetteur ne les masque pas.
-- **Emplacements prêts** : `PanneauPlus(onAutocollant, onPosition)` et `CircleRoomScreen(onAppel)` ; null = rien d'affiché.
+- **Modifier** : appui long sur un de mes textes, 5 minutes et 5 fois, comme à deux. Un texte ouvert pendant la modification est remplacé aussitôt, sans prolonger la lecture ; « modifié après lecture » n'est su que du téléphone qui l'avait ouvert. L'ancienne version n'est gardée nulle part (docs/SECURITE.md § 22.1).
+- **Autocollants** : montrés sans bulle et sans ouverture, texte de repli pour un code inconnu. **Position** : pas dans un Cercle.
+- **Emplacement prêt** : `CircleRoomScreen(onAppel)` ; null = rien d'affiché.
 
 ## 1 ter. Appels de groupe (moteur, sans écran ; branche `feat/appel-groupe-moteur`)
 

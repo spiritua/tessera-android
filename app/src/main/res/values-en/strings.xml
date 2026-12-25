@@ -1470,7 +1470,8 @@
     <string name="cr_position">Position in the voice message</string>
     <string name="cr_sondage_titre">Circle poll</string>
     <string name="cr_voter">tap to vote</string>
-    <string name="cr_changer">you can change it</string>
+    <string name="cr_changer">change or remove your vote</string>
+    <string name="cr_retirer_vote">Remove my vote</string>
     <string name="cr_clos">poll closed</string>
     <string name="cr_vote_visible">Members see who voted for what.</string>
     <string name="cr_voir_votes">See votes</string>
@@ -1486,8 +1487,6 @@
     <string name="cr_vocal">Voice</string>
     <string name="cr_sondage">Poll</string>
     <string name="cr_mention">Mention</string>
-    <string name="cr_autocollant">Sticker</string>
-    <string name="cr_position_carte">Location</string>
     <string name="cr_plus_de_8">Above %1$d people, every member needs the latest version of Luzelle. Otherwise they cannot exchange messages with the new members.</string>
     <string name="cr_membres">Members</string>
     <string name="cr_attend">message to open</string>
@@ -1976,6 +1975,7 @@
     <string name="modif_annuler">Cancel editing</string>
     <string name="modif_info">If %1$s has read it, their phone keeps the old version for 24 h at most, only for a report.</string>
     <string name="modif_info_lu">%1$s has read it: their phone keeps the old version for 24 h at most, only for a report.</string>
+    <string name="modif_info_cercle">In a Circle, the old version is not kept, not even for a report.</string>
     <string name="signaler_version_lue">Version read before editing</string>
     <string name="signaler_texte_modifie">Edited text</string>
     <string name="autocollants">Stickers</string>

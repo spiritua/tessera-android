@@ -604,6 +604,12 @@ class CircleEngine(
         if (tally(m, body).votes[me()] != choice) sendPollEvent(m, choice)
     }
 
+    /** Retire mon vote ; sans effet si je n'ai pas voté. */
+    suspend fun unvote(messageId: String): Result<Unit> = runCatching {
+        val (m, body) = openPoll(messageId)
+        if (me() in tally(m, body).votes) sendPollEvent(m, PollRules.WITHDRAW)
+    }
+
     /** Clôture par l'auteur : les votes déposés ensuite ne comptent plus. */
     suspend fun closePoll(messageId: String): Result<Unit> = runCatching {
         val (m, _) = openPoll(messageId)
@@ -749,7 +755,7 @@ class CircleEngine(
             }
             Kinds.C_VOTE -> {
                 val ref = e.poll?.takeIf { PollRules.isRef(it) } ?: return
-                val choice = e.choice?.takeIf { it in 0 until PollRules.MAX_OPTIONS } ?: return
+                val choice = e.choice?.takeIf { PollRules.isVote(it) } ?: return
                 store.addPollEvent(PollEvent(m.id, cid, ref, from, choice, m.at))
             }
             Kinds.C_CLOSE -> {

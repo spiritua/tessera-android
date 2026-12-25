@@ -1483,7 +1483,8 @@
     <string name="cr_position">Position dans le vocal</string>
     <string name="cr_sondage_titre">Sondage du Cercle</string>
     <string name="cr_voter">touchez pour voter</string>
-    <string name="cr_changer">vous pouvez changer</string>
+    <string name="cr_changer">changez ou retirez votre vote</string>
+    <string name="cr_retirer_vote">Retirer mon vote</string>
     <string name="cr_clos">sondage clos</string>
     <string name="cr_vote_visible">Les membres voient qui a voté quoi.</string>
     <string name="cr_voir_votes">Voir les votes</string>
@@ -1499,8 +1500,6 @@
     <string name="cr_vocal">Vocal</string>
     <string name="cr_sondage">Sondage</string>
     <string name="cr_mention">Mention</string>
-    <string name="cr_autocollant">Autocollant</string>
-    <string name="cr_position_carte">Position</string>
     <string name="cr_plus_de_8">Au-delà de %1$d personnes, chaque membre doit avoir la dernière version de Luzelle. Sinon, il ne pourra pas échanger avec les nouveaux membres.</string>
     <string name="cr_membres">Membres</string>
     <string name="cr_attend">message à ouvrir</string>
@@ -1990,6 +1989,7 @@
     <string name="modif_annuler">Annuler la modification</string>
     <string name="modif_info">Si %1$s l\'a lu, son téléphone garde l\'ancienne version 24 h au plus, seulement pour un signalement.</string>
     <string name="modif_info_lu">%1$s l\'a lu : son téléphone garde l\'ancienne version 24 h au plus, seulement pour un signalement.</string>
+    <string name="modif_info_cercle">Dans un Cercle, l\'ancienne version n\'est pas gardée, même pour un signalement.</string>
     <string name="signaler_version_lue">Version lue avant modification</string>
     <string name="signaler_texte_modifie">Texte modifié</string>
     <string name="autocollants">Autocollants</string>

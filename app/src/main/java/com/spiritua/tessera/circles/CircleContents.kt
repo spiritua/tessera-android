@@ -54,7 +54,7 @@ object CircleMedia {
 data class PollBody(val q: String, val o: List<String>)
 
 /**
- * Vote (choice ≥ 0) ou clôture ([PollRules.CLOSE]) reçu d'un membre authentifié. Les événements ne sont jamais
+ * Vote (choice ≥ 0), retrait du vote ([PollRules.WITHDRAW]) ou clôture ([PollRules.CLOSE]) reçu d'un membre authentifié. Les événements ne sont jamais
  * modifiés : le résultat se recalcule avec [PollRules.tally], quel que soit leur ordre d'arrivée.
  */
 @Serializable
@@ -77,6 +77,11 @@ object PollRules {
     const val QUESTION_MAX = 200
     const val OPTION_MAX = 80
     const val CLOSE = -1
+    /** Vote retiré : transporté comme un vote (Kinds.C_VOTE), il annule le précédent. */
+    const val WITHDRAW = -2
+
+    /** Choix acceptable dans un vote reçu ; jamais [CLOSE], qui a son propre type. */
+    fun isVote(choice: Int): Boolean = choice == WITHDRAW || choice in 0 until MAX_OPTIONS
     private val REF = Regex("^[A-Za-z0-9]{6,128}/[A-Za-z0-9_-]{22,40}$")
 
     /**
@@ -100,16 +105,17 @@ object PollRules {
     data class Tally(val counts: List<Int>, val votes: Map<String, Int>, val closedAt: Long?)
 
     /**
-     * Un vote par membre : le dernier compte, à condition de ne pas être postérieur à la clôture. Seule une
+     * Un vote par membre : le dernier compte (un retrait l'annule), à condition de ne pas être postérieur à la clôture. Seule une
      * clôture signée par l'auteur du sondage est retenue (la première).
      */
     fun tally(ref: String, circleId: String, options: Int, events: Collection<PollEvent>): Tally {
         val mine = events.filter { it.poll == ref && it.circleId == circleId }
         val closedAt = mine.filter { it.choice == CLOSE && it.from == authorOf(ref) }.minOfOrNull { it.at }
         val votes = mine
-            .filter { it.choice in 0 until options && (closedAt == null || it.at <= closedAt) }
+            .filter { (it.choice in 0 until options || it.choice == WITHDRAW) && (closedAt == null || it.at <= closedAt) }
             .sortedWith(compareBy({ it.at }, { it.id }))
             .associate { it.from to it.choice }
+            .filterValues { it != WITHDRAW }
         return Tally(List(options) { i -> votes.values.count { it == i } }, votes, closedAt)
     }
 }

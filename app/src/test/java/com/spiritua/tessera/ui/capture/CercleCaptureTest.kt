@@ -33,7 +33,10 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
@@ -42,8 +45,10 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.spiritua.tessera.R
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.puzzle.PuzzleEngine
 import com.spiritua.tessera.ui.components.Backdrop
 import com.spiritua.tessera.ui.components.LocalPortraits
@@ -66,6 +71,8 @@ import com.spiritua.tessera.ui.screens.ListeMentions
 import com.spiritua.tessera.ui.screens.MembreInfoUi
 import com.spiritua.tessera.ui.screens.MembreUi
 import com.spiritua.tessera.ui.screens.MessageCercleUi
+import com.spiritua.tessera.ui.screens.ModificationEnCours
+import com.spiritua.tessera.ui.screens.PanneauAutocollants
 import com.spiritua.tessera.ui.screens.PanneauPlus
 import com.spiritua.tessera.ui.screens.PhotoClaire
 import com.spiritua.tessera.ui.screens.PhotoEnPuzzle
@@ -74,6 +81,7 @@ import com.spiritua.tessera.ui.screens.SondageForm
 import com.spiritua.tessera.ui.screens.SondageUi
 import com.spiritua.tessera.ui.screens.VoixOuverte
 import com.spiritua.tessera.ui.screens.b1Label
+import com.spiritua.tessera.ui.screens.ordreAutocollants
 import com.spiritua.tessera.ui.screens.teinteCercle
 import com.spiritua.tessera.ui.theme.LocalMotion
 import com.spiritua.tessera.ui.theme.TesseraTheme
@@ -109,6 +117,7 @@ class CercleCaptureTest {
     private fun montrer(police: Float? = null, content: @Composable () -> Unit) {
         val app = RuntimeEnvironment.getApplication()
         portraits.values.forEach { c -> Portraits.info(app, c)?.let { Portraits.charger(app, it) } }
+        for (c in ordreAutocollants(Portraits.catalogue(app).map { it.code }).take(16)) Portraits.info(app, c)?.let { Portraits.charger(app, it) }
         Portraits.catalogue(app).filter { it.tenue == "paris" }.forEach { Portraits.charger(app, it) }
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -257,10 +266,47 @@ class CercleCaptureTest {
 
     // ---------------------------------------------------------------- Barre du bas
 
-    @Test fun c10_plus() = shot("10-plus") { Ecran(demo()) { PanneauPlus({}, {}, {}, {}, {}, {}); composer() } }
+    @Test fun c10_plus() = shot("10-plus") { Ecran(demo()) { PanneauPlus({}, {}, {}, {}, {}, {}, {}); composer() } }
 
-    /** Emplacements prêts pour Autocollant et Position (absents tant que leur moteur n'est pas branché). */
-    @Test fun c11_plus_complet() = shot("11-plus-complet") { Ecran(demo()) { PanneauPlus({}, {}, {}, {}, {}, {}, {}, {}); composer() } }
+    // ---------------------------------------------------------------- Autocollants, modification
+
+    private fun colle(id: Int, nom: String, code: String, connu: Boolean = true, attend: Boolean = false) =
+        MessageCercleUi("m$id", nom == "Boris", nom, teinteCercle(nom), at(21, id), GenreCercle.Texte, cipher = chiffre(id), attend = attend, ouvert = !attend, autocollant = ContenuTexte.Autocollant(code, connu))
+
+    @Test fun c11_autocollants() = shot("11-autocollants") {
+        Ecran(listOf(colle(1, "Hugo", "chat-fete", attend = true), colle(2, "Boris", "panda-dodo"), colle(3, "Inès", "dragon-lune", connu = false)))
+    }
+
+    @Test fun c16_panneau_autocollants() = shot("16-panneau-autocollants") {
+        Ecran(demo()) { PanneauAutocollants({}, Modifier.padding(horizontal = 8.dp, vertical = 6.dp)); composer() }
+    }
+
+    private fun modifie(id: Int, nom: String, clair: String?, apres: Boolean = false, modifiable: Boolean = false, revision: Int = 1) =
+        MessageCercleUi("m$id", nom == "Boris", nom, teinteCercle(nom), at(21, id), GenreCercle.Texte, cipher = chiffre(id), ouvert = true, peutOuvrir = true, clair = clair, secondes = 24, etapeTri = 2300f, revision = revision, modifieApresLecture = apres, modifiable = modifiable)
+
+    /** Appui long sur mon message récent : « Modifier ». */
+    @Test fun c17_menu_modifier() {
+        val faits = mutableListOf<String>()
+        montrer {
+            Ecran(listOf(modifie(1, "Maman", "Rendez-vous à 20 h", apres = true), modifie(2, "Hugo", null), modifie(3, "Boris", "J'apporte la buche", modifiable = true, revision = 0)), actions = ActionsCercle(modifier = { faits += it }))
+        }
+        compose.onNodeWithText("J'apporte la buche").performSemanticsAction(SemanticsActions.OnLongClick)
+        repeat(2) { compose.waitForIdle(); compose.mainClock.advanceTimeBy(300) }
+        photo("17-menu-modifier")
+        compose.onNodeWithText("Modifier").performClick()
+        assertEquals(listOf("m3"), faits)
+    }
+
+    @Composable
+    private fun EnModification() = Ecran(listOf(modifie(2, "Hugo", null), modifie(3, "Boris", "J'apporte la buche", modifiable = true, revision = 0))) {
+        ModificationEnCours(192, stringResource(R.string.modif_info_cercle)) {}
+        composer(TextFieldValue("J'apporte la bûche"))
+    }
+
+    @Test fun c18_modification() = shot("18-modification") { EnModification() }
+
+    @Config(qualifiers = "fr-w320dp-h568dp-xhdpi")
+    @Test fun c19_modification_petit_grande_police() = shot("19-modification-petit", police = 1.8f) { EnModification() }
 
     @Test fun c12_mention() = shot("12-mention") {
         Ecran(demo()) { ListeMentions(listOf("Léa", "Hugo", "Inès", "Maman", "Théo").map { it to it.lowercase() }) {}; composer(TextFieldValue("Tu viens @", TextRange(10))) }
@@ -318,13 +364,13 @@ class CercleCaptureTest {
     @Test fun c31_petit_grande_police() = shot("31-petit-grande-police", police = 1.8f) { Ecran(demo()) }
 
     @Config(qualifiers = "fr-w360dp-h740dp-xhdpi")
-    @Test fun c32_grande_police_plus() = shot("32-grande-police-plus", police = 1.8f) { Ecran(demo()) { PanneauPlus({}, {}, {}, {}, {}, {}); composer() } }
+    @Test fun c32_grande_police_plus() = shot("32-grande-police-plus", police = 1.8f) { Ecran(demo()) { PanneauPlus({}, {}, {}, {}, {}, {}, {}); composer() } }
 
     @Config(qualifiers = "fr-w320dp-h568dp-xhdpi")
     @Test fun c33_petit_vocal() = shot("33-petit-vocal", police = 1.3f) { Ecran(ouverts(puzzle(10)).drop(1), detail = "13 membres") }
 
     @Config(qualifiers = "en-w390dp-h844dp-xhdpi")
-    @Test fun c34_anglais() = shot("34-anglais") { Ecran(demo(), detail = "12 members") { PanneauPlus({}, {}, {}, {}, {}, {}); composer() } }
+    @Test fun c34_anglais() = shot("34-anglais") { Ecran(demo(), detail = "12 members") { PanneauPlus({}, {}, {}, {}, {}, {}, {}); composer() } }
 
     private fun clavier(nom: String, dp: Int, bas: @Composable ColumnScope.() -> Unit) {
         var hote: View? = null

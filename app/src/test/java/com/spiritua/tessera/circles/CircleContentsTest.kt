@@ -123,6 +123,21 @@ class CircleContentsTest {
         assertEquals(mapOf("bob000" to 0, "carol0" to 1), t.votes)
     }
 
+    @Test fun withdrawnVoteDisappearsAndLateWithdrawalDoesNotCount() {
+        val w = PollRules.WITHDRAW
+        val retire = listOf(ev(1, "bob000", 0, 10), ev(2, "carol0", 1, 11), ev(3, "bob000", w, 12))
+        for (order in listOf(retire, retire.reversed())) {
+            val t = PollRules.tally(ref, "c", 2, order)
+            assertEquals(listOf(0, 1), t.counts)
+            assertEquals("la clé disparaît, pas de vote fantôme", mapOf("carol0" to 1), t.votes)
+        }
+        assertEquals("revote", mapOf("bob000" to 1), PollRules.tally(ref, "c", 2, listOf(ev(1, "bob000", 0, 10), ev(2, "bob000", w, 11), ev(3, "bob000", 1, 12))).votes)
+        val clos = listOf(ev(1, "bob000", 0, 10), ev(2, "alice0", PollRules.CLOSE, 20), ev(3, "bob000", w, 21))
+        assertEquals("retrait après la clôture", mapOf("bob000" to 0), PollRules.tally(ref, "c", 2, clos.shuffled()).votes)
+        assertEquals("retrait à l'instant de la clôture", emptyMap<String, Int>(), PollRules.tally(ref, "c", 2, listOf(ev(1, "bob000", 0, 10), ev(2, "alice0", PollRules.CLOSE, 20), ev(3, "bob000", w, 20))).votes)
+        assertTrue("une clôture ne passe pas pour un vote", !PollRules.isVote(PollRules.CLOSE) && PollRules.isVote(w) && PollRules.isVote(5) && !PollRules.isVote(6))
+    }
+
     @Test fun votesOfAnotherPollOrCircleDoNotCount() {
         val events = listOf(ev(1, "bob000", 0, 1, poll = PollRules.ref("eve000", id)), ev(2, "bob000", 0, 1, cid = "autre"))
         assertEquals(listOf(0, 0), PollRules.tally(ref, "c", 2, events).counts)

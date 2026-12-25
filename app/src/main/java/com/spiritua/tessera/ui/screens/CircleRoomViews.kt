@@ -1,5 +1,6 @@
 package com.spiritua.tessera.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -79,6 +80,7 @@ import com.spiritua.tessera.circles.PollRules
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.domain.RetractionRule
 import com.spiritua.tessera.media.MediaPrep
+import com.spiritua.tessera.messaging.ContenuTexte
 import com.spiritua.tessera.puzzle.PuzzleEngine
 import com.spiritua.tessera.ui.components.Avatar
 import com.spiritua.tessera.ui.components.FenetreRoyale
@@ -158,6 +160,13 @@ class MessageCercleUi(
     val voix: VoixOuverte? = null,
     val taille: Long = 0L,
     val sondage: SondageUi? = null,
+    /** Nombre de modifications ; > 0 : mention « modifié ». */
+    val revision: Int = 0,
+    val modifieApresLecture: Boolean = false,
+    /** Encore modifiable par moi maintenant. */
+    val modifiable: Boolean = false,
+    /** Autocollant, montré directement et sans bulle. */
+    val autocollant: ContenuTexte.Autocollant? = null,
     /** Fige « le tri » (captures). */
     val etapeTri: Float? = null,
 )
@@ -168,6 +177,8 @@ class ActionsCercle(
     val sauter: (String, Float) -> Unit = { _, _ -> },
     val voter: (String, Int) -> Unit = { _, _ -> },
     val clore: (String) -> Unit = {},
+    /** Appui long sur un de mes textes récents. */
+    val modifier: (String) -> Unit = {},
 )
 
 /** Ajoute aux portraits connus ceux des membres qui ne sont pas mes contacts (reçus scellés dans le Cercle). */
@@ -241,6 +252,8 @@ fun CercleConversationView(
     bas: @Composable ColumnScope.() -> Unit,
 ) {
     SuivreLeBas(messages.size, messages.lastOrNull()?.moi == true, listState)
+    var menu by remember { mutableStateOf<String?>(null) }
+    BackHandler(menu != null) { menu = null }
     Column(Modifier.fillMaxSize()) {
         entete()
         if (alertes.isNotEmpty()) {
@@ -260,7 +273,14 @@ fun CercleConversationView(
                         if (messages.isEmpty()) Text(stringResource(R.string.cr_vide), style = TType.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 34.dp, start = 21.dp, end = 21.dp))
                     }
                 }
-                items(messages, key = { it.id }) { LigneMessage(it, actions) }
+                items(messages, key = { it.id }) { m ->
+                    CompositionLocalProvider(LocalAppuiLong provides if (m.modifiable) ({ menu = if (menu == m.id) null else m.id }) else null) {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                            if (m.modifiable && menu == m.id) BoutonModifier({ menu = null; actions.modifier(m.id) }, Modifier.padding(bottom = 5.dp))
+                            LigneMessage(m, actions)
+                        }
+                    }
+                }
             }
             if (onVoirMention != null) {
                 Row(
@@ -298,7 +318,13 @@ private fun LigneMessage(m: MessageCercleUi, a: ActionsCercle) {
         ) {
             // Le nom est lu dans la bulle ; la fenêtre allumée y est dite « à ouvrir ».
             if (!m.moi) Box(Modifier.clearAndSetSemantics {}) { Avatar(m.nom, m.teinte, size = 32.dp, allumee = m.attend) }
-            BulleCercle(m, a, Modifier.weight(1f, fill = false))
+            if (m.autocollant?.connu == true) {
+                Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (m.moi) Alignment.End else Alignment.Start) {
+                    // Sans bulle : le nom garde un fond pour rester lisible devant les façades.
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xA60B1120)).padding(horizontal = 9.dp, vertical = 3.dp)) { Auteur(m) }
+                    AutocollantMessage(m.autocollant.code, null, null)
+                }
+            } else BulleCercle(m, a, Modifier.weight(1f, fill = false))
         }
     }
 }
@@ -306,7 +332,7 @@ private fun LigneMessage(m: MessageCercleUi, a: ActionsCercle) {
 @Composable
 private fun BulleCercle(m: MessageCercleUi, a: ActionsCercle, modifier: Modifier) {
     // Le vocal et le sondage ont leurs propres boutons ; la bulle entière s'ouvre pour le reste.
-    val entiere = m.genre != GenreCercle.Vocal && m.genre != GenreCercle.Sondage && m.emojis == null
+    val entiere = m.genre != GenreCercle.Vocal && m.genre != GenreCercle.Sondage && m.emojis == null && m.autocollant == null
     val permanent = m.photoSimple != null || (m.clair != null && m.secondes < 0)
     val click: (() -> Unit)? = if (entiere && m.peutOuvrir && !(permanent && m.genre == GenreCercle.Texte)) ({ a.ouvrir(m.id) }) else null
     val label = when {
@@ -314,11 +340,12 @@ private fun BulleCercle(m: MessageCercleUi, a: ActionsCercle, modifier: Modifier
         m.clair != null || m.photo != null -> stringResource(R.string.rebrouiller)
         else -> stringResource(R.string.cr_ouvrir)
     }
-    Bulle(m.moi, modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), onClick = click, clickLabel = label, dense = true) {
+    Bulle(m.moi, modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), onClick = click, clickLabel = label, dense = true, longLabel = stringResource(R.string.modifier_message)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (m.genre != GenreCercle.Sondage) Auteur(m)
             if (m.cite) Text("@ " + stringResource(R.string.cr_cite), style = TType.T13.copy(color = TColors.Lueur, fontWeight = FontWeight.SemiBold))
             when {
+                m.autocollant != null -> AutocollantInconnu()
                 m.emojis != null -> EmojiOnlyView(m.emojis)
                 m.genre == GenreCercle.Photo || m.genre == GenreCercle.Video -> PhotoCercle(m)
                 m.genre == GenreCercle.Vocal -> Vocal(m, a)
@@ -326,6 +353,7 @@ private fun BulleCercle(m: MessageCercleUi, a: ActionsCercle, modifier: Modifier
                 m.genre == GenreCercle.Sondage -> m.sondage?.let { Sondage(m, it, a) }
                 else -> TriTexte(m.cipher, m.clair, Modifier.widthIn(max = 252.dp).fillMaxWidth(), BulleTexte, m.etapeTri, m.mentions)
             }
+            if (m.revision > 0) MentionModifie(m.modifieApresLecture)
             legende(m)?.let { Text(it, style = TType.T13.copy(color = if (m.attend) TColors.LueurClaire else TColors.Texte2)) }
             if (m.photo != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(21.dp)) {
@@ -351,7 +379,7 @@ private fun Auteur(m: MessageCercleUi) {
 private fun legende(m: MessageCercleUi): String? {
     val reste = m.photo?.secondes ?: m.voix?.secondes ?: m.secondes.takeIf { m.clair != null && it >= 0 }
     return when {
-        m.genre == GenreCercle.Sondage -> null
+        m.genre == GenreCercle.Sondage || m.autocollant != null -> null
         reste != null -> stringResource(R.string.cr_referme, reste)
         m.voix != null || m.clair != null || m.photoSimple != null -> null
         m.emojis != null -> if (m.mode.singleView) m.mode.b1Label else null
@@ -477,11 +505,12 @@ private fun Choix(c: ChoixUi, total: Int, mien: Boolean, actif: Boolean, detail:
     val part by animateFloatAsState(if (total == 0) 0f else c.votants.size / total.toFloat(), if (motionAllowed()) tween(500) else snap(), label = "votes")
     val forme = RoundedCornerShape(12.dp)
     val votes = pluralStringResource(R.plurals.cr_votes, c.votants.size, c.votants.size)
+    val toucher = stringResource(if (mien) R.string.cr_retirer_vote else R.string.cr_voter)
     Column(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(forme)
             .drawBehind { drawRect(Color(0x38D0EC68), size = Size(size.width * part, size.height)) }
             .border(1.dp, if (mien) TColors.Lueur else Color(0x33D6E0F0), forme)
-            .clickable(enabled = actif, role = Role.RadioButton, onClick = onClick)
+            .clickable(enabled = actif, role = Role.RadioButton, onClickLabel = toucher, onClick = onClick)
             .semantics { selected = mien }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
@@ -570,21 +599,19 @@ fun ListeMentions(membres: List<Pair<String, String>>, onChoisir: (String) -> Un
 
 // ------------------------------------------------------------------------------------------------- Bouton « + »
 
-/** Choix du bouton « + ». [onAutocollant] et [onPosition] restent null tant que leur moteur n'est pas branché : rien ne s'affiche. */
+/** Choix du bouton « + ». Pas de position : son moteur est fait pour les conversations à deux (docs/SECURITE.md § 22.2). */
 @Composable
 fun PanneauPlus(
-    onPhoto: () -> Unit, onVocal: () -> Unit, onSondage: () -> Unit, onMention: () -> Unit, onVideo: () -> Unit, onFichier: () -> Unit,
-    onAutocollant: (() -> Unit)? = null, onPosition: (() -> Unit)? = null,
+    onPhoto: () -> Unit, onVocal: () -> Unit, onSondage: () -> Unit, onMention: () -> Unit, onAutocollant: () -> Unit, onVideo: () -> Unit, onFichier: () -> Unit,
 ) {
-    val choix = listOfNotNull(
+    val choix = listOf(
         stringResource(R.string.photo) to onPhoto,
         stringResource(R.string.cr_vocal) to onVocal,
         stringResource(R.string.cr_sondage) to onSondage,
         stringResource(R.string.cr_mention) to onMention,
+        stringResource(R.string.autocollant) to onAutocollant,
         stringResource(R.string.video) to onVideo,
         stringResource(R.string.fichier) to onFichier,
-        onAutocollant?.let { stringResource(R.string.cr_autocollant) to it },
-        onPosition?.let { stringResource(R.string.cr_position_carte) to it },
     )
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 13.dp, end = 13.dp, bottom = 8.dp).glass(20.dp).padding(12.dp)) {
         val colonnes = (maxWidth / (72.dp * LocalDensity.current.fontScale)).toInt().coerceIn(2, 4)

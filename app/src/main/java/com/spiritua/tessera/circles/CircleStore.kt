@@ -90,6 +90,8 @@ data class CircleMessageInfo(
     val autocollant: Boolean = false,
     /** Nombre de modifications : > 0 = mention « modifié ». */
     val revision: Int = 0,
+    /** Message reçu : je l'avais déjà ouvert quand son auteur l'a modifié. L'ancien texte n'est pas gardé. */
+    val modifieApresLecture: Boolean = false,
 ) {
     val isMedia: Boolean get() = kind in CircleMedia.TYPES
     val modifiable: Boolean get() = kind == TEXT && !autocollant
@@ -306,7 +308,7 @@ class CircleStore(private val store: EncryptedFileStore?) {
     fun remplacerTexte(id: String, from: String, rev: Int, texte: String, mentions: List<String>): Boolean = synchronized(lock) {
         val m = _messages.value.firstOrNull { it.id == id } ?: return false
         if (m.from != from || !m.info.modifiable || m.system || m.media == null || rev <= m.info.revision) return false
-        val next = m.copy(media = SealedMedia.seal(texte.toByteArray(), id), info = m.info.copy(revision = rev, mentions = mentions))
+        val next = m.copy(media = SealedMedia.seal(texte.toByteArray(), id), info = m.info.copy(revision = rev, mentions = mentions, modifieApresLecture = m.info.modifieApresLecture || m.opened))
         persist(next)
         _messages.value = _messages.value.map { if (it.id == id) next else it }
         m.media.destroy()
