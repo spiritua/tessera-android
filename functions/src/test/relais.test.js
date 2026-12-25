@@ -31,7 +31,7 @@ describe('relais des appels', () => {
     assert.equal(vu.o.headers.Authorization, `Bearer ${JETON}`);
     assert.deepEqual(JSON.parse(vu.o.body), { ttl: TTL_S }); // rien d'autre, donc ni uid ni customIdentifier
     assert.equal(r.ttl, TTL_S);
-    assert.ok(TTL_S >= 60 && TTL_S <= 172800);
+    assert.equal(TTL_S, 2 * 3600); // RelaisAppel.MARGE_MS (Kotlin) en dépend
   });
 
   it('garde les TURN, retire STUN et port 53', () => {

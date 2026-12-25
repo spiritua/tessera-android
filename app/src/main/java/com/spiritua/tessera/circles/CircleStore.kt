@@ -25,6 +25,8 @@ data class CircleMember(
     val verified: Boolean = false,
     /** Son image de profil (code « animal-tenue »), reçue scellée dans ses messages ; vide = son initiale. */
     val animal: String = "",
+    /** Version des fonctions annoncée par son téléphone dans ce Cercle (messaging/Fonctions) ; 0 = aucune. */
+    val fonctions: Int = 0,
 )
 
 @Serializable

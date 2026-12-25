@@ -402,7 +402,16 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onLexicon: () ->
             onGuide = onGuide,
             onAnimal = onAnimal,
             onSauvegarde = onSauvegarde,
-            onFrappe = { v -> container.frappe?.regler(v) },
+            onFrappe = { v ->
+                val f = container.frappe
+                if (!v) f?.regler(false)
+                else if (f != null) scope.launch {
+                    f.allumer().onFailure {
+                        val texte = com.spiritua.tessera.transport.firebase.FirebaseErrors.safe(it, com.spiritua.tessera.i18n.Tr.s(R.string.reglage_frappe_reseau))
+                        android.widget.Toast.makeText(context, texte, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
             onSimple = { modeSimple.basculer() },
             onGuetteur = { v ->
                 if (v && !cameraAutorisee(context)) {

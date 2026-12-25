@@ -23,6 +23,7 @@ import com.spiritua.tessera.data.Retract
 import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.VoiceRecorder
 import com.spiritua.tessera.messaging.ContenuTexte
+import com.spiritua.tessera.messaging.Fonctions
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.position.Localisation
 import java.util.concurrent.atomic.AtomicBoolean
@@ -632,6 +633,7 @@ fun ConversationScreen(
                 )
             }
             if (enModif != null) {
+                if (container.messenger.pasAJour(linkId, Fonctions.MODIFICATION)) AvertissementVersion(stringResource(R.string.version_ancienne_modif, peerName))
                 ModificationEnCours(
                     RetractionRule.secondsLeft(enModif.sentAt, now),
                     stringResource(if (enModif.openedByPeer) R.string.modif_info_lu else R.string.modif_info, peerName),

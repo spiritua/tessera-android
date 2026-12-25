@@ -79,6 +79,8 @@ data class SealedContent(
     val pos: String? = null,
     /** « En train d'écrire » : clé (base64) pour m'envoyer des signaux ; absente = réglage désactivé (Frappe.kt). */
     val fr: String? = null,
+    /** Version des fonctions du téléphone expéditeur ([Fonctions]), posée au scellement ; 0 = ancienne version. */
+    val ver: Int = 0,
 ) {
     companion object {
         const val TEXT = "text"
@@ -211,7 +213,7 @@ class MessageService(
             if (stale) crypto.trustPeerIdentity(toUid, peerIk) // ancienne session effacée, clé épinglée
             crypto.startSession(toUid, bundle)
         }
-        val plain = json.encodeToString(SealedContent.serializer(), content).toByteArray()
+        val plain = json.encodeToString(SealedContent.serializer(), content.copy(ver = Fonctions.VERSION)).toByteArray()
         val signal = try {
             crypto.encrypt(toUid, plain)
         } finally {

@@ -1,7 +1,7 @@
 # Suppression du compte et des données — Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.4 du 24 décembre 2026. Application : **Luzelle** (anciennement Luciole et Tessera) — Développeur : **Boris Arnaud TABWE ESSOME**.
+> Version 0.5 du 25 décembre 2026. Application : **Luzelle** (anciennement Luciole et Tessera) — Développeur : **Boris Arnaud TABWE ESSOME**.
 
 Cette page explique comment supprimer votre compte Luzelle et les données qui y sont associées, ce qui est supprimé, ce qui est conservé et pendant combien de temps. Vous n'avez pas besoin de réinstaller l'application pour faire votre demande.
 
@@ -39,14 +39,14 @@ Réglages → Compte → « Se déconnecter et tout effacer de ce téléphone »
 - vos appareils liés : liste signée, clés publiques et boîtes de ces appareils sur le serveur ;
 - votre sauvegarde chiffrée, si vous en avez créé une ;
 - vos jetons de notification (un par appareil) ;
-- vos compteurs anti-abus (envois et plafond de signalements), s'ils n'ont pas servi depuis 24 heures (voir ci-dessous).
+- vos compteurs anti-abus (envois, plafond de signalements et signal « écrit »), s'ils n'ont pas servi depuis 24 heures (voir ci-dessous).
 
 **Cercles** : l'application vous fait quitter vos Cercles (ceux dont vous êtes responsable sont dissous, leurs messages effacés) et décline les invitations en attente. Le retrait automatique des coffres de Cercle n'est pas encore disponible : votre part y reste chiffrée et inutilisable sans les autres membres ; faites la demande par e-mail pour qu'elle soit retirée.
 
 ## 4. Ce qui peut subsister, et combien de temps
 
 - **Messages que vous avez envoyés à d'autres personnes** : ils sont dans la boîte de leurs destinataires, chiffrés ; ils deviennent illisibles 24 heures après l'envoi et sont supprimés par l'application du destinataire.
-- **Compteur anti-abus** (nombres d'envois et dates, sans contenu) : s'il a servi dans les 24 dernières heures, il ne peut pas être supprimé tout de suite — sinon n'importe quel compte pourrait remettre son compteur à zéro en le supprimant pour envoyer du spam. Il n'est alors plus lié à aucun profil ni adresse e-mail et une tâche automatique quotidienne l'efface dès que toutes ses fenêtres sont échues, **au plus tard 3 jours** après la suppression du compte.
+- **Compteurs anti-abus** (envois, signalements, signal « écrit » ; nombres et dates, sans contenu) : s'ils ont servi dans les 24 dernières heures, ils ne peuvent pas être supprimés tout de suite — sinon n'importe quel compte pourrait remettre ses compteurs à zéro en les supprimant pour envoyer du spam. L'étiquette technique qui pouvait désigner un destinataire est effacée aussitôt ; celui des signalements garde seulement le numéro aléatoire du dernier. Ils ne sont alors plus liés à aucun profil ni adresse e-mail et une tâche automatique quotidienne les efface dès que toutes leurs fenêtres sont échues, **au plus tard 3 jours** après la suppression du compte.
 - **Signalements** (que vous avez faits ou qui vous visent) : conservés 12 mois au plus après leur traitement, pour la sécurité du Service, et supprimés automatiquement 12 mois après leur dépôt. Ils peuvent contenir, si la personne qui signale les a jointes, des copies de messages qu'elle a reçus, chiffrées pour la seule équipe de modération.
 - **Sauvegardes et journaux de Google** : Google efface les données supprimées de ses systèmes de sauvegarde dans un délai de 180 jours au plus ; ses journaux de connexion (adresse IP) sont conservés quelques semaines.
 - **Obligation légale** : si une autorité judiciaire a demandé la conservation de certaines données avant votre demande, elles peuvent être conservées le temps exigé par la loi.

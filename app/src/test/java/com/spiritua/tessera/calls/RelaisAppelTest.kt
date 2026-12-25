@@ -18,7 +18,7 @@ class RelaisAppelTest {
     @Volatile private var t = 1_000L
     @Volatile private var demandes = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val ttlS = 6 * 3600
+    private val ttlS = 2 * 3600 // functions/src/relais.js, TTL_S
 
     private fun reponse(ttl: Any? = ttlS, urls: List<String> = listOf("turn:turn.cloudflare.com:3478?transport=udp")) =
         mapOf("ttl" to ttl, "iceServers" to listOf(mapOf("urls" to urls, "username" to "u", "credential" to "secret")))
@@ -26,11 +26,13 @@ class RelaisAppelTest {
     private fun relais(fixe: List<ServeurIce> = emptyList(), demander: suspend () -> Any?) =
         RelaisAppel({ demandes++; demander() }, fixe, scope) { t }
 
-    @Test fun `garde les serveurs jusqu'a une heure avant leur expiration`() = runBlocking {
+    @Test fun `un appel qui commence au dernier moment garde plus d'une heure`() = runBlocking {
         val r = relais { reponse() }
         assertFalse(r.disponible.value)
         assertEquals("u", r.obtenir().single().username)
         assertTrue(r.disponible.value)
+        assertTrue("sonnerie et connexion comprises", RelaisAppel.MARGE_MS >= 3_600_000L + 5 * 60_000L)
+        assertTrue("resservent au moins 20 min", ttlS * 1000L - RelaisAppel.MARGE_MS >= 20 * 60_000L)
         t = 1_000L + ttlS * 1000L - RelaisAppel.MARGE_MS - 1
         r.obtenir()
         assertEquals(1, demandes)

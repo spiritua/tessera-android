@@ -13,12 +13,13 @@
  */
 
 const BASE = 'https://rtc.live.cloudflare.com/v1/turn/keys';
-// 6 h : l'appli renouvelle 1 h avant la fin, un appel commencé au dernier moment garde donc 1 h de marge.
-const TTL_S = 6 * 3600;
+// 2 h : l'appli ne réutilise ces identifiants que 30 min (RelaisAppel.MARGE_MS), un appel garde donc au moins 1 h 30.
+// À l'expiration, Cloudflare ferme aussi les connexions en cours : https://developers.cloudflare.com/realtime/turn/faq/
+const TTL_S = 2 * 3600;
 const DELAI_MS = 5000;
 const MAX_URLS = 12;
 
-// Une demande suffit pour 5 h d'appels ; 10 par heure laissent la place aux redémarrages de l'appli et
+// Au plus une demande par demi-heure d'usage ; 10 par heure laissent la place aux redémarrages de l'appli et
 // aux appareils liés (même compte).
 const QUOTA_MAX = 10;
 const QUOTA_FENETRE_MS = 3600_000;

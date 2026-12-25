@@ -28,6 +28,11 @@ const poser = async (u, f = F, data = signal(), tag = `f:${f}`) =>
   h.batch(u, [{ op: 'set', path: `frappe/${f}`, data }, await compteur(u.uid, tag)]);
 const cap = (o = {}) => h.seed(`fcap/${A.uid}`, Object.assign({ ws: T.ago(MIN), n: 1, ds: T.ago(MIN), dn: 1, m: 'x' }, o));
 const seul = (u, data, uid = u.uid) => h.batch(u, [{ op: 'set', path: `fcap/${uid}`, data }]);
+/** Vide l'étiquette ; [o] : changements en plus (attaques). */
+async function vider(u, o = {}, uid = u.uid, col = 'fcap') {
+  const c = await h.raw(`${col}/${uid}`);
+  return h.batch(u, [{ op: 'set', path: `${col}/${uid}`, data: Object.assign({ ws: T.at(ms(c.ws)), n: c.n, ds: T.at(ms(c.ds)), dn: c.dn, m: '' }, o) }]);
+}
 
 before(async () => { h = await creerHarnais(); console.log(`# moteur de règles : ${h.mode} (frappe)`); });
 after(async () => { await h.close(); });
@@ -53,6 +58,18 @@ describe('Frappe : usage légitime', () => {
     await ok(poser(A), 'fenêtre de 24 h échue');
     await cap({ ws: T.ago(25 * H), ds: T.ago(25 * H) });
     await ok(h.batch(A, [{ op: 'delete', path: `fcap/${A.uid}` }]), 'compteur échu');
+  });
+  it('LFR04 suppression du compte : étiquette vidée, nombres et dates gardés', async () => {
+    await ok(poser(A), 'préparation');
+    const { ws, ds } = await h.raw(`fcap/${A.uid}`);
+    await ok(vider(A), 'vider l\'étiquette d\'un compteur actif');
+    const c = await h.raw(`fcap/${A.uid}`);
+    assert.equal(c.m, '');
+    assert.deepEqual([c.n, c.dn, ms(c.ws), ms(c.ds)], [1, 1, ms(ws), ms(ds)]);
+    // Même geste sur le compteur des messages, dont l'étiquette nomme la boîte du destinataire.
+    await h.seed(`rate/${A.uid}`, { ws: T.ago(MIN), n: 3, ds: T.ago(MIN), dn: 3, m: `m:${E.uid}/${F}` });
+    await ok(vider(A, {}, A.uid, 'rate'), 'vider l\'étiquette de rate');
+    assert.equal((await h.raw(`rate/${A.uid}`)).m, '');
   });
 });
 
@@ -109,5 +126,20 @@ describe('Frappe : attaques', () => {
     await ko(h.batch(A, [{ op: 'delete', path: `fcap/${A.uid}` }]), 'FR06 supprimer un compteur actif');
     await cap({ ws: T.ago(25 * H), ds: T.ago(25 * H) });
     await ko(h.batch(E, [{ op: 'delete', path: `fcap/${A.uid}` }]), 'FR06 supprimer le compteur d\'autrui');
+  });
+  it('FR07 vider l\'étiquette ne rapporte rien : ni remise à zéro, ni signal, ni écriture répétable', async () => {
+    await cap({ n: 30, dn: 30 });
+    await ko(vider(A, { n: 1 }), 'FR07 compteur de 10 min baissé');
+    await ko(vider(A, { dn: 1 }), 'FR07 compteur du jour baissé');
+    await ko(vider(A, { ws: T.ago(20 * MIN) }), 'FR07 fenêtre vieillie');
+    await ko(vider(A, { ds: T.ago(30 * H) }), 'FR07 jour vieilli');
+    await ko(vider(A, { m: `f:${F}` }), 'FR07 étiquette choisie sans payer');
+    await ko(vider(E, {}, A.uid), 'FR07 compteur d\'autrui');
+    const c = await h.raw(`fcap/${A.uid}`);
+    await ko(h.batch(A, [{ op: 'set', path: `frappe/${F}`, data: signal() },
+      { op: 'set', path: `fcap/${A.uid}`, data: { ws: T.at(ms(c.ws)), n: c.n, ds: T.at(ms(c.ds)), dn: c.dn, m: '' } }]), 'FR07 signal payé par un effacement');
+    await ok(vider(A), 'première fois');
+    await ko(vider(A), 'FR07 deuxième fois : écriture gratuite répétable');
+    await ko(poser(A), 'FR07 31e signal après effacement');
   });
 });

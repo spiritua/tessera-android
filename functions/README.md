@@ -32,11 +32,11 @@ Premier déploiement : si le script dit que Firebase n'est pas connecté, lancer
 | Fonction | Déclencheur | Rôle | Limites |
 |---|---|---|---|
 | `revoquerSessions` | appelable | « Couper toutes les sessions » (audit AUD-02) : révoque les jetons de rafraîchissement du compte ; l'appli reconnecte aussitôt le téléphone appelant. Exige un compte vérifié et une connexion de moins de 5 min. Branchée dans Bouclier → Appareils → Révoquer (`ui/screens/RevokeSessions.kt`). | 2 instances, 256 Mio, 1/6 vCPU, 30 s |
-| `relaisAppel` | appelable | Identifiants **temporaires** (6 h) du relais TURN Cloudflare, pour que les appels passent en 4G. Exige un compte vérifié. Déployée seulement si ses secrets existent (voir « Relais des appels »). | 2 instances, 256 Mio, 1/6 vCPU, 30 s ; 10 demandes / h / compte et par instance |
+| `relaisAppel` | appelable | Identifiants **temporaires** (2 h) du relais TURN Cloudflare, pour que les appels passent en 4G. Exige un compte vérifié. Déployée seulement si ses secrets existent (voir « Relais des appels »). | 2 instances, 256 Mio, 1/6 vCPU, 30 s ; 10 demandes / h / compte et par instance |
 | `reveilBoite` | création `mail/{uid}/items/{mid}` | Réveil FCM de l'appareil 1 (messages et signaux d'appel, tous scellés) | 3 instances, 256 Mio, 1/6 vCPU, 20 s, sans rejeu |
 | `reveilAppareil` | création `dmail/{uid}/d{n}/{mid}` | Réveil FCM de l'appareil lié n | 2 instances, idem |
 | `reveilDemande` | création `req/{uid}/items/{rid}` | Réveil FCM de tous les appareils du compte (demande de contact) | 1 instance, idem |
-| `nettoyageQuotidien` | Cloud Scheduler, 4 h 17 (Paris) | Compteurs `rate`/`rcap` orphelins et neutres ; signalements de plus de 12 mois ; jetons FCM non renouvelés depuis 60 jours ; documents expirés depuis plus d'1 h que le TTL n'a pas encore supprimés. Au plus 5 000 suppressions et 15 000 lectures par jour. | 1 instance, 256 Mio, 9 min, 1 tâche planifiée sur les 3 gratuites |
+| `nettoyageQuotidien` | Cloud Scheduler, 4 h 17 (Paris) | Compteurs `rate`/`rcap`/`fcap` orphelins et neutres ; signalements de plus de 12 mois ; jetons FCM non renouvelés depuis 60 jours ; documents expirés depuis plus d'1 h que le TTL n'a pas encore supprimés. Au plus 5 000 suppressions et 15 000 lectures par jour. | 1 instance, 256 Mio, 9 min, 1 tâche planifiée sur les 3 gratuites |
 
 ### Réveils : ce qui part, et ce qui ne part pas
 
@@ -70,8 +70,13 @@ Premier déploiement : si le script dit que Firebase n'est pas connecté, lancer
 
 Sans relais, deux téléphones en 4G n'arrivent souvent pas à se joindre directement. Le relais TURN de
 Cloudflare transporte alors l'appel, toujours chiffré de bout en bout : il voit les adresses IP, l'heure et
-le volume, jamais le son ni l'image. La fonction demande à Cloudflare des identifiants valables 6 h et les
+le volume, jamais le son ni l'image. La fonction demande à Cloudflare des identifiants valables 2 h et les
 rend au téléphone ; l'uid n'est pas transmis et rien n'est écrit en base. Journal : un code d'erreur seul.
+
+**Durée** : le téléphone ne réutilise ces identifiants que 30 min ; un appel commence donc avec au moins 1 h 30
+devant lui. À l'expiration, Cloudflare ferme aussi les connexions établies, après un court délai
+([FAQ TURN](https://developers.cloudflare.com/realtime/turn/faq/)) : voir `docs/SECURITE.md` § 12.4. Changer
+`TTL_S` (`src/relais.js`) impose de revoir `RelaisAppel.MARGE_MS` dans l'appli.
 
 ### À faire une fois par le propriétaire
 

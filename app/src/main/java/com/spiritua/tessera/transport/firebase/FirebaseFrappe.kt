@@ -6,13 +6,19 @@ import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.spiritua.tessera.R
+import com.spiritua.tessera.i18n.Tr
 import com.spiritua.tessera.messaging.SignauxFrappe
 import com.spiritua.tessera.transport.Schema
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import java.util.Date
 
 /**
@@ -21,6 +27,17 @@ import java.util.Date
  */
 class FirebaseFrappe : SignauxFrappe {
     private val db get() = FirebaseFirestore.getInstance()
+
+    /** Lecture de mon compteur : permise dès que les règles de ces signaux sont publiées, refusée avant. */
+    override suspend fun disponible(): Result<Unit> = try {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: throw IllegalStateException("non connecté")
+        withTimeout(DELAI_MS) { compteur(db, uid).get(Source.SERVER).await() }
+        Result.success(Unit)
+    } catch (e: Exception) {
+        if (e is CancellationException && e !is TimeoutCancellationException) throw e
+        val refus = (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+        Result.failure(IllegalStateException(Tr.s(if (refus) R.string.reglage_frappe_indisponible else R.string.reglage_frappe_reseau), e))
+    }
 
     override suspend fun poser(emplacement: String, signal: ByteArray): Result<Unit> = runCatching {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: throw IllegalStateException("non connecté")
@@ -50,6 +67,8 @@ class FirebaseFrappe : SignauxFrappe {
     }
 
     companion object {
+        private const val DELAI_MS = 10_000L
+
         /** Suppression du compte : le compteur, si les règles l'acceptent (échu) ; sinon le nettoyage quotidien. */
         internal fun compteur(db: FirebaseFirestore, uid: String): DocumentReference = db.collection(Schema.FRAPPE_CAP).document(uid)
     }

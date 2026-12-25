@@ -120,6 +120,12 @@ fun BoutonModifier(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Avant l'envoi : un destinataire a peut-être une version de l'appli qui ignorerait ce contenu. Jamais bloquant. */
+@Composable
+fun AvertissementVersion(texte: String, modifier: Modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp)) {
+    Text(texte, style = TType.Small.copy(color = TColors.Gold), modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite })
+}
+
 /** Au-dessus du champ de saisie pendant une modification : temps restant, ce que l'autre garde, et une croix pour annuler. */
 @Composable
 fun ModificationEnCours(secondes: Int, info: String?, onAnnuler: () -> Unit) {

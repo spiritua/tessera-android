@@ -8,6 +8,7 @@ import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.messaging.Autocollants
 import com.spiritua.tessera.messaging.ContenuTexte
+import com.spiritua.tessera.messaging.Fonctions
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.security.AccountStore
 import com.spiritua.tessera.security.EncryptedFileStore
@@ -213,6 +214,31 @@ class CircleEngineTest {
         until("texte d'Alice reçu") { c.store.messages.value.any { it.from == ALICE } }
         assertEquals("", c.store.circle(cid)!!.roster[ALICE]!!.animal)
         assertEquals(ReadMode.MURMURE, c.store.messages.value.first { it.from == ALICE }.mode)
+    }
+
+    /** Partage depuis une autre appli : le mode choisi vaut aussi pour un texte envoyé à un Cercle. */
+    @Test fun sharedTextKeepsItsReadMode() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB)
+        val envoi = com.spiritua.tessera.partage.EnvoiLuzelle({ error("inutile ici") }, { a })
+        envoi.texte(com.spiritua.tessera.partage.Destination.Cercle(cid), "une seule fois", ReadMode.ECLAIR)
+        until("texte reçu") { b.last("text") != null }
+        assertEquals(ReadMode.ECLAIR, b.last("text")!!.mode)
+        assertEquals(ReadMode.ECLAIR, a.last("text")!!.mode)
+    }
+
+    @Test fun oldVersionsAreNamedUntilTheyShowTheirFeatures() = runBlocking {
+        val a = phone(ALICE); val b = phone(BOB); val c = phone(CAROL)
+        assertEquals(listOf("@bob", "@carol"), a.pasAJour(cid, Fonctions.CONTENUS_CERCLE).sorted())
+        b.sendText(cid, "bonjour").getOrThrow()
+        until("version de Bob") { a.pasAJour(cid, Fonctions.CONTENUS_CERCLE) == listOf("@carol") }
+        assertEquals("Bob ne sait encore rien des autres", 2, b.pasAJour(cid, Fonctions.CONTENUS_CERCLE).size)
+        // Une fonction plus récente que ce que Bob annonce.
+        assertEquals(2, a.pasAJour(cid, Fonctions.VERSION + 1).size)
+        // Averti, jamais bloqué.
+        a.createPoll(cid, "Où ?", listOf("Paris", "Douala")).getOrThrow()
+        until("sondage reçu") { c.last("poll") != null }
+        c.sendText(cid, "Paris").getOrThrow()
+        until("version de Carole") { a.pasAJour(cid, Fonctions.CONTENUS_CERCLE).isEmpty() }
     }
 
     @Test fun pollVotesAndClosureAgreeOnEveryPhone() = runBlocking {

@@ -121,7 +121,7 @@ class SuiviSauvegarde(
         val PASSAGERES = setOf(Raison.RESEAU, Raison.QUOTA, Raison.INCONNUE)
         const val REGROUPEMENT_MS = 30_000L
         const val ESPACEMENT_MS = 10 * 60_000L
-        /** Fenêtre du quota de demandes (60 unités par 10 min), avec une marge. */
+        /** Fenêtre du quota (60 unités par 10 min, dont 30 au plus pour les demandes), avec une marge. */
         const val TRANCHE_MS = 10 * 60_000L + 5_000L
         private val REPRISES_MS = longArrayOf(60_000L, 5 * 60_000L, 15 * 60_000L, 30 * 60_000L, 60 * 60_000L)
         private val PROPOSITION_MS = longArrayOf(5_000L, 30_000L, 120_000L)

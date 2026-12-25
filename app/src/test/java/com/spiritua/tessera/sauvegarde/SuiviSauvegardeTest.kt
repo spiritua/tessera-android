@@ -46,7 +46,7 @@ class SuiviSauvegardeTest {
 
     private class Source : SauvegardeSource {
         val animal = MutableStateFlow("lion-hiver")
-        /** Demandes à renvoyer, 20 par passage au plus ; [bloque] : quota épuisé. */
+        /** Demandes à renvoyer, 10 par passage au plus ; [bloque] : quota épuisé. */
         var restants = 0
         var bloque = false
         val passages = ArrayList<Int>()
@@ -54,7 +54,7 @@ class SuiviSauvegardeTest {
         override fun lire() = ContenuSauvegarde(pseudo = "alice", animal = animal.value)
         override suspend fun appliquer(c: ContenuSauvegarde) = BilanRestauration(0, 0)
         override suspend fun renouer(): BilanLiens {
-            val n = if (bloque) 0 else minOf(20, restants)
+            val n = if (bloque) 0 else minOf(10, restants)
             restants -= n
             passages += n
             return BilanLiens(n, 0, restants)
@@ -163,14 +163,14 @@ class SuiviSauvegardeTest {
 
     @Test fun demandesParTranchesPuisReprise() = runTest {
         val b = Banc(this)
-        b.source.restants = 45
+        b.source.restants = 25
         val premier = launch { b.suivi.renouerTout() }
         advanceTimeBy(60_000)
-        assertEquals(listOf(20), b.source.passages)
+        assertEquals(listOf(10), b.source.passages)
         premier.cancel() // appli fermée
         val suite = launch { b.suivi.renouerTout() }
         advanceTimeBy(SuiviSauvegarde.TRANCHE_MS + 1_000)
-        assertEquals(listOf(20, 20, 5), b.source.passages)
+        assertEquals(listOf(10, 10, 5), b.source.passages)
         assertTrue("terminé", suite.isCompleted)
     }
 

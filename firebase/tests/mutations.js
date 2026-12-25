@@ -288,6 +288,10 @@ const MUTATIONS = [
   ['frappe : compteur d\'autrui consommé', "allow update: if estMoi(uid) && compteurFrappe()", "allow update: if verifie() && compteurFrappe()"],
   ['frappe : compteur lisible par tous', "match /fcap/{uid} {\n      allow get: if estMoi(uid);", "match /fcap/{uid} {\n      allow get: if verifie();"],
   ['frappe : compteur actif supprimable', "// Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).\n      allow delete: if estMoi(uid) && compteurNeutre();", "allow delete: if estMoi(uid);"],
+  ['frappe : étiquette non effaçable', "150))\n          // étiquette vidée à la suppression du compte (même modèle que rate/{uid}) : une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '' && anc().m != ''));", "150)));"],
+  ['frappe : effacement qui change les nombres', "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv()", "une seule fois, rien d'autre\n          || (nouv()"],
+  ['frappe : étiquette choisie sans payer', "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '' && anc()", "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && anc()"],
+  ['frappe : effacement répétable', "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '' && anc().m != '')", "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '')"],
   ['frappe : compteur d\'autrui supprimable', "// Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).\n      allow delete: if estMoi(uid) && compteurNeutre();", "allow delete: if verifie() && compteurNeutre();"],
 ];
 
