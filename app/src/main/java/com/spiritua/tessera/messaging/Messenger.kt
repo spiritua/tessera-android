@@ -359,6 +359,7 @@ class Messenger(
                     ),
                 )
             }
+            if (decision != ContactPlan.Incoming.IGNORE && decision != ContactPlan.Incoming.ACTIVE_KEY_CHANGED) noterFonctions(from, c)
         }
     }
 
@@ -479,7 +480,7 @@ class Messenger(
             if (delete) transport.deleteFromInbox(item.id)
             return
         }
-        val c = opened.content.copy(fr = null) // clé de frappe : jamais gardée avec un message
+        val c = opened.content.copy(fr = null, ver = 0) // clé de frappe et version : jamais gardées avec un message
         val contact = vault.contact(from)
         val senderIk = opened.senderIdentity
         // Clé changée (acceptée par libsignal car identique à celle publiée) : alerte, sceau retiré, et
@@ -497,9 +498,19 @@ class Messenger(
             transport.deleteFromInbox(item.id)
             return
         }
+        if (opened.senderDevice == 1) noterFonctions(from, opened.content)
         if (c.kind in SealedContent.MESSAGE_KINDS && opened.senderDevice == 1) frappe?.recevoir(from, opened.content)
         dispatch(item, from, c, senderIk, contact)
     }
+
+    /** Version annoncée par le téléphone principal d'un contact authentifié. Jamais abaissée : un ancien message peut arriver tard. */
+    private fun noterFonctions(uid: String, c: SealedContent) {
+        val v = Fonctions.lue(c)
+        if (v > (vault.contact(uid)?.fonctions ?: return)) vault.updateContact(uid) { it.copy(fonctions = v) }
+    }
+
+    /** Ce contact n'a pas encore montré qu'il sait afficher [minimum] : à dire avant l'envoi, sans le bloquer. */
+    fun pasAJour(uid: String, minimum: Int): Boolean = vault.contact(uid)?.let { it.fonctions < minimum } == true
 
     /** Traitement d'un contenu authentifié (réception directe, ou sortie de quarantaine après acceptation de la clé). */
     private suspend fun dispatch(item: InboxItem, from: String, c: SealedContent, senderIk: ByteArray?, contact: Contact?, replay: Boolean = false) {
@@ -1002,7 +1013,7 @@ class Messenger(
     suspend fun acceptNewIdentity(uid: String): Result<Int> = runCatching {
         val published = transport.fetchIdentityKey(uid) ?: throw IllegalStateException(Tr.s(R.string.reseau_indisponible))
         crypto.trustPeerIdentity(uid, published)
-        vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false, frappeMoi = null, frappeLui = null) }
+        vault.updateContact(uid) { it.copy(ik = b64.encodeToString(published), keyChanged = false, verified = false, frappeMoi = null, frappeLui = null, fonctions = 0) }
         // Sortie de quarantaine : seuls les éléments signés par LA clé acceptée sont rejoués, dans l'ordre.
         // Il nous avait redemandé avec cette nouvelle clé (réinstallation) : il attend notre acceptation.
         if (vault.contact(uid)?.status == Contact.ACTIVE && vault.contact(uid)?.ak != null) {

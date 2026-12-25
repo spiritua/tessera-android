@@ -1996,7 +1996,7 @@
     <string name="sauv_retrouves_texte">Une demande leur est renvoyée. Ils voient que votre clé a changé et doivent l’accepter avant de vous écrire.</string>
     <string name="sauv_demandes_titre">Demandes renvoyées</string>
     <string name="sauv_renvoi">%1$d demandes envoyées sur %2$d</string>
-    <string name="sauv_renvoi_suite">Une vingtaine toutes les 10 minutes. L’envoi reprend tout seul quand Luzelle est ouverte.</string>
+    <string name="sauv_renvoi_suite">Une dizaine toutes les 10 minutes, pour vous laisser de quoi écrire. L’envoi reprend tout seul quand Luzelle est ouverte.</string>
     <string name="sauv_renvoi_fini">Toutes les demandes possibles sont parties. Il reste à attendre leur accord.</string>
     <string name="sauv_autres">et %1$d autres</string>
     <string name="sauv_a_comparer">Leur clé ici n’est pas celle de la sauvegarde. Comparez votre numéro de sécurité avec : %1$s</string>
@@ -2046,6 +2046,10 @@
     <string name="modif_annuler">Annuler la modification</string>
     <string name="modif_info">Si %1$s l\'a lu, son téléphone garde l\'ancienne version 24 h au plus, seulement pour un signalement.</string>
     <string name="modif_info_lu">%1$s l\'a lu : son téléphone garde l\'ancienne version 24 h au plus, seulement pour un signalement.</string>
+    <string name="version_ancienne_modif">Peut-être une ancienne version de Luzelle chez %1$s : la modification pourrait ne pas s’y voir.</string>
+    <string name="version_ancienne_cercle">Peut-être une ancienne version de Luzelle chez %1$s : photos, vidéos, vocaux, fichiers et sondages pourraient ne pas s’y afficher.</string>
+    <string name="reglage_frappe_indisponible">Pas encore disponible : le serveur doit d’abord être mis à jour. Le réglage reste éteint.</string>
+    <string name="reglage_frappe_reseau">Serveur injoignable : le réglage reste éteint. Réessayez plus tard.</string>
     <string name="modif_info_cercle">Dans un Cercle, l\'ancienne version n\'est pas gardée, même pour un signalement.</string>
     <string name="signaler_version_lue">Version lue avant modification</string>
     <string name="signaler_texte_modifie">Texte modifié</string>
@@ -2078,7 +2082,6 @@
     <string name="partage_personne">Ajoutez d\'abord un proche dans Luzelle.</string>
     <string name="partage_choisir">Choisissez un proche</string>
     <string name="partage_envoyer">Sceller et envoyer à %1$d</string>
-    <string name="partage_texte_cercle">Dans un Cercle, la durée de lecture ne s\'applique pas aux textes.</string>
     <string name="partage_progression">Envoi %1$d sur %2$d…</string>
     <string name="partage_rester">Gardez Luzelle ouverte jusqu\'à la fin.</string>
     <string name="partage_fini">Scellé et envoyé.</string>

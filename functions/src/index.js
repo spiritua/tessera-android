@@ -4,8 +4,9 @@
  * Firestore eur3). Tout reste dans la franchise gratuite : voir ../README.md (« Coût estimé »).
  *
  *  revoquerSessions   appelable  « Couper toutes les sessions » (audit AUD-02), Bouclier → appareils.
- *  relaisAppel        appelable  identifiants temporaires du relais TURN Cloudflare (appels en 4G) ; déclarée
+ *  relaisAppel        appelable  identifiants temporaires du relais TURN des appels (4G) ; déclarée
  *                                seulement si relais.actif existe (posé par ../deployer-cloud-shell.sh).
+ *  renouvelerRelais   planifiée  toutes les 2 h : identifiants suivants du relais ; mêmes conditions que relaisAppel.
  *  reveilBoite        Firestore  création dans mail/{uid}/items        → réveil FCM de l'appareil 1.
  *  reveilAppareil     Firestore  création dans dmail/{uid}/d{n}/{mid}  → réveil FCM de l'appareil n.
  *  reveilDemande      Firestore  création dans req/{uid}/items         → réveil FCM de tous les appareils.
@@ -29,7 +30,7 @@ const { getMessaging } = require('firebase-admin/messaging');
 const { Limiteur } = require('./limiteur');
 const { appareilsCibles, Reveilleur } = require('./reveil');
 const { nettoyer } = require('./nettoyage');
-const { demanderRelais, Quota } = require('./relais');
+const { Metered, Reserve, Quota, ErreurRelais } = require('./relais');
 
 initializeApp();
 
@@ -84,31 +85,37 @@ exports.revoquerSessions = onCall(
 // ---------------------------------------------------------------- relaisAppel (relais TURN des appels)
 /*
  * Identifiants TURN temporaires (relais.js). firebase deploy refuse TOUT le déploiement si un secret déclaré
- * n'existe pas : la fonction et ses secrets ne sont donc déclarés que si relais.actif est présent. Le script
+ * n'existe pas : ces fonctions et leurs secrets ne sont donc déclarés que si relais.actif est présent. Le script
  * de déploiement pose ce fichier quand les deux secrets existent ; il part avec le code, l'instance le voit aussi.
  * Quota en mémoire de l'instance : au pire 2 fois QUOTA_MAX par heure (2 instances).
  */
 if (fs.existsSync(path.join(__dirname, 'relais.actif'))) {
-  const TURN_CLE_ID = defineSecret('TURN_CLE_ID');
-  const TURN_CLE_JETON = defineSecret('TURN_CLE_JETON');
+  const METERED_APP = defineSecret('METERED_APP');
+  const METERED_CLE_SECRETE = defineSecret('METERED_CLE_SECRETE');
+  const secrets = [METERED_APP, METERED_CLE_SECRETE];
   const quota = new Quota();
+  const reserve = () => new Reserve(getFirestore(), () => new Metered({ app: METERED_APP.value(), cle: METERED_CLE_SECRETE.value() }));
+  // Code seul (http-401, delai…) : ni compte, ni clé, ni adresse dans les journaux.
+  const noter = (e) => console.error('relais', (e instanceof ErreurRelais && e.code) || 'interne');
 
   exports.relaisAppel = onCall(
-    {
-      ...COMMUN, maxInstances: 2, memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 30, enforceAppCheck: false,
-      secrets: [TURN_CLE_ID, TURN_CLE_JETON],
-    },
+    { ...COMMUN, maxInstances: 2, memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 30, enforceAppCheck: false, secrets },
     async (request) => {
       const auth = exigerCompte(request);
       if (!quota.autoriser(auth.uid)) throw new HttpsError('resource-exhausted', 'Trop de demandes, réessaie plus tard.');
       try {
-        return await demanderRelais({ cle: TURN_CLE_ID.value(), jeton: TURN_CLE_JETON.value() });
+        return await reserve().servir();
       } catch (e) {
-        // Code seul (http-401, delai…) : ni compte, ni clé, ni jeton dans les journaux.
-        console.error('relaisAppel', (e && e.code) || 'interne');
+        noter(e);
         throw new HttpsError('unavailable', 'Relais indisponible.');
       }
     },
+  );
+
+  // Toutes les 2 h : l'identifiant suivant est prêt avant que le précédent ne soit trop court.
+  exports.renouvelerRelais = onSchedule(
+    { ...COMMUN, schedule: '7 */2 * * *', timeZone: 'Etc/UTC', memory: '256MiB', cpu: 'gcf_gen1', timeoutSeconds: 60, retryCount: 0, secrets },
+    async () => { try { await reserve().renouveler(); } catch (e) { noter(e); } },
   );
 }
 

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -261,6 +262,14 @@ class MessagesCaptureTest {
     }
     @Test fun p21_vide() = capture("21-partage-rien-choisi") { Partage(EtapePartage.Choix, choisis = emptySet()) }
     @Test fun p22_plusieurs() = capture("22-partage-plusieurs") { Partage(EtapePartage.Choix, melange, setOf(lea, Destination.Cercle("bat")), refuses = 2, mode = ReadMode.ECLAIR) }
+    @Test fun p28_ancienne_version() = poser {
+        PartageView(EtapePartage.Choix, melange, 0, emptyMap(), proches, setOf(Destination.Cercle("bat")), ReadMode.ECLAIR, {}, {}, {}, {}, {}, anciens = listOf("@ines", "@hugo"))
+    }.also {
+        prendre("28-partage-ancienne-version")
+        compose.onNodeWithText("@ines, @hugo", substring = true).assertExists()
+        // Averti, jamais bloqué.
+        compose.onNodeWithText("Sceller et envoyer à 1").assertHasClickAction().assertIsEnabled()
+    }
     @Test fun p23_envoi() = capture("23-partage-envoi") { Partage(EtapePartage.Envoi(3, 8), melange, setOf(lea, Destination.Cercle("bat"))) }
     @Test fun p24_echecs() = capture("24-partage-echecs") {
         Partage(EtapePartage.Fini(6, 8, listOf("seine.mp4, pour Les Batignolles : Pas de connexion au réseau.", "programme.pdf, pour Léa : Fichier trop gros (16 Mio au plus).")), melange)

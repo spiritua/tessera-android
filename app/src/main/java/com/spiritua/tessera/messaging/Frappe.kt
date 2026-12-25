@@ -25,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Dépôt et écoute des signaux (frappe/{f}) : ni réveil, ni notification, ni unité du quota des messages. */
 interface SignauxFrappe {
+    /** Le serveur accepte-t-il ces signaux ? Échec avec un message lisible sinon (règles pas encore publiées, hors ligne). */
+    suspend fun disponible(): Result<Unit>
     suspend fun poser(emplacement: String, signal: ByteArray): Result<Unit>
     fun suivre(emplacement: String): Flow<ByteArray>
 }
@@ -79,7 +81,10 @@ class Frappe(
 
     val actif: Boolean get() = account.state.value.frappe && !lie()
 
-    /** Réglage des écrans. Éteint : les clés remises sont oubliées, l'appli cesse d'écouter aussitôt. */
+    /** Allume le réglage après avoir vérifié que le serveur sait transmettre les signaux ; sinon il reste éteint. */
+    suspend fun allumer(): Result<Unit> = signaux.disponible().onSuccess { regler(true) }
+
+    /** Réglage des écrans (pour allumer : [allumer]). Éteint : les clés remises sont oubliées, l'appli cesse d'écouter aussitôt. */
     fun regler(allume: Boolean) {
         account.update { it.copy(frappe = allume) }
         if (!allume) vault.contacts.value.filter { it.frappeMoi != null }.forEach { c -> vault.updateContact(c.uid) { it.copy(frappeMoi = null) } }

@@ -22,6 +22,7 @@ import com.spiritua.tessera.domain.ShareGrant
 import com.spiritua.tessera.transport.AccountDeletionReport
 import com.spiritua.tessera.moderation.EvidenceSealer
 import com.spiritua.tessera.transport.AuthOutcome
+import com.spiritua.tessera.transport.Compteurs
 import com.spiritua.tessera.transport.Ids
 import com.spiritua.tessera.transport.InboxItem
 import com.spiritua.tessera.transport.PurgeLedger
@@ -29,6 +30,7 @@ import com.spiritua.tessera.transport.PurgeReport
 import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.transport.SentState
 import com.spiritua.tessera.transport.Transport
+import com.spiritua.tessera.transport.UnitesUtilisees
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -449,6 +451,18 @@ class FirebaseTransport(
         }
     }
 
+    override suspend fun unitesUtilisees(): UnitesUtilisees? = try {
+        val s = db.collection(Schema.RATE).document(me()).get(Source.SERVER).await()
+        val t = System.currentTimeMillis()
+        fun compte(debut: String, champ: String, duree: Long): Long =
+            s.getTimestamp(debut)?.takeIf { t < it.toDate().time + duree }?.let { s.getLong(champ) } ?: 0L
+        UnitesUtilisees(compte("ws", "n", 10 * 60_000L), compte("ds", "dn", 24 * 3_600_000L))
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     /** Quota de la fenêtre de 10 min (ou du jour) atteint : [waitMs] avant de pouvoir réécrire. */
     class QuotaWait(val waitMs: Long, val daily: Boolean, detail: String? = null) :
         IllegalStateException(detail ?: if (daily) Tr.s(R.string.quota_jour_atteint_600_envois) else Tr.s(R.string.quota_atteint_reprise_dans_quelques))
@@ -825,8 +839,8 @@ class FirebaseTransport(
      *  1) sous-collections listables par le titulaire (boîte, demandes, prékeys) ;
      *  2) pièces jointes (morceaux + en-tête dans le même lot) et autorisations notées dans le registre ;
      *  3) profil + pseudo (même lot), clés, réglages de boîte ;
-     *  4) compteur anti-abus, seulement s'il est neutre (sinon les règles refusent : il reste, sans
-     *     contenu ni lien avec un profil, jusqu'au nettoyage par l'Éditeur).
+     *  4) compteurs anti-abus : étiquette vidée, puis suppression s'ils sont neutres (sinon les règles refusent :
+     *     ils restent, nombres et dates seulement, jusqu'au nettoyage quotidien).
      * Les messages déposés chez d'autres ne sont pas à nous : leurs destinataires les purgent (24 h).
      */
     override suspend fun deleteAccountData(): Result<AccountDeletionReport> = runCatching {
@@ -879,17 +893,19 @@ class FirebaseTransport(
         batch.delete(db.collection(Schema.MAIL).document(uid))
         batch.commit().await()
 
-        runCatching { FirebaseFrappe.compteur(db, uid).delete().await() }
-        // Compteurs anti-abus (quota rate et plafond des signalements rcap) : supprimés seulement s'ils
-        // sont neutres (fenêtres échues), sinon les règles refusent et ils restent (sans profil associé).
-        val counterDeleted = listOf(db.collection(Schema.RATE).document(uid), db.collection("rcap").document(uid)).map { ref ->
-            try {
-                if (ref.get(Source.SERVER).await().exists()) ref.delete().await()
-                true
-            } catch (e: Exception) {
-                false
-            }
-        }.all { it }
+        // Compteurs anti-abus (rate, fcap, rcap) : supprimés seulement s'ils sont neutres (fenêtres échues), sinon les
+        // règles refusent et ils restent. Leur étiquette, qui peut nommer un destinataire, est donc vidée d'abord.
+        suspend fun retirer(ref: DocumentReference, etiquette: Boolean): Boolean = Compteurs.retirer(
+            existe = { ref.get(Source.SERVER).await().exists() },
+            vider = { if (etiquette) ref.update("m", "").await() },
+            supprimer = { ref.delete().await() },
+        )
+        retirer(FirebaseFrappe.compteur(db, uid), etiquette = true)
+        val counterDeleted = listOf(
+            retirer(db.collection(Schema.RATE).document(uid), etiquette = true),
+            // « r:<identifiant aléatoire du signalement> » : ne nomme personne, et les règles n'y touchent pas.
+            retirer(db.collection("rcap").document(uid), etiquette = false),
+        ).all { it }
         AccountDeletionReport(inbox + deviceItems, requests, prekeys, blobs, grants, counterDeleted)
     }
 
@@ -1009,8 +1025,8 @@ class FirebaseTransport(
         const val AUTH_TIMEOUT_MS = 30_000L
         const val MAX_PURGE_PAGES = 10
         const val MAX_DELETE_PAGES = 50
-        const val WINDOW_MAX = 60L
-        const val DAY_MAX = 600L
+        const val WINDOW_MAX = UnitesUtilisees.MAX_10_MIN
+        const val DAY_MAX = UnitesUtilisees.MAX_JOUR
         /** Volume des pièces jointes (règles : cs/cn) : 768 morceaux de 256 Kio par 24 h. */
         const val VOLUME_MAX = 768L
         const val VOLUME_WINDOW_MS = 24L * 3_600_000L

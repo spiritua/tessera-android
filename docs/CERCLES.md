@@ -40,7 +40,7 @@ Tout voyage dans l'exemplaire scellé de chaque membre (`SealedContent.kind` + `
 
 Limites : le vote n'est **pas anonyme** pour les membres (chacun voit qui a voté quoi). Le serveur, qui horodate, pourrait retarder ou retenir un vote, pas le lire ni le falsifier. Il voit, comme en conversation à deux, qu'un compte dépose un blob, sa taille par tranches de 256 Kio et son nombre de lecteurs. Un auteur malveillant pourrait envoyer un sondage différent à chaque membre. Pas d'engagement d'expéditeur (AUD-10) sur les contenus de Cercle.
 
-**Anciennes versions** : un type inconnu est ignoré sans erreur, une mention s'affiche comme du texte. En revanche une ancienne version refuse toute composition signée de plus de 8 personnes : elle garde l'ancienne liste, n'écrit pas aux nouveaux et ignore leurs messages ; une invitation à un tel Cercle est refusée. Tous les membres doivent donc être à jour avant de dépasser 8. Ordre de mise en ligne : **règles d'abord** (elles acceptent tout ce qu'acceptaient les anciennes), appli ensuite.
+**Anciennes versions** : l'écran nomme les membres dont l'appli est peut-être trop ancienne (docs/SECURITE.md § 22.7), sans bloquer l'envoi. Un type inconnu est ignoré sans erreur, une mention s'affiche comme du texte. En revanche une ancienne version refuse toute composition signée de plus de 8 personnes : elle garde l'ancienne liste, n'écrit pas aux nouveaux et ignore leurs messages ; une invitation à un tel Cercle est refusée. Tous les membres doivent donc être à jour avant de dépasser 8. Ordre de mise en ligne : **règles d'abord** (elles acceptent tout ce qu'acceptaient les anciennes), appli ensuite.
 
 ### Écran (`ui/screens/CircleRoomScreen.kt`, `CircleRoomViews.kt`, `CircleOpenings.kt`, `CircleInfoScreen.kt`)
 

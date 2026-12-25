@@ -64,6 +64,7 @@ import com.spiritua.tessera.data.Contact
 import com.spiritua.tessera.di.AppContainer
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.i18n.Tr
+import com.spiritua.tessera.messaging.Fonctions
 import com.spiritua.tessera.partage.Destination
 import com.spiritua.tessera.partage.PartageEntrant
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
@@ -142,6 +143,10 @@ fun PartageScreen(container: AppContainer, onBack: () -> Unit) {
         } + (if (container.devices.isLinked) emptyList() else cercles.filter { it.status == Circle.ACTIVE }.map { DestinataireUi(Destination.Cercle(it.id), it.name, teinteCercle(it.id)) })
     }
     fun nomDe(d: Destination) = destinataires.firstOrNull { it.destination == d }?.nom ?: Tr.s(R.string.contact)
+    val anciens = remember(contacts, cercles, choisis.toList(), contenu) {
+        if (contenu?.elements.orEmpty().all { it.type == PartageEntrant.Type.TEXTE }) emptyList()
+        else choisis.filterIsInstance<Destination.Cercle>().flatMap { container.circles.pasAJour(it.id, Fonctions.CONTENUS_CERCLE) }.distinct()
+    }
     PartageView(
         etape = etape, elements = contenu?.elements.orEmpty(), refuses = contenu?.refuses ?: 0, apercus = apercus,
         destinataires = destinataires, choisis = choisis.toSet(), mode = mode,
@@ -166,6 +171,7 @@ fun PartageScreen(container: AppContainer, onBack: () -> Unit) {
             }
         },
         onTerminer = { quitter() },
+        anciens = anciens,
     )
 }
 
@@ -192,6 +198,8 @@ fun PartageView(
     onMode: (ReadMode) -> Unit,
     onEnvoyer: () -> Unit,
     onTerminer: () -> Unit,
+    /** Membres des Cercles choisis dont l'appli est peut-être trop ancienne pour ces éléments. */
+    anciens: List<String> = emptyList(),
 ) {
     val seul = elements.singleOrNull()?.type
     val titre = when (seul) {
@@ -234,9 +242,7 @@ fun PartageView(
                             if (etape is EtapePartage.Envoi) Progression(etape)
                             else {
                                 ChoixMode(mode, onMode)
-                                if (mode != ReadMode.MURMURE && elements.any { it.type == PartageEntrant.Type.TEXTE } && choisis.any { it is Destination.Cercle }) {
-                                    Text(stringResource(R.string.partage_texte_cercle), style = TType.T13)
-                                }
+                                if (anciens.isNotEmpty()) AvertissementVersion(stringResource(R.string.version_ancienne_cercle, anciens.joinToString(", ")), Modifier)
                                 LueurButton(
                                     if (choisis.isEmpty()) stringResource(R.string.partage_choisir) else stringResource(R.string.partage_envoyer, choisis.size),
                                     Modifier.fillMaxWidth(), enabled = choisis.isNotEmpty(), onClick = onEnvoyer,

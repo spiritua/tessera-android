@@ -39,6 +39,8 @@ class FrappeTest {
         val poses = mutableListOf<Pair<String, ByteArray>>()
         val flux = mutableMapOf<String, MutableSharedFlow<ByteArray>>()
         var panne = false
+        var refus = false
+        override suspend fun disponible(): Result<Unit> = if (refus) Result.failure(IllegalStateException("règles absentes")) else Result.success(Unit)
         fun canal(e: String) = flux.getOrPut(e) { MutableSharedFlow(replay = 1, extraBufferCapacity = 8) }
         override suspend fun poser(emplacement: String, signal: ByteArray): Result<Unit> {
             if (panne) return Result.failure(IllegalStateException("plafond"))
@@ -72,6 +74,16 @@ class FrappeTest {
         assertNull(b.alice.vault.contact(BOB)!!.frappeMoi)
         fa.jeTape(BOB)
         assertTrue(serveur.poses.isEmpty())
+    }
+
+    @Test fun `regles pas encore publiees, le reglage reste eteint et le dit`() = runBlocking {
+        serveur.refus = true
+        assertEquals("règles absentes", fa.allumer().exceptionOrNull()?.message)
+        assertFalse(fa.actif)
+        assertFalse(b.alice.account.state.value.frappe)
+        serveur.refus = false
+        fa.allumer().getOrThrow()
+        assertTrue(fa.actif)
     }
 
     @Test fun `reciproque, un seul des deux ne suffit pas`() = runBlocking {

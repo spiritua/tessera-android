@@ -45,7 +45,7 @@ class SourceLuzelle(
         return ContenuSauvegarde(
             pseudo = moi.handle,
             animal = moi.animal,
-            reglages = ReglagesSauves(moi.shorthandEnabled, moi.readStatusVisible, moi.peekReveal, moi.relayOnly),
+            reglages = reglagesIci(),
             contacts = FusionSauvegarde.aSauver(vault.contacts.value),
             cercles = magasin.circles.value.filter { it.status == Circle.ACTIVE }.sortedBy { it.id }.map { c ->
                 CercleSauve(
@@ -57,23 +57,26 @@ class SourceLuzelle(
         )
     }
 
+    private fun reglagesIci() = account.state.value.let { ReglagesSauves(it.shorthandEnabled, it.readStatusVisible, it.peekReveal, it.relayOnly) }
+
     override suspend fun appliquer(c: ContenuSauvegarde): BilanRestauration {
         vault.ensureLoaded()
         val moi = account.state.value.uid
         val r = FusionSauvegarde.fusionner(vault.contacts.value, c.contacts.filter { it.uid != moi })
         for (n in r.nouveaux) crypto.trustPeerIdentity(n.uid, Base64.getDecoder().decode(n.ik))
         r.aEcrire.forEach { vault.upsertContact(it) }
+        val reglages = c.reglages.sansAffaiblir(reglagesIci())
         account.update {
             it.copy(
-                shorthandEnabled = c.reglages.abrege, peekReveal = c.reglages.cercle, relayOnly = c.reglages.relais,
+                shorthandEnabled = reglages.abrege, peekReveal = reglages.cercle, relayOnly = reglages.relais,
                 animal = it.animal.ifEmpty { c.animal },
             )
         }
         // « Lu » visible : réglage tenu par le serveur ; changé ici seulement s'il l'a été là-bas.
         val ak = mailboxKeys.get(Messenger.ACCESS_KEY)
-        if (ak != null && account.state.value.readStatusVisible != c.reglages.lu) {
-            if (transport.configureMailbox(sha256(ak), c.reglages.lu).isSuccess) {
-                account.update { it.copy(readStatusVisible = c.reglages.lu) }
+        if (ak != null && account.state.value.readStatusVisible != reglages.lu) {
+            if (transport.configureMailbox(sha256(ak), reglages.lu).isSuccess) {
+                account.update { it.copy(readStatusVisible = reglages.lu) }
             }
         }
         return BilanRestauration(r.nouveaux.size, r.nouveaux.count { it.blocked }, r.clesDifferentes)
@@ -86,6 +89,8 @@ class SourceLuzelle(
         var demandes = 0
         var changees = 0
         for (c in aRenouer()) {
+            // Compteur du serveur, commun à tout le compte : compte aussi les messages, et survit à une relance de l'appli.
+            if (transport.unitesUtilisees()?.resteAssez(COUT_DEMANDE) != true) break
             val r = messenger().renouer(c.uid)
             when (r.getOrNull()) {
                 true -> demandes++
@@ -97,5 +102,10 @@ class SourceLuzelle(
             }
         }
         return BilanLiens(demandes, changees, aRenouer().size)
+    }
+
+    private companion object {
+        /** Au plus : deux prékeys consommées et la demande. */
+        const val COUT_DEMANDE = 3
     }
 }

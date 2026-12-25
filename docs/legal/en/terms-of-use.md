@@ -17,7 +17,7 @@ By creating an account, you accept these Terms and the Privacy Policy. If you do
 - **Location.** You can send your location in a one-to-one conversation: it is measured once, at your request, and encrypted like a message. There is no tracking. The maps app in which it is opened receives it and applies its own rules.
 - **Circles.** A Circle brings together 3 to 13 people, who can exchange messages, photos, voice notes, files, videos and polls, encrypted in the same way. Votes are not anonymous: every member sees who voted for what.
 - **Optional backup of your contacts.** If you turn it on, your contact list, their profile pictures, some settings and the list of your Circles are kept on the server, encrypted with a recovery key that only you hold. Your messages are never in it.
-- **Calls.** They go directly from one phone to the other or, if that is impossible or if you choose so, through a Cloudflare relay that only carries encrypted streams.
+- **Calls.** They go directly from one phone to the other or, if that is impossible or if you choose so, through a relay of the company Metered that only carries encrypted streams. This relay is off at launch; while it is off, calls are direct only.
 - **No phone number, no address book.** Contacts find you by your exact @handle or by QR code.
 - **Free and ad-free.** The Service is provided free of charge, with no advertising and no sale of data.
 - **Free software.** The app's source code is published under the AGPL-3.0 licence.

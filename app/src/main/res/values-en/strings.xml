@@ -1980,7 +1980,7 @@
     <string name="sauv_retrouves_texte">A new request is sent to them. They see that your key has changed and must accept it before writing to you.</string>
     <string name="sauv_demandes_titre">Requests sent again</string>
     <string name="sauv_renvoi">%1$d of %2$d requests sent</string>
-    <string name="sauv_renvoi_suite">About twenty every 10 minutes. Sending resumes by itself while Luzelle is open.</string>
+    <string name="sauv_renvoi_suite">About ten every 10 minutes, so that you can still write. Sending resumes by itself while Luzelle is open.</string>
     <string name="sauv_renvoi_fini">All possible requests have been sent. Now they need to accept.</string>
     <string name="sauv_autres">and %1$d more</string>
     <string name="sauv_a_comparer">Their key here is not the one in the backup. Compare your safety number with: %1$s</string>
@@ -2030,6 +2030,10 @@
     <string name="modif_annuler">Cancel editing</string>
     <string name="modif_info">If %1$s has read it, their phone keeps the old version for 24 h at most, only for a report.</string>
     <string name="modif_info_lu">%1$s has read it: their phone keeps the old version for 24 h at most, only for a report.</string>
+    <string name="version_ancienne_modif">%1$s may have an old version of Luzelle: the edit might not show there.</string>
+    <string name="version_ancienne_cercle">%1$s may have an old version of Luzelle: photos, videos, voice notes, files and polls might not show there.</string>
+    <string name="reglage_frappe_indisponible">Not available yet: the server must be updated first. The setting stays off.</string>
+    <string name="reglage_frappe_reseau">Server unreachable: the setting stays off. Try again later.</string>
     <string name="modif_info_cercle">In a Circle, the old version is not kept, not even for a report.</string>
     <string name="signaler_version_lue">Version read before editing</string>
     <string name="signaler_texte_modifie">Edited text</string>
@@ -2062,7 +2066,6 @@
     <string name="partage_personne">First add a contact in Luzelle.</string>
     <string name="partage_choisir">Choose a contact</string>
     <string name="partage_envoyer">Seal and send to %1$d</string>
-    <string name="partage_texte_cercle">In a Circle, the reading time does not apply to texts.</string>
     <string name="partage_progression">Sending %1$d of %2$d…</string>
     <string name="partage_rester">Keep Luzelle open until it is done.</string>
     <string name="partage_fini">Sealed and sent.</string>

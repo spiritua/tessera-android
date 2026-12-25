@@ -821,7 +821,9 @@ service cloud.firestore {
         && nouv().ws == request.time && nouv().n == 1
         && nouv().ds == request.time && nouv().dn == 1;
       allow update: if estMoi(uid) && compteurFrappe()
-        && avance('ws', 'n', duration.value(10, 'm'), 30) && avance('ds', 'dn', duration.value(24, 'h'), 150);
+        && ((avance('ws', 'n', duration.value(10, 'm'), 30) && avance('ds', 'dn', duration.value(24, 'h'), 150))
+          // étiquette vidée à la suppression du compte (même modèle que rate/{uid}) : une seule fois, rien d'autre
+          || (changeSeulement(['m']) && nouv().m == '' && anc().m != ''));
       // Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).
       allow delete: if estMoi(uid) && compteurNeutre();
     }
@@ -836,6 +838,6 @@ service cloud.firestore {
     }
     // ===== fin frappe =====
 
-    // Tout le reste est fermé (refus par défaut).
+    // Tout le reste est fermé (refus par défaut), dont relais/actuel (identifiants du relais, functions/src/relais.js).
   }
 }

@@ -64,6 +64,7 @@ import com.spiritua.tessera.lex.ShorthandEngine
 import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.VoiceRecorder
 import com.spiritua.tessera.messaging.ContenuTexte
+import com.spiritua.tessera.messaging.Fonctions
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.security.InputRules
 import com.spiritua.tessera.transport.firebase.FirebaseErrors
@@ -300,6 +301,13 @@ fun CircleRoomScreen(
             ) {
                 status?.let {
                     Text(it, style = TType.Small.copy(color = TColors.Gold), modifier = Modifier.padding(horizontal = 21.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                if (enModif != null || plus || sondage || recording) {
+                    val modification = enModif != null
+                    val anciens = remember(c, contacts, modification) { engine.pasAJour(circleId, if (modification) Fonctions.MODIFICATION else Fonctions.CONTENUS_CERCLE) }
+                    if (anciens.isNotEmpty()) {
+                        AvertissementVersion(stringResource(if (modification) R.string.version_ancienne_modif else R.string.version_ancienne_cercle, anciens.joinToString(", ")))
+                    }
                 }
                 if (sondage) {
                     SondageForm(

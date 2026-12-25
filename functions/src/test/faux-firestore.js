@@ -1,5 +1,5 @@
 'use strict';
-/* Firestore Admin simulé (en mémoire), juste ce qu'utilisent reveil.js et nettoyage.js. */
+/* Firestore Admin simulé (en mémoire), juste ce qu'utilisent reveil.js, nettoyage.js et relais.js. */
 class Ts {
   constructor(m) { this.m = m; }
   static fromMillis(m) { return new Ts(m); }
@@ -16,6 +16,7 @@ class Snap {
 class Ref {
   constructor(db, path) { this.db = db; this.path = path; this.id = path.split('/').pop(); }
   async get() { this.db.lectures++; return new Snap(this.db, this.path, this.db.docs.get(this.path)); }
+  async set(d) { this.db.docs.set(this.path, d); }
 }
 class Query {
   constructor(db, test, f = [], o = null, n = Infinity, after = null) { Object.assign(this, { db, test, f, o, n, after }); }
@@ -51,9 +52,14 @@ class FauxFirestore {
     return { delete: (r) => ops.push(r.path), commit: async () => { ops.forEach((p) => { this.docs.delete(p); this.suppressions++; }); } };
   }
   async runTransaction(fn) {
-    const dels = [];
-    await fn({ get: (r) => r.get(), delete: (r) => dels.push(r.path) });
-    dels.forEach((p) => this.docs.delete(p));
+    const ops = [];
+    const r = await fn({
+      get: (x) => x.get(),
+      delete: (x) => ops.push(() => this.docs.delete(x.path)),
+      set: (x, d) => ops.push(() => this.docs.set(x.path, JSON.parse(JSON.stringify(d)))),
+    });
+    ops.forEach((o) => o());
+    return r;
   }
 }
 module.exports = { FauxFirestore, Ts };

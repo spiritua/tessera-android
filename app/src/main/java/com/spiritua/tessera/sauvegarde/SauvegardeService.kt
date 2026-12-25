@@ -147,7 +147,7 @@ class SauvegardeService(
     }
 
     /**
-     * Redemande le lien aux contacts restaurés (3 unités de quota chacun, 60 par 10 min) : à rappeler tant
+     * Redemande le lien aux contacts restaurés (3 unités de quota chacun, la moitié du quota au plus) : à rappeler tant
      * que [BilanLiens.restants] n'est pas nul. Chaque contact voit l'alerte « clé changée ».
      */
     suspend fun renouer(): Result<BilanLiens> = operation { source.renouer() }

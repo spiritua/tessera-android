@@ -13,6 +13,7 @@ import com.spiritua.tessera.data.VaultRepository
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.domain.sha256
 import com.spiritua.tessera.messaging.DeviceHooks
+import com.spiritua.tessera.messaging.Fonctions
 import com.spiritua.tessera.messaging.IdentityMismatchException
 import com.spiritua.tessera.messaging.MessageService
 import com.spiritua.tessera.messaging.Messenger
@@ -282,7 +283,7 @@ class DeviceManager(
             if (!eq(bundle.identityKey, ik) || bundle.deviceId != d) throw IdentityMismatchException()
             crypto.startSession(uid, bundle)
         }
-        val plain = json.encodeToString(SealedContent.serializer(), content).toByteArray()
+        val plain = json.encodeToString(SealedContent.serializer(), content.copy(ver = Fonctions.VERSION)).toByteArray()
         val signal = try {
             crypto.encrypt(uid, plain, d)
         } finally {

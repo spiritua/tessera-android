@@ -54,7 +54,13 @@ data class ContenuSauvegarde(
 
 /** Réglages sans lien avec un appareil. Exclus : code, biométrie, effacement sur codes faux, mode simple, Guetteur. */
 @Serializable
-data class ReglagesSauves(val abrege: Boolean = true, val lu: Boolean = false, val cercle: Boolean = false, val relais: Boolean = false)
+data class ReglagesSauves(val abrege: Boolean = true, val lu: Boolean = false, val cercle: Boolean = false, val relais: Boolean = false) {
+    /**
+     * Réglages à appliquer sur un téléphone qui a déjà les siens ([ici]) : le plus protecteur des deux l'emporte. Une
+     * sauvegarde ancienne ne peut ni montrer l'adresse IP (relais), ni montrer « lu », ni découvrir les photos entières.
+     */
+    fun sansAffaiblir(ici: ReglagesSauves) = copy(lu = lu && ici.lu, cercle = cercle || ici.cercle, relais = relais || ici.relais)
+}
 
 @Serializable
 data class ContactSauve(

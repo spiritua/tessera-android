@@ -42,6 +42,17 @@ data class AccountDeletionReport(
     val counterDeleted: Boolean = true,
 )
 
+/** Unités de quota déjà dépensées par le compte, dans les fenêtres en cours de 10 min et de 24 h (règles rate/{uid}). */
+data class UnitesUtilisees(val dixMinutes: Long, val jour: Long) {
+    /** Après une dépense de [cout], reste-t-il au moins la moitié du quota pour écrire ? */
+    fun resteAssez(cout: Int): Boolean = dixMinutes + cout <= MAX_10_MIN / 2 && jour + cout <= MAX_JOUR / 2
+
+    companion object {
+        const val MAX_10_MIN = 60L
+        const val MAX_JOUR = 600L
+    }
+}
+
 sealed interface AuthOutcome {
     data class Ok(val uid: String, val emailVerified: Boolean) : AuthOutcome
     data class Failure(val message: String) : AuthOutcome
@@ -70,6 +81,9 @@ interface Transport {
      */
     suspend fun sendPasswordReset(email: String): Boolean
     suspend fun signOut()
+
+    /** Quota déjà dépensé, lu sur le serveur ; null si c'est impossible (hors ligne). */
+    suspend fun unitesUtilisees(): UnitesUtilisees? = UnitesUtilisees(0, 0)
 
     /** Connexion avec le jeton d'identité Google obtenu par Credential Manager (compte créé au besoin). */
     suspend fun signInWithGoogle(idToken: String): AuthOutcome =

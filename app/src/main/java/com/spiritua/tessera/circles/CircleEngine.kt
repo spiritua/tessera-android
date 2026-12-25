@@ -9,6 +9,7 @@ import com.spiritua.tessera.data.SealedMedia
 import com.spiritua.tessera.domain.ReadMode
 import com.spiritua.tessera.messaging.Autocollants
 import com.spiritua.tessera.messaging.ContenuTexte
+import com.spiritua.tessera.messaging.Fonctions
 import com.spiritua.tessera.messaging.Messenger
 import com.spiritua.tessera.messaging.SealedContent
 import com.spiritua.tessera.messaging.TexteForme
@@ -174,7 +175,7 @@ class CircleEngine(
                 val cur = roster[uid] ?: CircleMember(uid)
                 roster[uid] = when {
                     cur.ik.isBlank() -> cur.copy(ik = signed)
-                    cur.ik != signed -> { changed += uid; cur.copy(ik = signed, keyChanged = false, verified = false) }
+                    cur.ik != signed -> { changed += uid; cur.copy(ik = signed, keyChanged = false, verified = false, fonctions = 0) }
                     else -> cur
                 }
             }
@@ -728,6 +729,7 @@ class CircleEngine(
                 continue
             }
             runCatching { d.ext(opened.content)?.animal?.let { noteAnimal(cid, from, it) } }
+            runCatching { noterFonctions(cid, from, Fonctions.lue(opened.content)) }
             runCatching { handleCircle(cid, m, from, opened.content) }
         }
         aReessayer[cid] = attente.entries.toList().takeLast(50).associate { it.key to it.value }
@@ -742,6 +744,23 @@ class CircleEngine(
         if (code.isNotEmpty() && !ANIMAL.matches(code)) return
         val known = store.circle(cid)?.roster?.get(from) ?: CircleMember(from)
         if (known.animal != code) store.updateCircle(cid) { it.copy(roster = it.roster + (from to (it.roster[from] ?: known).copy(animal = code))) }
+    }
+
+    private fun noterFonctions(cid: String, from: String, v: Int) {
+        if (v > (store.circle(cid)?.roster?.get(from)?.fonctions ?: 0)) {
+            store.updateCircle(cid) { it.copy(roster = it.roster + (from to (it.roster[from] ?: CircleMember(from)).copy(fonctions = v))) }
+        }
+    }
+
+    /**
+     * Pseudos des membres dont le téléphone n'a pas encore montré, ici ou en conversation à deux, qu'il sait afficher
+     * [minimum] : à dire avant l'envoi, sans le bloquer.
+     */
+    fun pasAJour(cid: String, minimum: Int): List<String> {
+        val c = store.circle(cid) ?: return emptyList()
+        val signes = accepted(c)?.authorized?.keys ?: return emptyList()
+        return c.members.filter { it != me() && it in signes && maxOf(c.roster[it]?.fonctions ?: 0, d.vault.contact(it)?.fonctions ?: 0) < minimum }
+            .map { nomAppel(cid, it) }
     }
 
     private suspend fun handleCircle(cid: String, m: ServerCircleMsg, from: String, c: SealedContent) {

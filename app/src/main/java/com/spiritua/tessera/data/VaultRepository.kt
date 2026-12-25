@@ -69,6 +69,8 @@ data class Contact(
     val frappeLui: String? = null,
     /** Contact revenu d'une sauvegarde chiffrée : [A_RENOUER] puis [RENOUE] ; [PAS_RESTAURE] sinon. */
     val restauration: Int = PAS_RESTAURE,
+    /** Plus haute version des fonctions que son téléphone a annoncée (messaging/Fonctions) ; 0 = aucune. */
+    val fonctions: Int = 0,
 ) {
     companion object {
         const val PAS_RESTAURE = 0

@@ -281,11 +281,11 @@ Document `rate/{uid}` : `ws`/`n` (fenêtre de 10 min, 60 unités au plus), `ds`/
 - Pas de suppression du compteur, pas de décrément, pas de fenêtre anticipée ou antidatée (A37) ; personne ne peut dépenser le compteur d'un autre (A21, A76).
 - Le plafond journalier protège le quota Spark du projet (20 000 écritures par jour, tous utilisateurs confondus) contre un compte unique (A65).
 - **Volume des pièces jointes** (`cs`/`cn`, fenêtre de 24 h, 768 morceaux de 256 Kio = 192 Mio au plus) : avant, chaque morceau coûtait 1 unité, si bien qu'une vidéo de 16 Mio (64 morceaux) dépassait la fenêtre de 10 min. Désormais l'en-tête paie 1 unité et réserve exactement ses `n` morceaux (+1 à +64 par lot) ; les morceaux sont gratuits mais ne peuvent ni être réécrits, ni renaître d'un en-tête supprimé. `cs`/`cn` ne peuvent ni disparaître, ni reculer, ni être rouverts avant l'échéance, ni être créés gonflés ou antidatés (AV01 à AV11 dans `firebase/tests/attaques-video.test.js`, 13 mutations dédiées).
-- **Suppression du compteur** : permise au seul titulaire et **seulement si le compteur est neutre** (fenêtres de 10 min, de 24 h et de volume toutes échues) : le supprimer ne rapporte alors rien (AV09, AV10). Un compteur encore actif reste après la suppression du compte (nombres et dates, sans lien avec un profil) et doit être purgé par l'Éditeur via la console (engagement : sous 30 jours).
+- **Suppression du compteur** : permise au seul titulaire et **seulement si le compteur est neutre** (fenêtres de 10 min, de 24 h et de volume toutes échues) : le supprimer ne rapporte alors rien (AV09, AV10). Un compteur encore actif reste après la suppression du compte, étiquette `m` vidée d'abord par l'appli (`Compteurs.retirer`) car elle peut nommer un destinataire : nombres et dates seulement. Le nettoyage quotidien l'efface en 3 jours au plus.
 
 ### 7.3 bis Suppression du compte (`ui/screens/AccountDeletionScreen.kt`, `FirebaseTransport.deleteAccountData`)
 
-Réglages → « Supprimer mon compte » : explication, « SUPPRIMER » à écrire, code secret, puis **réauthentification** (mot de passe ou Google) AVANT de toucher au serveur (Firebase exige une connexion récente pour `FirebaseUser.delete()`). Ordre : boîte et demandes reçues (listes), prékeys (une à la fois, la règle limitant la liste à 1), pièces jointes et autorisations notées dans le `PurgeLedger`, profil + pseudo (même lot), clés, réglages de boîte, compteur s'il est neutre ; puis `FirebaseUser.delete()` ; puis effacement local total (`AppContainer.wipeEverything`). Relançable sans dommage. Non couvert : retrait automatique des coffres de Cercle (pas encore d'API de coffre côté transport).
+Réglages → « Supprimer mon compte » : explication, « SUPPRIMER » à écrire, code secret, puis **réauthentification** (mot de passe ou Google) AVANT de toucher au serveur (Firebase exige une connexion récente pour `FirebaseUser.delete()`). Ordre : boîte et demandes reçues (listes), prékeys (une à la fois, la règle limitant la liste à 1), pièces jointes et autorisations notées dans le `PurgeLedger`, profil + pseudo (même lot), clés, réglages de boîte, étiquettes des compteurs `rate` et `fcap` vidées, compteurs s'ils sont neutres ; puis `FirebaseUser.delete()` ; puis effacement local total (`AppContainer.wipeEverything`). Relançable sans dommage. Non couvert : retrait automatique des coffres de Cercle (pas encore d'API de coffre côté transport).
 
 ### 7.4 Ce que Spark impose
 
@@ -416,7 +416,9 @@ SDP complet (candidats ICE + a=fingerprint DTLS)
 
 ### 12.4 Limites (honnêtes)
 
-1. **Relais TURN** : identifiants Cloudflare temporaires (6 h) délivrés par la fonction `relaisAppel` (`functions/README.md`, `calls/RelaisAppel.kt`), gardés en mémoire seulement ; l'uid n'est pas transmis à Cloudflare. Le relais voit les adresses IP, l'heure et le volume, jamais le contenu (SRTP chiffré de bout en bout). Fonction non déployée ou injoignable : STUN seul, l'appel **échoue** derrière un NAT symétrique (beaucoup de 4G) ou un réseau qui bloque l'UDP. Relais fixe facultatif à défaut : secrets GitHub `TS_TURN_*`, extractibles de l'APK.
+1. **Relais TURN** : **éteint au lancement**, allumé en déployant ses secrets, sans nouvelle version de l'appli. Fournisseur : Metered, connu du serveur seul. Identifiants temporaires (4 h) délivrés par la fonction `relaisAppel` (`functions/README.md`, `calls/RelaisAppel.kt`), gardés en mémoire seulement sur le téléphone. Ils sont **communs aux comptes vérifiés** : un identifiant neuf met jusqu'à 2 min à fonctionner et leur nombre est plafonné, donc `renouvelerRelais` en prépare un toutes les 2 h dans `relais/actuel`, fermé à tous les clients. Conséquence : un compte vérifié peut s'en servir pour un autre trafic pendant 4 h au plus, et on ne peut pas couper un seul compte. Metered ne reçoit ni uid ni pseudo. Le relais voit les adresses IP, l'heure et le volume, jamais le contenu (SRTP chiffré de bout en bout). Fonction non déployée ou injoignable : STUN seul, l'appel **échoue** derrière un NAT symétrique (beaucoup de 4G) ou un réseau qui bloque l'UDP. Relais fixe facultatif à défaut : secrets GitHub `TS_TURN_*`, extractibles de l'APK.
+   **Appel relayé long** : à l'expiration, le relais coupe aussi les appels en cours ([Metered](https://www.metered.ca/docs/turnserver-guides/expiring-turn-credentials)) ; libwebrtc ne prend de nouveaux identifiants qu'à un redémarrage ICE. Un appel commence avec au moins 1 h 30 devant lui. Au-delà, un appel de **groupe** relayé rouvre seul la connexion avec des identifiants neufs (coupure de quelques secondes) ; un appel **à deux** relayé s'arrête, il faut rappeler. Un appel direct n'est pas concerné.
+   **Quota épuisé ou panne** : l'appel continue en direct ; avec « toujours relayer », il est refusé avec un message.
 2. **Adresse IP** : en pair-à-pair, chaque correspondant apprend l'adresse IP publique de l'autre (et le serveur STUN la sienne). Seul un relais TURN « relais uniquement » la masquerait.
 3. **Sonnerie** : seulement appli **ouverte et déverrouillée** (écoute Firestore). Appli fermée ou verrouillée : aucun push serveur sur Spark ; la tâche de fond (≤ 15 min) affiche « Nouveau message scellé » (elle ne peut pas savoir que c'est un appel), puis à l'ouverture l'offre trop ancienne devient un bandeau « Appel manqué · @contact · Rappeler ».
 4. **Métadonnées** : Google voit deux dépôts rapprochés entre deux boîtes (comme pour des messages).
@@ -481,7 +483,7 @@ Les règles de `links` (même uid pour tous les appareils) ne protègent que la 
 Ce qui marche sur tous les appareils du compte :
 - **Messages texte, photo, vocal, fichier et vidéo scellée** : copie chiffrée par appareil (même secret de retrait), et copie vers mes autres appareils (champ `to`), vidéo comprise (stockée en vidéo, lecture déchiffrée en flux). Le quota de volume est payé une fois par l'en-tête de la pièce jointe ; chaque copie ne coûte qu'une unité (le blob est partagé).
 - **Signalement** depuis n'importe quel appareil (unité + plafond `rcap` du compte).
-- **Suppression du compte** depuis n'importe quel appareil : boîtes `dmail` d2 à d5, paquets `keys/{uid}/dev`, liste `devs`, liaison `links`, puis compteurs `rate` et `rcap` s'ils sont neutres ; localement, la livraison rapide est arrêtée, les Cercles et le rôle d'appareil effacés. Les autres appareils liés constatent la disparition de la liste et du compte (déconnexion) ; leurs données locales s'effacent à la révocation ou via « Effacer ce téléphone ».
+- **Suppression du compte** depuis n'importe quel appareil : boîtes `dmail` d2 à d5, paquets `keys/{uid}/dev`, liste `devs`, liaison `links`, puis compteurs `rate`, `fcap` et `rcap` s'ils sont neutres (étiquette de `rate` et `fcap` vidée dans tous les cas) ; localement, la livraison rapide est arrêtée, les Cercles et le rôle d'appareil effacés. Les autres appareils liés constatent la disparition de la liste et du compte (déconnexion) ; leurs données locales s'effacent à la révocation ou via « Effacer ce téléphone ».
 
 Ce qui reste **mono-appareil** (téléphone principal seulement), par conception de la signalisation :
 - **Appels** : l'offre, la réponse et la fin ne sont pas copiées (signaux éphémères) et la réponse revient toujours à l'appareil principal de l'appelant ; un appareil lié ne sonne pas et refuse de lancer un appel (« Appareil lié : les appels passent par ton téléphone principal »).
@@ -580,7 +582,7 @@ Cloud Shell, détails et coûts dans `functions/README.md`.
 - **Révocation à distance** (`revoquerSessions`, AUD-02) : Bouclier → Appareils → Révoquer, puis
   « Couper toutes les autres sessions » après confirmation d'identité ; le téléphone appelant est
   reconnecté avec la même preuve, les autres perdent l'accès au plus tard 1 h après.
-- **Nettoyage quotidien** : compteurs `rate`/`rcap` orphelins **et neutres** (jamais une remise à zéro
+- **Nettoyage quotidien** : compteurs `rate`/`rcap`/`fcap` orphelins **et neutres** (jamais une remise à zéro
   de quota), signalements de plus de 12 mois, jetons périmés, documents expirés que le TTL n'a pas encore
   supprimés (index « groupe de collections » sur `exp`). Coût borné (5 000 suppressions, 15 000 lectures).
 - **App Check** : paramètre `IMPOSER_APP_CHECK` (faux tant que des APK de test circulent).
@@ -695,10 +697,12 @@ Titulaire seul, jamais de liste ; paliers exacts ; heure du serveur ; une unité
 ### 21.5 Restauration
 
 Sur un nouveau téléphone devenu principal, l'**identité Signal est neuve**. Donc :
-1. les contacts reviennent en « demande envoyée », clé épinglée et sceau conservés ; `renouer()` leur envoie une demande (3 unités chacun, soit une vingtaine par tranche de 10 min) ;
+1. les contacts reviennent en « demande envoyée », clé épinglée et sceau conservés ; `renouer()` leur envoie une demande (3 unités chacun, une dizaine par tranche de 10 min). Le compteur du serveur est relu avant chaque demande : au moins la moitié du quota, des 10 min comme du jour, reste aux messages ;
 2. **chaque contact voit l'alerte « clé changée »**, normale ici ; quand il l'accepte, le lien et les images de profil repartent. Mieux vaut comparer à nouveau le numéro de sécurité ;
 3. si la clé publiée d'un contact n'est plus celle épinglée, rien ne part avant accord ; une demande croisée signée d'une autre clé n'est jamais acceptée en silence (`ContactPlan.incoming(restaure = true)`) ;
 4. **Cercles** : la composition signée porte l'ancienne clé, le Cercle est donc inutilisable tel quel. Il est seulement listé « à rejoindre » : le responsable exclut l'ancienne entrée puis réinvite. Un Cercle dont on était responsable est à recréer. Les parts de coffre sont perdues.
+
+**Réglages** : le plus protecteur l'emporte (`ReglagesSauves.sansAffaiblir`). Restaurer peut allumer « toujours relayer » ou la révélation sous le doigt, et cacher « lu », jamais l'inverse. « Lu » visible est donc à rallumer soi-même sur un nouveau téléphone.
 
 `SuiviSauvegarde.renouerTout()` enchaîne les tranches (une toutes les 10 min, appli ouverte) et reprend après une fermeture : l'avancement est porté par `Contact.restauration`. La restauration est proposée **une fois** sur un nouveau téléphone, puis reste dans Réglages → Sauvegarde ; la date scellée et le nombre de contacts sont montrés avant de restaurer.
 
@@ -742,7 +746,7 @@ Publier les règles ; corriger la politique de confidentialité, les conditions 
 
 ### 22.2 Position (`position/`)
 
-Une mesure à la demande, appli au premier plan, sans service Google Play ni permission d'arrière-plan. Elle voyage dans un message texte scellé (« geo:lat,lon ») ; forme et bornes sont vérifiées à la réception, sinon c'est un simple texte. Aucune carte n'est chargée. Au toucher seulement, une appli de cartes est ouverte : **elle apprend alors la position**. Conversations à deux seulement.
+Une mesure à la demande, toutes les sources interrogées en même temps, la plus précise gardée (`Mesures`, 25 s au plus), appli au premier plan, sans service Google Play ni permission d'arrière-plan. Elle voyage dans un message texte scellé (« geo:lat,lon ») ; forme et bornes sont vérifiées à la réception, sinon c'est un simple texte. Aucune carte n'est chargée. Au toucher seulement, une appli de cartes est ouverte : **elle apprend alors la position**. Conversations à deux seulement.
 
 Écran : confirmation avant l'envoi, permission demandée à ce moment. La carte de message ne montre jamais les coordonnées. En mode sécurité, l'ouvrir demande l'empreinte ; avertissement la première fois ; un Éclair ne s'ouvre qu'une fois.
 
@@ -769,8 +773,16 @@ Réglage réciproque, **éteint au départ**, conversations à deux, téléphone
 
 **Ce que le serveur peut déduire** : le contenu est chiffré et le document ne nomme personne, mais Firestore connaît le compte qui écrit et celui qui écoute. Google (ou qui lirait ses journaux) peut donc savoir que le compte A est en train d'écrire à B, à quel moment, et que B a cette conversation à l'écran. Aucun chiffrement ne cache cela ; seul un trafic factice permanent le ferait. **Ce que le contact apprend** : qu'on est devant la conversation à cet instant, donc une forme de présence. D'où le réglage éteint au départ.
 
-Attaques : `firebase/tests/attaques-frappe.test.js`, 24 affaiblissements dans `mutations.js`.
+Le réglage ne s'allume que si le serveur répond (lecture de `fcap/{moi}`) : règles pas encore publiées ou réseau coupé, il reste éteint et l'appli le dit.
+
+Attaques : `firebase/tests/attaques-frappe.test.js`, 28 affaiblissements dans `mutations.js`.
 
 ### 22.6 Avant toute mise en service
 
 Publier les règles, relancer `tools/ttl/activer-ttl.sh` (groupe `frappe`) et redéployer le nettoyage (`frappe`, `fcap`). Publier la politique de confidentialité v0.8 et mettre à jour la fiche « Sécurité des données » de Google Play (`docs/legal/DOSSIER-JURISTE.md`, § 9).
+
+### 22.7 Versions mélangées (`messaging/Fonctions.kt`)
+
+Une ancienne version ignore sans le dire une modification et, dans un Cercle, les photos, vidéos, vocaux, fichiers et sondages. Chaque contenu scellé porte donc `ver`, la version des fonctions du téléphone qui écrit : dans le chiffrement, donc invisible du serveur (la taille reste celle du palier), et ignorée par les anciennes versions. Le destinataire la note par contact et par membre, après authentification ; elle ne baisse pas, et repart de zéro si la clé change.
+
+Avant l'envoi, un avertissement court nomme ceux qui n'ont encore rien annoncé. Il ne bloque jamais, et disparaît au premier message reçu de leur téléphone à jour : un proche à jour qui n'a pas encore écrit est donc signalé à tort. Tout nouveau contenu qu'une version publiée ignorerait doit augmenter `Fonctions.VERSION`.

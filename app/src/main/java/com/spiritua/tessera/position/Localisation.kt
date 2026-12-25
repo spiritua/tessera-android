@@ -20,7 +20,6 @@ import com.spiritua.tessera.i18n.Tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -46,7 +45,7 @@ object Localisation {
                 if (accordee(context, Manifest.permission.ACCESS_FINE_LOCATION)) add(LocationManager.GPS_PROVIDER)
                 add(LocationManager.NETWORK_PROVIDER)
             }.filter { s -> runCatching { lm != null && lm.isProviderEnabled(s) }.getOrDefault(false) }
-            val l = withTimeoutOrNull(DELAI_MS) { sources.firstNotNullOfOrNull { une(context, lm!!, it) } }
+            val l = Mesures.meilleure(sources, DELAI_MS, { m: Location -> if (m.hasAccuracy()) m.accuracy else null }) { une(context, lm!!, it) }
             l?.let { Position.creer(it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy.toInt() else null) }
                 ?: throw IllegalStateException(Tr.s(R.string.position_indisponible))
         }
