@@ -12,7 +12,6 @@ internal object Compteurs {
     suspend fun retirer(existe: suspend () -> Boolean, vider: suspend () -> Unit, supprimer: suspend () -> Unit): Boolean = try {
         if (existe()) {
             try {
-                vider()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

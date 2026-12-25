@@ -10,7 +10,7 @@ import com.spiritua.tessera.messaging.Messenger
 class EnvoiLuzelle(private val messenger: () -> Messenger, private val cercles: () -> CircleEngine) : EnvoiPartage {
     override suspend fun texte(d: Destination, texte: String, mode: ReadMode) = when (d) {
         is Destination.Contact -> messenger().sendText(d.uid, texte, mode)
-        is Destination.Cercle -> cercles().sendText(d.id, texte, mode)
+        is Destination.Cercle -> cercles().sendText(d.id, texte)
     }.getOrThrow()
 
     override suspend fun piece(d: Destination, kind: Kind, octets: ByteArray, mime: String, nom: String, mode: ReadMode) = when (d) {

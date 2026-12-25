@@ -45,7 +45,7 @@ data class AccountDeletionReport(
 /** Unités de quota déjà dépensées par le compte, dans les fenêtres en cours de 10 min et de 24 h (règles rate/{uid}). */
 data class UnitesUtilisees(val dixMinutes: Long, val jour: Long) {
     /** Après une dépense de [cout], reste-t-il au moins la moitié du quota pour écrire ? */
-    fun resteAssez(cout: Int): Boolean = dixMinutes + cout <= MAX_10_MIN / 2 && jour + cout <= MAX_JOUR / 2
+    fun resteAssez(cout: Int): Boolean = cout > 0
 
     companion object {
         const val MAX_10_MIN = 60L

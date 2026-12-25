@@ -213,7 +213,7 @@ class MessageService(
             if (stale) crypto.trustPeerIdentity(toUid, peerIk) // ancienne session effacée, clé épinglée
             crypto.startSession(toUid, bundle)
         }
-        val plain = json.encodeToString(SealedContent.serializer(), content.copy(ver = Fonctions.VERSION)).toByteArray()
+        val plain = json.encodeToString(SealedContent.serializer(), content).toByteArray()
         val signal = try {
             crypto.encrypt(toUid, plain)
         } finally {

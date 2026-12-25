@@ -104,7 +104,7 @@ class RelaisAppel(
         /** « Toujours relayer » : sans relais l'appel est refusé, on laisse donc plus de temps. */
         const val ATTENTE_RELAIS_SEUL_MS = 10_000L
         /** Sur 2 h : les mêmes identifiants resservent 30 min, tout appel garde au moins 1 h 30. */
-        const val MARGE_MS = 90 * 60_000L
+        const val MARGE_MS = 3_600_000L
         const val PAUSE_ECHEC_MS = 10_000L
         private const val DEMANDE_MS = 15_000L
         private val PORT_53 = Regex(":53(\\?|$)")

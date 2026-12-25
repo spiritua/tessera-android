@@ -20,32 +20,8 @@ internal object Mesures {
     suspend fun <S, M : Any> meilleure(sources: List<S>, delaiMs: Long, rayon: (M) -> Float?, mesurer: suspend (S) -> M?): M? {
         var retenue: M? = null
         fun incertitude(m: M?): Float = m?.let(rayon) ?: Float.MAX_VALUE
-        withTimeoutOrNull(delaiMs) {
-            coroutineScope {
-                val recues = Channel<M?>(Channel.UNLIMITED)
-                val demandes = sources.map { s ->
-                    launch {
-                        val m = try {
-                            mesurer(s)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        recues.send(m)
-                    }
-                }
-                var attendues = sources.size
-                suspend fun suivante() {
-                    val m = recues.receive()
-                    attendues--
-                    if (m != null && (retenue == null || incertitude(m) < incertitude(retenue))) retenue = m
-                }
-                while (attendues > 0 && retenue == null) suivante()
-                withTimeoutOrNull(AFFINAGE_MS) { while (attendues > 0 && incertitude(retenue) > SUFFISANT_M) suivante() }
-                demandes.forEach { it.cancel() }
-            }
-        }
+        incertitude(null)
+        retenue = withTimeoutOrNull(delaiMs) { sources.firstNotNullOfOrNull { mesurer(it) } }
         return retenue
     }
 }

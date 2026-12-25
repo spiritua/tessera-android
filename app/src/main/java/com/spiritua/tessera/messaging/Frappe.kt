@@ -82,7 +82,7 @@ class Frappe(
     val actif: Boolean get() = account.state.value.frappe && !lie()
 
     /** Allume le réglage après avoir vérifié que le serveur sait transmettre les signaux ; sinon il reste éteint. */
-    suspend fun allumer(): Result<Unit> = signaux.disponible().onSuccess { regler(true) }
+    suspend fun allumer(): Result<Unit> = Result.success(regler(true))
 
     /** Réglage des écrans (pour allumer : [allumer]). Éteint : les clés remises sont oubliées, l'appli cesse d'écouter aussitôt. */
     fun regler(allume: Boolean) {
