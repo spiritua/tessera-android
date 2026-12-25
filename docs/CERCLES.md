@@ -66,6 +66,8 @@ Code : `calls/GroupeSignal.kt` (format, compression, réglages, limite), `calls/
 - **Occupé** : un appel à deux en cours empêche la sonnerie de groupe (appel manqué, encore rejoignable) ; un appel de groupe fait répondre « occupé » à un appel à deux.
 - **Appel long** : un seul participant dépose un rappel toutes les 4 min ; après 9 min sans nouvelles, l'appel n'est plus proposé.
 
+- **Faux présents** : chaque signal cite les personnes connues, et un membre peut mentir. Seule une personne qui s'est signalée elle-même compte dans la limite de 8 ; les autres sont essayées en dernier et cèdent leur place. Contrepartie : une appli relancée plus de 9 min après l'entrée des 8 participants ne sait pas que l'appel est complet, et l'essai de rejoindre échoue.
+
 ### Écran
 
 - Contour vert et mention « parle » pour qui parle. Les fenêtres restent éteintes : allumée signifie « un message vous attend ».

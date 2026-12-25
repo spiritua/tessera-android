@@ -50,6 +50,7 @@ class LogiqueAppelGroupe(
         fun suite(avant: Lien?) { essais = avant?.essais ?: 0; dejaRelie = avant?.dejaRelie ?: false }
     }
 
+    /** [rumeur] : annoncée par un autre membre, jamais par la personne elle-même. On tente de la joindre, mais elle ne prend la place de personne. */
     class Presence(var entreeA: Long, var vuA: Long, var rumeur: Boolean)
 
     class Annonce(val gid: String, val cid: String, val par: String, var video: Boolean, var vuA: Long) {
@@ -114,8 +115,7 @@ class LogiqueAppelGroupe(
         if (a == null) finir(Fin.SEUL, now)
         else {
             _manques.removeAll { it.gid == a.gid }
-            val la = vivants(a, now)
-            if (la.size >= GroupeSignal.MAX) finir(Fin.COMPLET, now) else la.forEach { offrir(it, now) }
+            if (complet(a, now)) finir(Fin.COMPLET, now) else aJoindre(a, now).forEach { offrir(it, now) }
         }
         return rendre()
     }
@@ -187,7 +187,7 @@ class LogiqueAppelGroupe(
         val e = session
         if (e != null && e.gid == s.g && e.engage) {
             traiterLien(e, de, s, now)
-            for (u in s.p) if (u != de && u in a.presents && u !in e.liens) e.liens[u] = Lien(u, "", Etape.ATTENTE, now)
+            for (u in s.p) if (u != de && u in a.presents && u !in e.liens && e.liens.values.count { it.vivant } < GroupeSignal.MAX - 1) e.liens[u] = Lien(u, "", Etape.ATTENTE, now)
             verifierPlace(e, a, now)
         }
         return rendre()
@@ -199,7 +199,7 @@ class LogiqueAppelGroupe(
         when (l?.t) {
             GroupeSignal.OFFRE -> {
                 if (lien?.lid == l.i) return
-                if ((lien == null || !lien.vivant) && s.liens.values.count { it.vivant } >= GroupeSignal.MAX - 1) return
+                if ((lien == null || !lien.vivant) && !libererPlace(s)) return
                 // Offres croisées : celle de l'uid le plus petit l'emporte. Passé un délai, l'autre n'a pas eu la mienne.
                 val croisee = lien != null && (lien.etape == Etape.PREPARE_OFFRE || (lien.etape == Etape.OFFERT && now - lien.depuis < CROISEMENT_OFFRE_MS))
                 if (croisee && moi() < de) return
@@ -219,6 +219,16 @@ class LogiqueAppelGroupe(
                 if (moi() !in w.p && moi() < de) offrir(de, now) else s.liens[de] = Lien(de, "", Etape.ATTENTE, now)
             }
         }
+    }
+
+    /** Reste-t-il une place ? Au besoin, une personne qui ne s'est jamais manifestée cède la sienne. */
+    private fun libererPlace(s: Session): Boolean {
+        if (s.liens.values.count { it.vivant } < GroupeSignal.MAX - 1) return true
+        val presents = annonces[s.gid]?.presents.orEmpty()
+        val rumeur = s.liens.values.firstOrNull { it.vivant && it.etape != Etape.CONNECTE && presents[it.uid]?.rumeur != false } ?: return false
+        fermer(rumeur, adieu = false)
+        s.liens.remove(rumeur.uid)
+        return true
     }
 
     private fun partir(cid: String, gid: String, uid: String, now: Long) {
@@ -277,7 +287,7 @@ class LogiqueAppelGroupe(
         s.lanceur = false
         s.debut = now
         s.phase = Phase.CONNEXION
-        vivants(autre, now).forEach { offrir(it, now) }
+        aJoindre(autre, now).forEach { offrir(it, now) }
     }
 
     /** Arrivés ensemble au-delà de la limite : les derniers (heure du serveur) se retirent d'eux-mêmes. */
@@ -534,13 +544,19 @@ class LogiqueAppelGroupe(
         return a.presents.filter { (u, p) -> u in permis && now - p.vuA < EXPIRE_MS }.keys.toList()
     }
 
+    /** Seules comptent les personnes qui ont elles-mêmes signalé leur présence : la liste d'un autre membre peut mentir. */
+    private fun complet(a: Annonce, now: Long): Boolean = vivants(a, now).count { a.presents[it]?.rumeur == false } >= GroupeSignal.MAX
+
+    /** Présences confirmées d'abord, dans la limite des places. */
+    private fun aJoindre(a: Annonce, now: Long): List<String> = vivants(a, now).sortedBy { a.presents[it]?.rumeur == true }.take(GroupeSignal.MAX - 1)
+
     private fun meilleure(cid: String, now: Long): Annonce? =
         annonces.values.filter { it.cid == cid && it.neA != null && vivants(it, now).isNotEmpty() }.minWithOrNull(ORDRE)
 
     /** Appels que je peux rejoindre maintenant, hors celui où je suis. */
     fun enCours(now: Long): List<EnCours> = annonces.values
         .filter { a -> a.gid != session?.takeIf { it.phase != Phase.TERMINE }?.gid }
-        .mapNotNull { a -> vivants(a, now).takeIf { it.isNotEmpty() }?.let { EnCours(a.cid, a.gid, it, a.video, it.size >= GroupeSignal.MAX) } }
+        .mapNotNull { a -> aJoindre(a, now).takeIf { it.isNotEmpty() }?.let { EnCours(a.cid, a.gid, if (complet(a, now)) vivants(a, now) else it, a.video, complet(a, now)) } }
 
     fun lancePar(gid: String): String = annonces[gid]?.par.orEmpty()
     fun estParti(gid: String, uid: String): Boolean = annonces[gid]?.partis?.contains(uid) == true
