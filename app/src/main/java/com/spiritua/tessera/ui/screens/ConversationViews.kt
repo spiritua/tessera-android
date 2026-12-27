@@ -266,6 +266,8 @@ class ConvRowUi(
     val unread: Boolean,
     val muted: Boolean = false,
     val alert: Boolean = false,
+    /** Anneau en cours avec ce contact ; null : rien à droite de la ligne. */
+    val anneau: com.spiritua.tessera.fleurs.AnneauVu? = null,
 )
 
 class ProcheUi(val id: String, val name: String, val color: Color, val unread: Boolean)
@@ -300,6 +302,7 @@ fun ConversationListView(
     modifier: Modifier = Modifier,
     top: (@Composable ColumnScope.() -> Unit)? = null,
     onFenetre: ((String, Offset) -> Unit)? = null,
+    onAnneau: (String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
     empty: (@Composable ColumnScope.() -> Unit)? = null,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -332,7 +335,12 @@ fun ConversationListView(
                 Column(Modifier.padding(vertical = 5.dp)) {
                     rows.forEachIndexed { i, r ->
                         if (i > 0) Separateur()
-                        ConvRow(r, onFenetre) { onRow(r.id) }
+                        val anneau = r.anneau
+                        if (anneau == null) ConvRow(r, onFenetre) { onRow(r.id) }
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { ConvRow(r, onFenetre) { onRow(r.id) } }
+                            AnneauDeLigne(anneau) { onAnneau(r.id, it) }
+                        }
                     }
                 }
             }
@@ -450,6 +458,20 @@ private fun ConvRow(r: ConvRowUi, onFenetre: ((String, Offset) -> Unit)? = null,
         } else {
             Text(r.time, style = MetaStyle, modifier = Modifier.align(Alignment.Top).padding(top = 13.dp))
         }
+    }
+}
+
+/** Petit Anneau tout à droite d'un contact : le toucher l'agrandit au milieu de l'écran (ui/fleurs). */
+@Composable
+private fun AnneauDeLigne(a: com.spiritua.tessera.fleurs.AnneauVu, onOuvrir: (androidx.compose.ui.geometry.Rect?) -> Unit) {
+    var place by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val dire = pluralStringResource(R.plurals.fl_anneau_avec, a.petales.size, a.numero, a.nom, a.petales.size)
+    Box(
+        Modifier.width(58.dp).heightIn(min = 68.dp).clickable(role = Role.Button) { onOuvrir(place) }
+            .semantics(mergeDescendants = true) { contentDescription = dire }.padding(end = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        com.spiritua.tessera.ui.fleurs.PetitAnneau(a.numero, a.petales.map { it.deMoi }, Modifier.onGloballyPositioned { place = it.boundsInRoot() })
     }
 }
 

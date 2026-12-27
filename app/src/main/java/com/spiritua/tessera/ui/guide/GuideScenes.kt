@@ -189,7 +189,7 @@ fun EcranConversations() {
                 swarm = SwarmUi("Léa", 5),
             )
         }
-        NavCapsule(current = "messages", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+        NavCapsule(current = "messages", onTab = {}, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

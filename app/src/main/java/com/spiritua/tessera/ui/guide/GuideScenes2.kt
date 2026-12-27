@@ -175,7 +175,7 @@ fun EcranCercles() {
             invitedCount = 0, subtitle = stringResource(R.string.b3_cercles_sous_titre, 3, 8), canCreate = true,
             onBack = null, onOpen = {}, onNew = {},
         )
-        NavCapsule(current = "cercles", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+        NavCapsule(current = "cercles", onTab = {}, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -239,7 +239,7 @@ fun EcranBouclier(confirmer: Boolean = false, retire: Boolean = false) {
                 )
             },
         )
-        NavCapsule(current = "bouclier", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+        NavCapsule(current = "bouclier", onTab = {}, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

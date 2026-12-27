@@ -92,7 +92,7 @@ fun TabColumn(content: @Composable () -> Unit) {
 // ============================================================ 1 · Conversations (accueil, Nuit de Paris planche 06)
 
 @Composable
-fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: () -> Unit, onSettings: () -> Unit, onCircle: () -> Unit, onMosaic: () -> Unit, onAddContact: () -> Unit = {}) {
+fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: () -> Unit, onSettings: () -> Unit, onCircle: () -> Unit, onMosaic: () -> Unit, onAddContact: () -> Unit = {}, onAnneau: (String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> }) {
     val remote = container.transport.isRemote
     val links by container.vault.links.collectAsStateWithLifecycle()
     val contacts by container.vault.contacts.collectAsStateWithLifecycle()
@@ -104,8 +104,14 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
     remember { Essaim.init(context) }
     var query by remember { mutableStateOf("") }
     val now = System.currentTimeMillis()
+    // Petit Anneau de chaque contact (docs/FLEURS.md) : téléphone principal, contacts acceptés.
+    val etatFleurs by container.fleurs.etat.collectAsStateWithLifecycle()
+    val maintenant = com.spiritua.tessera.ui.fleurs.rememberMaintenant()
+    val avecAnneau = if (remote && !container.devices.isLinked) contacts.filter { it.status == Contact.ACTIVE && !it.blocked }.map { it.uid }.toSet() else emptySet()
     val visible = links.filterNot { it.blocked }
-    val rows = visible.filter { matchesQuery(it.name, query) }.map { l -> convRow(l, messages.lastOrNull { it.linkId == l.id }, remote) }
+    val rows = visible.filter { matchesQuery(it.name, query) }.map { l ->
+        convRow(l, messages.lastOrNull { it.linkId == l.id }, remote, if (l.id in avecAnneau) container.fleurs.anneau(l.id, etatFleurs, maintenant) else null)
+    }
     val swarm = Essaim.latestToday(now)?.let { latest ->
         visible.firstOrNull { Essaim.keyOf(it.id) == latest.key }?.let { SwarmUi(it.name, latest.count) }
     }
@@ -142,6 +148,7 @@ fun HomeScreen(container: AppContainer, onLink: (String) -> Unit, onRequests: ()
         onProche = onLink,
         rows = rows,
         onRow = onLink,
+        onAnneau = onAnneau,
         onProfile = onSettings,
         endLine = stringResource(if (evening) R.string.b1_c_est_tout_soir else R.string.b1_c_est_tout_jour),
         swarm = swarm,
@@ -242,7 +249,7 @@ fun b1DateLine(now: Long): String {
 
 /** Ligne de la liste : aperçu sans contenu (scellé, vocal, retiré), heure, lueur si non lu. */
 @Composable
-private fun convRow(l: Link, last: ChatMessage?, remote: Boolean): ConvRowUi {
+private fun convRow(l: Link, last: ChatMessage?, remote: Boolean, anneau: com.spiritua.tessera.fleurs.AnneauVu? = null): ConvRowUi {
     val (preview, kind) = when {
         l.badge > 0 -> stringResource(R.string.b1_nouveau_scelle) to PreviewKind.Scelle
         last == null -> l.state to PreviewKind.Simple
@@ -254,7 +261,7 @@ private fun convRow(l: Link, last: ChatMessage?, remote: Boolean): ConvRowUi {
         else -> l.state to PreviewKind.Simple
     }
     val time = l.time.ifBlank { last?.let { b1hhmm(it.sentAt) } ?: "" }
-    return ConvRowUi(l.id, if (remote) "@${l.name}" else l.name, Color(l.color), preview, kind, time, l.badge > 0, l.muted, l.keyChanged)
+    return ConvRowUi(l.id, if (remote) "@${l.name}" else l.name, Color(l.color), preview, kind, time, l.badge > 0, l.muted, l.keyChanged, anneau)
 }
 
 @Composable

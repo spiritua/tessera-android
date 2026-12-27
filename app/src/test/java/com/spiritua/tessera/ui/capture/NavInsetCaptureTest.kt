@@ -68,7 +68,7 @@ class NavInsetCaptureTest {
                 TesseraTheme {
                     Box(Modifier.fillMaxSize()) {
                         content()
-                        NavCapsule(current = tab, onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+                        NavCapsule(current = tab, onTab = {}, modifier = Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }

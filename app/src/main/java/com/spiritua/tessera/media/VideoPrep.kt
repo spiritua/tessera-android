@@ -125,16 +125,16 @@ object VideoPrep {
 
     /**
      * Transcode [input] (galerie ou fichier temporaire de la caméra) vers un fichier temporaire privé.
-     * [onProgress] : pourcentage 0..100. En cas d'échec, aucun fichier ne reste.
+     * Garde [maxMs] au plus à partir de [debutMs]. [onProgress] : pourcentage 0..100. En cas d'échec, aucun fichier ne reste.
      */
-    suspend fun prepare(context: Context, input: Uri, onProgress: (Int) -> Unit = {}): Prepared {
+    suspend fun prepare(context: Context, input: Uri, debutMs: Long = 0L, maxMs: Long = MAX_DURATION_MS, onProgress: (Int) -> Unit = {}): Prepared {
         val app = context.applicationContext
         val source = withContext(Dispatchers.IO) { meta(app, input) } ?: throw IllegalArgumentException(Tr.s(R.string.video_illisible))
-        val clipped = source.durationMs > MAX_DURATION_MS + 500
+        val clipped = source.durationMs > maxMs + 500
         for (bitrate in intArrayOf(VIDEO_BITRATE, VIDEO_BITRATE_LOW)) {
             val out = withContext(Dispatchers.IO) { newTempFile(app) }
             try {
-                transcode(app, input, source, out, bitrate, onProgress)
+                transcode(app, input, source, out, bitrate, debutMs, maxMs, onProgress)
                 val size = out.length()
                 if (size in 1..MAX_BYTES) {
                     val m = withContext(Dispatchers.IO) { meta(out) } ?: source
@@ -149,13 +149,14 @@ object VideoPrep {
         throw TooLargeException()
     }
 
-    private suspend fun transcode(context: Context, input: Uri, source: Meta, out: File, bitrate: Int, onProgress: (Int) -> Unit) =
+    private suspend fun transcode(context: Context, input: Uri, source: Meta, out: File, bitrate: Int, debutMs: Long, maxMs: Long, onProgress: (Int) -> Unit) =
         withContext(Dispatchers.Main) {
             val item = MediaItem.Builder()
                 .setUri(input)
                 .apply {
-                    if (source.durationMs > MAX_DURATION_MS) {
-                        setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(MAX_DURATION_MS).build())
+                    if (source.durationMs > maxMs) {
+                        val debut = debutMs.coerceIn(0L, source.durationMs - maxMs)
+                        setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(debut).setEndPositionMs(debut + maxMs).build())
                     }
                 }
                 .build()

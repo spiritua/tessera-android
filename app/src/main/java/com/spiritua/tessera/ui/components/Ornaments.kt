@@ -75,11 +75,10 @@ private object NavIcons {
     const val Cercles = "M12 9.6a3.3 3.3 0 1 0-.01 0M6.6 18.6a3.3 3.3 0 1 0-.01 0M17.4 18.6a3.3 3.3 0 1 0-.01 0"
     const val Proches = "M12 4.9a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2zM5 20a7 7 0 0 1 14 0"
     const val Bouclier = "M12 3.5 19 6v5.6c0 4.2-2.9 7.6-7 8.9-4.1-1.3-7-4.7-7-8.9V6l7-2.5Z"
-    const val Ecrire = "M5 19 15.5 8.5M14 5l5 5M5 19l1.2-4.4L16.6 4.2a2.1 2.1 0 0 1 3 3L9.4 17.6Z"
 }
 
 /**
- * Onglets de la maquette (planches 06, 07, 16) : Messages · Cercles · [Écrire] · Proches · Bouclier.
+ * Onglets de la maquette (planches 06, 07, 16) : Messages · Cercles · [Fleur] · Proches · Bouclier.
  * Mosaïque et Demandes de partage restent ouvertes depuis l'accueil (voir HomeScreen) et par les liens existants.
  */
 val MainTabs = listOf(
@@ -91,12 +90,15 @@ val MainTabs = listOf(
 
 /**
  * Barre d'onglets « Nuit de Paris » : capsule de verre flottante (68 dp, rayon 34) sous le pouce, 4 onglets et le
- * rond lumière « Écrire » au centre (lois de Hick et de Fitts). [current] : clé de l'onglet actif (vide : aucun).
+ * fleur vert doré au centre : on la tire vers le haut pour lever le Champ de fleurs (ui/fleurs). [current] : clé de
+ * l'onglet actif (vide : aucun).
  */
 @Composable
-fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, modifier: Modifier = Modifier) {
+fun NavCapsule(
+    current: String, onTab: (String) -> Unit, modifier: Modifier = Modifier,
+    fleur: @Composable () -> Unit = { com.spiritua.tessera.ui.fleurs.FleurDoree(Modifier.size(76.dp)) },
+) {
     val shape = RoundedCornerShape(34.dp)
-    val write = androidx.compose.ui.res.stringResource(R.string.nav_ecrire)
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 13.dp, end = 13.dp, bottom = 21.dp, top = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.fillMaxWidth().height(68.dp)
@@ -110,20 +112,11 @@ fun NavCapsule(current: String, onTab: (String) -> Unit, onSeal: () -> Unit, mod
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
             MainTabs.take(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
-            // « Écrire » : rond lumière au centre, dans la capsule
-            Box(
-                Modifier.offset(y = (-2).dp).size(55.dp)
-                    .shadow(21.dp, CircleShape, clip = false, ambientColor = TColors.Lueur, spotColor = TColors.Lueur)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(0f to Color(0xFFE6F69A), 0.52f to TColors.Lueur, 1f to TColors.LueurSombre))
-                    .background(Brush.radialGradient(listOf(Color(0xBFFFFBE6), Color(0x00FFFBE6)), center = androidx.compose.ui.geometry.Offset(82f, -20f), radius = 120f))
-                    .border(1.dp, Color(0x8CFFFBE6), CircleShape)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onSeal)
-                    .semantics { contentDescription = write },
-                contentAlignment = Alignment.Center,
-            ) { TIcon(NavIcons.Ecrire, tint = TColors.Encre, size = 24.dp, stroke = 1.8f) }
+            Box(Modifier.size(55.dp))
             MainTabs.drop(2).forEach { TabItem(it, it.key == current) { onTab(it.key) } }
         }
+        // Au-dessus de la capsule : ses pétales en débordent.
+        Box(Modifier.offset(y = (-13).dp)) { fleur() }
     }
 }
 

@@ -59,6 +59,10 @@ object PushWake {
                 runCatching { container.messenger.processRequests(transport.contactRequests().first()) }
             }
             val call = container.calls.state.value
+            // Pétales reçus : téléchargés tant que le serveur les a encore.
+            if (!container.devices.isLinked && container.fleurs.ensureLoaded()) {
+                runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { container.fleurs.travailler() } }
+            }
             ringing = call.phase == CallEngine.Phase.RINGING && call.incoming
         }
         if (ringing) {

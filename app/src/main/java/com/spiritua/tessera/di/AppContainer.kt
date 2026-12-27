@@ -26,6 +26,9 @@ import com.spiritua.tessera.moderation.ReportService
 import com.spiritua.tessera.notify.FastDelivery
 import com.spiritua.tessera.notify.SecurityNotifier
 import com.spiritua.tessera.transport.firebase.FirebaseDeviceTransport
+import com.spiritua.tessera.fleurs.CanalDirect
+import com.spiritua.tessera.fleurs.FichiersFleurs
+import com.spiritua.tessera.fleurs.FleursMoteur
 import com.spiritua.tessera.lex.ShorthandDictionary
 import com.spiritua.tessera.messaging.Frappe
 import com.spiritua.tessera.messaging.MessageService
@@ -76,6 +79,7 @@ class AppContainer(context: Context) {
     private val circlesStore by lazy { sealedStore("circles") }
     private val quarantineStore by lazy { sealedStore("quarantine") }
     private val sauvegardeStore by lazy { sealedStore("sauvegarde") }
+    private val fleursStore by lazy { sealedStore("fleurs") }
 
     val account: AccountStore by lazy { AccountStore(store("account")) }
     val pin: PinManager by lazy {
@@ -86,7 +90,7 @@ class AppContainer(context: Context) {
         ).also { p ->
             p.migrate = {
                 // Réécriture en couche 2 de chaque magasin sensible (les fichiers absents sont ignorés).
-                listOf(signalStore, vaultStore, circlesStore, mailboxKeys, quarantineStore, sauvegardeStore).forEach { it.rewrite() }
+                listOf(signalStore, vaultStore, circlesStore, mailboxKeys, quarantineStore, sauvegardeStore, fleursStore).forEach { it.rewrite() }
             }
         }
     }
@@ -110,6 +114,7 @@ class AppContainer(context: Context) {
     fun onVaultUnlocked() {
         runCatching { vault.ensureLoaded() }
         if (circlesLazy.isInitialized()) runCatching { circles.store.ensureLoaded() }
+        if (fleursLazy.isInitialized()) runCatching { fleurs.ensureLoaded() }
         runCatching { quarantine.purge(System.currentTimeMillis()) }
     }
 
@@ -186,6 +191,8 @@ class AppContainer(context: Context) {
         runCatching { mailboxKeys.wipe() }
         runCatching { vault.wipe() }
         runCatching { circles.wipe() }
+        runCatching { fleurs.wipe() }
+        runCatching { fleursStore.wipe() }
         runCatching { quarantine.clear() }
         runCatching { quarantineStore.wipe() }
         runCatching { sauvegardeStore.wipe() }
@@ -201,7 +208,12 @@ class AppContainer(context: Context) {
         Messenger(crypto, transport, messages, vault, account, mailboxKeys, quarantine) { AccountSetup.rotateAccessKey(this) }
             .also { m ->
                 m.onCallSignal = { from, content, at -> calls.onSignal(from, content, at) }
-                m.extension = { item, from, content -> circles.onDirect(item, from, content) }
+                m.extension = { item, from, content ->
+                    if (content.kind == FleursMoteur.KIND) {
+                        // Seul un nouveau pétale s'annonce ; lucioles, commentaires et accords arrivent sans bruit.
+                        if (devices.isLinked || !fleurs.recevoir(item, from, content)) m.signauxAppel += item.id
+                    } else circles.onDirect(item, from, content)
+                }
                 m.frappe = frappe
             }
     }
@@ -212,12 +224,15 @@ class AppContainer(context: Context) {
     val partage: PartageEntrant by lazy { PartageEntrant(app, { sessionLock.locked.value }, EnvoiLuzelle({ messenger }, { circles })) }
 
     /** Cercles, coffres de Cercle, défis puzzle, partage avec consentement (mode serveur). */
+    private val direct: Direct by lazy {
+        Direct(crypto, messages, { messenger }, vault, account).also { d ->
+            // Cercles, défis et partages ne sont adressés qu'à l'appareil principal (docs/SECURITE.md § 13.5).
+            d.blocked = { if (devices.isLinked) Tr.s(R.string.appareil_lie_cercles_defis_partages) else null }
+        }
+    }
     private val circlesLazy: Lazy<CircleEngine> = lazy {
         CircleEngine(
-            Direct(crypto, messages, { messenger }, vault, account).also { d ->
-                // Cercles, défis et partages ne sont adressés qu'à l'appareil principal (docs/SECURITE.md § 13.5).
-                d.blocked = { if (devices.isLinked) Tr.s(R.string.appareil_lie_cercles_defis_partages) else null }
-            },
+            direct,
             CircleStore(if (firebaseEnabled) circlesStore else null),
             transport,
             (transport as? FirebaseTransport)?.let { FirebaseCircleBackend(it) },
@@ -226,6 +241,12 @@ class AppContainer(context: Context) {
         }
     }
     val circles: CircleEngine by circlesLazy
+
+    /** Anneaux et fleurs (docs/FLEURS.md) : appareil principal seulement, comme les Cercles. */
+    private val fleursLazy: Lazy<FleursMoteur> = lazy {
+        FleursMoteur(CanalDirect(direct), transport, { fleursStore.getString("e") }, { fleursStore.putString("e", it) }, FichiersFleurs(File(app.noBackupFilesDir, "fleurs")))
+    }
+    val fleurs: FleursMoteur by fleursLazy
 
     // ----- Appareils liés, signalements avec preuves, livraison rapide (agent « appareils ») -----
     private val deviceTransport: DeviceTransport by lazy {

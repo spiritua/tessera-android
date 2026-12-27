@@ -345,6 +345,14 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
         if (container.transport.isRemote) runCatching { container.circles.run() }
     }
 
+    // Anneaux et fleurs : éclosions, envois et téléchargements tant que l'appli est ouverte.
+    LaunchedEffect(container.transport) {
+        if (container.transport.isRemote && !container.devices.isLinked) container.fleurs.run()
+    }
+    val fleursUi = com.spiritua.tessera.ui.fleurs.rememberFleursUi()
+    val etatFleurs by container.fleurs.etat.collectAsStateWithLifecycle()
+    val nonVues = remember(etatFleurs, proches) { if (container.devices.isLinked) 0 else container.fleurs.nonVues(etatFleurs) }
+
     // Cercle à appeler ou à rejoindre : choix audio ou vidéo, puis autorisations (AppelsCercleHost).
     var appelCercle by remember { mutableStateOf<String?>(null) }
     fun linkName(id: String) = container.vault.links.value.firstOrNull { it.id == id }?.name ?: Tr.s(R.string.contact)
@@ -366,6 +374,7 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
                     onCircle = { nav.navigate(CircleRoute) },
                     onMosaic = { nav.goTab("mosaique") },
                     onAddContact = { nav.navigate(AddContactRoute) },
+                    onAnneau = fleursUi::ouvrir,
                 ) }
             }
             composable<MosaicRoute> { Backdrop { MosaicScreen(container) } }
@@ -507,17 +516,12 @@ private fun MainFlow(container: AppContainer, activity: FragmentActivity) {
             NavCapsule(
                 current = tab,
                 onTab = { nav.goTab(it) },
-                onSeal = {
-                    if (container.transport.isRemote) {
-                        val first = container.vault.contacts.value.firstOrNull { it.status == Contact.ACTIVE && !it.blocked }
-                        if (first != null) nav.navigate(SealRoute(first.uid)) else nav.navigate(AddContactRoute)
-                    } else {
-                        nav.navigate(SealRoute(container.vault.links.value.firstOrNull()?.id ?: "lea"))
-                    }
-                },
+                fleur = { com.spiritua.tessera.ui.fleurs.FleurBarre(fleursUi, nonVues) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        // Anneaux et Champ de fleurs, par-dessus l'écran et la barre.
+        if (container.transport.isRemote) com.spiritua.tessera.ui.fleurs.FleursHost(container, fleursUi, barreVisible = tab == "messages") { uid -> fleursUi.anneau = null; nav.navigate(ReportRoute(uid)) }
         com.spiritua.tessera.ui.guide.GuideWelcome(onStart = { nav.navigate(com.spiritua.tessera.ui.navigation.GuideRoute(com.spiritua.tessera.ui.guide.GuideCatalog.PARCOURS)) })
         // Appel en cours ou entrant : au-dessus de tout (sonnerie appli ouverte et déverrouillée).
         CallOverlay(container, onCallBack = { uid, video -> nav.navigate(CallRoute(uid, video)) }, onMessage = { uid -> nav.navigate(ConversationRoute(uid)) })

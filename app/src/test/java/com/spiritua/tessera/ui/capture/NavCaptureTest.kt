@@ -41,7 +41,7 @@ class NavCaptureTest {
             CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
                 TesseraTheme {
                     Box(Modifier.fillMaxWidth().height(160.dp)) {
-                        Backdrop { NavCapsule(current = current, onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter)) }
+                        Backdrop { NavCapsule(current = current, onTab = {}, modifier = Modifier.align(Alignment.BottomCenter)) }
                     }
                 }
             }

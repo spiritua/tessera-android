@@ -126,7 +126,7 @@ class B3CaptureTest {
                 )
             },
         )
-        NavCapsule(current = "bouclier", onTab = {}, onSeal = {}, modifier = Modifier.align(Alignment.BottomCenter))
+        NavCapsule(current = "bouclier", onTab = {}, modifier = Modifier.align(Alignment.BottomCenter))
     }
 
     @Test fun n14_bouclier() = shot("14-bouclier") { shield() }
