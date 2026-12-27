@@ -12,7 +12,7 @@ En créant un compte, vous acceptez les Conditions et la Politique de confidenti
 ## 2. Le Service en bref
 
 - **Chiffrement de bout en bout.** Vos messages, images, vocaux, fichiers et appels sont chiffrés sur votre téléphone avant d'être envoyés. Seuls vous et vos destinataires détenez les clés. L'Éditeur et son hébergeur (Google Firebase) ne voient que des données chiffrées et quelques métadonnées techniques décrites dans la Politique de confidentialité.
-- **Éphémère.** Les contenus disparaissent au plus tard 24 heures après leur envoi. Il n'existe ni sauvegarde ni historique de vos messages côté serveur.
+- **Éphémère.** Les contenus disparaissent au plus tard 24 heures après leur envoi, et les pétales d'un Anneau 48 heures après son début. Il n'existe ni sauvegarde ni historique de vos messages côté serveur.
 - **Modification.** Vous pouvez modifier un texte pendant 5 minutes, 5 fois au plus. La mention « modifié » s'affiche chez votre destinataire. S'il l'avait déjà lu, son téléphone garde l'ancienne version jusqu'à l'effacement du message, uniquement pour pouvoir la joindre à un signalement. Dans un Cercle, l'ancienne version n'est pas gardée.
 - **Position.** Vous pouvez envoyer votre position dans une conversation à deux : elle est mesurée une seule fois, à votre demande, et chiffrée comme un message. Il n'y a aucun suivi. L'application de cartes où elle est ouverte la reçoit et applique ses propres règles.
 - **Cercles.** Un Cercle réunit 3 à 13 personnes, qui peuvent y échanger messages, photos, vocaux, fichiers, vidéos et sondages, chiffrés de la même façon. Les votes ne sont pas anonymes : chaque membre voit qui a voté quoi.

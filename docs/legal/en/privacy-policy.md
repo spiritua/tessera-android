@@ -1,14 +1,14 @@
 # Luzelle Privacy Policy
 
 > **Draft document — to be reviewed by a lawyer before publication.**
-> Version 0.8, 25 December 2026 (name Luzelle, formerly Luciole and Tessera; location sent on request; edited messages and the version kept for a report; "typing"; optional encrypted backup; Metered call relay, off at launch; Circles of up to 13 people, with attachments and polls; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
+> Version 0.9, 27 December 2026 (Rings and flowers; name Luzelle, formerly Luciole and Tessera; location sent on request; edited messages and the version kept for a report; "typing"; optional encrypted backup; Metered call relay, off at launch; Circles of up to 13 people, with attachments and polls; evidence attached to reports and signed messages; Cloud Functions server functions and STUN servers for calls; automatic server-side deletion). The French version prevails in case of discrepancy.
 
 ## 1. In one minute
 
 - **We cannot read your messages.** Text, images, voice notes, files and calls are end-to-end encrypted on your phone (Signal protocol). Only you and your recipients have the keys. The only exception: messages that a recipient chooses to attach to a report (section 3.5).
 - **We collect the minimum**: your e-mail address, your @handle, your public keys and technical metadata (who writes to which mailbox, when, approximate size).
 - **No phone number, no address book, no location tracking, no advertising, no analytics.** Your location is read only if you send it yourself in a message, once; it leaves sealed and we never receive it in clear (section 3.10).
-- **All content disappears within 24 hours at most.**
+- **Every message disappears within 24 hours at most.** Only the petals of a Ring last a little longer: up to 48 hours, on the phones only (section 3).
 - **Optional backup of your contacts**: if you turn it on, it is encrypted with a key that only you hold; we cannot read it (section 3.9).
 - **Hosting**: Google Firebase. The database is in Europe (region "eur3"); Google's sign-in service (Firebase Authentication) processes data in the United States.
 
@@ -52,7 +52,8 @@ Your public identity key, public pre-keys and their signatures, your registratio
 - reports: reporter's identifier, reported account's identifier, reason and date, and a counter limiting each account to 10 reports per 24 hours;
 - **evidence attached to a report, if the reporter chooses to**: 1 to 10 messages they received from the reported person, decrypted on their phone then **encrypted again for the Publisher's moderation key only**, which is kept offline. It may contain the text and attachments of those messages (768 KiB at most in total), the @handles and identifiers of both people, the reported person's public identity key, a comment from the reporter and each message's sender commitment. Neither Google nor any other user can read it; the Publisher opens it only to handle the report;
 - **sender commitments**: every message in a one-to-one conversation (text, photo, voice note, file) carries, inside the encryption, a signature by its sender over a hash of the content, the sender, the recipient, the message identifier and its date. It is computed again each time the message is edited. It lets moderation check that a message attached to a report was really sent by the reported person. Consequence: **a message signed this way cannot be denied** towards its recipient, who can prove to a third party (in particular to moderation) that its sender wrote it;
-- **edited messages**: a text can be edited by its author for 5 minutes. If you had already read it, your phone also keeps the old version, encrypted, with its signature, until the message is erased as usual (24 hours). It is not shown to you again and is only used to be attached, if you decide so, to a report. The author is told so when editing. A message not yet read, or in Flash mode, leaves no old version. **In a Circle, the old version is never kept**, not even for a report.
+- **edited messages**: a text can be edited by its author for 5 minutes. If you had already read it, your phone also keeps the old version, encrypted, with its signature, until the message is erased as usual (24 hours). It is not shown to you again and is only used to be attached, if you decide so, to a report. The author is told so when editing. A message not yet read, or in Flash mode, leaves no old version. **In a Circle, the old version is never kept**, not even for a report;
+- **Rings and flowers**: a photo or video placed on a Ring (a "petal") travels end-to-end encrypted, like an attachment, and the server keeps it for no more than 24 hours. Both phones keep it, encrypted, during the 24 hours of the Ring and then the 24 hours of the flower it becomes. A flower stays between the two people. It is shown to their contacts only if every person whose pictures appear in it has agreed; each of them then sends it, encrypted, to their own contacts, with the @handles and profile pictures of the people who placed pictures in it. The fireflies and comments of a flower that is shown are seen, with their author's @handle, by everyone who sees the flower, and disappear with it. Consent can be withdrawn at any time; someone who has already seen the flower may have kept a copy.
 
 ### 3.6 Technical data processed by Google
 
@@ -129,7 +130,7 @@ Your data is never sold or rented.
 - **Google's sign-in logs (IP address)**: a few weeks, according to Google.
 - **Reports and attached evidence**: up to 12 months after they are handled, for the security of the Service and the possible defence of legal claims; they are deleted automatically 12 months after they are filed.
 - **Call relay, when it is on**: Metered states that it keeps connection data, including IP addresses, for 30 days.
-- **On your phone**: messages are erased at the latest 24 hours after sending; everything else until you delete the app or use "Sign out and erase everything from this phone".
+- **On your phone**: messages are erased at the latest 24 hours after sending; petals and flowers, at the latest 48 hours after the Ring began; everything else until you delete the app or use "Sign out and erase everything from this phone".
 
 ## 8. Security
 

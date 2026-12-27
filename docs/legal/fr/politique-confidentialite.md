@@ -1,14 +1,14 @@
 # Politique de confidentialité de Luzelle
 
 > **Projet de document à faire relire par un juriste avant publication.**
-> Version 0.8 du 25 décembre 2026 (nom Luzelle, anciennement Luciole et Tessera ; position envoyée à la demande ; message modifié et version gardée pour un signalement ; « écrit » ; sauvegarde chiffrée facultative ; relais des appels Metered, éteint au lancement ; Cercles jusqu'à 13 personnes, avec pièces jointes et sondages ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
+> Version 0.9 du 27 décembre 2026 (Anneaux et fleurs ; nom Luzelle, anciennement Luciole et Tessera ; position envoyée à la demande ; message modifié et version gardée pour un signalement ; « écrit » ; sauvegarde chiffrée facultative ; relais des appels Metered, éteint au lancement ; Cercles jusqu'à 13 personnes, avec pièces jointes et sondages ; preuves jointes aux signalements et messages signés ; fonctions serveur Cloud Functions et serveurs STUN des appels ; suppression automatique côté serveur).
 
 ## 1. En une minute
 
 - **Nous ne pouvons pas lire vos messages.** Textes, images, vocaux, fichiers et appels sont chiffrés de bout en bout sur votre téléphone (protocole Signal). Seuls vous et vos destinataires avez les clés. Seule exception : les messages qu'un destinataire choisit de joindre à un signalement (§ 3.5).
 - **Nous collectons le minimum** : votre adresse e-mail, votre @pseudo, vos clés publiques et des métadonnées techniques (qui écrit dans quelle boîte, quand, quelle taille approximative).
 - **Pas de numéro de téléphone, pas de carnet d'adresses, pas de suivi de votre position, pas de publicité, pas d'outil de mesure d'audience.** Votre position n'est lue que si vous l'envoyez vous-même dans un message, une seule fois ; elle part scellée et nous ne la recevons jamais en clair (§ 3.10).
-- **Tout contenu disparaît en 24 heures au plus.**
+- **Tout message disparaît en 24 heures au plus.** Seuls les pétales d'un Anneau durent un peu plus : jusqu'à 48 heures, sur les téléphones seulement (§ 3).
 - **Sauvegarde facultative de vos proches** : si vous l'activez, elle est chiffrée avec une clé que vous seul détenez ; nous ne pouvons pas la lire (§ 3.9).
 - **Hébergement** : Google Firebase. La base de données est en Europe (région « eur3 ») ; le service de connexion de Google (Firebase Authentication) traite les données aux États-Unis.
 
@@ -52,7 +52,8 @@ Votre clé d'identité publique, vos « prékeys » publiques et leurs signature
 - les signalements : identifiant de l'auteur du signalement, identifiant du compte signalé, motif et date, et un compteur limitant chaque compte à 10 signalements par 24 heures ;
 - **les preuves jointes à un signalement, si le signaleur le choisit** : 1 à 10 messages qu'il a reçus de la personne signalée, déchiffrés sur son téléphone puis **chiffrés à nouveau pour la seule clé de modération de l'Éditeur**, conservée hors ligne. Elles peuvent contenir le texte et les pièces jointes de ces messages (768 Kio au plus en tout), les @pseudos et identifiants des deux personnes, la clé d'identité publique de la personne signalée, un commentaire du signaleur et l'engagement d'expéditeur de chaque message. Ni Google ni aucun autre utilisateur ne peut les lire ; l'Éditeur ne les ouvre que pour traiter le signalement ;
 - **les engagements d'expéditeur** : chaque message d'une conversation à deux (texte, photo, vocal, fichier) porte, à l'intérieur du chiffrement, une signature de son expéditeur sur une empreinte du contenu, de l'expéditeur, du destinataire, de l'identifiant du message et de sa date. Elle est recalculée à chaque modification du message. Elle permet à la modération de vérifier qu'un message joint à un signalement a bien été envoyé par la personne signalée. Conséquence : **un message ainsi signé n'est pas niable** vis-à-vis de son destinataire, qui peut prouver à un tiers (notamment à la modération) que son expéditeur l'a écrit ;
-- **les messages modifiés** : un texte peut être modifié par son auteur pendant 5 minutes. Si vous l'aviez déjà lu, votre téléphone garde aussi l'ancienne version, chiffrée, avec sa signature, jusqu'à l'effacement normal du message (24 heures). Elle ne vous est pas réaffichée et ne sert qu'à être jointe, si vous le décidez, à un signalement. L'auteur en est informé au moment de modifier. Un message pas encore lu, ou de mode Éclair, ne laisse aucune ancienne version. **Dans un Cercle, l'ancienne version n'est jamais gardée**, même pour un signalement.
+- **les messages modifiés** : un texte peut être modifié par son auteur pendant 5 minutes. Si vous l'aviez déjà lu, votre téléphone garde aussi l'ancienne version, chiffrée, avec sa signature, jusqu'à l'effacement normal du message (24 heures). Elle ne vous est pas réaffichée et ne sert qu'à être jointe, si vous le décidez, à un signalement. L'auteur en est informé au moment de modifier. Un message pas encore lu, ou de mode Éclair, ne laisse aucune ancienne version. **Dans un Cercle, l'ancienne version n'est jamais gardée**, même pour un signalement ;
+- **les Anneaux et les fleurs** : une photo ou une vidéo posée sur un Anneau (un « pétale ») voyage chiffrée de bout en bout, comme une pièce jointe, et le serveur ne la garde pas plus de 24 heures. Les deux téléphones la conservent, chiffrée, pendant les 24 heures de l'Anneau puis les 24 heures de la fleur qui en naît. Une fleur reste entre les deux personnes. Elle n'est montrée à leurs contacts que si chaque personne dont on voit les images a donné son accord ; chacun l'envoie alors, chiffrée, à ses propres contacts, avec les @pseudos et images de profil des personnes qui y ont posé des images. Les lucioles et les commentaires d'une fleur montrée sont vus, avec le @pseudo de leur auteur, par tous ceux qui voient la fleur, et disparaissent avec elle. L'accord peut être retiré à tout moment ; une personne qui a déjà vu la fleur a pu en garder une copie.
 
 ### 3.6 Données techniques traitées par Google
 
@@ -129,7 +130,7 @@ Vos données ne sont ni vendues ni louées.
 - **Journaux de connexion de Google (adresse IP)** : quelques semaines, selon Google.
 - **Signalements et preuves jointes** : 12 mois au plus après leur traitement, pour la sécurité du Service et l'éventuelle défense de droits ; ils sont supprimés automatiquement 12 mois après leur dépôt.
 - **Relais des appels, quand il est allumé** : Metered indique garder 30 jours les données de connexion, dont les adresses IP.
-- **Sur votre téléphone** : les messages sont effacés au plus tard 24 heures après leur envoi ; le reste jusqu'à ce que vous effaciez l'application ou utilisiez « Se déconnecter et tout effacer de ce téléphone ».
+- **Sur votre téléphone** : les messages sont effacés au plus tard 24 heures après leur envoi ; les pétales et les fleurs, au plus tard 48 heures après le début de l'Anneau ; le reste jusqu'à ce que vous effaciez l'application ou utilisiez « Se déconnecter et tout effacer de ce téléphone ».
 
 ## 8. Sécurité
 

@@ -12,7 +12,7 @@ By creating an account, you accept these Terms and the Privacy Policy. If you do
 ## 2. The Service in short
 
 - **End-to-end encryption.** Your messages, images, voice notes, files and calls are encrypted on your phone before they are sent. Only you and your recipients hold the keys. The Publisher and its host (Google Firebase) only see encrypted data and a few technical metadata described in the Privacy Policy.
-- **Ephemeral.** Content disappears at the latest 24 hours after it is sent. There is no server-side backup or history of your messages.
+- **Ephemeral.** Content disappears at the latest 24 hours after it is sent, and the petals of a Ring 48 hours after it began. There is no server-side backup or history of your messages.
 - **Editing.** You can edit a text for 5 minutes, 5 times at most. The recipient sees that it was "edited". If they had already read it, their phone keeps the old version until the message is erased, only so that it can be attached to a report. In a Circle, the old version is not kept.
 - **Location.** You can send your location in a one-to-one conversation: it is measured once, at your request, and encrypted like a message. There is no tracking. The maps app in which it is opened receives it and applies its own rules.
 - **Circles.** A Circle brings together 3 to 13 people, who can exchange messages, photos, voice notes, files, videos and polls, encrypted in the same way. Votes are not anonymous: every member sees who voted for what.
