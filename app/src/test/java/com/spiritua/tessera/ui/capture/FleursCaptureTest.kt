@@ -186,6 +186,11 @@ class FleursCaptureTest {
         compose.onNodeWithContentDescription("Fermer le Champ de fleurs").performClick(); passer()
         assertEquals(0f, ui.leve)
         compose.runOnIdle { ui.ouvrir("lea", null) }; passer()
+        compose.onRoot().captureRoboImage(File(out, "fleurs-20-assemblage.png").path)
+        val textes = StringBuilder()
+        fun lire(n: androidx.compose.ui.semantics.SemanticsNode) { n.config.forEach { textes.append(it.key.name).append('=').append(it.value.toString().take(80)).append(" | ") }; textes.append('\n'); n.children.forEach(::lire) }
+        lire(compose.onRoot().fetchSemanticsNode())
+        File(out, "fleurs-20-arbre.txt.png").writeText(textes.toString())
         compose.onNodeWithText("Poser le pétale 1").performClick(); passer()
         compose.onNodeWithText("Ton pétale").assertExists()
         compose.runOnIdle { ui.composer = null; ui.anneau = null }; passer()
