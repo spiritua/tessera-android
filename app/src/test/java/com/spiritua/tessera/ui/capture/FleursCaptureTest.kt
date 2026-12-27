@@ -173,7 +173,9 @@ class FleursCaptureTest {
             }
         }
         compose.mainClock.autoAdvance = false
-        fun passer(ms: Long = 800) { compose.mainClock.advanceTimeBy(ms); compose.runOnIdle { } }
+        // Horloge figée : l'écriture d'un état hors d'un geste doit être annoncée à Compose à la main.
+        fun poser(f: () -> Unit) { f(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        fun passer(ms: Long = 800) = repeat(2) { compose.mainClock.advanceTimeBy(ms); compose.runOnIdle { } }
         passer()
         val fleur = { compose.onNodeWithContentDescription("Ouvrir le Champ de fleurs") }
         fleur().performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, -8f), 60) }; up() }
@@ -185,15 +187,11 @@ class FleursCaptureTest {
         compose.onNodeWithText("Aucune fleur pour l’instant").assertExists()
         compose.onNodeWithContentDescription("Fermer le Champ de fleurs").performClick(); passer()
         assertEquals(0f, ui.leve)
-        compose.runOnIdle { ui.ouvrir("lea", null) }; passer()
+        compose.runOnIdle { poser { ui.ouvrir("lea", null) } }; passer()
         compose.onRoot().captureRoboImage(File(out, "fleurs-20-assemblage.png").path)
-        val textes = StringBuilder()
-        fun lire(n: androidx.compose.ui.semantics.SemanticsNode) { n.config.forEach { textes.append(it.key.name).append('=').append(it.value.toString().take(80)).append(" | ") }; textes.append('\n'); n.children.forEach(::lire) }
-        lire(compose.onRoot().fetchSemanticsNode())
-        File(out, "fleurs-20-arbre.txt.png").writeText(textes.toString())
         compose.onNodeWithText("Poser le pétale 1").performClick(); passer()
         compose.onNodeWithText("Ton pétale").assertExists()
-        compose.runOnIdle { ui.composer = null; ui.anneau = null }; passer()
+        compose.runOnIdle { poser { ui.composer = null; ui.anneau = null } }; passer()
         fleur().performClick(); passer()
         assertEquals(true, ui.plein)
     }
