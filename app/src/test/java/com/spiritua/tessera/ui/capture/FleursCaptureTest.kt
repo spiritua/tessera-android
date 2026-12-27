@@ -161,7 +161,7 @@ class FleursCaptureTest {
         lateinit var ui: com.spiritua.tessera.ui.fleurs.FleursUi
         compose.setContent {
             Tr.init(LocalContext.current)
-            val container = androidx.compose.runtime.remember { com.spiritua.tessera.di.AppContainer(context = androidx.test.core.app.ApplicationProvider.getApplicationContext()) }
+            val container = androidx.compose.runtime.remember { com.spiritua.tessera.di.AppContainer(org.robolectric.RuntimeEnvironment.getApplication()) }
             CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
                 TesseraTheme {
                     ui = com.spiritua.tessera.ui.fleurs.rememberFleursUi()
