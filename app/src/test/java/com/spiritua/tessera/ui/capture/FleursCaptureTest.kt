@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.spiritua.tessera.fleurs.Accord
 import com.spiritua.tessera.fleurs.AnneauVu
@@ -153,5 +154,42 @@ class FleursCaptureTest {
             fil("5", "boris", "Merci !", moi = true),
         ))
         ChampDeFleurs(listOf(f), true, null, now, { "@lea" }, rienC())
+    }
+
+    /** Le vrai assemblage, avec le vrai moteur : tirer la fleur, refermer, ouvrir un Anneau et le choix d'un pétale. */
+    @Test fun assemblage() {
+        lateinit var ui: com.spiritua.tessera.ui.fleurs.FleursUi
+        compose.setContent {
+            Tr.init(LocalContext.current)
+            val container = androidx.compose.runtime.remember { com.spiritua.tessera.di.AppContainer(context = androidx.test.core.app.ApplicationProvider.getApplicationContext()) }
+            CompositionLocalProvider(LocalMotion provides false, LocalSkyMoment provides EntryCaptureTest.NIGHT) {
+                TesseraTheme {
+                    ui = com.spiritua.tessera.ui.fleurs.rememberFleursUi()
+                    Box(Modifier.fillMaxSize()) {
+                        NavCapsule("messages", {}, Modifier.align(Alignment.BottomCenter)) { com.spiritua.tessera.ui.fleurs.FleurBarre(ui, 0) }
+                        com.spiritua.tessera.ui.fleurs.FleursHost(container, ui, true) {}
+                    }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        fun passer(ms: Long = 800) { compose.mainClock.advanceTimeBy(ms); compose.runOnIdle { } }
+        passer()
+        val fleur = { compose.onNodeWithContentDescription("Ouvrir le Champ de fleurs") }
+        fleur().performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, -8f), 60) }; up() }
+        passer()
+        assertEquals("petit tirage : le Champ redescend", 0f, ui.leve)
+        fleur().performTouchInput { down(center); repeat(12) { moveBy(Offset(0f, -60f), 30) }; up() }
+        passer()
+        assertEquals(true, ui.plein)
+        compose.onNodeWithText("Aucune fleur pour l’instant").assertExists()
+        compose.onNodeWithContentDescription("Fermer le Champ de fleurs").performClick(); passer()
+        assertEquals(0f, ui.leve)
+        compose.runOnIdle { ui.ouvrir("lea", null) }; passer()
+        compose.onNodeWithText("Poser le pétale 1").performClick(); passer()
+        compose.onNodeWithText("Ton pétale").assertExists()
+        compose.runOnIdle { ui.composer = null; ui.anneau = null }; passer()
+        fleur().performClick(); passer()
+        assertEquals(true, ui.plein)
     }
 }

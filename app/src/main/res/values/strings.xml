@@ -2200,11 +2200,8 @@
     <string name="fl_cache_dit">Tu ne verras plus ce commentaire.</string>
     <string name="fl_signaler_compte">Signaler son auteur</string>
     <string name="fl_trop_commentaires">Tu as déjà écrit beaucoup de commentaires sur cette fleur.</string>
-    <plurals name="fl_poser">
-        <item quantity="one">Poser le pétale</item>
-        <item quantity="many">Poser sur %1$d Anneaux</item>
-        <item quantity="other">Poser sur %1$d Anneaux</item>
-    </plurals>
+    <string name="fl_poser">Poser le pétale</string>
+    <string name="fl_poser_sur">Poser sur %1$d Anneaux</string>
     <plurals name="fl_encore">
         <item quantity="one">Encore %1$d pétale pour faire une fleur.</item>
         <item quantity="many">Encore %1$d pétales pour faire une fleur.</item>

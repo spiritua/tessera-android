@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -240,7 +239,8 @@ internal fun ComposerVue(
                 when {
                     choix == null -> stringResource(R.string.fl_choisis_image)
                     uids.isEmpty() -> stringResource(R.string.fl_choisis_proche)
-                    else -> pluralStringResource(R.plurals.fl_poser, uids.size, uids.size)
+                    uids.size == 1 -> stringResource(R.string.fl_poser)
+                    else -> stringResource(R.string.fl_poser_sur, uids.size)
                 },
                 Modifier.fillMaxWidth(), enabled = choix != null && uids.isNotEmpty() && !occupe,
             ) { onPoser(texte, uids.toList()) }

@@ -2184,10 +2184,8 @@
     <string name="fl_cache_dit">You will no longer see this comment.</string>
     <string name="fl_signaler_compte">Report its author</string>
     <string name="fl_trop_commentaires">You have already written many comments on this flower.</string>
-    <plurals name="fl_poser">
-        <item quantity="one">Place the petal</item>
-        <item quantity="other">Place on %1$d Rings</item>
-    </plurals>
+    <string name="fl_poser">Place the petal</string>
+    <string name="fl_poser_sur">Place on %1$d Rings</string>
     <plurals name="fl_encore">
         <item quantity="one">%1$d more petal to make a flower.</item>
         <item quantity="other">%1$d more petals to make a flower.</item>
