@@ -35,6 +35,7 @@ class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // Relève de rattrapage après un réveil FCM : même traitement que le réveil lui-même.
             return if (withTimeoutOrNull(20_000) { PushWake.relever(applicationContext, container) } != null) Result.success() else Result.retry()
         }
+        if (!container.devices.isLinked) runCatching { container.fleurs.passerEnFond(container.sensitiveReadable) }
         val items = withTimeoutOrNull(20_000) { runCatching { transport.inboxServeur() }.getOrNull() } ?: return Result.retry()
         notifyNew(applicationContext, container, items)
         return Result.success()

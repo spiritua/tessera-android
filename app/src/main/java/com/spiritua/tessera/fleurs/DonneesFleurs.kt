@@ -62,8 +62,13 @@ data class Fleur(
     val petales: List<Petale> = emptyList(),
     val numero: Int = 1,
     val eclosion: Long = 0L,
-    val ouiMoi: Boolean = false,
-    val ouiLui: Boolean = false,
+    /** Accords, chacun pour des images précises ([ReglesFleurs.accordSur]) ; null : pas d'accord. */
+    val ouiMoi: String? = null,
+    val ouiLui: String? = null,
+    /** Numéro de ma dernière décision, de la sienne, et de mon dernier retrait : un vieux oui ne revient jamais. */
+    val rangMoi: Int = 0,
+    val rangLui: Int = 0,
+    val retraitMoi: Int = 0,
     val nonLui: Boolean = false,
     val publique: Boolean = false,
     /** À qui JE l'ai montrée, et à qui il reste à la montrer. [petales] y garde ce qui est montré. */
@@ -93,8 +98,12 @@ data class Fleur(
 data class Depot(val petale: Petale, val cibles: List<Cible>, val creeA: Long) {
     /** [petale] : identifiant du pétale dans l'Anneau de ce contact (différent pour chacun). */
     @Serializable
-    data class Cible(val uid: String, val petale: String)
+    data class Cible(val uid: String, val petale: String, val blob: String? = null, /** Heure du premier envoi tenté (0 : pas encore) ; plus annulable ensuite. */ val at: Long = 0L)
 }
+
+/** Dernière décision reçue pour une fleur qui n'a pas encore éclos ici. */
+@Serializable
+data class Avance(val oui: String?, val rang: Int, val le: Long)
 
 /** Petit envoi (accord, luciole, commentaire…) en attente de réseau ; [pasAvant] laisse le temps d'annuler. */
 @Serializable
@@ -106,8 +115,8 @@ data class EtatFleurs(
     val fleurs: Map<String, Fleur> = emptyMap(),
     val depots: List<Depot> = emptyList(),
     val envois: List<Envoi> = emptyList(),
-    /** Accords reçus pour une fleur qui n'a pas encore éclos ici (horloges légèrement décalées) : fleur → heure. */
-    val avances: Map<String, Long> = emptyMap(),
+    /** Décisions arrivées avant l'éclosion (horloges légèrement décalées), par fleur. */
+    val avances: Map<String, Avance> = emptyMap(),
     /** Budget des mises à jour racontées aux contacts : il se remplit peu à peu. */
     val jetons: Double = ReglesFleurs.JETONS,
     val jetonsLe: Long = 0L,
@@ -131,6 +140,12 @@ data class FleurWire(
     /** Pétale posé dans notre Anneau. */
     val petale: PetaleWire? = null,
     val numero: Int = 0,
+    // Accord : images approuvées, numéro de la décision, dernière décision connue de l'autre
+    val sur: String? = null,
+    val rang: Int = 0,
+    val vu: Int = 0,
+    /** Heure retenue pour un pétale reçu, quand elle diffère de celle annoncée. */
+    val at: Long = 0L,
     // Fleur montrée
     val gens: List<Personne>? = null,
     val petales: List<PetaleWire>? = null,
@@ -148,6 +163,7 @@ data class FleurWire(
 ) {
     companion object {
         const val PETALE = "petale"
+        const val HEURE = "heure"
         const val OUI = "oui"
         const val NON = "non"
         const val PRIVE = "prive"

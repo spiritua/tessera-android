@@ -128,6 +128,9 @@ fun ComposerPetale(moteur: FleursMoteur, verrou: SessionLock, proches: List<Anne
     var debut by remember { mutableLongStateOf(0L) }
     var statut by remember { mutableStateOf<String?>(null) }
     var occupe by remember { mutableStateOf(false) }
+    var travail by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // Fermer pendant la préparation l'abandonne : rien n'est posé.
+    fun fermer() { travail?.cancel(); onFermer() }
     val selecteur = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         verrou.endExternal()
         if (uri != null) scope.launch {
@@ -143,19 +146,19 @@ fun ComposerPetale(moteur: FleursMoteur, verrou: SessionLock, proches: List<Anne
         val c = choix ?: return@LaunchedEffect
         val v = c.video ?: return@LaunchedEffect
         delay(120)
-        withContext(Dispatchers.IO) { apercuVideo(context, v, debut) }?.let { choix = Choix(it, null, c.largeur, c.hauteur, v, c.dureeMs) }
+        withContext(Dispatchers.IO) { apercuVideo(context, v, debut) }?.let { if (choix === c) choix = Choix(it, null, c.largeur, c.hauteur, v, c.dureeMs) }
     }
-    androidx.activity.compose.BackHandler { if (!occupe) onFermer() }
+    androidx.activity.compose.BackHandler { fermer() }
     ComposerVue(
         choix, debut, { debut = it }, proches, choisis, statut, occupe,
         onChoisir = {
             verrou.beginExternal()
             selecteur.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         },
-        onFermer = { if (!occupe) onFermer() },
+        onFermer = { fermer() },
         onPoser = { texte, uids ->
             val c = choix
-            if (c != null) scope.launch {
+            if (c != null) travail = scope.launch {
                 occupe = true
                 statut = Tr.s(R.string.chiffrement)
                 val r = poser(context, moteur, c, debut, texte, uids) { statut = Tr.s(R.string.compression_video_2, it) }

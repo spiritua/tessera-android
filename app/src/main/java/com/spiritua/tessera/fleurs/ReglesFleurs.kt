@@ -33,7 +33,9 @@ object ReglesFleurs {
     /** Pétales gardés avec une même personne (Anneaux successifs des dernières 48 h). */
     const val PETALES_PAR_LIEN = 96
     /** Un Anneau perdu reste rangé un moment : un pétale en route peut encore le sauver. */
-    const val SURSIS_MS = 2 * 3_600_000L
+    const val SURSIS_MS = 10 * 60_000L
+    /** Appli tout juste ouverte : la boîte est relevée avant d'effacer un Anneau perdu. */
+    const val EVEIL_MS = 60_000L
     /** Budget des nouvelles d'une fleur publique : réserve, et temps pour regagner un envoi. */
     const val JETONS = 60.0
     const val JETON_MS = 6 * 60_000.0
@@ -72,8 +74,11 @@ object ReglesFleurs {
     /** Heure retenue pour un contenu reçu : celle de l'expéditeur si elle est crédible, sinon celle du serveur. */
     fun heure(annoncee: Long, serveur: Long): Long = if (kotlin.math.abs(annoncee - serveur) <= HORLOGE_MS) annoncee else serveur
 
-    /** Identifiant de la fleur née d'un tour : le même sur les deux téléphones, impossible à relier au serveur. */
-    fun idFleur(tete: String): String = empreinte("luzelle/fleur/v1|$tete")
+    /** Identifiant de la fleur née d'un tour : le même sur les deux téléphones, propre à ces deux personnes. */
+    fun idFleur(tete: String, a: String, b: String): String = empreinte("luzelle/fleur/v1|$tete|${minOf(a, b)}|${maxOf(a, b)}")
+
+    /** Empreinte des pétales d'une fleur : un accord ne vaut que pour exactement ces images. */
+    fun accordSur(petales: Collection<Rangeable>): String = empreinte("luzelle/accord/v1|" + petales.map { it.id }.sorted().joinToString("|"))
 
     /**
      * Nom de code d'une personne DANS une fleur : sert à compter ses lucioles et à reconnaître ses commentaires sans

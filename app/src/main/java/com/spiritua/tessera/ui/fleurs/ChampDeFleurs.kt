@@ -86,7 +86,7 @@ import com.spiritua.tessera.ui.theme.motionAllowed
 
 class ActionsChamp(
     val fermer: () -> Unit, val vue: (String, List<String>) -> Unit, val poser: (String?) -> Unit,
-    val montrer: (FleurVue) -> Unit, val refuser: (FleurVue) -> Unit, val luciole: (FleurVue) -> Unit,
+    val montrer: (FleurVue) -> Unit, val refuser: (FleurVue) -> Unit, val remettrePrivee: (FleurVue) -> Unit, val luciole: (FleurVue) -> Unit,
     val commenter: (FleurVue, String, String?) -> Unit, val effacer: (FleurVue, String) -> Unit, val signaler: (FleurVue, String) -> Unit,
     /** Tirer l'écran vers le bas depuis le haut : décalage en pixels, puis lâcher. */
     val tirer: (Float) -> Unit = {}, val lacher: (Float) -> Unit = {},
@@ -126,6 +126,7 @@ fun ChampDeFleurs(fleurs: List<FleurVue>, actif: Boolean, depart: String?, now: 
     val tirage = remember(a) {
         object : NestedScrollConnection {
             var tire = 0f
+            var tenue = false
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (tire <= 0f || available.y >= 0f) return Offset.Zero
                 val pris = maxOf(available.y, -tire)
@@ -134,12 +135,13 @@ fun ChampDeFleurs(fleurs: List<FleurVue>, actif: Boolean, depart: String?, now: 
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                tenue = true
                 tire += available.y; a.tirer(available.y)
                 return Offset(0f, available.y)
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (tire <= 0f) return Velocity.Zero
-                tire = 0f; a.lacher(available.y)
+                if (!tenue) return Velocity.Zero
+                tenue = false; tire = 0f; a.lacher(available.y)
                 return available
             }
         }
@@ -184,7 +186,7 @@ private fun PageFleur(f: FleurVue, contact: String, joue: Boolean, commente: Boo
     var tenu by remember { mutableStateOf(false) }
     val i = n % f.petales.size
     val p = f.petales[i]
-    fun aller(d: Int) { n = (i + d + f.petales.size) % f.petales.size }
+    fun aller(d: Int) { n = Math.floorMod(n + d, f.petales.size) }
     val suivant = stringResource(R.string.fl_petale_suivant)
     var vol by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
@@ -220,6 +222,8 @@ private fun PageFleur(f: FleurVue, contact: String, joue: Boolean, commente: Boo
                     } else {
                         Puce(stringResource(R.string.fl_repondre_petale), true) { a.poser(f.contact) }
                         if (f.decide && f.accord == Accord.AUCUN) Puce(stringResource(R.string.fl_la_montrer), false) { a.montrer(f) }
+                        if (f.decide && f.accord == Accord.PUBLIQUE) Puce(stringResource(R.string.fl_remettre_prive), false) { a.remettrePrivee(f) }
+                        if (f.accord == Accord.ATTENTE_LUI) Puce(stringResource(R.string.fl_annuler_demande), false) { a.remettrePrivee(f) }
                     }
                 }
             }

@@ -59,6 +59,7 @@ import com.spiritua.tessera.media.MediaPrep
 import com.spiritua.tessera.media.SealedVideo
 import com.spiritua.tessera.ui.theme.TType
 import com.spiritua.tessera.ui.theme.motionAllowed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,9 +94,15 @@ class MediasMoteur(private val moteur: FleursMoteur) : LecteurMedias {
         return bmp.asImageBitmap().also { vignettes.put(p.fichier, it) }
     }
 
-    override suspend fun ouvrir(p: Petale): ImagePetale? = withContext(Dispatchers.Default) {
-        val (bmp, video) = image(p, 1280, garder = true) ?: return@withContext null
-        ImagePetale(bmp.asImageBitmap(), bmp.scale(24, (24 * bmp.height / bmp.width).coerceIn(1, 96)).asImageBitmap(), video)
+    override suspend fun ouvrir(p: Petale): ImagePetale? {
+        // Écran quitté pendant l'ouverture : la vidéo (chiffré et clé) est refermée quand même.
+        var res: ImagePetale? = null
+        try { return withContext(Dispatchers.Default) { lire(p).also { res = it } } } catch (e: CancellationException) { res?.video?.close(); throw e }
+    }
+
+    private suspend fun lire(p: Petale): ImagePetale? {
+        val (bmp, video) = image(p, 1280, garder = true) ?: return null
+        return ImagePetale(bmp.asImageBitmap(), bmp.scale(24, (24 * bmp.height / bmp.width).coerceIn(1, 96)).asImageBitmap(), video)
     }
 
     private suspend fun image(p: Petale, max: Int, garder: Boolean = false): Pair<Bitmap, SealedVideo?>? {
@@ -136,6 +143,7 @@ fun MontrerPetale(p: Petale, pause: Boolean, modifier: Modifier = Modifier, enti
     var media by remember(p.id) { mutableStateOf<ImagePetale?>(null) }
     var lecteur by remember(p.id) { mutableStateOf<ExoPlayer?>(null) }
     var pret by remember(p.id) { mutableStateOf(false) }
+    var illisible by remember(p.id) { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
     LaunchedEffect(p.id, arrivees) { if (media == null) media = medias.ouvrir(p) }
     val arret = pause || !visible
@@ -154,7 +162,8 @@ fun MontrerPetale(p: Petale, pause: Boolean, modifier: Modifier = Modifier, enti
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) fini() }
                     override fun onRenderedFirstFrame() { pret = true }
-                    override fun onPlayerError(e: PlaybackException) { fini() }
+                    // Vidéo illisible : son image reste, le temps d'une photo.
+                    override fun onPlayerError(e: PlaybackException) { illisible = true }
                 })
                 prepare()
             }
@@ -176,8 +185,16 @@ fun MontrerPetale(p: Petale, pause: Boolean, modifier: Modifier = Modifier, enti
     }
     // Photo : 3 s de temps réellement montré. Image encore en chemin : on l'attend un peu, puis on continue.
     var ecoule by remember(p.id) { mutableLongStateOf(0L) }
-    LaunchedEffect(p.id, m == null, m?.video != null, arret) {
-        if (arret || m?.video != null) return@LaunchedEffect
+    val enVideo = m?.video != null && !illisible
+    // Vidéo : jamais plus de 10 s, quoi qu'ait envoyé l'autre téléphone.
+    LaunchedEffect(lecteur, enVideo) {
+        val x = lecteur ?: return@LaunchedEffect
+        if (!enVideo) return@LaunchedEffect
+        while (x.currentPosition < ReglesFleurs.VIDEO_MAX_MS + 1_000) delay(200)
+        fini()
+    }
+    LaunchedEffect(p.id, m == null, enVideo, arret) {
+        if (arret || enVideo) return@LaunchedEffect
         val duree = if (m == null) ATTENTE_MS else ReglesFleurs.PHOTO_MS
         if (m != null && ecoule >= ReglesFleurs.PHOTO_MS) ecoule = 0L
         var avant = withFrameMillis { it }
@@ -208,7 +225,7 @@ fun MontrerPetale(p: Petale, pause: Boolean, modifier: Modifier = Modifier, enti
                 factory = { TextureView(it) }, update = { x.setVideoTextureView(it) },
                 modifier = if (entier) Modifier.aspectRatio(ratio) else Modifier.aspectRatio(1f).graphicsLayer { if (ratio < 1f) scaleY = 1f / ratio else scaleX = ratio },
             )
-            if (pret) return@Box
+            if (pret && !illisible) return@Box
         }
         Image(m.image, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, contentScale = if (entier) ContentScale.Fit else ContentScale.Crop)
     }

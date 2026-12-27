@@ -32,5 +32,10 @@ class FichiersFleurs(private val dossier: File) {
         dossier.listFiles()?.filter { it.name !in gardes }?.forEach { VideoPrep.secureDelete(it) }
     }
 
+    /** Coffre fermé, on ne sait plus lire ce qui sert : tout ce qui a dépassé la durée de vie d'une fleur est effacé. */
+    fun effacerAvant(ms: Long) {
+        dossier.listFiles()?.filter { it.lastModified() < ms }?.forEach { VideoPrep.secureDelete(it) }
+    }
+
     fun vider() = garderSeulement(emptySet())
 }

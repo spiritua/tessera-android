@@ -16,6 +16,7 @@ import com.spiritua.tessera.transport.Transport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -34,8 +35,8 @@ interface CanalFleurs {
     fun monAnimal(): String
     fun contact(uid: String): Contact?
     fun contacts(): List<Contact>
-    /** Refuse si le contact n'est plus actif, est bloqué ou a changé de clé. */
-    suspend fun envoyer(uid: String, content: SealedContent): Result<Unit>
+    /** Refuse si le contact n'est plus actif, est bloqué ou a changé de clé ; [retrait] : accepté vers un contact bloqué. */
+    suspend fun envoyer(uid: String, content: SealedContent, retrait: Boolean = false): Result<Unit>
 }
 
 class CanalDirect(private val d: Direct) : CanalFleurs {
@@ -44,7 +45,16 @@ class CanalDirect(private val d: Direct) : CanalFleurs {
     override fun monAnimal() = d.myAnimal()
     override fun contact(uid: String) = d.vault.contact(uid)
     override fun contacts() = d.vault.contacts.value
-    override suspend fun envoyer(uid: String, content: SealedContent) = d.send(uid, content).map { }
+    override suspend fun envoyer(uid: String, content: SealedContent, retrait: Boolean): Result<Unit> {
+        val c = d.vault.contact(uid)
+        if (!retrait || c == null || !c.blocked) return d.send(uid, content).map { }
+        return runCatching {
+            d.guard()
+            check(!c.keyChanged) { "clé changée" }
+            d.messages.sendContent(uid, d.b64d.decode(c.ak ?: error("clé d'accès inconnue")), content, d.b64d.decode(c.ik)).getOrThrow()
+            Unit
+        }
+    }
 }
 
 /**
@@ -60,6 +70,8 @@ class FleursMoteur(
     private val garder: (String) -> Unit,
     private val fichiers: FichiersFleurs,
     private val horloge: () -> Long = System::currentTimeMillis,
+    /** Demande un passage même si l'appli se ferme (tâche de fond). */
+    private val reveilFond: () -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val b64: Base64.Encoder = Base64.getEncoder()
@@ -74,8 +86,8 @@ class FleursMoteur(
     private val travail = Mutex()
     /** Reprises espacées après un échec réseau (en mémoire). */
     private val echecs = ConcurrentHashMap<String, Pair<Int, Long>>()
-    /** Dépôts en cours d'envoi : plus annulables. */
-    private val partis: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Première lecture du magasin depuis le lancement. */
+    @Volatile private var eveil = Long.MAX_VALUE
     /** Fleurs à l'écran : leurs images sont téléchargées. */
     private val demandees: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val annulations = ConcurrentHashMap<String, () -> Unit>()
@@ -88,6 +100,7 @@ class FleursMoteur(
             val s = runCatching(charger).getOrElse { return false }
             _etat.value = s?.let { runCatching { json.decodeFromString(EtatFleurs.serializer(), it) }.getOrNull() } ?: EtatFleurs()
             lu = true
+            eveil = horloge()
         }
         true
     }
@@ -98,7 +111,8 @@ class FleursMoteur(
             val avant = _etat.value
             val apres = ranger(f(avant), horloge())
             if (apres != avant) {
-                garder(json.encodeToString(EtatFleurs.serializer(), apres))
+                // Disque plein : l'état vit en mémoire, la prochaine écriture le reprendra.
+                runCatching { garder(json.encodeToString(EtatFleurs.serializer(), apres)) }
                 _etat.value = apres
             }
         }
@@ -113,15 +127,15 @@ class FleursMoteur(
     internal fun ranger(e0: EtatFleurs, now: Long): EtatFleurs {
         val fleurs = LinkedHashMap(e0.fleurs)
         val liens = LinkedHashMap<String, Lien>()
-        val avances = LinkedHashMap(e0.avances.filterValues { now - it < 3_600_000L })
+        val avances = LinkedHashMap(e0.avances.filterValues { now - it.le < 3_600_000L })
         for ((uid, lien0) in e0.liens) {
             var lien = lien0
             while (true) {
                 val t = ReglesFleurs.classer(lien.petales).firstOrNull() ?: break
                 val fini = t.fane(now)
-                val perdu = t.perdu(now) && now >= t.finAnneau + ReglesFleurs.SURSIS_MS
+                val perdu = t.perdu(now) && now >= t.finAnneau + ReglesFleurs.SURSIS_MS && now - eveil >= ReglesFleurs.EVEIL_MS
                 if (!fini && !perdu) break
-                if (fini) fleurs.remove(ReglesFleurs.idFleur(t.tete.id))
+                if (fini) fleurs.remove(idFleur(t, uid))
                 val ids = t.petales.map { it.id }.toSet()
                 lien = Lien(
                     lien.petales.filterNot { it.id in ids },
@@ -135,9 +149,9 @@ class FleursMoteur(
             for (t in ReglesFleurs.classer(lien.petales)) {
                 if (!t.eclos(now)) continue
                 rang++
-                val id = ReglesFleurs.idFleur(t.tete.id)
+                val id = idFleur(t, uid)
                 vivantes += id
-                val f = fleurs[id] ?: Fleur(id, lien = uid, ouiLui = avances.remove(id) != null)
+                val f = fleurs[id] ?: avances.remove(id).let { Fleur(id, lien = uid, ouiLui = it?.oui, rangLui = it?.rang ?: 0) }
                 fleurs[id] = if (f.publique) f else accorder(f.copy(numero = rang, eclosion = t.eclosion()), t, uid)
             }
             // Un pétale arrivé en retard a changé les tours : une fleur jamais montrée se refait autrement.
@@ -153,19 +167,24 @@ class FleursMoteur(
     private fun accorder(f: Fleur, t: Tour<Petale>, uid: String): Fleur {
         val auteurs = t.petales.map { it.de }.toSet()
         val moi = canal.moi()
-        val ok = (moi !in auteurs || f.ouiMoi) && (uid !in auteurs || f.ouiLui)
+        val sur = ReglesFleurs.accordSur(t.petales)
+        // Un pétale est arrivé après mon oui : ce ne sont plus les images que j'avais approuvées.
+        if (f.ouiMoi != null && f.ouiMoi != sur) return f.copy(ouiMoi = null)
+        val ok = f.lien == uid && (moi !in auteurs || f.ouiMoi == sur) && (uid !in auteurs || f.ouiLui == sur)
         if (!ok) return f
         val public = if (moi in auteurs) canal.contacts().filter { actif(it) && it.uid != uid }.map { it.uid } else emptyList()
         return f.copy(publique = true, petales = t.petales, aMontrer = public, audience = emptyList())
     }
+
+    private fun idFleur(t: Tour<Petale>, uid: String) = ReglesFleurs.idFleur(t.tete.id, canal.moi(), uid)
 
     private fun actif(c: Contact?) = c != null && c.status == Contact.ACTIVE && !c.blocked && !c.keyChanged
     private fun actif(uid: String) = actif(canal.contact(uid))
 
     private fun petalesDe(e: EtatFleurs, f: Fleur): List<Petale> {
         if (f.petales.isNotEmpty()) return f.petales
-        val lien = e.liens[f.lien ?: return emptyList()] ?: return emptyList()
-        return ReglesFleurs.classer(lien.petales).firstOrNull { ReglesFleurs.idFleur(it.tete.id) == f.id }?.petales.orEmpty()
+        val uid = f.lien ?: return emptyList()
+        return ReglesFleurs.classer(e.liens[uid]?.petales.orEmpty()).firstOrNull { idFleur(it, uid) == f.id }?.petales.orEmpty()
     }
 
     /** Ai-je des images dans cette fleur ? (droit d'effacer les commentaires et de décider) */
@@ -208,7 +227,7 @@ class FleursMoteur(
         if (petales.isEmpty()) return null
         val autre = f.lien?.let { canal.contact(it) }
         fun personne(de: String): Personne = when {
-            !f.aMoi -> f.gens.firstOrNull { it.alias == de } ?: Personne(de, "")
+            !f.aMoi -> connu(f.id, f.gens.firstOrNull { it.alias == de } ?: Personne(de, ""))
             de == moi -> Personne(moi, canal.monNom(), canal.monAnimal())
             else -> Personne(de, autre?.handle.orEmpty(), autre?.animal.orEmpty())
         }
@@ -216,7 +235,7 @@ class FleursMoteur(
         val auteurs = petales.map { it.de }.distinct()
         val monAlias = ReglesFleurs.alias(moi, f.id)
         val proprietaire = aMesImages(e, f)
-        fun com(c: Commentaire) = CommentaireVu(c, c.auteur == monAlias, !c.efface && (c.auteur == monAlias || proprietaire), f.aMoi && c.id in f.signales)
+        fun com(c: Commentaire) = CommentaireVu(connu(f.id, Personne(c.auteur, c.nom, c.animal)).let { c.copy(nom = it.nom, animal = it.animal) }, c.auteur == monAlias, !c.efface && (c.auteur == monAlias || proprietaire), f.aMoi && c.id in f.signales)
         val visibles = f.commentaires.filter { it.id !in f.masques }
         val fils = visibles.filter { it.parent == null }.sortedBy { it.at }.mapNotNull { t ->
             val rep = visibles.filter { it.parent == t.id && !it.efface }.sortedBy { it.at }
@@ -234,8 +253,8 @@ class FleursMoteur(
             accord = when {
                 f.publique || !f.aMoi -> Accord.PUBLIQUE
                 f.nonLui -> Accord.REFUS
-                f.ouiMoi -> Accord.ATTENTE_LUI
-                f.ouiLui && moi in auteurs -> Accord.ATTENTE_MOI
+                f.ouiMoi != null -> Accord.ATTENTE_LUI
+                f.ouiLui == ReglesFleurs.accordSur(petales) && moi in auteurs -> Accord.ATTENTE_MOI
                 else -> Accord.AUCUN
             },
             seule = f.aMoi && auteurs == listOf(moi),
@@ -246,6 +265,10 @@ class FleursMoteur(
             commentaires = fils,
         )
     }
+
+    /** Le nom d'un de mes contacts vient de mon carnet, jamais de ce qu'annonce l'expéditeur. */
+    private fun connu(fleur: String, p: Personne): Personne =
+        canal.contacts().firstOrNull { ReglesFleurs.alias(it.uid, fleur) == p.alias }?.let { Personne(p.alias, it.handle, it.animal.orEmpty()) } ?: p
 
     /** Photo déchiffrée ; null si elle n'est pas encore arrivée. */
     suspend fun photo(p: Petale): ByteArray? = withContext(Dispatchers.IO) {
@@ -315,6 +338,7 @@ class FleursMoteur(
         changer { e -> e.copy(depots = e.depots + Depot(petale, cibles.map { Depot.Cible(it, Ids.random()) }, now)) }
         } finally { enEcriture -= nom }
         reveil.trySend(Unit)
+        reveilFond()
         nom
     }
 
@@ -323,8 +347,8 @@ class FleursMoteur(
         annulations.remove(id)?.let { it(); return true }
         var fait = false
         changer { e ->
-            if (id in partis) return@changer e
-            fait = e.depots.any { it.petale.id == id }
+            fait = e.depots.any { d -> d.petale.id == id && d.cibles.none { it.at > 0 } }
+            if (!fait) return@changer e
             e.copy(depots = e.depots.filterNot { it.petale.id == id })
         }
         return fait
@@ -334,34 +358,71 @@ class FleursMoteur(
 
     /** « La montrer » : mon accord. Publique tout de suite si toutes les images sont à moi. */
     fun montrer(id: String) {
-        val f = etat.value.fleurs[id] ?: return
-        val lien = f.lien ?: return
-        if (!aMesImages(etat.value, f) || f.publique) return
-        changerFleur(id) { it.copy(ouiMoi = true, nonLui = false) }
-        envoyer(lien, FleurWire(FleurWire.OUI, fleur = id))
+        changer { e ->
+            val f = e.fleurs[id] ?: return@changer e
+            val lien = f.lien ?: return@changer e
+            if (!aMesImages(e, f) || f.publique || f.ouiMoi != null) return@changer e
+            val sur = ReglesFleurs.accordSur(petalesDe(e, f))
+            val g = f.copy(ouiMoi = sur, nonLui = false, rangMoi = f.rangMoi + 1)
+            e.copy(fleurs = e.fleurs + (id to g), envois = e.envois + envoi(lien, FleurWire(FleurWire.OUI, fleur = id, sur = sur, rang = g.rangMoi, vu = g.rangLui)))
+        }
+        bientot()
     }
 
     /** La garder entre nous : je refuse la demande de l'autre. */
     fun refuser(id: String) {
-        val lien = etat.value.fleurs[id]?.takeIf { it.ouiLui && !it.publique }?.lien ?: return
-        changerFleur(id) { it.copy(ouiLui = false, ouiMoi = false) }
-        envoyer(lien, FleurWire(FleurWire.NON, fleur = id))
+        if (etat.value.fleurs[id]?.let { it.ouiLui != null && !it.publique } == true) retirer(id, FleurWire.NON)
     }
 
     fun remettrePrivee(id: String) {
         val f = etat.value.fleurs[id] ?: return
-        val lien = f.lien ?: return
-        if (!aMesImages(etat.value, f)) return
-        cacher(id)
-        envoyer(lien, FleurWire(FleurWire.PRIVE, fleur = id))
+        if (aMesImages(etat.value, f)) retirer(id, FleurWire.PRIVE)
     }
 
-    private fun cacher(id: String) {
-        val public = etat.value.fleurs[id]?.audience.orEmpty()
-        changerFleur(id) {
-            it.copy(ouiMoi = false, ouiLui = false, nonLui = false, publique = false, petales = emptyList(), audience = emptyList(), aMontrer = emptyList(), etatPour = emptyList(), aRaconter = 0L)
+    private fun retirer(id: String, op: String) {
+        changer { e ->
+            val f = e.fleurs[id] ?: return@changer e
+            val lien = f.lien ?: return@changer e
+            val rang = f.rangMoi + 1
+            cacher(e, f.copy(rangMoi = rang, retraitMoi = rang)).let { it.copy(envois = it.envois + envoi(lien, FleurWire(op, fleur = id, rang = rang, vu = f.rangLui))) }
         }
-        public.forEach { envoyer(it, FleurWire(FleurWire.RETIREE, fleur = id)) }
+        bientot()
+    }
+
+    /** De nouveau entre nous : plus aucun accord ne tient, et elle disparaît chez tous ceux à qui je l'ai montrée. */
+    private fun cacher(e: EtatFleurs, f: Fleur): EtatFleurs {
+        val g = f.copy(
+            ouiMoi = null, ouiLui = null, nonLui = false, publique = false, petales = emptyList(),
+            audience = emptyList(), aMontrer = emptyList(), etatPour = emptyList(), aRaconter = 0L,
+        )
+        // Un oui pas encore parti ne doit plus partir.
+        val reste = e.envois.filterNot { it.wire.op == FleurWire.OUI && it.wire.fleur == f.id }
+        return e.copy(fleurs = e.fleurs + (f.id to g), envois = reste + f.audience.map { envoi(it, FleurWire(FleurWire.RETIREE, fleur = f.id)) })
+    }
+
+    /**
+     * Avant de bloquer [uid] : nos fleurs communes redeviennent privées partout, et celles que je lui ai montrées
+     * disparaissent chez lui. Ensuite, plus aucun retrait ne pourrait passer entre nous.
+     */
+    suspend fun rompre(uid: String) {
+        if (!ensureLoaded()) return
+        changer { e ->
+            var r = e
+            for (f in e.fleurs.values) {
+                if (f.lien == uid) {
+                    val rang = f.rangMoi + 1
+                    r = cacher(r, f.copy(rangMoi = rang, retraitMoi = rang)).let { it.copy(envois = it.envois + envoi(uid, FleurWire(FleurWire.PRIVE, fleur = f.id, rang = rang, vu = f.rangLui))) }
+                } else if (uid in f.audience || uid in f.aMontrer) {
+                    r = r.copy(
+                        fleurs = r.fleurs + (f.id to f.copy(audience = f.audience - uid, aMontrer = f.aMontrer - uid, etatPour = f.etatPour - uid)),
+                        envois = if (uid in f.audience) r.envois + envoi(uid, FleurWire(FleurWire.RETIREE, fleur = f.id)) else r.envois,
+                    )
+                }
+            }
+            r.copy(depots = r.depots.map { d -> d.copy(cibles = d.cibles.filterNot { it.uid == uid }) })
+        }
+        withTimeoutOrNull(8_000) { travail.withLock { envoyerPetits() } }
+        bientot()
     }
 
     /** Pose ou reprend ma luciole. */
@@ -422,15 +483,22 @@ class FleursMoteur(
         (f.lien ?: f.sources.firstOrNull(::actif))?.let { envoyer(it, w, pasAvant) }
 
     private fun envoyer(uid: String, w: FleurWire, pasAvant: Long = 0L): String {
-        val x = Envoi(Ids.random(), uid, w, horloge(), pasAvant)
+        val x = envoi(uid, w, pasAvant)
         // Luciole posée, reprise, reposée hors ligne : seul le dernier geste part.
         changer { e ->
             val reste = if (w.op != FleurWire.LUCIOLE) e.envois
             else e.envois.filterNot { it.uid == uid && it.wire.op == w.op && it.wire.fleur == w.fleur && it.wire.auteur?.alias == w.auteur?.alias }
             e.copy(envois = reste + x)
         }
-        reveil.trySend(Unit)
+        bientot()
         return x.id
+    }
+
+    private fun envoi(uid: String, w: FleurWire, pasAvant: Long = 0L) = Envoi(Ids.random(), uid, w, horloge(), pasAvant)
+
+    private fun bientot() {
+        reveil.trySend(Unit)
+        reveilFond()
     }
 
     private fun raconterBientot(f: Fleur, quand: Long = horloge()): Fleur =
@@ -440,21 +508,25 @@ class FleursMoteur(
 
     /** Contenu reçu d'un expéditeur authentifié. Renvoie vrai si cela mérite une notification (nouveau pétale). */
     fun recevoir(item: InboxItem, from: String, content: SealedContent): Boolean {
-        if (content.kind != KIND || !actif(from)) return false
+        if (content.kind != KIND || canal.contact(from)?.status != Contact.ACTIVE) return false
         val w = content.ext?.let { runCatching { json.decodeFromString(FleurWire.serializer(), it) }.getOrNull() } ?: return false
+        // D'un contact bloqué ou dont la clé a changé, seul un retrait est accepté : il ne fait que rendre privé.
+        if (!actif(from) && w.op !in RETRAITS) return false
         return try { traiter(w, from, item.sentAt) } finally { reveil.trySend(Unit) }
     }
 
     private fun traiter(w: FleurWire, from: String, recu: Long): Boolean {
         val serveur = if (recu > 0) recu else horloge()
         if (w.op == FleurWire.PETALE) return recevoirPetale(w, from, serveur)
+        if (w.op == FleurWire.HEURE) { recevoirHeure(w, from); return false }
         val id = w.fleur?.takeIf { ReglesFleurs.ID.matches(it) } ?: return false
         if (w.op == FleurWire.FLEUR) { recevoirFleur(w, id, from, serveur); return false }
         changer { it } // éclosions en retard
         val f = etat.value.fleurs[id]
         if (f == null) {
-            if (w.op == FleurWire.OUI && etat.value.liens[from]?.petales?.any { ReglesFleurs.idFleur(it.id) == id } == true) {
-                changer { e -> e.copy(avances = e.avances + (id to horloge())) }
+            if (w.op in DECISIONS && etat.value.liens[from]?.petales?.any { ReglesFleurs.idFleur(it.id, canal.moi(), from) == id } == true) changer { e ->
+                if (w.rang <= (e.avances[id]?.rang ?: 0)) e
+                else e.copy(avances = e.avances + (id to Avance(w.sur.takeIf { w.op == FleurWire.OUI }, w.rang, horloge())))
             }
             return false
         }
@@ -465,17 +537,30 @@ class FleursMoteur(
     private fun recevoirPetale(w: FleurWire, from: String, serveur: Long): Boolean {
         val p = w.petale?.let { lire(it, from, ReglesFleurs.heure(it.at, serveur)) } ?: return false
         var neuf = false
+        var gardee = 0L
         changer { e ->
             val lien = e.liens[from] ?: Lien()
-            if (lien.petales.any { it.id == p.id } || p.at <= lien.depuis || lien.petales.size >= ReglesFleurs.PETALES_PAR_LIEN) return@changer e
+            lien.petales.firstOrNull { it.id == p.id && it.de == from }?.let { gardee = it.at }
+            // Un identifiant déjà pris ailleurs mélangerait deux Anneaux.
+            if (e.liens.values.any { l -> l.petales.any { it.id == p.id } } || p.at <= lien.depuis || lien.petales.size >= ReglesFleurs.PETALES_PAR_LIEN) return@changer e
             neuf = true
+            gardee = p.at
             var l = lien.copy(petales = lien.petales + p)
             // Même numéro des deux côtés, même si un téléphone a été réinstallé ou a manqué un Anneau.
             val rang = ReglesFleurs.classer(l.petales).takeWhile { t -> t.petales.none { it.id == p.id } }.count { it.eclos(p.at) } + l.parties + 1
             if (w.numero in (rang + 1)..NUMERO_MAX) l = l.copy(parties = l.parties + w.numero - rang)
             e.copy(liens = e.liens + (from to l))
         }
+        // Son horloge est fausse, ou l'envoi a été refait plus tard : on s'accorde sur l'heure que j'ai retenue.
+        if (gardee != 0L && gardee != w.petale.at) envoyer(from, FleurWire(FleurWire.HEURE, com = p.id, at = gardee))
         return neuf
+    }
+
+    private fun recevoirHeure(w: FleurWire, from: String) = changer { e ->
+        val lien = e.liens[from] ?: return@changer e
+        e.copy(liens = e.liens + (from to lien.copy(petales = lien.petales.map {
+            if (it.id == w.com && it.de == canal.moi() && kotlin.math.abs(it.at - w.at) <= ReglesFleurs.ANNEAU_MS) it.copy(at = w.at) else it
+        })))
     }
 
     private fun recevoirFleur(w: FleurWire, id: String, from: String, serveur: Long) {
@@ -485,12 +570,15 @@ class FleursMoteur(
             .mapNotNull { x -> x.de.takeIf { d -> gens.any { it.alias == d } }?.let { lire(x, it, x.at) } }
         // Une fleur dure 24 h au plus à partir de maintenant, quoi qu'annonce l'expéditeur.
         val eclosion = minOf(w.eclosion, serveur + ReglesFleurs.HORLOGE_MS)
-        if (gens.isEmpty() || petales.size < ReglesFleurs.MINIMUM || petales.map { it.id }.toSet().size != petales.size || now >= eclosion + ReglesFleurs.FLEUR_MS) return
+        // Seul quelqu'un qui a des images dans la fleur peut la montrer, et sous de vrais noms pour ceux que je connais.
+        val source = ReglesFleurs.alias(from, id)
+        val faux = gens.any { g -> g.alias == ReglesFleurs.alias(canal.moi(), id) || canal.contacts().any { it.handle.equals(g.nom, true) && ReglesFleurs.alias(it.uid, id) != g.alias } }
+        if (faux || petales.none { it.de == source } || petales.size < ReglesFleurs.MINIMUM || petales.map { it.id }.toSet().size != petales.size || now >= eclosion + ReglesFleurs.FLEUR_MS) return
         changer { e ->
             val f = e.fleurs[id]
             when {
                 f?.aMoi == true -> e
-                f != null -> if (from in f.sources) e else e.copy(fleurs = e.fleurs + (id to f.copy(sources = f.sources + from)))
+                f != null -> if (from in f.sources || f.gens.none { it.alias == source }) e else e.copy(fleurs = e.fleurs + (id to f.copy(sources = f.sources + from)))
                 else -> {
                     val siennes = e.fleurs.values.filter { it.sources == listOf(from) }.sortedByDescending { it.eclosion }
                     val trop = siennes.drop(ReglesFleurs.FLEURS_PAR_SOURCE - 1).map { it.id }.toSet()
@@ -510,6 +598,8 @@ class FleursMoteur(
             FleurWire.ETAT -> {
                 val moi = ReglesFleurs.alias(canal.moi(), f.id)
                 val recus = w.commentaires.orEmpty().take(ReglesFleurs.COMMENTAIRES_MAX).mapNotNull(::lireCommentaire).distinctBy { it.id }
+                    // Personne n'écrit en mon nom : un commentaire de moi, je le connais déjà.
+                    .filter { it.auteur != moi || f.commentaires.any { c -> c.id == it.id } }
                 changerFleur(f.id) { x ->
                     val ids = recus.map { it.id }.toSet()
                     // Les miens pas encore arrivés chez la source restent affichés ; ce que j'ai effacé le reste.
@@ -530,9 +620,19 @@ class FleursMoteur(
         if (!autre && !(f.publique && from in f.audience)) return
         val sesImages = autre && petalesDe(etat.value, f).any { it.de == from }
         when (w.op) {
-            FleurWire.OUI -> if (sesImages) changerFleur(f.id) { it.copy(ouiLui = true, nonLui = false, vue = it.vue && it.ouiMoi) } // une demande me la remontre
-            FleurWire.NON -> if (sesImages && f.ouiMoi && !f.publique) changerFleur(f.id) { it.copy(ouiMoi = false, ouiLui = false, nonLui = true) }
-            FleurWire.PRIVE -> if (sesImages) cacher(f.id)
+            FleurWire.OUI, FleurWire.NON, FleurWire.PRIVE -> if (sesImages) changer { e ->
+                val x = e.fleurs[f.id] ?: return@changer e
+                if (w.rang <= x.rangLui) return@changer e
+                val g = x.copy(rangLui = w.rang)
+                when {
+                    w.op == FleurWire.PRIVE || (w.op == FleurWire.NON && g.publique) -> cacher(e, g)
+                    w.op == FleurWire.NON -> cacher(e, g).let { r -> r.copy(fleurs = r.fleurs + (f.id to r.fleurs.getValue(f.id).copy(nonLui = x.ouiMoi != null))) }
+                    // Ce oui est parti avant d'avoir vu mon dernier retrait : il ne compte pas.
+                    w.vu < g.retraitMoi || g.publique -> e.copy(fleurs = e.fleurs + (f.id to g))
+                    // Une demande me la remontre.
+                    else -> e.copy(fleurs = e.fleurs + (f.id to g.copy(ouiLui = w.sur, nonLui = false, vue = g.vue && g.ouiMoi != null)))
+                }
+            }
             FleurWire.LUCIOLE, FleurWire.COMMENTAIRE, FleurWire.EFFACER, FleurWire.SIGNALER -> {
                 val c = canal.contact(from)
                 val direct = Personne(ReglesFleurs.alias(from, f.id), InputRules.singleLine(c?.handle.orEmpty(), NOM_MAX), c?.animal.orEmpty())
@@ -603,7 +703,8 @@ class FleursMoteur(
     /** Boucle de l'appli ouverte : éclosions, envois, téléchargements. */
     suspend fun run() {
         while (true) {
-            travailler()
+            // Une erreur (disque plein…) ne doit jamais fermer l'appli : on réessaie plus tard.
+            try { travailler() } catch (e: CancellationException) { throw e } catch (e: Exception) { delay(5_000) }
             withTimeoutOrNull(prochain()) { reveil.receive() }
         }
     }
@@ -651,41 +752,45 @@ class FleursMoteur(
         return try { f(); echecs.remove(cle); true } catch (e: CancellationException) { throw e } catch (e: Exception) { echec(cle); false }
     }
 
-    private suspend fun envoiScelle(uid: String, w: FleurWire) {
-        canal.envoyer(uid, SealedContent(Ids.random(), KIND, sentAt = horloge(), ext = json.encodeToString(FleurWire.serializer(), w))).getOrThrow()
+    private suspend fun envoiScelle(uid: String, w: FleurWire, retrait: Boolean = false) {
+        canal.envoyer(uid, SealedContent(Ids.random(), KIND, sentAt = horloge(), ext = json.encodeToString(FleurWire.serializer(), w)), retrait).getOrThrow()
     }
+
+    private fun changerDepot(nom: String, f: (List<Depot.Cible>) -> List<Depot.Cible>) =
+        changer { e -> e.copy(depots = e.depots.map { x -> if (x.petale.id == nom) x.copy(cibles = f(x.cibles)) else x }) }
 
     private suspend fun poserDepots() {
         for (d in etat.value.depots) {
             val nom = d.petale.id
             if (horloge() < d.creeA + ReglesFleurs.ANNULER_MS || attendre("d$nom")) continue
-            synchronized(verrou) { if (_etat.value.depots.none { it.petale.id == nom }) null else partis.add(nom) } ?: continue
             // Contact bloqué ou supprimé entre-temps : son pétale est abandonné.
-            changer { e -> e.copy(depots = e.depots.map { x -> if (x.petale.id == nom) x.copy(cibles = x.cibles.filter { actif(it.uid) }) else x }) }
-            val cibles = etat.value.depots.firstOrNull { it.petale.id == nom }?.cibles.orEmpty()
-            for (groupe in cibles.chunked(Schema.MAX_BLOB_READERS)) {
-                essayer("d$nom") {
+            changerDepot(nom) { l -> l.filter { actif(it.uid) } }
+            fun cibles() = etat.value.depots.firstOrNull { it.petale.id == nom }?.cibles.orEmpty()
+            essayer("d$nom") {
+                for (groupe in cibles().filter { it.blob == null }.map { it.uid }.chunked(Schema.MAX_BLOB_READERS)) {
                     val ct = withContext(Dispatchers.IO) { fichiers.lire(d.petale.fichier) } ?: throw IllegalStateException("fichier absent")
-                    val blob = transport.uploadBlob(ct, { _, _ -> }, groupe.map { it.uid }).getOrThrow()
-                    var erreur: Throwable? = null
-                    for (c in groupe) {
-                        val p = d.petale.copy(id = c.petale, at = horloge(), blob = blob)
-                        val numero = anneau(c.uid).numero
-                        try {
-                            envoiScelle(c.uid, FleurWire(FleurWire.PETALE, petale = enFil(p, ""), numero = numero))
-                            changer { e ->
-                                val l = e.liens[c.uid] ?: Lien()
-                                e.copy(
-                                    liens = e.liens + (c.uid to l.copy(petales = l.petales + p)),
-                                    depots = e.depots.map { x -> if (x.petale.id == nom) x.copy(cibles = x.cibles - c) else x },
-                                )
-                            }
-                        } catch (e: CancellationException) { throw e } catch (e: Exception) { erreur = e }
-                    }
-                    erreur?.let { throw it }
+                    val blob = transport.uploadBlob(ct, { _, _ -> }, groupe).getOrThrow()
+                    changerDepot(nom) { l -> l.map { if (it.uid in groupe) it.copy(blob = blob) else it } }
                 }
+                var erreur: Exception? = null
+                for (uid in cibles().map { it.uid }) {
+                    // Heure notée AVANT l'envoi : un nouvel essai porte la même, et l'annulation n'est plus possible.
+                    changerDepot(nom) { l -> l.map { if (it.uid == uid && it.at == 0L) it.copy(at = horloge()) else it } }
+                    val c = cibles().firstOrNull { it.uid == uid } ?: continue
+                    val p = d.petale.copy(id = c.petale, at = c.at, blob = c.blob ?: continue)
+                    try {
+                        envoiScelle(uid, FleurWire(FleurWire.PETALE, petale = enFil(p, ""), numero = anneau(uid).numero))
+                        changer { e ->
+                            val l = e.liens[uid] ?: Lien()
+                            e.copy(
+                                liens = e.liens + (uid to l.copy(petales = l.petales + p)),
+                                depots = e.depots.map { x -> if (x.petale.id == nom) x.copy(cibles = x.cibles.filterNot { it.uid == uid }) else x },
+                            )
+                        }
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { erreur = e }
+                }
+                erreur?.let { throw it }
             }
-            partis.remove(nom)
         }
     }
 
@@ -701,7 +806,11 @@ class FleursMoteur(
             if (x.pasAvant > now) { arretes += x.uid; continue }
             // Annulé pendant ce passage.
             if (etat.value.envois.none { it.id == x.id }) continue
-            if (actif(x.uid) && !essayer("e${x.uid}") { envoiScelle(x.uid, x.wire) }) { arretes += x.uid; continue }
+            val c = canal.contact(x.uid)
+            val retrait = x.wire.op in RETRAITS
+            // Clé changée : un retrait attend que la nouvelle clé soit acceptée. Autre envoi vers un contact inactif : abandonné.
+            if (retrait && c?.keyChanged == true) { arretes += x.uid; continue }
+            if ((actif(c) || (retrait && c != null)) && !essayer("e${x.uid}") { envoiScelle(x.uid, x.wire, retrait) }) { arretes += x.uid; continue }
             changer { e -> e.copy(envois = e.envois.filterNot { it.id == x.id }) }
         }
     }
@@ -740,6 +849,8 @@ class FleursMoteur(
     private suspend fun montrerFleurs() {
         for (f in etat.value.fleurs.values.filter { it.publique && it.aMontrer.isNotEmpty() }) {
             val cle = "m${f.id}"
+            // Un ancien retrait pas encore parti effacerait la fleur montrée de nouveau : il passe d'abord.
+            if (etat.value.envois.any { it.wire.op == FleurWire.RETIREE && it.wire.fleur == f.id }) continue
             for (groupe in f.aMontrer.chunked(Schema.MAX_BLOB_READERS)) {
                 val prets = f.petales.filter { fichiers.existe(it.fichier) }
                 // Une image manque encore : on l'attend un peu avant de montrer la fleur sans elle.
@@ -755,14 +866,14 @@ class FleursMoteur(
                             else Personne(ReglesFleurs.alias(de, f.id), c?.handle.orEmpty(), c?.animal.orEmpty())
                         }
                         for (uid in vivants) {
-                            if (etat.value.fleurs[f.id]?.publique != true) return@essayer
+                            // Inscrit AVANT l'envoi : même si l'accusé se perd, un retrait lui parviendra.
+                            var encore = false
+                            changerFleur(f.id) { x -> encore = x.publique; if (encore) x.copy(audience = (x.audience + uid).distinct()) else x }
+                            if (!encore) return@essayer
                             envoiScelle(uid, FleurWire(FleurWire.FLEUR, fleur = f.id, gens = gens, petales = petales, eclosion = f.eclosion))
-                            var retiree = false
                             changerFleur(f.id) { x ->
-                                retiree = !x.publique
-                                if (retiree) x else x.copy(audience = (x.audience + uid).distinct(), aMontrer = x.aMontrer - uid, etatPour = if (rienADire(x)) x.etatPour else (x.etatPour + uid).distinct())
+                                if (!x.publique) x else x.copy(aMontrer = x.aMontrer - uid, etatPour = if (rienADire(x)) x.etatPour else (x.etatPour + uid).distinct())
                             }
-                            if (retiree) envoyer(uid, FleurWire(FleurWire.RETIREE, fleur = f.id))
                         }
                     }
                     changerFleur(f.id) { x -> x.copy(aMontrer = x.aMontrer - groupe.toSet()) }
@@ -835,6 +946,12 @@ class FleursMoteur(
         }
     }
 
+    /** Tâche de fond : un passage si le coffre est lisible, sinon au moins l'effacement de ce qui est trop vieux. */
+    suspend fun passerEnFond(lisible: Boolean) {
+        if (lisible) withTimeoutOrNull(25_000) { travailler() }
+        else withContext(Dispatchers.IO) { fichiers.effacerAvant(horloge() - ReglesFleurs.ANNEAU_MS - ReglesFleurs.FLEUR_MS) }
+    }
+
     /** Compte supprimé ou téléphone vidé. */
     fun wipe() = synchronized(verrou) {
         _etat.value = EtatFleurs()
@@ -844,6 +961,8 @@ class FleursMoteur(
 
     companion object {
         const val KIND = "fleur"
+        private val RETRAITS = setOf(FleurWire.PRIVE, FleurWire.NON, FleurWire.RETIREE)
+        private val DECISIONS = setOf(FleurWire.OUI, FleurWire.NON, FleurWire.PRIVE)
         private const val NOM_MAX = 40
         private const val NUMERO_MAX = 100_000
         private const val LUCIOLES_MAX = 2_000

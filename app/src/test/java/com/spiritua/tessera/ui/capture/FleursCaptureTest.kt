@@ -87,7 +87,7 @@ class FleursCaptureTest {
         List(8) { petale(it, aMoi && it % 2 == 0, texte = if (it == 0) "Le premier café, enfin" else "") }, 2, now + 18 * 3_600_000L - 60_000, accord, false, aMoi, false, lucioles, maLuciole, coms,
     )
     private val rienA = ActionsAnneau({}, {}, { _, _ -> }, {}, {}, {}, {}, {})
-    private fun rienC(vue: (String) -> Unit = {}, luciole: () -> Unit = {}) = ActionsChamp({}, { id, _ -> vue(id) }, {}, {}, {}, { luciole() }, { _, _, _ -> }, { _, _ -> }, { _, _ -> })
+    private fun rienC(vue: (String) -> Unit = {}, luciole: () -> Unit = {}) = ActionsChamp({}, { id, _ -> vue(id) }, {}, {}, {}, {}, { luciole() }, { _, _, _ -> }, { _, _ -> }, { _, _ -> })
 
     private fun shot(nom: String, avant: () -> Unit = {}, contenu: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false

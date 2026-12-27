@@ -36,6 +36,8 @@ class FleursMoteurTest {
         val amis = LinkedHashMap<String, Contact>()
         val boite = ArrayList<Triple<String, SealedContent, Long>>()
         var reseau = true
+        /** Le contenu arrive, mais l'expéditeur croit à un échec. */
+        var accusePerdu: String? = null
         var envoyes = 0
         var disque: String? = null
         var verrouille = false
@@ -46,10 +48,11 @@ class FleursMoteurTest {
             override fun monAnimal() = "tigre-sport"
             override fun contact(uid: String) = amis[uid]
             override fun contacts() = amis.values.toList()
-            override suspend fun envoyer(uid: String, content: SealedContent) = runCatching {
+            override suspend fun envoyer(uid: String, content: SealedContent, retrait: Boolean) = runCatching {
                 check(reseau) { "hors ligne" }
                 envoyes++
-                tel.getValue(uid).boite += Triple(this@Tel.uid, content, now); Unit
+                tel.getValue(uid).boite += Triple(this@Tel.uid, content, now)
+                check(accusePerdu == null || accusePerdu!! !in content.ext!!) { "accusé perdu" }
             }
         }
         val transport = object : Transport by LocalDemoTransport() {
@@ -346,5 +349,140 @@ class FleursMoteurTest {
         val gardes = w.commentaires!!
         assertTrue(gardes.isNotEmpty() && gardes.size < 200)
         assertEquals("les plus récents", c.last().id, gardes.last().id)
+    }
+
+    // ------------------------------------------------------------------ Consentement : défauts trouvés à la relecture
+
+    private fun huit(): Pair<List<Tel>, String> {
+        val l = tel("ALICE", "BOB", "CAROL"); val (a, b, c) = l; amis(a, b); amis(a, c)
+        poser(a, b, n = 4); poser(b, a, n = 4)
+        return l to a.fleurs().single().id
+    }
+    private fun Tel.recevoirDe(de: String, ext: String) = m.recevoir(InboxItem(Ids.random(), ByteArray(0), now, Schema.State.SEALED), de, SealedContent(Ids.random(), FleursMoteur.KIND, sentAt = now, ext = ext))
+    private fun petaleWire(id: String, de: String = "", at: Long = now) =
+        """{"id":"$id","de":"$de","at":$at,"blob":"${Ids.random()}","cle":"${java.util.Base64.getEncoder().encodeToString(ByteArray(32))}","nonce":"${java.util.Base64.getEncoder().encodeToString(ByteArray(12))}","aad":"${Ids.random()}","taille":100}"""
+
+    @Test fun anOldYesNeverSurvivesAWithdrawal() {
+        val (l, id) = huit(); val (a, b, c) = l
+        a.m.montrer(id); circuler()
+        b.reseau = false; b.m.montrer(id); circuler()
+        a.m.remettrePrivee(id); circuler()
+        b.reseau = true; circuler(60_000); circuler(60_000)
+        assertEquals(Accord.AUCUN, a.m.fleur(id)!!.accord); assertEquals(Accord.AUCUN, b.m.fleur(id)!!.accord)
+        a.m.montrer(id); circuler(60_000)
+        assertEquals("il faut un nouveau oui de Bob", Accord.ATTENTE_LUI, a.m.fleur(id)!!.accord)
+        b.m.montrer(id); circuler(60_000)
+        assertEquals(1, c.fleurs().size)
+        // Un vieux oui rejoué, ou parti avant le retrait, ne compte pas non plus.
+        val oui = """{"op":"oui","fleur":"$id","sur":"${a.m.etat.value.fleurs[id]!!.ouiLui}","rang":99,"vu":0}"""
+        a.m.remettrePrivee(id); circuler(60_000); a.recevoirDe("BOB", oui); a.m.montrer(id); circuler(60_000)
+        assertEquals(Accord.ATTENTE_LUI, a.m.fleur(id)!!.accord); assertTrue(c.fleurs().isEmpty())
+    }
+
+    @Test fun decisionsArrivingBeforeTheBloomKeepTheLastOne() {
+        val (a, b, c) = tel("ALICE", "BOB", "CAROL"); amis(a, b); amis(a, c)
+        poser(a, b, n = 2); poser(b, a, n = 2)
+        val petales = b.m.etat.value.liens["ALICE"]!!.petales
+        val id = ReglesFleurs.idFleur(petales.minBy { it.at }.id, "BOB", "ALICE")
+        now = a.anneau(b).fin!! - 60_000
+        a.recevoirDe("BOB", """{"op":"oui","fleur":"$id","sur":"${ReglesFleurs.accordSur(petales)}","rang":1}""")
+        a.recevoirDe("BOB", """{"op":"prive","fleur":"$id","rang":2}""")
+        now += 65_000; circuler()
+        assertEquals(Accord.AUCUN, a.m.fleur(id)!!.accord)
+        a.m.montrer(id); circuler(60_000)
+        assertTrue(c.fleurs().isEmpty())
+    }
+
+    @Test fun consentCoversExactlyThePicturesSeen() {
+        val a = Tel("ALICE", decalage = 60 * 60_000L).also { tel["ALICE"] = it }; val (b, d) = tel("BOB", "DAN"); amis(a, b); amis(b, d)
+        poser(b, a, n = 3); poser(a, b, n = 2)
+        now = b.anneau(a).fin!! - 30 * 60_000L; poser(a, b, texte = "à la limite")
+        now += 31 * 60_000L; circuler()
+        val id = b.fleurs().single().id
+        assertEquals("les deux téléphones montrent les mêmes images", b.fleurs().single().petales.size, a.fleurs().single().petales.size)
+        a.m.montrer(id); circuler(); b.m.montrer(id); circuler(60_000)
+        assertEquals(6, d.fleurs().single().petales.size)
+        // Un oui pour d'autres images ne publie rien.
+        a.m.remettrePrivee(id); circuler(60_000); a.m.montrer(id); circuler(60_000)
+        a.recevoirDe("BOB", """{"op":"oui","fleur":"$id","sur":"autre","rang":50,"vu":50}""")
+        assertFalse(a.m.fleur(id)!!.accord == Accord.PUBLIQUE)
+    }
+
+    @Test fun blockingMakesSharedFlowersPrivateEverywhere() {
+        val (l, id) = publique(); val (a, b, c, d) = l
+        assertTrue(c.fleurs().size == 1 && d.fleurs().size == 1)
+        runBlocking { b.m.rompre("ALICE") }
+        b.amis["ALICE"] = b.amis["ALICE"]!!.copy(blocked = true)
+        circuler(60_000); circuler(60_000)
+        assertTrue(c.fleurs().isEmpty() && d.fleurs().isEmpty())
+        assertEquals(Accord.AUCUN, a.m.fleur(id)!!.accord)
+    }
+
+    @Test fun blockedViewerLosesTheFlower() {
+        val (l, id) = publique(); val (a, b, c, _) = l
+        runBlocking { a.m.rompre("CAROL") }; circuler(60_000)
+        assertTrue(c.fleurs().isEmpty())
+        assertEquals(Accord.PUBLIQUE, a.m.fleur(id)!!.accord); assertEquals(Accord.PUBLIQUE, b.m.fleur(id)!!.accord)
+    }
+
+    @Test fun lostReceiptStillReceivesTheWithdrawal() {
+        val (l, id) = huit(); val (a, b, c) = l
+        a.m.montrer(id); circuler()
+        a.accusePerdu = "\"op\":\"fleur\""
+        b.m.montrer(id); circuler()
+        assertEquals("Carol l'a bien reçue", 1, c.fleurs().size)
+        a.m.remettrePrivee(id); circuler(60_000); circuler(60_000)
+        assertTrue(c.fleurs().isEmpty())
+    }
+
+    @Test fun lostReceiptNeitherDuplicatesNorUndoesAPetal() {
+        val (a, b) = tel("ALICE", "BOB"); amis(a, b)
+        a.accusePerdu = "\"op\":\"petale\""
+        val j = runBlocking { a.m.poser(listOf("BOB"), photo(1), "x").getOrThrow() }
+        now += 5_000; runBlocking { a.m.travailler() }; b.relire()
+        assertFalse("déjà chez Bob", a.m.annuler(j))
+        a.accusePerdu = null; circuler(120_000); circuler(60_000)
+        val chezA = a.m.etat.value.liens["BOB"]!!.petales.single(); val chezB = b.m.etat.value.liens["ALICE"]!!.petales.single()
+        assertEquals(chezA.id to chezA.at, chezB.id to chezB.at)
+    }
+
+    @Test fun onlySomeoneInTheFlowerCanShowIt() {
+        val (l, id) = publique(); val (a, _, c, _) = l
+        val m = tel("MAL")[0]; amis(m, c)
+        val z = ReglesFleurs.alias("MAL", id)
+        fun env(fleur: String, nom: String, alias: String) = """{"op":"fleur","fleur":"$fleur","gens":[{"alias":"$alias","nom":"$nom"}],"petales":[${(1..4).joinToString(",") { petaleWire(Ids.random(), alias) }}],"eclosion":$now}"""
+        c.recevoirDe("MAL", env(id, "mal", z))
+        assertEquals(listOf("ALICE"), c.m.etat.value.fleurs[id]!!.sources)
+        // Faux nom d'un contact de Carol, ou fleur sans aucune image de celui qui l'envoie.
+        val q = "Q".repeat(22)
+        c.recevoirDe("MAL", env(q, "alice", ReglesFleurs.alias("MAL", q))); c.recevoirDe("MAL", env(q, "inconnu", "Z".repeat(22)))
+        assertNull(c.m.fleur(q))
+        // La vraie source ne peut pas écrire à la place de Carol.
+        c.recevoirDe("ALICE", """{"op":"etat","fleur":"$id","commentaires":[{"id":"${Ids.random()}","auteur":"${ReglesFleurs.alias("CAROL", id)}","nom":"carol","texte":"faux","at":$now}]}""")
+        assertTrue(c.m.fleur(id)!!.commentaires.isEmpty())
+        a.m.remettrePrivee(id); circuler(60_000); circuler(60_000)
+        assertTrue(c.fleurs().isEmpty())
+    }
+
+    @Test fun samePetalIdInTwoRingsIsRefused() {
+        val (a, b, c, m) = tel("ALICE", "BOB", "CAROL", "MAL"); amis(a, b); amis(a, c); amis(a, m)
+        val tete = Ids.random()
+        a.recevoirDe("BOB", """{"op":"petale","petale":${petaleWire(tete)}}""")
+        assertFalse(a.recevoirDe("MAL", """{"op":"petale","petale":${petaleWire(tete)}}"""))
+        assertTrue(a.anneau(m).petales.isEmpty())
+    }
+
+    @Test fun fullDiskNeverStopsTheApp() = runBlocking {
+        val (a, b) = tel("ALICE", "BOB"); amis(a, b)
+        a.m = FleursMoteur(a.canal, a.transport, { null }, { throw java.io.IOException("disque plein") }, FichiersFleurs(a.dossier), { now })
+        a.m.poser(listOf("BOB"), photo(1), "").getOrThrow(); circuler()
+        assertEquals(1, b.anneau(a).petales.size)
+    }
+
+    @Test fun lockedPhoneStillErasesOldPictures() = runBlocking {
+        val (a, b) = tel("ALICE", "BOB"); amis(a, b); poser(b, a)
+        val f = a.dossier.listFiles()!!.single()
+        f.setLastModified(now); a.m.passerEnFond(lisible = false); assertTrue(f.exists())
+        f.setLastModified(now - 2 * ANNEAU_MS - 1_000); a.m.passerEnFond(lisible = false); assertFalse(f.exists())
     }
 }

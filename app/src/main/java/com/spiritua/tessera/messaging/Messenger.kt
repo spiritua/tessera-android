@@ -71,6 +71,9 @@ class Messenger(
     /** Relais vers le module circles (défis, Cercles, partage) ; branché par AppContainer. */
     @Volatile var extension: (suspend (item: InboxItem, from: String, content: SealedContent) -> Unit)? = null
 
+    /** Dernier passage avant un blocage (Anneaux et fleurs) ; branché par AppContainer. */
+    @Volatile var avantBlocage: (suspend (uid: String) -> Unit)? = null
+
     private fun me(): String = account.state.value.uid
     private fun myHandle(): String = account.state.value.handle
     private fun myAccessKey(): ByteArray =
@@ -1038,6 +1041,8 @@ class Messenger(
      * Le contact bloqué ne peut plus rien déposer ; ses demandes et messages sont ignorés.
      */
     suspend fun block(uid: String): Result<Int> = runCatching {
+        // Fleurs communes de nouveau privées tant qu'un message peut encore passer entre nous.
+        runCatching { avantBlocage?.invoke(uid) }
         vault.updateContact(uid) { it.copy(blocked = true, frappeMoi = null, frappeLui = null) }
         runCatching { quarantine.drop(uid) }
         rotateAccessKey().getOrThrow()

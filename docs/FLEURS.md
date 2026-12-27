@@ -16,12 +16,16 @@ Tout passe par le canal scellé à deux existant (`SealedContent.kind = "fleur"`
 - Le pétale part 4 s après avoir été posé (annulable jusque-là), daté au moment de l'envoi. Les deux téléphones rangent les pétales connus par (heure, identifiant) : même résultat quel que soit l'ordre d'arrivée. L'heure annoncée n'est crue que si elle est à moins de 10 min de celle du serveur.
 - Le serveur efface une pièce jointe 24 h après l'envoi, une fleur vit plus longtemps : le chiffré est donc gardé sur le téléphone (`noBackupFilesDir/fleurs`), ses clés dans un magasin scellé par la clé du coffre. Fichiers effacés dès que la fleur fane.
 - Fleur montrée : chaque propriétaire **rechiffre** les images avec des clés neuves et les envoie à ses contacts, 12 lecteurs par dépôt. Les destinataires ne reçoivent jamais d'identifiant de compte : chaque personne porte un nom de code propre à cette fleur (`ReglesFleurs.alias`).
+- **Accord** : un oui porte l'empreinte des pétales approuvés et ne vaut que pour eux, un numéro croissant et le dernier numéro connu de l'autre. Un oui antérieur à un retrait, rejoué ou donné pour d'autres images ne publie rien. Un retrait annule les deux accords.
+- Bloquer un contact remet d'abord nos fleurs communes en privé partout et retire de chez lui celles que je lui ai montrées (`rompre`).
+- Un pétale dont l'heure a été corrigée par le destinataire lui est renvoyée (`HEURE`) : les deux téléphones gardent la même.
 - Lucioles et commentaires vont au propriétaire qui a montré la fleur, qui les relaie à l'autre ; chacun raconte ensuite l'état complet à ses contacts. L'auteur est toujours déduit de l'expéditeur authentifié ; seul l'autre propriétaire peut en rapporter un, jamais en mon nom.
 - Un commentaire écrit pendant que la fleur est privée le reste, même si elle est montrée ensuite.
 - Quota : une fleur montrée et ses nouvelles n'utilisent jamais plus de la moitié des envois autorisés ; les nouvelles ont en plus un budget (60 envois, puis 1 toutes les 6 min).
 
 ## Limites
 
+- Une fleur reçue n'est pas signée par chaque personne qui y figure : un contact qui triche peut fabriquer une fleur au nom d'une connaissance commune, comme il pourrait fabriquer une fausse capture.
 - Une personne qui a vu une fleur a pu en garder une copie ; l'écran le dit avant de montrer.
 - Les deux propriétaires se font confiance pour relayer honnêtement les commentaires de leurs contacts.
 - Appareils liés : ni Anneau ni fleur, comme pour les Cercles.

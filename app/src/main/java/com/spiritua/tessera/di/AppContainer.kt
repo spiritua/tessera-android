@@ -215,6 +215,7 @@ class AppContainer(context: Context) {
                     } else circles.onDirect(item, from, content)
                 }
                 m.frappe = frappe
+                m.avantBlocage = { uid -> if (firebaseEnabled && !devices.isLinked) fleurs.rompre(uid) }
             }
     }
 
@@ -244,7 +245,7 @@ class AppContainer(context: Context) {
 
     /** Anneaux et fleurs (docs/FLEURS.md) : appareil principal seulement, comme les Cercles. */
     private val fleursLazy: Lazy<FleursMoteur> = lazy {
-        FleursMoteur(CanalDirect(direct), transport, { fleursStore.getString("e") }, { fleursStore.putString("e", it) }, FichiersFleurs(File(app.noBackupFilesDir, "fleurs")))
+        FleursMoteur(CanalDirect(direct), transport, { fleursStore.getString("e") }, { fleursStore.putString("e", it) }, FichiersFleurs(File(app.noBackupFilesDir, "fleurs")), reveilFond = { runCatching { com.spiritua.tessera.notify.InboxCheckWorker.runOnce(app, 8L) } })
     }
     val fleurs: FleursMoteur by fleursLazy
 

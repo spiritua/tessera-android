@@ -193,6 +193,7 @@ fun FleursHost(container: AppContainer, ui: FleursUi, barreVisible: Boolean, onS
     // Une fleur qui éclôt s'annonce, sauf si son Anneau est déjà à l'écran (il la montre lui-même).
     val connues = remember { fleurs.filter { it.aMoi }.map { it.id }.toMutableSet() }
     var eclose by remember { mutableStateOf<String?>(null) }
+    var ecartees by remember { mutableStateOf(emptySet<String>()) }
     val miennes = fleurs.filter { it.aMoi }
     LaunchedEffect(miennes.map { it.id }) {
         val neuve = miennes.firstOrNull { it.id !in connues }
@@ -208,19 +209,19 @@ fun FleursHost(container: AppContainer, ui: FleursUi, barreVisible: Boolean, onS
             if (ui.aide && barreVisible && ui.leve == 0f && ui.anneau == null) AideFleur(Modifier.align(Alignment.BottomCenter), ui)
 
             ui.anneau?.let { uid ->
-                val attend = fleurs.firstOrNull { it.contact == uid && it.aMoi && (it.id == eclose || it.accord == Accord.ATTENTE_MOI) }
+                val attend = fleurs.firstOrNull { it.contact == uid && it.aMoi && it.id !in ecartees && (it.id == eclose || it.accord == Accord.ATTENTE_MOI) }
                 AnneauOuvert(
                     moteur.anneau(uid, etat, now), attend, ui.origine, now,
                     ancienneVersion = container.messenger.pasAJour(uid, Fonctions.FLEURS),
                     a = ActionsAnneau(
-                        fermer = { ui.anneau = null; eclose = null },
+                        fermer = { ui.anneau = null; eclose = null; ecartees = emptySet() },
                         poser = { ui.composer = setOf(uid) },
                         voir = { l, tout -> ui.grand = l to tout },
                         montrer = { eclose = it.id; moteur.montrer(it.id) },
                         refuser = { eclose = it.id; moteur.refuser(it.id) },
                         remettrePrivee = { eclose = it.id; moteur.remettrePrivee(it.id); if (it.accord == Accord.PUBLIQUE) ui.dit = Dit(Tr.s(R.string.fl_redevenue_privee)) },
-                        champ = { ui.anneau = null; eclose = null; ui.monterTout(it.id) },
-                        suivant = { eclose = null },
+                        champ = { ui.anneau = null; eclose = null; ecartees = emptySet(); ui.monterTout(it.id) },
+                        suivant = { attend?.let { ecartees = ecartees + it.id }; eclose = null },
                     ),
                 )
             }
@@ -236,6 +237,7 @@ fun FleursHost(container: AppContainer, ui: FleursUi, barreVisible: Boolean, onS
                             ui.dit = Dit(if (f.seule || f.accord == Accord.ATTENTE_MOI) Tr.s(R.string.fl_devenue_publique) else Tr.s(R.string.fl_demande_envoyee, "@" + container.vault.contact(f.contact)?.handle.orEmpty()))
                         },
                         refuser = { moteur.refuser(it.id); ui.dit = Dit(Tr.s(R.string.fl_reste_privee)) },
+                        remettrePrivee = { moteur.remettrePrivee(it.id); if (it.accord == Accord.PUBLIQUE) ui.dit = Dit(Tr.s(R.string.fl_redevenue_privee)) },
                         luciole = { moteur.luciole(it.id) },
                         commenter = { f, t, parent -> if (!moteur.commenter(f.id, t, parent)) ui.dit = Dit(Tr.s(R.string.fl_trop_commentaires)) },
                         effacer = { f, c -> moteur.effacer(f.id, c)?.let { j -> ui.dit = Dit(Tr.s(R.string.fl_commentaire_efface_dit), Tr.s(R.string.annuler)) { moteur.annuler(j) } } },
