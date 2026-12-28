@@ -238,11 +238,6 @@ describe('Usages légitimes (doivent PASSER)', () => {
     await ok(h.batch(A, [{ op: 'delete', path: `grants/${g1}` }]), 'auteur');
     await ok(h.batch(Bo, [{ op: 'delete', path: `grants/${g2}` }]), 'bénéficiaire');
   });
-  it('L20 (option Blaze) Storage : dépôt et lecture d\'un morceau', async () => {
-    const p = `blobs/${idAlea()}/0`;
-    await ok(h.upload(A, p, { size: 262144, metadata: { o: A.uid } }), 'dépôt');
-    await ok(h.download(Bo, p), 'lecture');
-  });
 });
 
 // =====================================================================
@@ -561,8 +556,7 @@ describe('Attaques : coffres, signalements, Storage (doivent ÉCHOUER)', () => {
     await ko(h.upload(A, p, { size: 262144, contentType: 'image/jpeg', metadata: { o: A.uid } }), 'A58 jpeg en clair');
     await ko(h.upload(NONVERIF, p, { size: 262144, metadata: { o: NONVERIF.uid } }), 'A58 non vérifié');
     await ko(h.upload(E, p, { size: 262144, metadata: { o: A.uid } }), 'A58 propriétaire usurpé');
-    await ok(h.upload(A, p, { size: 262144, metadata: { o: A.uid } }), 'dépôt légitime');
-    await ko(h.upload(A, p, { size: 262144, metadata: { o: A.uid } }), 'A58 écrasement');
+    await ko(h.upload(A, p, { size: 262144, metadata: { o: A.uid } }), 'A58 Storage est fermé (inutilisé par l\'appli)');
   });
 });
 

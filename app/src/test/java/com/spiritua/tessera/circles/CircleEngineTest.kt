@@ -364,9 +364,11 @@ class CircleEngineTest {
         }
         a.envoyerAppel(cid, com.spiritua.tessera.calls.GroupeWire(gid, "ring", p = listOf(ALICE)), emptyMap()).getOrThrow()
         // Le faux serveur sert les mêmes documents pour tous les Cercles ; seul le bon doit être retenu.
+        // Lu d'abord dans le mauvais Cercle, l'exemplaire est jeté : ni signal, ni texte, n'y apparaît.
         a.sendText(cid, "fin").getOrThrow()
-        until("texte reçu") { b.last("text") != null }
+        kotlinx.coroutines.delay(1_500)
         assertTrue("${rb.map { it.cid }}", rb.all { it.cid == cid })
+        assertTrue(b.store.messages.value.none { it.circleId == autre })
     }
 
     /** Version sans appels de groupe : type inconnu ignoré (même code que onAppel absent), champ inconnu sans effet sur la lecture. */

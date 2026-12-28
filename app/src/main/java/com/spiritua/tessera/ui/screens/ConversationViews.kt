@@ -230,6 +230,8 @@ class MessageUi(
     /** Autocollant, montré directement et sans bulle. */
     val autocollant: ContenuTexte.Autocollant? = null,
     val position: Boolean = false,
+    /** Transfert vérifié : mention de l'accord de l'auteur. */
+    val partage: String? = null,
 ) {
     /** Lisible sans compte à rebours (mode simple). */
     val permanent: Boolean get() = photo != null || (clair != null && secondes < 0)
@@ -244,7 +246,7 @@ fun ChatMessage.toUi(emojis: List<LucioleEmoji>? = null, ouvert: TexteOuvert? = 
         (if (fromMe) kind == Kind.TEXT && forme != Forme.POSITION && !mode.singleView else !(opened && mode.singleView)),
     emojis = emojis, clair = ouvert?.clair, secondes = ouvert?.secondes ?: 0,
     photo = photo, actions = actions, citation = citation, maReaction = maReaction, saReaction = saReaction,
-    revision = revision, modifieApresLecture = modifieApresLecture, modifiable = modifiable, autocollant = autocollant, position = kind == Kind.TEXT && forme == Forme.POSITION,
+    revision = revision, modifieApresLecture = modifieApresLecture, modifiable = modifiable, autocollant = autocollant, position = kind == Kind.TEXT && forme == Forme.POSITION, partage = partage,
 )
 
 /**
@@ -817,6 +819,12 @@ private fun MessageItem(m: MessageUi, now: Long, readVisible: Boolean, sealing: 
         }
         val clickLabel = if (m.position && m.canOpen) stringResource(R.string.position_ouvrir) else if (m.clair != null && !m.permanent) stringResource(R.string.rebrouiller) else if (m.permanent && !m.fromMe) stringResource(R.string.mode_simple_actions) else if (m.fromMe && retractable) stringResource(R.string.b1_toucher_retirer) else stringResource(R.string.b1_toucher_reveler)
         m.citation?.let { c -> CitationView(c, Modifier.widthIn(max = 284.dp), onClick = if (c.id != null && onVoirCite != null) ({ onVoirCite(c.id) }) else null) }
+        if (!m.retracted) m.partage?.let { p ->
+            Row(Modifier.widthIn(max = 284.dp).padding(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TIcon(TIcons.Shield, tint = TColors.Or, size = 14.dp)
+                Text(p, style = MetaStyle.copy(color = TColors.Or))
+            }
+        }
         val s = seal.value
         val scale = if (sealing && motion) 1f + 0.04f * (1f - s).coerceIn(0f, 1f) else 1f
         Box(

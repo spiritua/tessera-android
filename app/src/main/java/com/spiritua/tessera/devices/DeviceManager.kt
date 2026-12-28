@@ -157,6 +157,8 @@ class DeviceManager(
 
     // ================================================================== DeviceHooks (MessageService)
 
+    override fun cleDuCompte(): ByteArray? = if (isLinked) accountIdentity(me()) else null
+
     override suspend fun deviceIdentity(uid: String, deviceId: Int): ByteArray? {
         var devices = verifiedDevices(uid)
         if (deviceId !in devices) {

@@ -139,6 +139,9 @@ interface DeviceHooks {
      */
     suspend fun deviceIdentity(uid: String, deviceId: Int): ByteArray?
 
+    /** Clé d'identité ÉPINGLÉE de mon compte (appareil lié seulement) : la seule que mon téléphone principal peut porter. */
+    fun cleDuCompte(): ByteArray? = null
+
     /** Après un envoi réussi à l'appareil principal de [toUid] : copies pour ses appareils liés et les miens. */
     suspend fun afterSend(toUid: String, accessKey: ByteArray, content: SealedContent, retractHash: ByteArray, primaryMid: String)
 
@@ -303,7 +306,11 @@ class MessageService(
                 throw RejectedException(Tr.s(R.string.expediteur_invalide))
             }
             // Appareil lié (2 à 5) : il doit figurer dans la liste SIGNÉE du compte, avec la clé de la session.
-            val listed: ByteArray? = if (inner.senderDevice == 1) null else {
+            val listed: ByteArray? = if (inner.senderDevice == 1) {
+                // Mon propre téléphone principal : jamais la clé que le serveur publie, qu'un voleur du mot de passe peut remplacer.
+                if (inner.senderUid != myUid()) null
+                else devices?.cleDuCompte() ?: throw RejectedException(Tr.s(R.string.expediteur_invalide))
+            } else {
                 val hooks = devices ?: throw RejectedException(Tr.s(R.string.appareils_lies_non_pris_charge))
                 hooks.deviceIdentity(inner.senderUid, inner.senderDevice)
                     ?: throw RejectedException(Tr.s(R.string.appareil_absent_liste_signee_revoque))
@@ -315,7 +322,8 @@ class MessageService(
                     throw RejectedException(Tr.s(R.string.message_ouverture_mal_forme))
                 }
                 val published = listed ?: transport.fetchIdentityKey(inner.senderUid)
-                    ?: throw UnverifiableException(Tr.s(R.string.cle_expediteur_indisponible))
+                    ?: if (transport.compteSansCles(inner.senderUid)) throw RejectedException(Tr.s(R.string.expediteur_invalide))
+                    else throw UnverifiableException(Tr.s(R.string.cle_expediteur_indisponible))
                 if (!MessageDigest.isEqual(claimed, published)) throw RejectedException(Tr.s(R.string.usurpation_cle_differente_celle_publiee))
             } else if (listed != null) {
                 val session = crypto.deviceIdentity(inner.senderUid, inner.senderDevice)
@@ -337,6 +345,17 @@ class MessageService(
             }
             Opened(inner.senderUid, content, crypto.peerIdentity(inner.senderUid), inner.senderDevice)
         }
+    }
+
+    /** Champs utiles d'une pièce jointe REÇUE, bornés ; null si elle est mal formée. */
+    fun pieceJointe(c: SealedContent): SealedContent? {
+        fun court(s: String?, max: Int) = s != null && s.length <= max
+        if (!court(c.id, 64) || !court(c.blobId, 64) || !court(c.mediaKey, 64) || !court(c.mediaNonce, 32)) return null
+        return SealedContent(
+            id = c.id, kind = c.kind, blobId = c.blobId, mediaKey = c.mediaKey, mediaNonce = c.mediaNonce, mime = c.mime?.take(80),
+            mode = ReadMode.fromKey(c.mode).name, sentAt = c.sentAt, name = c.name?.let { com.spiritua.tessera.security.InputRules.fileName(it) },
+            size = c.size, seg = c.seg, durationMs = c.durationMs.coerceIn(0L, 86_400_000L), width = c.width.coerceIn(0, 16_384), height = c.height.coerceIn(0, 16_384),
+        )
     }
 
     fun encodeContent(content: SealedContent): ByteArray = json.encodeToString(SealedContent.serializer(), content).toByteArray()

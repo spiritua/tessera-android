@@ -139,7 +139,17 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
             b.commit().await()
             if (page.size() < 200) break
         }
-        circleRef(cid).delete().await()
+        // Pierre tombale : un ancien membre ne pourra pas recréer ce Cercle pour lire ce qui y reste.
+        val b = db.batch()
+        b.delete(circleRef(cid))
+        b.set(db.collection("ctomb").document(cid), mapOf("at" to FieldValue.serverTimestamp()))
+        try {
+            b.commit().await()
+        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+            // Règles du serveur plus anciennes que l'appli : dissolution simple.
+            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            circleRef(cid).delete().await()
+        }
     }
 
     // ------------------------------------------------------------------ Messages de Cercle
@@ -204,7 +214,7 @@ class FirebaseCircleBackend(private val base: FirebaseTransport) : CircleBackend
     override suspend fun fetchVault(vid: String): ServerVault? = runCatching {
         val d = vaultRef(vid).get(Source.SERVER).await()
         if (!d.exists()) return@runCatching null
-        ServerVault(d.id, d.strings("m"), (d.getLong("k") ?: 0L).toInt(), d.getBlob("env")?.toBytes() ?: ByteArray(0), (d.getLong("v") ?: 0L).toInt())
+        ServerVault(d.id, d.strings("m"), (d.getLong("k") ?: 0L).toInt(), d.getBlob("env")?.toBytes() ?: ByteArray(0), (d.getLong("v") ?: 0L).toInt(), d.getString("o").orEmpty())
     }.getOrNull()
 
     override suspend fun deleteVault(vid: String): Result<Unit> = runCatching {

@@ -715,7 +715,7 @@ Sur un nouveau téléphone devenu principal, l'**identité Signal est neuve**. D
 
 ### 21.7 Limites
 
-- **Téléphone neuf** : il ne connaît aucune version. Contre un voleur du mot de passe, les règles suffisent ; un **serveur compromis** peut lui présenter un ancien document entier et cohérent. D'où la date et le nombre de contacts affichés avant de restaurer : c'est à l'utilisateur de les reconnaître.
+- **Téléphone neuf** : il ne connaît aucune version. Un **serveur compromis** peut lui présenter un ancien document entier et cohérent. Un **voleur du mot de passe** aussi, en supprimant le compte puis en le recréant sous le même pseudo : la version repart alors à 1. D'où la date et le nombre de contacts affichés avant de restaurer : c'est à l'utilisateur de les reconnaître.
 - Un voleur du mot de passe peut vider ou écraser la sauvegarde (perte, pas de fuite).
 - Clé de récupération **et** accès au compte : la liste des contacts est lisible. Clé de contenu extraite d'un téléphone déverrouillé et instrumenté : idem (§ 11, point 14).
 - Appareils liés : seul le téléphone principal, dont la clé est celle publiée, crée, met à jour ou restaure.

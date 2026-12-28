@@ -33,6 +33,10 @@ object ReglesFleurs {
 
     /** Pétales gardés avec une même personne (Anneaux successifs des dernières 48 h). */
     const val PETALES_PAR_LIEN = 96
+    /** Place prise au plus par les pétales d'une même personne. */
+    const val OCTETS_PAR_LIEN = 192L shl 20
+    /** Lucioles posées ou reprises par une même personne sur une fleur : au-delà, ignorées. */
+    const val GESTES_LUCIOLE = 10
     /** Un Anneau perdu reste rangé un moment : un pétale en route peut encore le sauver. */
     const val SURSIS_MS = 10 * 60_000L
     /** Appli tout juste ouverte : la boîte est relevée avant d'effacer un Anneau perdu. */

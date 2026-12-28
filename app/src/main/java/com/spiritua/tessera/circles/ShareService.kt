@@ -221,10 +221,12 @@ class ShareService(
         if (!MessageDigest.isEqual(fp, grant.contentHash)) return reject(Tr.s(R.string.contenu_modifie_apres_accord))
         if (item.sentAt < grant.issuedAt - 120_000L || item.sentAt > grant.expiresAt + 120_000L) return reject(Tr.s(R.string.transfert_hors_fenetre_10_min))
         val authorName = e.authorHandle?.takeIf { transport.lookupHandle(it) == g.a }?.let { "@$it" } ?: Tr.s(R.string.son_auteur)
+        // La mention ne va jamais dans le texte : un contact pourrait en écrire une fausse, identique.
+        val mention = if (authorVerified) Tr.s(R.string.shared_with_consent_header, authorName) else Tr.s(R.string.partage_avec_accord, authorName) + "\n" + Tr.s(R.string.auteur_non_verifie_cle_serveur)
         val payload = if (kind == Kind.TEXT) {
-            (Tr.s(R.string.shared_with_consent_header, authorName) + (if (authorVerified) "" else "\n" + Tr.s(R.string.auteur_non_verifie_cle_serveur)) + "\n\n" + (inner.text ?: "")).toByteArray()
+            (inner.text ?: "").take(com.spiritua.tessera.security.InputRules.MESSAGE_MAX).toByteArray()
         } else {
-            d.messages.encodeContent(inner)
+            d.messages.encodeContent(d.messages.pieceJointe(inner) ?: return)
         }
         val media = try {
             SealedMedia.seal(payload, item.id)
@@ -236,7 +238,7 @@ class ShareService(
                 id = item.id, linkId = from, fromMe = false, kind = kind, mode = ReadMode.fromKey(c.mode),
                 sentAt = item.sentAt, expiry = d.vault.newExpiry(item.sentAt), media = media,
                 remote = kind != Kind.TEXT, fileName = com.spiritua.tessera.security.InputRules.fileName(inner.name ?: Tr.s(R.string.partage_avec_accord, authorName)),
-                mime = inner.mime?.take(80), size = inner.size,
+                mime = inner.mime?.take(80), size = inner.size, partage = mention,
             ),
         )
         store.log(

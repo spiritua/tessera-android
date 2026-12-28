@@ -17,6 +17,34 @@ object BitmapLoader {
         return sample
     }
 
+    /**
+     * Image REÇUE : Luzelle n'envoie que du JPEG réduit. Tout autre format est refusé (les décodeurs WebP, GIF ou HEIF d'un
+     * téléphone qui n'est plus mis à jour ont eu des failles), comme une image aux dimensions démesurées.
+     */
+    fun decodeRecue(bytes: ByteArray, maxDim: Int = 1280): Bitmap? = if (recevable(bytes)) decode(bytes, maxDim) else null
+
+    fun recevable(bytes: ByteArray): Boolean {
+        val d = dimensionsJpeg(bytes) ?: return false
+        return d.first in 1..8_192 && d.second in 1..8_192
+    }
+
+    /** Dimensions annoncées par l'en-tête JPEG, lues sans décodeur natif ; null si ce n'en est pas un. */
+    internal fun dimensionsJpeg(b: ByteArray): Pair<Int, Int>? {
+        fun u(i: Int) = b[i].toInt() and 0xFF
+        if (b.size < 4 || u(0) != 0xFF || u(1) != 0xD8) return null
+        var i = 2
+        while (i + 8 < b.size) {
+            if (u(i) != 0xFF) return null
+            val marque = u(i + 1)
+            if (marque == 0xFF) { i++; continue }
+            if (marque in 0xC0..0xCF && marque != 0xC4 && marque != 0xC8 && marque != 0xCC) return (u(i + 7) shl 8 or u(i + 8)) to (u(i + 5) shl 8 or u(i + 6))
+            val long = u(i + 2) shl 8 or u(i + 3)
+            if (long < 2 || marque == 0xD9 || marque == 0xDA) return null
+            i += 2 + long
+        }
+        return null
+    }
+
     fun decode(bytes: ByteArray, maxDim: Int = 1280): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

@@ -235,7 +235,7 @@ class CircleEngine(
         val c = store.circle(cid) ?: return content
         if (c.sr.isBlank()) return content
         val e = d.ext(content) ?: Ext()
-        return d.content(content.kind, e.copy(sr = c.sr, ss = c.ss, animal = d.myAnimal()), content)
+        return d.content(content.kind, e.copy(cid = cid, sr = c.sr, ss = c.ss, animal = d.myAnimal()), content)
     }
 
     /** Numéro de sécurité avec un membre (clé signée par le responsable, ou clé épinglée du contact). */
@@ -707,6 +707,8 @@ class CircleEngine(
                 null
             } ?: continue
             store.markSeen(m.id)
+            // Exemplaire scellé pour un autre Cercle, recopié ici (cid absent : ancienne version).
+            if (d.ext(opened.content)?.cid?.let { it != cid } == true) continue
             val from = opened.senderUid
             if (from !in m.order || from == me()) continue
             if (store.circle(cid) == null) return@withLock
@@ -763,6 +765,9 @@ class CircleEngine(
             .map { nomAppel(cid, it) }
     }
 
+    /** Dernière arrivée annoncée par membre : une seule réponse automatique toutes les 10 min. */
+    private val arrivees = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private suspend fun handleCircle(cid: String, m: ServerCircleMsg, from: String, c: SealedContent) {
         val e = d.ext(c) ?: return
         when (c.kind) {
@@ -795,6 +800,8 @@ class CircleEngine(
                 val handle = e.name ?: return
                 if (transport.lookupHandle(handle) != from) return
                 store.updateCircle(cid) { it.copy(roster = it.roster + (from to (it.roster[from] ?: CircleMember(from)).copy(handle = handle))) }
+                val avant = arrivees.put("$cid/$from", m.at)
+                if (avant != null && m.at - avant < 600_000L) return
                 systemNote(cid, Tr.s(R.string.rejoint_cercle, handle))
                 // Le responsable partage les pseudos connus avec le nouveau venu (et les autres).
                 val circle = store.circle(cid) ?: return
@@ -873,7 +880,10 @@ class CircleEngine(
     /** Part reçue à la création d'un coffre : vérifiée contre le serveur et les engagements. */
     private suspend fun receiveShare(cid: String, from: String, e: Ext) {
         val vid = e.vid ?: return
+        // Ma part ne se remplace jamais : un membre détruirait le coffre à lui seul.
+        if (store.vault(vid) != null) return
         val sv = be().fetchVault(vid) ?: return
+        if (sv.owner.isNotEmpty() && sv.owner != from) return
         val members = e.members ?: return
         val commits = e.commits ?: return
         val k = e.k ?: return

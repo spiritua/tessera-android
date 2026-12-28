@@ -115,7 +115,7 @@ class MediasMoteur(private val moteur: FleursMoteur) : LecteurMedias {
     private suspend fun image(p: Petale, max: Int, garder: Boolean = false): Pair<Bitmap, SealedVideo?>? {
         if (!p.video) {
             val jpeg = moteur.photo(p) ?: return null
-            return try { MediaPrep.image(jpeg, max)?.let { it to null } } finally { jpeg.fill(0) }
+            return try { (if (com.spiritua.tessera.puzzle.BitmapLoader.recevable(jpeg)) MediaPrep.image(jpeg, max) else null)?.let { it to null } } finally { jpeg.fill(0) }
         }
         val v = moteur.video(p) ?: return null
         val vue = v.keyFrame(0L, max)

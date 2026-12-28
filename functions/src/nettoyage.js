@@ -102,7 +102,6 @@ async function nettoyer(db, Timestamp, t = Date.now()) {
     try { return await fn(); } catch (e) { bilan.erreurs.push(`${nom} : ${e && (e.message || e)}`); return 0; }
   };
 
-  bilan.compteurs = await etape('compteurs', () => compteursOrphelins(db, Timestamp, t, budget));
   bilan.signalements = await etape('signalements', () => plusVieuxQue(db,
     db.collection('reports').where('at', '<', Timestamp.fromMillis(t - 365 * J)).orderBy('at'), budget));
   bilan.jetons = await etape('jetons', () => plusVieuxQue(db,
@@ -112,6 +111,8 @@ async function nettoyer(db, Timestamp, t = Date.now()) {
       db.collectionGroup(g).where('exp', '<', Timestamp.fromMillis(t - H)).orderBy('exp'), budget));
     if (n) bilan.expires[g] = n;
   }
+  // En dernier : les compteurs des comptes inactifs, relus chaque nuit, ne doivent pas affamer les autres purges.
+  bilan.compteurs = await etape('compteurs', () => compteursOrphelins(db, Timestamp, t, budget));
   bilan.lectures = budget.lectures;
   bilan.suppressions = budget.suppressions;
   bilan.plafondAtteint = !budget.peutLire() || !budget.peutSupprimer();

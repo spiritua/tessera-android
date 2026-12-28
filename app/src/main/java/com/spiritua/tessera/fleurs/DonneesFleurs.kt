@@ -23,6 +23,8 @@ data class Petale(
     val blob: String? = null,
     /** Le chiffré est sur ce téléphone, sous ce nom. */
     val fichier: String,
+    /** Heure déjà corrigée une fois par l'autre téléphone. */
+    val corrige: Boolean = false,
 ) : ReglesFleurs.Rangeable
 
 /** Ce que deux personnes partagent : leurs pétales en cours, et combien de fleurs sont déjà parties. */

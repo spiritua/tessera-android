@@ -130,6 +130,8 @@ class Messenger(
         if (!MessageDigest.isEqual(published, qr.identityKey)) {
             throw IllegalStateException(Tr.s(R.string.cle_ce_qr_ne_correspond))
         }
+        // Le pseudo du QR est écrit par celui qui le montre : il doit appartenir à ce compte.
+        if (transport.lookupHandle(qr.handle) != qr.uid) throw IllegalStateException(Tr.s(R.string.ce_qr_est_pas_qr))
         crypto.trustPeerIdentity(qr.uid, qr.identityKey)
         // Il nous avait déjà demandé par @pseudo : on accepte d'abord (nous avons sa clé d'accès).
         if (vault.contact(qr.uid)?.status == Contact.RECEIVED) acceptRequest(qr.uid).getOrThrow()
@@ -327,7 +329,7 @@ class Messenger(
             if (item.qrToken != null && !viaQr) ContactSteps.log("réception : preuve de QR non reconnue, demande sans sceau")
             val existing = vault.contact(from)
             val pinned = existing?.ik?.let { runCatching { b64d.decode(it) }.getOrNull() }
-            val decision = ContactPlan.incoming(existing?.status, existing?.blocked == true, pinned, ik, (existing?.restauration ?: 0) != Contact.PAS_RESTAURE)
+            val decision = ContactPlan.incoming(existing?.status, existing?.blocked == true, pinned, ik, (existing?.restauration ?: 0) != Contact.PAS_RESTAURE || existing?.verified == true)
             ContactSteps.log("réception : demande${if (viaQr) " par QR" else ""} · ${decision.name}")
             when (decision) {
                 ContactPlan.Incoming.IGNORE -> Unit
@@ -347,7 +349,7 @@ class Messenger(
                     vault.upsertContact(existing!!.copy(ak = b64.encodeToString(ak), verified = existing.verified || viaQr))
                     // Il nous redemande alors que nous sommes liés (réinstallation, demande croisée perdue) :
                     // sans réponse, il resterait « demande envoyée » pour toujours.
-                    sendControl(from, SealedContent.ACCEPT).onFailure { ContactSteps.log("réacceptation : échec · ${ContactSteps.journalDetail(it)}") }
+                    if (peutRepondre("a", from)) sendControl(from, SealedContent.ACCEPT).onFailure { ContactSteps.log("réacceptation : échec · ${ContactSteps.journalDetail(it)}") }
                 }
                 ContactPlan.Incoming.ACTIVE_KEY_CHANGED -> {
                     // Nouvelle identité d'un contact lié : alerte « clé changée » (sceau retiré). Notre acceptation
@@ -553,7 +555,7 @@ class Messenger(
                 val code = c.text?.takeIf { CODE_ANIMAL.matches(it) }
                 // « Moi aussi » : ce proche vient d'installer une version qui connaît les animaux ; celui que je lui avais
                 // envoyé avant a été ignoré par son ancienne version, il faut le lui renvoyer.
-                val renvoyer = c.reason == ANIMAL_AUSSI
+                val renvoyer = c.reason == ANIMAL_AUSSI && peutRepondre("i", from)
                 vault.updateContact(from) { it.copy(animal = code, animalEnvoye = if (renvoyer) null else it.animalEnvoye) }
             }
             in SealedContent.MESSAGE_KINDS -> {
@@ -569,6 +571,16 @@ class Messenger(
                 if (!replay) transport.deleteFromInbox(item.id)
             }
         }
+    }
+
+    private val reponses = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Une réponse automatique par contact et par sorte toutes les 10 min : sinon il dépense MON quota d'envoi. */
+    private fun peutRepondre(sorte: String, uid: String): Boolean {
+        val now = System.currentTimeMillis()
+        var ok = false
+        reponses.compute("$sorte/$uid") { _, avant -> if (avant == null || now - avant >= 600_000L) { ok = true; now } else avant }
+        return ok
     }
 
     private suspend fun handleControl(from: String, c: SealedContent, senderIk: ByteArray?) {
@@ -605,7 +617,8 @@ class Messenger(
         }
     }
 
-    private fun storeReceived(item: InboxItem, c: SealedContent, from: String) {
+    private fun storeReceived(item: InboxItem, recu: SealedContent, from: String) {
+        val c = if (recu.kind == SealedContent.TEXT) recu.copy(text = recu.text?.take(com.spiritua.tessera.security.InputRules.MESSAGE_MAX)) else recu
         val kind = when (c.kind) {
             SealedContent.IMAGE -> Kind.IMAGE
             SealedContent.VOICE -> Kind.VOICE
@@ -616,7 +629,7 @@ class Messenger(
         // Identifiant local = identifiant du document dans MA boîte (unique ; jamais celui choisi par l'expéditeur).
         val id = item.id
         val modif = modifications.enAttente(from, deMoi = false, id, item.sentAt, c)
-        val payload = if (kind == Kind.TEXT) (modif?.texte ?: c.text ?: "").toByteArray() else messages.encodeContent(c)
+        val payload = if (kind == Kind.TEXT) (modif?.texte ?: c.text ?: "").toByteArray() else messages.encodeContent(messages.pieceJointe(c) ?: return)
         val media = try {
             SealedMedia.seal(payload, id)
         } finally {
@@ -663,6 +676,7 @@ class Messenger(
     private fun frankingTagMedia(c: SealedContent): String? {
         val fk = c.fk ?: return null
         val fs = c.fs ?: return null
+        if (fk.length > 64 || fs.length > 128 || c.id.length > 64) return null
         return frankJson.encodeToString(Franking.Tag.serializer(), Franking.Tag(c.id, c.sentAt, fk, fs))
     }
 

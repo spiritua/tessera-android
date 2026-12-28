@@ -195,8 +195,8 @@ describe('Cercles : usages légitimes (doivent PASSER)', () => {
     await ok(h.batch(A, [
       { op: 'delete', path: `vaults/${vid}/opens/${oid}/parts/${Bo.uid}` },
       { op: 'delete', path: `vaults/${vid}/opens/${oid}/parts/${C.uid}` },
-    ]), 'parts effacées');
-    await ok(h.batch(A, [{ op: 'delete', path: `vaults/${vid}/opens/${oid}` }]), 'demande effacée');
+      { op: 'delete', path: `vaults/${vid}/opens/${oid}` },
+    ]), 'parts et demande effacées (un seul lot, comme closeOpening)');
   });
   it('LC08 partage : transfert unique, le destinataire contrôle l\'autorisation consommée', async () => {
     const gid = await grant();

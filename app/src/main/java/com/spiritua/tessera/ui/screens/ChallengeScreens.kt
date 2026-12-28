@@ -257,7 +257,7 @@ fun ChallengePlayScreen(container: AppContainer, challengeId: String, onBack: ()
                                     val bytes = engine.challenges.loadImage(rec.id)
                                     val bmp = bytes.getOrNull()?.let { raw ->
                                         withContext(Dispatchers.Default) {
-                                            try { BitmapLoader.decode(raw, maxDim = 900) } finally { raw.fill(0) }
+                                            try { BitmapLoader.decodeRecue(raw, maxDim = 900) } finally { raw.fill(0) }
                                         }
                                     }
                                     if (bmp == null) {

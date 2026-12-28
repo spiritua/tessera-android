@@ -874,7 +874,7 @@ internal fun rememberTextesOuverts(container: AppContainer, linkId: String, biom
         scope.launch {
             val plain = if (remote) container.messenger.openPayload(m).getOrNull()
             else withContext(Dispatchers.Default) { runCatching { media.open() }.getOrNull() }
-            val bmp = plain?.let { p -> withContext(Dispatchers.Default) { runCatching { BitmapLoader.decode(p, maxDim = 720) }.getOrNull() }.also { p.fill(0) } }
+            val bmp = plain?.let { p -> withContext(Dispatchers.Default) { runCatching { BitmapLoader.decodeRecue(p, maxDim = 720) }.getOrNull() }.also { p.fill(0) } }
             // Un échec n'est pas réessayé en boucle : l'identifiant reste dans [enCours] jusqu'au prochain passage.
             if (bmp == null || !simpleActuel) return@launch
             enCours.remove(m.id)
@@ -1096,7 +1096,7 @@ fun OpenMessageScreen(
                     val bmp = withContext(Dispatchers.Default) {
                         runCatching {
                             when (message.kind) {
-                                Kind.IMAGE -> BitmapLoader.decode(plain, maxDim = engineW * 2)
+                                Kind.IMAGE -> BitmapLoader.decodeRecue(plain, maxDim = engineW * 2)
                                 Kind.FILE -> {
                                     val isPdf = message.mime == "application/pdf" || message.fileName?.endsWith(".pdf", ignoreCase = true) == true
                                     (if (isPdf) MediaPrep.pdfFirstPage(plain, engineW, activity.noBackupFilesDir) else null)

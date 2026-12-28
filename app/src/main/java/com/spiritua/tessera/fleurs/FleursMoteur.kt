@@ -542,7 +542,9 @@ class FleursMoteur(
             val lien = e.liens[from] ?: Lien()
             lien.petales.firstOrNull { it.id == p.id && it.de == from }?.let { gardee = it.at }
             // Un identifiant déjà pris ailleurs mélangerait deux Anneaux.
-            if (e.liens.values.any { l -> l.petales.any { it.id == p.id } } || p.at <= lien.depuis || lien.petales.size >= ReglesFleurs.PETALES_PAR_LIEN) return@changer e
+            if (e.liens.values.any { l -> l.petales.any { it.id == p.id } } || p.at <= lien.depuis || lien.petales.size >= ReglesFleurs.PETALES_PAR_LIEN ||
+                lien.petales.any { it.blob == p.blob } || lien.petales.sumOf { it.taille } + p.taille > ReglesFleurs.OCTETS_PAR_LIEN
+            ) return@changer e
             neuf = true
             gardee = p.at
             var l = lien.copy(petales = lien.petales + p)
@@ -552,14 +554,18 @@ class FleursMoteur(
             e.copy(liens = e.liens + (from to l))
         }
         // Son horloge est fausse, ou l'envoi a été refait plus tard : on s'accorde sur l'heure que j'ai retenue.
-        if (gardee != 0L && gardee != w.petale.at) envoyer(from, FleurWire(FleurWire.HEURE, com = p.id, at = gardee))
+        if (gardee != 0L && gardee != w.petale.at && (neuf || heuresDites.add(p.id))) envoyer(from, FleurWire(FleurWire.HEURE, com = p.id, at = gardee))
         return neuf
     }
+
+    /** Pétales reçus en double dont l'heure a été redite une fois. */
+    private val heuresDites: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val gestesLuciole = ConcurrentHashMap<String, Int>()
 
     private fun recevoirHeure(w: FleurWire, from: String) = changer { e ->
         val lien = e.liens[from] ?: return@changer e
         e.copy(liens = e.liens + (from to lien.copy(petales = lien.petales.map {
-            if (it.id == w.com && it.de == canal.moi() && kotlin.math.abs(it.at - w.at) <= ReglesFleurs.ANNEAU_MS) it.copy(at = w.at) else it
+            if (it.id == w.com && it.de == canal.moi() && !it.corrige && w.at in it.at - ReglesFleurs.ANNEAU_MS..it.at + ReglesFleurs.ANNEAU_MS) it.copy(at = w.at, corrige = true) else it
         })))
     }
 
@@ -640,6 +646,7 @@ class FleursMoteur(
                 // Personne ne peut écrire en mon nom, ni au nom de l'autre propriétaire.
                 if (relaye != null && (relaye.alias == ReglesFleurs.alias(canal.moi(), f.id) || !f.publique)) return
                 val qui = relaye ?: direct
+                if (w.op == FleurWire.LUCIOLE && gestesLuciole.merge("${f.id}/${qui.alias}", 1, Int::plus)!! > ReglesFleurs.GESTES_LUCIOLE) return
                 if (!appliquer(w, f.id, qui, sesImages, prive = autre && relaye == null && w.prive)) return
                 if (!autre) f.lien?.let { envoyer(it, w.copy(auteur = qui, prive = false)) }
             }

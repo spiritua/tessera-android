@@ -239,7 +239,7 @@ internal fun rememberOuverturesCercle(engine: CircleEngine, circleId: String, ac
                 withContext(Dispatchers.Default) {
                     try {
                         runCatching {
-                            BitmapLoader.decode(p, maxDim = largeur * 2)?.let { b ->
+                            BitmapLoader.decodeRecue(p, maxDim = largeur * 2)?.let { b ->
                                 val ratio = (b.width / b.height.toFloat()).coerceIn(0.7f, 1.6f)
                                 val h = (largeur / ratio).toInt()
                                 val image: Bitmap = rogner(b, largeur, h)
@@ -295,7 +295,7 @@ internal fun rememberOuverturesCercle(engine: CircleEngine, circleId: String, ac
         if (m.from != me) store.markOpened(m.id)
         scope.launch {
             val bmp = engine.openMedia(m.id).getOrNull()?.let { p ->
-                withContext(Dispatchers.Default) { runCatching { BitmapLoader.decode(p, maxDim = 720) }.getOrNull() }.also { p.fill(0) }
+                withContext(Dispatchers.Default) { runCatching { BitmapLoader.decodeRecue(p, maxDim = 720) }.getOrNull() }.also { p.fill(0) }
             }
             // Un échec n'est pas réessayé en boucle : l'identifiant reste dans [enCours] jusqu'au prochain passage.
             if (bmp == null || !simpleActuel) return@launch

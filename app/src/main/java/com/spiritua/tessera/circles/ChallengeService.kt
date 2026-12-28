@@ -41,7 +41,7 @@ class ChallengeService(private val d: Direct, private val store: CircleStore) {
         val pieces = e.pieces ?: return
         if (pieces !in ChallengeRules.LEVELS || c.blobId == null || c.mediaKey == null || c.mediaNonce == null) return
         if (store.challenge(item.id) != null) return
-        val descriptor = d.messages.encodeContent(c)
+        val descriptor = d.messages.encodeContent(d.messages.pieceJointe(c) ?: return)
         val media = try {
             SealedMedia.seal(descriptor, item.id)
         } finally {

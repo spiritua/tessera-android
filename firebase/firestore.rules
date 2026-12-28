@@ -30,6 +30,13 @@ service cloud.firestore {
     function idUid(x) { return x is string && x.matches('^[A-Za-z0-9]{6,128}$'); }
     // Identifiant aléatoire non devinable (≥ 128 bits en base64url) : sert de capacité.
     function idAlea(x) { return x is string && x.matches('^[A-Za-z0-9_-]{22,40}$'); }
+    // Liste d'uid seulement (13 au plus) : ni texte géant, ni nombre, ni objet.
+    function uidEn(l, i) { return l.size() <= i || idUid(l[i]); }
+    function listeUid(l) {
+      return l is list && l.size() <= 13
+        && uidEn(l, 0) && uidEn(l, 1) && uidEn(l, 2) && uidEn(l, 3) && uidEn(l, 4) && uidEn(l, 5) && uidEn(l, 6)
+        && uidEn(l, 7) && uidEn(l, 8) && uidEn(l, 9) && uidEn(l, 10) && uidEn(l, 11) && uidEn(l, 12);
+    }
     function octets(x, n) { return x is bytes && x.size() == n; }
     // Tailles de remplissage autorisées pour une enveloppe scellée (padding anti-métadonnées).
     function enveloppe(x) { return x is bytes && x.size() in [256, 1024, 4096, 16384, 65536]; }
@@ -324,8 +331,16 @@ service cloud.firestore {
     // Audit AUD-01 (X03) et AUD-15 (X18) : l'en-tête (o = expéditeur) n'est lisible que par son
     // propriétaire ; les morceaux, par lui et par les lecteurs déclarés. Le destinataire déduit n
     // du préfixe de longueur du morceau 0.
+    // Chaque lecteur est contrôlé (pas de boucle dans les règles) : sinon un texte de 85 Ko passe en l[1].
+    function empreinteEn(l, i) { return l.size() <= i || octets(l[i], 32); }
+    function empreintes(l) {
+      return empreinteEn(l, 1) && empreinteEn(l, 2) && empreinteEn(l, 3) && empreinteEn(l, 4)
+        && empreinteEn(l, 5) && empreinteEn(l, 6) && empreinteEn(l, 7) && empreinteEn(l, 8)
+        && empreinteEn(l, 9) && empreinteEn(l, 10) && empreinteEn(l, 11);
+    }
     function lecteurs(l) {
       return l is list && l.size() >= 1 && l.size() <= 12 && sansDoublon(l)
+        && empreintes(l)
         && l[0] is bytes && l[0].size() == 32;
     }
     function lecteurDe(bid, r) { return hashing.sha256(request.auth.uid + '/' + bid) in r; }
@@ -399,6 +414,7 @@ service cloud.firestore {
         && seulement(['o', 'm', 'k', 'env', 'v', 'at'])
         && nouv().o == moi()
         && nouv().m is list && nouv().m.size() >= 3 && nouv().m.size() <= 12 && moi() in nouv().m
+        && listeUid(nouv().m)
         && sansDoublon(nouv().m)
         && nouv().k is int && nouv().k >= 2 && nouv().k <= nouv().m.size()
         && enveloppe(nouv().env) && nouv().v == 1 && nouv().at == request.time
@@ -603,6 +619,8 @@ service cloud.firestore {
       allow create: if verifie() && idAlea(cid)
         && seulement(['o', 'm', 'inv', 'at'])
         && nouv().o == moi() && nouv().m == [moi()]
+        && !exists(/databases/$(database)/documents/ctomb/$(cid))
+        && listeUid(nouv().inv)
         && sansDoublon(nouv().inv) && nouv().inv.size() >= 2 && nouv().inv.size() <= 12
         && !(moi() in nouv().inv)
         && nouv().at == request.time
@@ -632,6 +650,7 @@ service cloud.firestore {
       // Invitations : responsable seul, 13 personnes au plus en tout, jamais un membre déjà présent.
       function inviter() {
         return moi() == anc().o && changeSeulement(['inv'])
+          && listeUid(nouv().inv)
           && sansDoublon(nouv().inv) && !nouv().inv.hasAny(anc().m)
           && anc().m.size() + nouv().inv.size() <= 13;
       }
@@ -642,6 +661,14 @@ service cloud.firestore {
           && moi() in nouv().m && nouv().m.size() < anc().m.size();
       }
       allow delete: if verifie() && moi() == anc().o;
+    }
+    // Pierre tombale d'un Cercle dissous (modèle de vtomb) : posée par le responsable dans le lot de dissolution.
+    // Facultative : les clients 0.3.x suppriment le Cercle sans elle.
+    match /ctomb/{cid} {
+      allow create: if verifie() && seulement(['at']) && nouv().at == request.time
+        && exists(/databases/$(database)/documents/circles/$(cid))
+        && !existsAfter(/databases/$(database)/documents/circles/$(cid))
+        && cercleDe(cid).o == moi();
     }
 
     // Message de Cercle : UN document, un exemplaire scellé par membre (r == membres actuels,
@@ -695,7 +722,11 @@ service cloud.firestore {
           && ouverture().by != moi() && request.time < ouverture().exp
           && seulement(['env', 'at', 'exp']) && enveloppe(nouv().env) && nouv().at == request.time
           && nouv().exp == ouverture().exp;
-        allow delete: if verifie() && (moi() == uid || ouverture().by == moi());
+        // Seulement avec l'ouverture (même lot, closeOpening) ou une fois échue : sinon déposer puis effacer
+        // 64 Kio en boucle serait gratuit.
+        allow delete: if verifie() && (moi() == uid || ouverture().by == moi())
+          && (request.time >= ouverture().exp
+              || !existsAfter(/databases/$(database)/documents/vaults/$(vid)/opens/$(oid)));
       }
     }
 

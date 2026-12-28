@@ -137,6 +137,8 @@ data class ChatMessage(
     val revisionLue: Int? = null,
     /** Message reçu : versions que j'avais lues avant que leur auteur les remplace. Jamais affichées, seulement joignables à un signalement. */
     val versionsLues: List<VersionLue> = emptyList(),
+    /** Message transféré avec l'accord de son auteur : mention écrite par CE téléphone après vérification, montrée hors de la bulle. */
+    val partage: String? = null,
 ) {
     /** La version actuelle a déjà été ouverte sur ce téléphone. */
     val versionActuelleLue: Boolean get() = opened && (revisionLue ?: revision) >= revision
@@ -204,6 +206,7 @@ private data class StoredMessage(
     val modifieApresLecture: Boolean = false,
     val revisionLue: Int? = null,
     val versionsLues: List<StoredVersion> = emptyList(),
+    val partage: String? = null,
 )
 
 @Serializable
@@ -321,7 +324,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         serverId = m.serverId,
         retractSecret = m.retractSecret?.let { b64.encodeToString(it) },
         retractState = m.retractState, remote = m.remote, fileName = m.fileName, mime = m.mime, size = m.size, franking = m.franking, reponseA = m.reponseA, maReaction = m.maReaction, saReaction = m.saReaction,
-        forme = m.forme.name, revision = m.revision, modifieApresLecture = m.modifieApresLecture, revisionLue = m.revisionLue,
+        forme = m.forme.name, revision = m.revision, modifieApresLecture = m.modifieApresLecture, revisionLue = m.revisionLue, partage = m.partage,
         versionsLues = m.versionsLues.map { v ->
             StoredVersion(
                 v.revision, b64.encodeToString(v.media.ciphertext), b64.encodeToString(v.media.exportKey()),
@@ -345,7 +348,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
             serverId = s.serverId, retractSecret = s.retractSecret?.let { b64d.decode(it) },
             retractState = s.retractState, remote = s.remote, fileName = s.fileName, mime = s.mime, size = s.size, franking = s.franking, reponseA = s.reponseA, maReaction = s.maReaction, saReaction = s.saReaction,
             forme = runCatching { Forme.valueOf(s.forme) }.getOrDefault(Forme.TEXTE),
-            revision = s.revision, modifieApresLecture = s.modifieApresLecture, revisionLue = s.revisionLue,
+            revision = s.revision, modifieApresLecture = s.modifieApresLecture, revisionLue = s.revisionLue, partage = s.partage,
             versionsLues = s.versionsLues.map { v ->
                 VersionLue(v.revision, SealedMedia(b64d.decode(v.ct), b64d.decode(v.key), b64d.decode(v.nonce), b64d.decode(v.aad)), v.franking)
             },
@@ -495,7 +498,7 @@ class VaultRepository(private val store: EncryptedFileStore? = null) {
         val octets = texte.toByteArray()
         val neuf = try { SealedMedia.seal(octets, id) } finally { octets.fill(0) }
         updateMessage(id) { m ->
-            if (m.retracted || m.media == null || m.kind != Kind.TEXT || m.forme != Forme.TEXTE || rev <= m.revision) return@updateMessage m
+            if (m.retracted || m.media == null || m.kind != Kind.TEXT || m.forme != Forme.TEXTE || m.partage != null || rev <= m.revision) return@updateMessage m
             remplace = true
             val garder = !m.fromMe && !m.mode.singleView && m.versionActuelleLue
             if (!garder) ancien = m.media

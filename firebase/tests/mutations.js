@@ -116,7 +116,7 @@ const MUTATIONS = [
   ['cercle : départ qui exclut', "&& nouv().m == anc().m.removeAll([moi()]);\n      }\n      function passerLaMain", "&& anc().m.hasAll(nouv().m);\n      }\n      function passerLaMain"],
   ['cercle : messages effaçables par tous', "&& (!vivant(anc().at, duration.value(24, 'h')) || moi() == cercleDe(cid).o);", ';'],
   ['coffre : part au nom d\'un autre', 'allow create: if verifie() && moi() == uid && moi() in coffreDe(vid).m', 'allow create: if verifie() && moi() in coffreDe(vid).m'],
-  ['coffre : part réécrite (rejeu)', "allow delete: if verifie() && (moi() == uid || ouverture().by == moi());", "allow update: if verifie() && moi() == uid;\n        allow delete: if verifie() && (moi() == uid || ouverture().by == moi());"],
+  ['coffre : part réécrite (rejeu)', "allow delete: if verifie() && (moi() == uid || ouverture().by == moi())\n", "allow update: if verifie() && moi() == uid;\n        allow delete: if verifie() && (moi() == uid || ouverture().by == moi())\n"],
   ['coffre : part après le délai', "&& ouverture().by != moi() && request.time < ouverture().exp", '&& ouverture().by != moi()'],
   ['coffre : parts lisibles par tous les membres', "allow get: if verifie() && ouverture().by == moi() && request.time < ouverture().exp\n", 'allow get: if verifie() && moi() in coffreDe(vid).m\n'],
   ['coffre : parts lisibles après le délai', "allow list: if verifie() && ouverture().by == moi() && request.time < ouverture().exp\n", "allow list: if verifie() && ouverture().by == moi()\n"],
@@ -295,6 +295,13 @@ const MUTATIONS = [
   ['frappe : étiquette choisie sans payer', "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '' && anc()", "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && anc()"],
   ['frappe : effacement répétable', "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '' && anc().m != '')", "une seule fois, rien d'autre\n          || (changeSeulement(['m']) && nouv().m == '')"],
   ['frappe : compteur d\'autrui supprimable', "// Compte supprimé : seulement un compteur échu (même modèle que rate/{uid}).\n      allow delete: if estMoi(uid) && compteurNeutre();", "allow delete: if verifie() && compteurNeutre();"],
+  // ===== intrusion du 28/12/2026 =====
+  ['intrusion : invités géants à la création', "        && listeUid(nouv().inv)\n        && sansDoublon(nouv().inv) && nouv().inv.size() >= 2", "        && sansDoublon(nouv().inv) && nouv().inv.size() >= 2"],
+  ['intrusion : invités géants ajoutés', "          && listeUid(nouv().inv)\n          && sansDoublon(nouv().inv) && !", "          && sansDoublon(nouv().inv) && !"],
+  ['intrusion : membres de coffre géants', "        && listeUid(nouv().m)\n", ""],
+  ['intrusion : lecteurs géants', "        && empreintes(l)\n", ""],
+  ['intrusion : part effacée puis redéposée', "\n          && (request.time >= ouverture().exp\n              || !existsAfter(/databases/$(database)/documents/vaults/$(vid)/opens/$(oid)));", ";"],
+  ['intrusion : Cercle dissous recréé', "        && !exists(/databases/$(database)/documents/ctomb/$(cid))\n", ""],
 ];
 
 let survivants = 0;

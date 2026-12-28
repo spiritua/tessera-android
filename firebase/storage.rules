@@ -8,32 +8,8 @@ rules_version = '2';
 // ============================================================================
 service firebase.storage {
   match /b/{bucket}/o {
-    function verifie() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com'];
-    }
-
-    // Objet = morceau chiffré de taille fixe ; chemin = capacité aléatoire.
-    match /blobs/{bid}/{i} {
-      // Lecture refusée 24 h après la création (horodatage posé par le serveur, infalsifiable),
-      // même si la règle de cycle de vie du bucket n'a pas encore supprimé l'objet.
-      allow get: if verifie()
-        && request.time < resource.timeCreated + duration.value(24, 'h');
-      allow list: if false;
-      // Création unique (jamais d'écrasement), taille fixe, type neutre, métadonnée minimale.
-      // resource == null : l'émulateur officiel classe un écrasement en « create » → refus explicite.
-      allow create: if verifie()
-        && resource == null
-        && bid.matches('^[A-Za-z0-9_-]{22,40}$')
-        && i.matches('^[0-9]{1,2}$')
-        && request.resource.size == 262144
-        && request.resource.contentType == 'application/octet-stream'
-        && request.resource.metadata.keys().hasOnly(['o'])
-        && request.resource.metadata.o == request.auth.uid;
-      allow update: if false;
-      allow delete: if verifie() && resource.metadata.o == request.auth.uid;
-    }
-    // Tout le reste est fermé.
+    // L'appli n'utilise pas Cloud Storage (pièces jointes : Firestore, blobs/{bid}/c/{i}) : tout est fermé.
+    // Ces règles ne savent pas compter les dépôts : ne rien rouvrir sans quota.
+    match /{tout=**} { allow read, write: if false; }
   }
 }

@@ -8,7 +8,7 @@ data class ServerCircle(val id: String, val owner: String, val members: List<Str
 /** Message de Cercle : un exemplaire scellé de [slot] octets par destinataire de [order]. */
 class ServerCircleMsg(val id: String, val env: ByteArray, val order: List<String>, val slot: Int, val at: Long)
 
-class ServerVault(val id: String, val members: List<String>, val k: Int, val env: ByteArray, val version: Int)
+class ServerVault(val id: String, val members: List<String>, val k: Int, val env: ByteArray, val version: Int, /** Créateur (champ o). */ val owner: String = "")
 
 /** [mh] : SHA-256 de l'identifiant du message transféré (jamais l'identifiant lui-même, audit X07). */
 class ServerGrant(val a: String, val b: String, val c: String, val fp: ByteArray, val used: Boolean, val mh: ByteArray?)

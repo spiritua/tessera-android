@@ -105,6 +105,8 @@ interface Transport {
     suspend fun publishOneTimeKeys(keys: CryptoEngine.OneTimeKeys): Result<Unit>
     /** Clé d'identité publiée par un compte (keys/{uid}.ik), sans consommer de prékey ; null si absente. */
     suspend fun fetchIdentityKey(uid: String): ByteArray?
+    /** Vrai seulement si le SERVEUR confirme que ce compte n'a aucune clé publiée ; faux hors ligne. */
+    suspend fun compteSansCles(uid: String): Boolean = false
 
     // --- Demandes de contact (req/{uid}/items) : enveloppes scellées de 1 ou 4 Kio ---
     suspend fun sendContactRequest(toUid: String, envelope: ByteArray): Result<Unit>

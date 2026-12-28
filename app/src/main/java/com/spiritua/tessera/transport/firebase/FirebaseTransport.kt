@@ -31,6 +31,7 @@ import com.spiritua.tessera.transport.Schema
 import com.spiritua.tessera.transport.SentState
 import com.spiritua.tessera.transport.Transport
 import com.spiritua.tessera.transport.UnitesUtilisees
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -287,6 +288,12 @@ class FirebaseTransport(
         null
     }
 
+    override suspend fun compteSansCles(uid: String): Boolean = try {
+        !db.collection(Schema.KEYS).document(uid).get(Source.SERVER).await().exists()
+    } catch (e: Exception) {
+        false
+    }
+
     // ------------------------------------------------------------------ Demandes de contact
 
     override suspend fun sendContactRequest(toUid: String, envelope: ByteArray): Result<Unit> = runCatching {
@@ -313,6 +320,7 @@ class FirebaseTransport(
             return@callbackFlow
         }
         val registration = db.collection(Schema.REQ).document(uid).collection(Schema.ITEMS)
+            .orderBy(Schema.Item.AT, com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(Schema.REQUEST_LIST_LIMIT)
             .addSnapshotListener { snap, error ->
                 if (error != null || snap == null) return@addSnapshotListener
@@ -548,24 +556,37 @@ class FirebaseTransport(
     }
 
     override fun inbox(): Flow<List<InboxItem>> = callbackFlow {
+        var releve = false
         val uid = auth.currentUser?.uid
         if (uid == null) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
+        // Les plus RÉCENTS : sans tri, Firestore range par identifiant, que l'expéditeur choisit.
         val registration = myBox(uid)
+            .orderBy(Schema.Item.AT, com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(Schema.INBOX_LIMIT)
             .addSnapshotListener { snap, error ->
                 if (error != null || snap == null) return@addSnapshotListener
                 trySend(lireBoite(snap.documents))
+                // Boîte pleine : le reste est relevé page par page, une fois.
+                if (snap.size() >= Schema.INBOX_LIMIT && !releve) { releve = true; launch { runCatching { trySend(inboxServeur()) } } }
             }
         awaitClose { registration.remove() }
     }
 
     override suspend fun inboxServeur(): List<InboxItem> {
         val uid = auth.currentUser?.uid ?: return emptyList()
-        return lireBoite(myBox(uid).limit(Schema.INBOX_LIMIT).get(Source.SERVER).await().documents)
+        val tout = ArrayList<InboxItem>()
+        var q = myBox(uid).orderBy(Schema.Item.AT, com.google.firebase.firestore.Query.Direction.DESCENDING).limit(Schema.INBOX_LIMIT)
+        repeat(PAGES_BOITE) {
+            val docs = q.get(Source.SERVER).await().documents
+            tout += lireBoite(docs)
+            if (docs.size < Schema.INBOX_LIMIT) return tout
+            q = q.startAfter(docs.last())
+        }
+        return tout
     }
 
     private fun lireBoite(docs: List<com.google.firebase.firestore.DocumentSnapshot>): List<InboxItem> {
@@ -1023,6 +1044,8 @@ class FirebaseTransport(
     private companion object {
         /** Délai maximal d'un appel Firebase Auth (connexion, vérification de l'e-mail). */
         const val AUTH_TIMEOUT_MS = 30_000L
+        /** Relève complète : 2 000 éléments de moins de 24 h au plus. */
+        const val PAGES_BOITE = 10
         const val MAX_PURGE_PAGES = 10
         const val MAX_DELETE_PAGES = 50
         const val WINDOW_MAX = UnitesUtilisees.MAX_10_MIN

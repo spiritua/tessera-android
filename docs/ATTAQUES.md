@@ -281,3 +281,29 @@ Ce que ni les règles ni le protocole ne peuvent fermer avec Firebase Spark :
 9. **Purge physique** : le forfait Spark refuse les politiques TTL (« billing disabled »). La suppression physique est donc faite **par les propriétaires** (seuls autorisés par les règles) : le destinataire purge sa boîte et ses demandes, l'expéditeur ses pièces jointes (en-tête + morceaux dans un même lot), l'auteur et le bénéficiaire leurs autorisations — à chaque déverrouillage (au plus 1×/h) et par la tâche de fond (au plus 1×/6 h). Un document expiré **peut donc rester stocké** (chiffré, et illisible : lecture refusée par les règles après 24 h) tant qu'aucun propriétaire n'ouvre l'appli ; un compte abandonné laisse ses documents indéfiniment. Les messages envoyés chez autrui ne peuvent être purgés que par leur destinataire. Le projet est en Blaze depuis le 23/12/2026 : TTL déclaré pour tous les groupes qui expirent (voir « Corrections serveur »), politiques à créer dans la console.
 10. ~~**Vandalisme d'un coffre** par un membre~~ : corrigé (contenu immuable, X10).
 11. **Fidélité du moteur local** : les résultats ci-dessus viennent de mon interpréteur de règles. Ils doivent être confirmés par `npm run test:emulateur` en CI (workflow fourni) avant tout déploiement. Points connus : listes contraintes évaluées sur le document « pire cas » permis par les `where` de la requête ; comptage des accès documents approximatif ; A57 (Storage, objet expiré) non simulable dans l'émulateur.
+
+## Intrusion du 28 décembre 2026 (0.3.2)
+
+Trois attaquants simulés : serveur (règles et fonctions), contact ou serveur malveillant (vrai code, faux serveur), téléphone (APK 0.3.1 ouvert).
+Tests permanents : `app/src/test/.../intrusion/`, `firebase/tests/attaques-intrusion-serveur.test.js`, `functions/src/test/intrusion.test.js`.
+
+| Gravité | Attaque qui réussissait | Correction |
+|---|---|---|
+| Critique | Mot de passe volé : faux téléphone principal, contacts de la tablette remplacés sans alerte | Clé du compte **épinglée** exigée (`DeviceHooks.cleDuCompte`) |
+| Élevée | Boîte aveuglée par 200 messages d'identifiants bas | Lecture du plus récent au plus ancien, puis page par page |
+| Élevée | Demandes de contact bouchées par un inconnu | Expéditeur sans clés publiées (confirmé par le serveur) : effacé |
+| Élevée | Coffre d'un Cercle détruit par un seul membre | Une part ne se remplace jamais ; seul le créateur en distribue |
+| Élevée | Contact scanné, clé remplacée sans alerte | Alerte et envoi bloqué, comme pour un contact actif |
+| Élevée | APK debug signé avec la clé de l'appli, téléchargeable : lecture des données avec un câble | Plus d'APK debug ; version supérieure, donc les anciens ne s'installent plus par-dessus |
+| Élevée | Clé de signature dans un cache public à la CI | Empreinte vérifiée ; chiffrement par `TS_CLE_PHRASE` (à créer) |
+| Moyenne | Pseudo mensonger dans un QR | Pseudo vérifié auprès du serveur |
+| Moyenne | Fausse mention « partagé avec l'accord de… » ; texte transféré modifiable après coup | Mention hors de la bulle ; transfert non modifiable |
+| Moyenne | Quota d'envoi vidé par les réponses automatiques | Une réponse par contact et par sorte toutes les 10 min |
+| Moyenne | Pétales : même vidéo téléchargée 96 fois | Pièce jointe déjà citée refusée ; 192 Mio par personne |
+| Moyenne | Stockage gonflé, documents de 1 Mo pour une unité | Champs bornés à la réception et dans les règles |
+| Moyenne | Clavier qui apprend les messages ; copie locale de Firestore gardée après suppression | `ClavierDiscret`, `viderCacheFirestore` |
+| Moyenne | Storage ouvert à tout compte vérifié, sans quota | Fermé |
+| Faible | Message recopié d'un Cercle à l'autre, Cercle dissous repris, parts gratuites, purge affamée, superpositions, restes de PDF | Corrigés |
+| Précaution | Image reçue d'un autre format ou démesurée | JPEG de 8 192 px au plus |
+
+Restent possibles : un contact peut faire perdre un message en recopiant son exemplaire dans un autre Cercle ; lectures répétées par un compte vérifié (App Check non imposé : l'appli n'est pas sur le Play Store) ; `PdfRenderer` dans le processus de l'appli ; version d'une sauvegarde ramenée à 1 par un voleur du mot de passe qui supprime et recrée le compte (la date affichée avant la restauration le montre).
