@@ -192,6 +192,8 @@ class CircleOpeningsTest {
         afficher()
         toucher("t1"); toucher("e1")
         jusqua("ouverts") { clair("t1") != null && clair("e1") != null }
+        tourner() // le Guetteur se branche à l'image suivante
+        assertFalse(guetteur.ouverts.isEmpty())
         compose.runOnUiThread { guetteur.ouverts.values.toList().forEach { it(Raison.TELEPHONE) } }
         assertNull(clair("t1")); assertNull(clair("e1"))
         assertNull("Éclair interrompu : terminé", store.message("e1")!!.media)
