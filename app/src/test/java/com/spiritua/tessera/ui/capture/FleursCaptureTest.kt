@@ -1,10 +1,13 @@
 package com.spiritua.tessera.ui.capture
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +16,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -225,4 +229,42 @@ class FleursCaptureTest {
         fleur().performClick(); passer()
         assertEquals(true, ui.plein)
     }
+
+    /** Repérage temporaire : où le geste se perd. */
+    @Test fun zz_reperage() {
+        val j = StringBuilder()
+        fun essai(nom: String, m: Modifier) = m.pointerInputTest(nom, j)
+        var ecran by androidx.compose.runtime.mutableStateOf(0)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Tr.init(LocalContext.current)
+            CompositionLocalProvider(LocalMotion provides false, LocalMediasFleurs provides medias) { TesseraTheme {
+                when (ecran) {
+                    0 -> Box(essai("seul", Modifier.fillMaxSize()))
+                    1 -> Box(Modifier.fillMaxSize().clickableTest { j.append("clic parent\n") }) { Box(essai("enfant", Modifier.fillMaxSize())) }
+                    2 -> Box(essai("autour", Modifier.fillMaxSize())) { com.spiritua.tessera.ui.fleurs.CameraVue(true, true, true, false, false, 0, null, null, { j.append("mode\n") }, { j.append("tourner\n") }, {}, { j.append("photo\n") }, { j.append("filmer $it\n") }, { j.append("arreter\n") }, {}, {}, { j.append("fermer\n") }) {} }
+                }
+            } }
+        }
+        for (e in 0..2) {
+            j.append("== $e\n")
+            compose.runOnIdle { ecran = e; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+            repeat(3) { compose.mainClock.advanceTimeBy(100); compose.runOnIdle {} }
+            if (e < 2) compose.onRoot().performTouchInput { down(center); advanceEventTime(50); up() }
+            else {
+                val n = compose.onNodeWithContentDescription("Commencer la vidéo")
+                j.append(n.fetchSemanticsNode().boundsInRoot).append('\n')
+                n.performClick(); j.append("-- toucher separe\n")
+                n.performTouchInput { down(center) }; compose.mainClock.advanceTimeBy(100); n.performTouchInput { up() }
+                j.append("-- semantique\n"); n.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action?.invoke()
+                compose.onNodeWithContentDescription("Changer de caméra").performClick()
+            }
+            compose.mainClock.advanceTimeBy(200)
+        }
+        File(out, "fleurs-19-reperage.txt.png").writeText(j.toString())
+    }
+    private fun Modifier.clickableTest(f: () -> Unit) = this.then(Modifier.clickable(onClick = f))
+    private fun Modifier.pointerInputTest(nom: String, j: StringBuilder) = this.then(Modifier.pointerInput(Unit) {
+        awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); j.append(nom).append(' ').append(e.type).append(' ').append(e.changes.map { "${it.pressed}/${it.isConsumed}/${it.position}" }).append('\n') } }
+    })
 }
