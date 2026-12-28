@@ -137,8 +137,9 @@ describe('Documents géants pour une seule unité (coût de stockage)', () => {
     await ok(payer(A, `i:${cid}`, maj(`circles/${cid}`, { inv: [] })), 'invitations toutes retirées');
     await ok(payer(A, `i:${cid}`, maj(`circles/${cid}`, { inv: [Bo.uid] })), 'une invitation');
     await ok(payer(A, `v:${vid}`, set(`vaults/${vid}`, coffre(A.uid, [A.uid, ...u(11)]))), 'coffre de 12');
-    await ok(h.batch(A, [await rateOp(A.uid, `b:${bid}`, 1), set(`blobs/${bid}`, { o: A.uid, n: 1, r: u(11).map((x) => shaTxt(x)), at: NOW, exp: exp24() })]), '11 lecteurs');
-    const r = (await h.raw(`blobs/${bid}`)).r;
+    // Liste gardée telle quelle : relue par l'émulateur officiel, elle changerait de type (Uint8Array, pas Bytes).
+    const r = u(11).map((x) => shaTxt(x));
+    await ok(h.batch(A, [await rateOp(A.uid, `b:${bid}`, 1), set(`blobs/${bid}`, { o: A.uid, n: 1, r, at: NOW, exp: exp24() })]), '11 lecteurs');
     await ok(payer(A, `R:${bid}`, maj(`blobs/${bid}`, { r: [...r, shaTxt('z')] })), '12e lecteur ajouté');
   });
 });
