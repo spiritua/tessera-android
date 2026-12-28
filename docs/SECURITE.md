@@ -20,7 +20,7 @@
 | **Serveur curieux** (employé, fuite de base, injonction) | Lire toute la base, les journaux | Contenu, graphe social | Chiffrement de bout en bout, enveloppe scellée sans expéditeur, padding, lecture refusée après 24 h et purge, réglages de boîte privés | Il voit les uid qui écrivent, l'heure, les tailles par palier, la boîte de destination (§ 9) |
 | **Serveur compromis** (écrit dans la base, contourne les règles) | Remplacer des clés publiques, rejouer, supprimer, retarder | Authenticité, confidentialité | Numéros de sécurité / QR en face à face, alerte de changement de clé, Double Ratchet (rejeu et réordonnancement détectés par le client), signatures | Déni de service (supprimer ou retenir des messages) impossible à empêcher |
 | **Voleur de téléphone** (déverrouillé ou non) | Accès physique, extraction | Messages, clés | Code 6+ chiffres + biométrie, Keystore/StrongBox, base SQLCipher, verrouillage automatique, effacement après 10 échecs, rien ne dure plus de 24 h | Téléphone rooté avec exploit matériel : protection au mieux |
-| **Réseau espion** (Wi-Fi public, opérateur, État) | Écouter, modifier, bloquer | Contenu, métadonnées | TLS 1.2+ uniquement (pas de trafic en clair), épinglage des autorités Google, tout est déjà chiffré de bout en bout | Il voit qu'on parle à Firebase, et le volume |
+| **Réseau espion** (Wi-Fi public, opérateur, État) | Écouter, modifier, bloquer | Contenu, métadonnées | TLS 1.2+ uniquement (pas de trafic en clair), autorités du système seulement, tout est déjà chiffré de bout en bout | Il voit qu'on parle à Firebase, et le volume |
 | **Contact malveillant** | Recevoir légitimement, harceler, inonder, garder des preuves | Ses autres contacts, le respect du « 24 h » | FLAG_SECURE, blocage capture audio, partage interne seulement avec autorisation signée, blocage = rotation de la clé d'accès, quotas, signalement | Photo de l'écran avec un 2e appareil ; il peut refuser le retrait d'un message qu'il a ouvert hors ligne |
 | **APK repackagé** (appli modifiée) | Ignorer les règles côté client, appeler l'API directement | Intégrité du service | App Check (Play Integrity) obligatoire côté console ; TOUTE règle importante est vérifiée par le serveur, jamais seulement par l'appli | Un client modifié sur un appareil certifié peut passer Play Integrity ; il reste limité par les règles serveur |
 | **Ancien appareil** (perdu, revendu) | Clés encore présentes | Sessions | Liaison multi-appareils par QR (§ 13), révocation depuis le Bouclier (liste signée sans lui : plus aucune copie chiffrée pour lui, il s'efface), nouvelle clé d'identité visible des contacts, 24 h max de contenu | Un appareil non révoqué et non verrouillé reste un risque ; sa session Firebase reste valide jusqu'au changement de mot de passe |
@@ -234,15 +234,16 @@ Limite : la liste de sa propre boîte par le destinataire peut encore montrer se
 |---|---|
 | Anti-capture d'écran | `WindowManager.LayoutParams.FLAG_SECURE` sur **toutes** les fenêtres, y compris les dialogues et la vue « Récents » (`setRecentsScreenshotEnabled(false)` sur Android 13+) |
 | Anti-capture audio | `AudioAttributes.Builder().setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)` sur tous les lecteurs ; `android:allowAudioPlaybackCapture="false"` dans le manifeste |
-| Verrouillage | Verrouillage immédiat au passage en arrière-plan (`ProcessLifecycleOwner`), au bout de 60 s d'inactivité, et à l'extinction de l'écran |
+| Verrouillage | Verrouillage immédiat au passage en arrière-plan (`ProcessLifecycleOwner`) et à l'extinction de l'écran |
 | Intégrité | **App Check + Play Integrity** (jeton attaché à chaque requête Firebase) ; « Appliquer » activé dans la console pour Firestore (et Storage, Auth) |
 | Root / hook | Détection au mieux (su, Magisk, Frida, Xposed, débogueur, émulateur) : **avertissement et retrait des fonctions sensibles** (Éclair, coffre), jamais de blocage sec (trop de faux positifs) |
-| Sauvegarde | `allowBackup="false"`, règles d'extraction vides, pas d'export, pas de partage système (`Intent.ACTION_SEND` absent, presse-papiers désactivé sur les messages) |
+| Sauvegarde | `allowBackup="false"`, règles d'extraction vides, pas d'export, pas de partage vers l'extérieur. Copie locale de Firestore détruite avec le compte (`AppContainer.viderCacheFirestore`) |
 | Journaux | Aucun journal contenant du contenu, des clés, des uid ou des jetons ; `Log.*` retiré en release par R8 (`-assumenosideeffects`) |
-| Réseau | `network_security_config` : `cleartextTrafficPermitted="false"`, autorités de confiance limitées au système ; épinglage des racines Google (GTS Root R1-R4, GlobalSign R4) avec une date d'expiration de l'épinglage et une racine de secours (un épinglage trop strict casserait l'appli lors d'une rotation Google) |
+| Réseau | `network_security_config` : `cleartextTrafficPermitted="false"`, autorités de confiance limitées au système (celles ajoutées par l'utilisateur sont refusées). Pas d'épinglage : une rotation de Google couperait l'appli chez tout le monde, et le contenu est déjà chiffré de bout en bout |
 | Code | R8 / minification et obfuscation en release, `debuggable=false`, signature v2/v3, `android:exported="false"` partout sauf l'activité principale |
-| Claviers | `IME_FLAG_NO_PERSONALIZED_LEARNING` et `TYPE_TEXT_FLAG_NO_SUGGESTIONS` dans les champs de saisie de messages et du code |
-| Notifications | Contenu générique uniquement (« Nouveau message scellé »), visibilité `VISIBILITY_SECRET` sur l'écran verrouillé |
+| Claviers | `IME_FLAG_NO_PERSONALIZED_LEARNING` sur tous les champs (`security/ClavierDiscret.kt`) ; le code se tape sur le pavé de l'appli, jamais sur le clavier du téléphone |
+| Superpositions | `setHideOverlayWindows` (Android 12+) : aucune autre appli ne dessine par-dessus Luzelle |
+| Notifications | Contenu générique uniquement (« Nouveau message scellé »), visible sur l'écran verrouillé (ni nom, ni texte) |
 
 ---
 

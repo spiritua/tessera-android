@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import com.spiritua.tessera.i18n.AppLocale
+import com.spiritua.tessera.security.ClavierDiscret
 import com.spiritua.tessera.ui.TesseraRoot
 import com.spiritua.tessera.ui.theme.TesseraTheme
 
@@ -39,6 +40,8 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             getSystemService(AudioManager::class.java)?.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
         }
+        // Aucune autre appli ne peut dessiner par-dessus Luzelle (faux boutons, touches détournées). Android 12 et plus.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -47,7 +50,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) recevoirPartage(intent)
         setContent {
             TesseraTheme {
-                TesseraRoot(container = container, activity = this)
+                ClavierDiscret { TesseraRoot(container = container, activity = this) }
             }
         }
     }

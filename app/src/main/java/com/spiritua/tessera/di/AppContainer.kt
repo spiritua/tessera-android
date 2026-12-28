@@ -201,7 +201,17 @@ class AppContainer(context: Context) {
         runCatching { store("notif").wipe() }
         runCatching { com.spiritua.tessera.media.VideoPrep.wipeTemp(app) }
         runCatching { secureDir.listFiles()?.filter { it.name != "account.bin" }?.forEach { it.delete() } }
+        if (firebaseEnabled) runCatching { viderCacheFirestore() }
         account.signOutAndWipe()
+    }
+
+    /** Copie locale de Firestore (enveloppes chiffrées, mais aussi listes d'appareils et de Cercles) : détruite avec le reste. */
+    private fun viderCacheFirestore() {
+        val base = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+        val surPlace = java.util.concurrent.Executor { it.run() }
+        val fini = java.util.concurrent.CountDownLatch(1)
+        base.terminate().continueWithTask(surPlace) { base.clearPersistence() }.addOnCompleteListener(surPlace) { fini.countDown() }
+        fini.await(3, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     val messenger: Messenger by lazy {

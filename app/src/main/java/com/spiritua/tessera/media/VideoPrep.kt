@@ -91,6 +91,8 @@ object VideoPrep {
     /** Efface les fichiers temporaires vidéo restants (démarrage, effacement total). */
     fun wipeTemp(context: Context) {
         File(context.cacheDir, TEMP_DIR).listFiles()?.forEach { secureDelete(it) }
+        // Android 10 et avant : PDF en clair le temps du rendu (MediaPrep.pdfFirstPage), appli tuée au milieu.
+        context.noBackupFilesDir.listFiles { f -> f.isFile && f.name.startsWith("piece") && f.name.endsWith(".bin") }?.forEach { secureDelete(it) }
     }
 
     fun meta(context: Context, uri: Uri): Meta? = runCatching {
