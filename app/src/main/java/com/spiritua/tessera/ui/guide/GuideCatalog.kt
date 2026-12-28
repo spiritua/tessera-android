@@ -396,7 +396,7 @@ object GuideCatalog {
     private val anneau = Tutoriel(
         "anneau", R.string.guide_t14_titre, R.string.guide_t14_resume, R.drawable.guide_couv_14,
         listOf(
-            Etape(Ecran("conversations") { _ -> EcranConversations() }, R.string.guide_t14_e1, 5_000, Geste.Toucher(pt(366f, 320f), 3_800f), zone(338f, 284f, 58f, 64f)),
+            Etape(Ecran("conversations") { _ -> EcranConversations() }, R.string.guide_t14_e1, 5_000, Geste.Toucher(pt(367f, 304f), 3_800f), zone(338f, 264f, 58f, 68f)),
             Etape(Ecran("anneau") { _ -> EcranAnneau(4) }, R.string.guide_t14_e2, 5_000, Geste.Toucher(pt(155f, 530f), 3_800f)),
             Etape(Ecran("petale-choix") { _ -> EcranChoixPetale() }, R.string.guide_t14_e3, 5_000, Geste.Toucher(pt(304f, 575f), 3_800f), zone(12f, 520f, 388f, 110f)),
             Etape(
