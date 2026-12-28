@@ -17,6 +17,7 @@ object ReglesFleurs {
     const val FLEUR_MS = Expiry.LIFETIME_MS
     const val DESCRIPTION_MAX = 80
     const val VIDEO_MAX_MS = 10_000L
+    const val VIDEO_MIN_MS = 700L
     /** Durée d'une photo dans la fleur ; une vidéo passe en entier. */
     const val PHOTO_MS = 3_000L
     const val COMMENTAIRE_MAX = 300

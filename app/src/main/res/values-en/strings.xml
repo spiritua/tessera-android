@@ -2084,7 +2084,6 @@
     <!-- Anneaux et fleurs (docs/FLEURS.md) -->
     <string name="fl_ton_petale">Your petal</string>
     <string name="fl_galerie">Choose from your gallery</string>
-    <string name="fl_changer">Change</string>
     <string name="fl_description">Add a description</string>
     <string name="fl_chacun">Each person only sees their own Ring with you.</string>
     <string name="fl_choisis_image">Choose a photo or a video</string>
@@ -2213,5 +2212,28 @@
     <plurals name="fl_anneau_avec">
         <item quantity="one">Ring %1$d with %2$s, %3$d petal of 8</item>
         <item quantity="other">Ring %1$d with %2$s, %3$d petals of 8</item>
+    </plurals>
+    <string name="fl_appareil_photo">Camera</string>
+    <string name="fl_fermer_camera">Close the camera</string>
+    <string name="fl_camera_refusee">Allow the camera to take a photo or film. If nothing appears, open the Android settings, then Apps, Luzelle, Permissions.</string>
+    <string name="fl_autoriser">Allow</string>
+    <string name="fl_camera_indisponible">The camera is not available. Another app may be using it.</string>
+    <string name="fl_trop_court">Too short: film for at least one second.</string>
+    <string name="fl_reprendre">Retake</string>
+    <string name="fl_garder_photo">Keep the photo</string>
+    <string name="fl_garder_video">Keep the video</string>
+    <string name="fl_relache">Release to stop</string>
+    <string name="fl_touche_arreter">Tap to stop</string>
+    <string name="fl_touche_filmer">Tap to film, 10 seconds at most</string>
+    <string name="fl_touche_photo">Tap for a photo, hold to film</string>
+    <string name="fl_mode_photo">Photo</string>
+    <string name="fl_mode_video">Video</string>
+    <string name="fl_changer_camera">Switch camera</string>
+    <string name="fl_arreter_video">Stop the video</string>
+    <string name="fl_commencer_video">Start the video</string>
+    <string name="fl_prendre_photo">Take the photo</string>
+    <plurals name="fl_video_de">
+        <item quantity="one">%1$d s video</item>
+        <item quantity="other">%1$d s video</item>
     </plurals>
 </resources>

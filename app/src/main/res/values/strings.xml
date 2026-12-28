@@ -2100,7 +2100,6 @@
     <!-- Anneaux et fleurs (docs/FLEURS.md) -->
     <string name="fl_ton_petale">Ton pétale</string>
     <string name="fl_galerie">Choisir dans ta galerie</string>
-    <string name="fl_changer">Changer</string>
     <string name="fl_description">Ajoute une description</string>
     <string name="fl_chacun">Chacun voit seulement son Anneau avec toi.</string>
     <string name="fl_choisis_image">Choisis une photo ou une vidéo</string>
@@ -2236,5 +2235,29 @@
         <item quantity="one">Anneau %1$d avec %2$s, %3$d pétale sur 8</item>
         <item quantity="many">Anneau %1$d avec %2$s, %3$d pétales sur 8</item>
         <item quantity="other">Anneau %1$d avec %2$s, %3$d pétales sur 8</item>
+    </plurals>
+    <string name="fl_appareil_photo">Appareil photo</string>
+    <string name="fl_fermer_camera">Fermer l’appareil photo</string>
+    <string name="fl_camera_refusee">Autorise la caméra pour prendre une photo ou filmer. Si rien ne s’affiche, ouvre les réglages d’Android, puis Applications, Luzelle, Autorisations.</string>
+    <string name="fl_autoriser">Autoriser</string>
+    <string name="fl_camera_indisponible">La caméra n’est pas disponible. Une autre appli l’utilise peut-être.</string>
+    <string name="fl_trop_court">Trop court : filme au moins une seconde.</string>
+    <string name="fl_reprendre">Reprendre</string>
+    <string name="fl_garder_photo">Garder la photo</string>
+    <string name="fl_garder_video">Garder la vidéo</string>
+    <string name="fl_relache">Relâche pour arrêter</string>
+    <string name="fl_touche_arreter">Touche pour arrêter</string>
+    <string name="fl_touche_filmer">Touche pour filmer, 10 secondes au plus</string>
+    <string name="fl_touche_photo">Touche pour une photo, maintiens pour filmer</string>
+    <string name="fl_mode_photo">Photo</string>
+    <string name="fl_mode_video">Vidéo</string>
+    <string name="fl_changer_camera">Changer de caméra</string>
+    <string name="fl_arreter_video">Arrêter la vidéo</string>
+    <string name="fl_commencer_video">Commencer la vidéo</string>
+    <string name="fl_prendre_photo">Prendre la photo</string>
+    <plurals name="fl_video_de">
+        <item quantity="one">Vidéo de %1$d s</item>
+        <item quantity="many">Vidéo de %1$d s</item>
+        <item quantity="other">Vidéo de %1$d s</item>
     </plurals>
 </resources>

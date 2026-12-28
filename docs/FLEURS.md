@@ -5,6 +5,7 @@ Code : `fleurs/` (règles pures, moteur, fichiers) et `ui/fleurs/` (écrans). Te
 ## Vocabulaire et règles
 
 - **Anneau** : entre deux personnes exactement. 8 **pétales** au plus (photo, ou vidéo de 10 s au plus, avec une description), 24 h dès le premier. Poser un pétale sur plusieurs Anneaux l'envoie séparément à chacun ; personne ne voit les autres.
+- **Appareil photo** : le pétale se prend aussi sur place (`CameraPetale`). La photo reste en mémoire ; la vidéo (10 s au plus) passe par un fichier du cache privé, effacé dès que le pétale est posé, remplacé ou abandonné. Rien ne va dans la galerie.
 - **Fleur** : naît quand l'Anneau est plein, ou à la fin des 24 h s'il a au moins 4 pétales. Sinon il s'efface. Une seule personne peut le remplir. La fleur fane 24 h plus tard ; un nouvel Anneau, au numéro suivant, est ouvert aussitôt.
 - **Montrer** : une fleur est privée. Elle devient visible par les contacts des deux quand chaque personne dont on voit les images a dit oui. Chacune peut la remettre en privé.
 - **Champ de fleurs** : le fil. **Luciole** : une par personne et par fleur. Commentaires avec réponses : effaçables par leur auteur et par ceux qui ont des images dans la fleur.

@@ -76,14 +76,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Photo ou vidéo choisie, pas encore posée. */
-internal class Choix(val apercu: ImageBitmap, val jpeg: ByteArray?, val largeur: Int, val hauteur: Int, val video: Uri? = null, val dureeMs: Long = 0L)
+/** Photo ou vidéo choisie, pas encore posée. [brut] : fichier privé d'une vidéo filmée ici, à effacer ensuite. */
+internal class Choix(
+    val apercu: ImageBitmap, val jpeg: ByteArray?, val largeur: Int, val hauteur: Int, val video: Uri? = null, val dureeMs: Long = 0L, val brut: java.io.File? = null,
+)
+
+internal fun choixVideo(context: Context, uri: Uri, brut: java.io.File? = null): Choix? {
+    val m = VideoPrep.meta(context, uri) ?: return null
+    val vue = apercuVideo(context, uri, 0L) ?: return null
+    return Choix(vue, null, m.displayWidth, m.displayHeight, uri, m.durationMs, brut)
+}
 
 private suspend fun lire(context: Context, uri: Uri): Choix? = withContext(Dispatchers.IO) {
     if (context.contentResolver.getType(uri)?.startsWith("video") == true) {
-        val m = VideoPrep.meta(context, uri) ?: return@withContext null
-        val vue = apercuVideo(context, uri, 0L) ?: return@withContext null
-        Choix(vue, null, m.displayWidth, m.displayHeight, uri, m.durationMs)
+        choixVideo(context, uri)
     } else runCatching {
         val brut = MediaPrep.readUri(context, uri, 40 shl 20).bytes
         val jpeg = try { MediaPrep.compressImage(brut) } finally { brut.fill(0) } ?: return@withContext null
@@ -128,15 +134,19 @@ fun ComposerPetale(moteur: FleursMoteur, verrou: SessionLock, proches: List<Anne
     var statut by remember { mutableStateOf<String?>(null) }
     var occupe by remember { mutableStateOf(false) }
     var travail by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var camera by remember { mutableStateOf(false) }
+    val clavier = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // Vidéo filmée ici : son fichier privé disparaît dès qu'elle est posée, remplacée ou abandonnée.
+    fun choisir(c: Choix) { choix?.brut?.takeIf { it != c.brut }?.let(::effacerBrut); choix = c; debut = 0L }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { effacerBrut(choix?.brut) } }
     // Fermer pendant la préparation l'abandonne : rien n'est posé.
     fun fermer() { travail?.cancel(); onFermer() }
     val selecteur = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         verrou.endExternal()
         if (uri != null) scope.launch {
             statut = Tr.s(R.string.preparation_photo)
-            debut = 0L
             val c = lire(context, uri)
-            choix = c ?: choix
+            c?.let(::choisir)
             statut = if (c == null) Tr.s(R.string.fl_illisible) else null
         }
     }
@@ -145,7 +155,7 @@ fun ComposerPetale(moteur: FleursMoteur, verrou: SessionLock, proches: List<Anne
         val c = choix ?: return@LaunchedEffect
         val v = c.video ?: return@LaunchedEffect
         delay(120)
-        withContext(Dispatchers.IO) { apercuVideo(context, v, debut) }?.let { if (choix === c) choix = Choix(it, null, c.largeur, c.hauteur, v, c.dureeMs) }
+        withContext(Dispatchers.IO) { apercuVideo(context, v, debut) }?.let { if (choix === c) choix = Choix(it, null, c.largeur, c.hauteur, v, c.dureeMs, c.brut) }
     }
     androidx.activity.compose.BackHandler { fermer() }
     ComposerVue(
@@ -154,6 +164,7 @@ fun ComposerPetale(moteur: FleursMoteur, verrou: SessionLock, proches: List<Anne
             verrou.beginExternal()
             selecteur.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         },
+        onCamera = { clavier?.hide(); camera = true },
         onFermer = { fermer() },
         onPoser = { texte, uids ->
             val c = choix
@@ -166,12 +177,13 @@ fun ComposerPetale(moteur: FleursMoteur, verrou: SessionLock, proches: List<Anne
             }
         },
     )
+    if (camera) CameraPetale(verrou, onFermer = { camera = false }) { c -> camera = false; statut = null; choisir(c) }
 }
 
 @Composable
 internal fun ComposerVue(
     choix: Choix?, debut: Long, onDebut: (Long) -> Unit, proches: List<AnneauVu>, choisis: Set<String>, statut: String?, occupe: Boolean,
-    onChoisir: () -> Unit, onFermer: () -> Unit, onPoser: (String, List<String>) -> Unit,
+    onChoisir: () -> Unit, onCamera: () -> Unit, onFermer: () -> Unit, onPoser: (String, List<String>) -> Unit,
 ) {
     var texte by remember { mutableStateOf("") }
     var uids by remember { mutableStateOf(choisis) }
@@ -190,20 +202,18 @@ internal fun ComposerVue(
             }
             val r = RoundedCornerShape(18.dp)
             val galerie = stringResource(R.string.fl_galerie)
-            Box(
-                Modifier.fillMaxWidth().height(if (choix == null) 120.dp else 230.dp).clip(r).background(Color(0x10FFFFFF)).border(1.dp, if (choix == null) TColors.Lueur.copy(alpha = 0.5f) else TColors.FiletVerre, r)
-                    .clickable(enabled = !occupe, role = Role.Button, onClick = onChoisir).semantics { contentDescription = galerie },
+            val appareil = stringResource(R.string.fl_appareil_photo)
+            if (choix == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Source(TIcons.Image, galerie, !occupe, Modifier.weight(1f), onChoisir)
+                Source(TIcons.Camera, appareil, !occupe, Modifier.weight(1f), onCamera)
+            } else Box(
+                Modifier.fillMaxWidth().height(230.dp).clip(r).background(Color(0x10FFFFFF)).border(1.dp, TColors.FiletVerre, r),
                 contentAlignment = Alignment.Center,
             ) {
-                if (choix == null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TIcon(TIcons.Image, tint = TColors.Lueur, size = 28.dp)
-                    Text(galerie, style = TType.T15)
-                } else {
-                    Image(choix.apercu, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    Text(
-                        stringResource(R.string.fl_changer), style = TType.T13.copy(color = TColors.Texte),
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB0050912)).padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
+                Image(choix.apercu, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Row(Modifier.align(Alignment.BottomEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Changer(TIcons.Image, galerie, !occupe, onChoisir)
+                    Changer(TIcons.Camera, appareil, !occupe, onCamera)
                 }
             }
             if (choix?.video != null && choix.dureeMs > ReglesFleurs.VIDEO_MAX_MS + 500) {
@@ -247,5 +257,25 @@ internal fun ComposerVue(
         }
     }
 }
+
+/** D'où vient le pétale : la galerie, ou l'appareil photo. */
+@Composable
+private fun Source(icone: String, texte: String, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val r = RoundedCornerShape(18.dp)
+    Column(
+        modifier.heightIn(min = 120.dp).clip(r).background(Color(0x10FFFFFF)).border(1.dp, TColors.Lueur.copy(alpha = 0.5f), r)
+            .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        TIcon(icone, tint = TColors.Lueur, size = 28.dp)
+        Text(texte, style = TType.T15, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** Remplacer l'image choisie. */
+@Composable
+private fun Changer(icone: String, dire: String, actif: Boolean, onClick: () -> Unit) = Box(
+    Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xB0050912)), contentAlignment = Alignment.Center,
+) { RoundIconButton(icone, dire) { if (actif) onClick() } }
 
 private fun minutes(ms: Long): String = "%d:%02d".format(ms / 60_000, ms / 1_000 % 60)

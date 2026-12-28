@@ -132,8 +132,36 @@ class FleursCaptureTest {
 
     @Test fun composer() = shot("fleurs-8-petale") {
         val p = petale(1, true).petale
-        ComposerVue(Choix(medias.image(p, 400, 500), null, 400, 500, android.net.Uri.EMPTY, 42_000L), 12_000L, {}, listOf(anneau(4), anneau(1, "maman", 1), anneau(0, "theo", 1), anneau(8, "ines", 3)), setOf("lea"), null, false, {}, {}, { _, _ -> })
+        ComposerVue(Choix(medias.image(p, 400, 500), null, 400, 500, android.net.Uri.EMPTY, 42_000L), 12_000L, {}, listOf(anneau(4), anneau(1, "maman", 1), anneau(0, "theo", 1), anneau(8, "ines", 3)), setOf("lea"), null, false, {}, {}, {}, { _, _ -> })
     }
+    @Test fun composer_vide() = shot("fleurs-13-sources") { ComposerVue(null, 0L, {}, listOf(anneau(4), anneau(1, "maman", 1)), setOf("lea"), null, false, {}, {}, {}, { _, _ -> }) }
+
+    @Composable private fun camera(video: Boolean = false, filme: Boolean = false, ms: Long = 0L, permise: Boolean = true, pris: Choix? = null, gestes: MutableList<String> = mutableListOf()) =
+        com.spiritua.tessera.ui.fleurs.CameraVue(permise, true, video, filme, true, ms, null, pris, {}, {}, {}, { gestes += "photo" }, { gestes += "filmer $it" }, { gestes += "arreter" }, {}, {}, {}) {
+            if (pris == null && permise) androidx.compose.foundation.Image(medias.image(petale(1, true).petale, 600, 1200), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+
+    /** Une touche photographie ; maintenir filme et relâcher arrête, même hors du bouton. */
+    @Test fun camera_gestes() {
+        val gestes = mutableListOf<String>()
+        shot("fleurs-14-camera", avant = {
+            val b = { compose.onNodeWithContentDescription("Prendre la photo") }
+            b().performTouchInput { down(center); advanceEventTime(80); up() }
+            compose.mainClock.advanceTimeBy(500)
+            b().performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(900)
+            b().performTouchInput { moveBy(Offset(0f, -500f)); up() }
+        }) { camera(gestes = gestes) }
+        assertEquals(listOf("photo", "filmer true", "arreter"), gestes)
+    }
+    @Test fun camera_touche_video() {
+        val gestes = mutableListOf<String>()
+        shot("fleurs-15-camera-video", avant = { compose.onNodeWithContentDescription("Commencer la vidéo").performClick() }) { camera(video = true, gestes = gestes) }
+        assertEquals(listOf("filmer false"), gestes)
+    }
+    @Test fun camera_filme() = shot("fleurs-16-camera-filme") { camera(filme = true, ms = 4_200L) }
+    @Test fun camera_revue() = shot("fleurs-17-camera-revue") { camera(pris = Choix(medias.image(petale(2, true).petale, 600, 900), null, 600, 900)) }
+    @Test fun camera_refusee() = shot("fleurs-18-camera-refusee") { camera(permise = false) }
 
     @Test fun champ() {
         var vue = ""
