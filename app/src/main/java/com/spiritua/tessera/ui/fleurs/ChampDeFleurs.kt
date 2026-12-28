@@ -117,11 +117,13 @@ fun ChampDeFleurs(fleurs: List<FleurVue>, actif: Boolean, depart: String?, now: 
     fleurs.forEach { if (it.id !in ordre) ordre.add(it.id) }
     val liste = ordre.mapNotNull { id -> fleurs.firstOrNull { it.id == id } }
     val pages = rememberPagerState(if (pageInitiale >= 0) pageInitiale else liste.indexOfFirst { it.id == depart }.coerceAtLeast(0)) { liste.size + 1 }
-    var commentaires by remember { mutableStateOf<String?>(null) }
+    val vitrine = LocalVitrine.current
+    var ouverts by remember { mutableStateOf<String?>(null) }
+    val commentaires = if (vitrine?.commentaires == true) liste.firstOrNull()?.id else ouverts
     LaunchedEffect(pages.currentPage, actif, liste.size) {
         if (actif) liste.getOrNull(pages.currentPage)?.let { f -> a.vue(f.id, listOfNotNull(f.id, liste.getOrNull(pages.currentPage + 1)?.id)) }
     }
-    BackHandler(actif) { if (commentaires != null) commentaires = null else a.fermer() }
+    BackHandler(actif && vitrine == null) { if (ouverts != null) ouverts = null else a.fermer() }
     // En haut de la première fleur, continuer à tirer vers le bas referme le Champ.
     val tirage = remember(a) {
         object : NestedScrollConnection {
@@ -150,7 +152,7 @@ fun ChampDeFleurs(fleurs: List<FleurVue>, actif: Boolean, depart: String?, now: 
         VerticalPager(pages, Modifier.fillMaxSize(), key = { liste.getOrNull(it)?.id ?: "fin" }) { page ->
             val f = liste.getOrNull(page)
             if (f == null) FinDuChamp(liste.isEmpty(), videTexte) { a.poser(null) }
-            else PageFleur(f, noms(f.contact), actif && page == pages.settledPage, commentaires == f.id, now, a) { commentaires = f.id }
+            else PageFleur(f, noms(f.contact), actif && page == pages.settledPage, commentaires == f.id, now, a) { ouverts = f.id }
         }
         val poignee = rememberDraggableState { a.tirer(it) }
         Row(
@@ -163,7 +165,7 @@ fun ChampDeFleurs(fleurs: List<FleurVue>, actif: Boolean, depart: String?, now: 
             RoundIconButton(TIcons.Close, stringResource(R.string.fl_fermer_champ), onClick = a.fermer)
         }
         Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp).size(44.dp, 5.dp).clip(CircleShape).background(Color(0x70FFFFFF)))
-        fleurs.firstOrNull { it.id == commentaires }?.let { f -> Commentaires(f, now, a) { commentaires = null } }
+        fleurs.firstOrNull { it.id == commentaires }?.let { f -> Commentaires(f, now, a) { ouverts = null } }
     }
 }
 
@@ -184,7 +186,7 @@ private fun FinDuChamp(vide: Boolean, texte: String?, poser: () -> Unit) {
 private fun PageFleur(f: FleurVue, contact: String, joue: Boolean, commente: Boolean, now: Long, a: ActionsChamp, onCommenter: () -> Unit) {
     var n by remember(f.id) { mutableIntStateOf(0) }
     var tenu by remember { mutableStateOf(false) }
-    val i = n % f.petales.size
+    val i = (LocalVitrine.current?.petale ?: n) % f.petales.size
     val p = f.petales[i]
     fun aller(d: Int) { n = Math.floorMod(n + d, f.petales.size) }
     val suivant = stringResource(R.string.fl_petale_suivant)
@@ -192,7 +194,7 @@ private fun PageFleur(f: FleurVue, contact: String, joue: Boolean, commente: Boo
     Box(Modifier.fillMaxSize()) {
         if (joue) MontrerPetale(p.petale, pause = tenu || commente, Modifier.fillMaxSize(), son = true) { aller(1) }
         Box(
-            Modifier.fillMaxSize().semantics { contentDescription = suivant; onClick { aller(1); true } }.pointerInput(f.id) {
+            Modifier.fillMaxSize().semantics(mergeDescendants = true) { contentDescription = suivant; onClick { aller(1); true } }.pointerInput(f.id) {
                 detectTapGestures(
                     onLongPress = { tenu = true },
                     onPress = { tryAwaitRelease(); tenu = false },

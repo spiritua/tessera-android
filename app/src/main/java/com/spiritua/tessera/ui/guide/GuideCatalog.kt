@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.spiritua.tessera.R
 import com.spiritua.tessera.data.Kind
 import com.spiritua.tessera.domain.ReadMode
+import com.spiritua.tessera.fleurs.Accord
 import com.spiritua.tessera.ui.screens.EmojiScreen
 import com.spiritua.tessera.ui.screens.MessageUi
 
@@ -391,7 +392,54 @@ object GuideCatalog {
         ),
     )
 
-    val tous: List<Tutoriel> = listOf(compte, proche, message, medias, retrait, emojis, appels, cercles, bouclier, ambiance, signaler, supprimer, guetteur)
+    // ------------------------------------------------------------------------------------------- 14. Anneau
+    private val anneau = Tutoriel(
+        "anneau", R.string.guide_t14_titre, R.string.guide_t14_resume, R.drawable.guide_couv_14,
+        listOf(
+            Etape(Ecran("conversations") { _ -> EcranConversations() }, R.string.guide_t14_e1, 5_000, Geste.Toucher(pt(366f, 320f), 3_800f), zone(338f, 284f, 58f, 64f)),
+            Etape(Ecran("anneau") { _ -> EcranAnneau(4) }, R.string.guide_t14_e2, 5_000, Geste.Toucher(pt(155f, 530f), 3_800f)),
+            Etape(Ecran("petale-choix") { _ -> EcranChoixPetale() }, R.string.guide_t14_e3, 5_000, Geste.Toucher(pt(304f, 575f), 3_800f), zone(12f, 520f, 388f, 110f)),
+            Etape(
+                Ecran("petale-camera") { t -> EcranAppareilPhoto(if (t.ms in 1_600f..4_800f) (t.ms - 1_600f).toLong() else null) },
+                R.string.guide_t14_e4, 6_000, Geste.Glisser(pt(206f, 845f), pt(206f, 845f), 1_600f, 4_800f),
+            ),
+            Etape(Ecran("anneau") { t -> EcranAnneau(if (t.after(900f)) 5 else 4) }, R.string.guide_t14_e5, 6_000),
+            Etape(
+                Ecran("anneau-fleur") { t -> if (t.ms < 2_100f) EcranAnneau(5 + (t.ms / 700f).toInt()) else EcranFleurEclose(Accord.AUCUN) },
+                R.string.guide_t14_e6, 6_000,
+            ),
+            Etape(
+                Ecran("anneau-fleur") { t -> EcranFleurEclose(if (t.after(3_000f)) Accord.ATTENTE_LUI else Accord.AUCUN) },
+                R.string.guide_t14_e7, 6_500, Geste.Toucher(pt(206f, 749f), 3_000f),
+            ),
+        ),
+    )
+
+    // ------------------------------------------------------------------------------------------- 15. Champ de fleurs
+    private val champ = Tutoriel(
+        "champ", R.string.guide_t15_titre, R.string.guide_t15_resume, R.drawable.guide_couv_15,
+        listOf(
+            Etape(
+                Ecran("champ-monte") { t -> EcranChampMonte(t.between(1_200f, 2_600f)) },
+                R.string.guide_t15_e1, 5_000, Geste.Glisser(pt(206f, 843f), pt(206f, 260f), 1_200f, 2_600f),
+            ),
+            Etape(
+                Ecran("champ") { t -> EcranChamp(if (t.ms < 1_000f) 0 else ((t.ms - 1_000f) / 1_500f).toInt() + 1) },
+                R.string.guide_t15_e2, 6_000, Geste.Taper(List(3) { pt(310f, 400f) }, 1_000f, 1_500f),
+            ),
+            Etape(Ecran("champ") { t -> EcranChamp(4, maLuciole = t.after(1_800f)) }, R.string.guide_t15_e3, 5_000, Geste.Toucher(pt(348f, 665f), 1_800f)),
+            Etape(
+                Ecran("champ") { t -> EcranChamp(4, maLuciole = true, fils = if (t.ms < 1_200f) null else if (t.ms < 3_400f) 1 else 2) },
+                R.string.guide_t15_e4, 6_500, Geste.Taper(listOf(pt(348f, 746f), pt(371f, 871f)), 1_200f, 2_200f),
+            ),
+            Etape(
+                Ecran("champ-prive") { t -> EcranChamp(2, amis = false, accord = if (t.after(3_600f)) Accord.AUCUN else Accord.PUBLIQUE) },
+                R.string.guide_t15_e5, 6_000, Geste.Toucher(pt(90f, 869f), 3_600f),
+            ),
+        ),
+    )
+
+    val tous: List<Tutoriel> = listOf(compte, proche, message, medias, anneau, champ, retrait, emojis, appels, cercles, bouclier, ambiance, signaler, supprimer, guetteur)
 
     /** Parcours « Premiers pas » : l'essentiel enchaîné (environ 2 minutes). */
     val premiersPas: List<String> = listOf("proche", "message", "medias", "appels")

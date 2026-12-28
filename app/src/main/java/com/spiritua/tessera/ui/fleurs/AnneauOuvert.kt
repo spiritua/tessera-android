@@ -92,7 +92,7 @@ fun AnneauOuvert(anneau: AnneauVu, fleur: FleurVue?, origine: Rect?, now: Long, 
             puis()
         }
     }
-    androidx.activity.compose.BackHandler { fermer() }
+    androidx.activity.compose.BackHandler(LocalVitrine.current == null) { fermer() }
     val sansOnde = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxSize().background(Color(0xFF03070F).copy(alpha = 0.985f * pas.value)).clickable(sansOnde, null) { fermer() }) {
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 18.dp)) {

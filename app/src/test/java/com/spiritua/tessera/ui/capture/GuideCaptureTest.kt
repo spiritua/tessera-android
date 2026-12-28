@@ -118,6 +118,13 @@ class GuideCaptureTest {
     @Test fun g54_guetteur_e() = lecteur("guide-54-guetteur-e", "guetteur", 22_000f)
     @Test fun g55_supprimer() = lecteur("guide-55-supprimer", "supprimer", 4_500f)
 
+    @Test fun g60_anneau_a() = lecteur("guide-60-anneau-a", "anneau", 4_000f)
+    @Test fun g61_anneau_b() = lecteur("guide-61-anneau-b", "anneau", 18_500f)
+    @Test fun g62_anneau_c() = lecteur("guide-62-anneau-c", "anneau", 31_500f)
+    @Test fun g63_champ_a() = lecteur("guide-63-champ-a", "champ", 2_000f)
+    @Test fun g64_champ_b() = lecteur("guide-64-champ-b", "champ", 9_000f)
+    @Test fun g65_champ_c() = lecteur("guide-65-champ-c", "champ", 20_500f)
+
     /** « Supprimer les animations » : diapositive fixe. */
     @Test fun g40_diapo() = lecteur("guide-40-diapositive", "retrait", 0f, mouvement = false, diapo = 2)
 

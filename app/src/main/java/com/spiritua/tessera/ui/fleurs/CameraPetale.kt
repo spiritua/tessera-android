@@ -30,7 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -299,8 +299,8 @@ internal fun CameraVue(
     onMode: (Boolean) -> Unit, onTourner: () -> Unit, onAutoriser: () -> Unit, onPhoto: () -> Unit, onFilmer: (Boolean) -> Unit, onArreter: () -> Unit,
     onReprendre: () -> Unit, onGarder: () -> Unit, onFermer: () -> Unit, vue: @Composable () -> Unit,
 ) {
-    val bouche = remember { MutableInteractionSource() }
-    Box(Modifier.fillMaxSize().background(Color(0xFF03060D)).clickable(bouche, null) {}, contentAlignment = Alignment.Center) {
+    // Le fond avale les touches sans rien annoncer : un fond « cliquable » cacherait les boutons à TalkBack.
+    Box(Modifier.fillMaxSize().background(Color(0xFF03060D)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
         vue()
         if (pris != null && pris.brut == null) Image(pris.apercu, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         Box(
@@ -385,7 +385,7 @@ private fun Declencheur(modeVideo: Boolean, filme: Boolean, avance: Float, onPho
     val arreter by rememberUpdatedState(onArreter)
     fun toucher() { if (enCours) arreter() else if (enVideo) filmer(false) else photo() }
     Box(
-        Modifier.size(92.dp).semantics { role = Role.Button; contentDescription = dire; onClick { toucher(); true } }.pointerInput(Unit) {
+        Modifier.size(92.dp).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = dire; onClick { toucher(); true } }.pointerInput(Unit) {
             awaitEachGesture {
                 val doigt = awaitFirstDown(requireUnconsumed = false).also { it.consume() }.id
                 // Le doigt peut glisser hors du bouton : seul son départ de l'écran compte.

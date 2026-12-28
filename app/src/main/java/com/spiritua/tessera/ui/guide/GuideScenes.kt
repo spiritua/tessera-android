@@ -167,6 +167,12 @@ fun EcranConversations() {
                 else -> stringResource(R.string.guide_ex_lu)
             },
             r.kind, r.time, r.unread,
+            anneau = when (i) {
+                0 -> anneauDemo(4)
+                2 -> anneauDemo(1, "Maman", 1)
+                3 -> anneauDemo(0, "Inès", 1)
+                else -> null // un Cercle n'a pas d'Anneau
+            },
         )
     }
     Box(Modifier.fillMaxSize()) {

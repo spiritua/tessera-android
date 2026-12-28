@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -84,6 +85,12 @@ val LocalMediasFleurs = staticCompositionLocalOf<LecteurMedias> {
     }
 }
 
+/** Écran montré en exemple dans le guide : rien ne joue seul, le geste retour reste au guide. [petale] affiché, [commentaires] ouverts. */
+class Vitrine(val petale: Int = 0, val commentaires: Boolean = false)
+
+/** Null dans l'appli. */
+val LocalVitrine = compositionLocalOf<Vitrine?> { null }
+
 class MediasMoteur(private val moteur: FleursMoteur) : LecteurMedias {
     private val vignettes = LruCache<String, ImageBitmap>(48)
     override val arrivees get() = moteur.arrivees
@@ -146,7 +153,7 @@ fun MontrerPetale(p: Petale, pause: Boolean, modifier: Modifier = Modifier, enti
     var illisible by remember(p.id) { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
     LaunchedEffect(p.id, arrivees) { if (media == null) media = medias.ouvrir(p) }
-    val arret = pause || !visible
+    val arret = pause || !visible || LocalVitrine.current != null
 
     val m = media
     DisposableEffect(p.id, m?.video) {
