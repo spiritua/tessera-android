@@ -30,7 +30,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -388,16 +387,18 @@ private fun Declencheur(modeVideo: Boolean, filme: Boolean, avance: Float, onPho
     Box(
         Modifier.size(92.dp).semantics { role = Role.Button; contentDescription = dire; onClick { toucher(); true } }.pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown().consume()
-                var leve = false
-                val court = enVideo || enCours
-                val fini = if (court) { leve = waitForUpOrCancellation() != null; true } else withTimeoutOrNull(APPUI_LONG_MS) { leve = waitForUpOrCancellation() != null; true }
-                if (fini != null) { if (leve) toucher() } else {
-                    filmer(true)
-                    // Le doigt peut glisser hors du bouton : seul son départ de l'écran arrête la vidéo.
-                    do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
-                    arreter()
+                val doigt = awaitFirstDown(requireUnconsumed = false).also { it.consume() }.id
+                // Le doigt peut glisser hors du bouton : seul son départ de l'écran compte.
+                suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.lever() {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        e.changes.forEach { it.consume() }
+                        if (e.changes.none { it.id == doigt && it.pressed }) return
+                    }
                 }
+                if (enVideo || enCours) { lever(); toucher() }
+                else if (withTimeoutOrNull(APPUI_LONG_MS) { lever(); true } == true) toucher()
+                else { filmer(true); lever(); arreter() }
             }
         },
         contentAlignment = Alignment.Center,

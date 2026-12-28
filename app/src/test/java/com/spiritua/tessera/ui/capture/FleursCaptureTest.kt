@@ -152,11 +152,13 @@ class FleursCaptureTest {
             compose.mainClock.advanceTimeBy(900)
             b().performTouchInput { moveBy(Offset(0f, -500f)); up() }
         }) { camera(gestes = gestes) }
+        File(out, "fleurs-19-gestes.txt.png").writeText(gestes.toString())
         assertEquals(listOf("photo", "filmer true", "arreter"), gestes)
     }
     @Test fun camera_touche_video() {
         val gestes = mutableListOf<String>()
         shot("fleurs-15-camera-video", avant = { compose.onNodeWithContentDescription("Commencer la vidéo").performClick() }) { camera(video = true, gestes = gestes) }
+        File(out, "fleurs-19-touche.txt.png").writeText(gestes.toString())
         assertEquals(listOf("filmer false"), gestes)
     }
     @Test fun camera_filme() = shot("fleurs-16-camera-filme") { camera(filme = true, ms = 4_200L) }
