@@ -32,7 +32,7 @@ Les règles de sécurité serveur sont dans `firebase/` et la conception dans `d
 
 Chaque push sur `main` (ou « Run workflow » dans l'onglet Actions) lance `.github/workflows/build.yml` :
 JDK 21, cache Gradle, `assembleDebug` + `assembleRelease`, envoi des APK en artefact **Luzelle-apk** (30 jours),
-tests unitaires JVM, puis publication des APK sur la branche `apk` : `Luzelle.apk` (et `Luzelle-debug.apk`) ; `Luciole.apk` et `Tessera.apk`, copies du même APK, restent publiés pendant la transition pour que les anciens liens marchent.
+tests unitaires JVM, puis publication sur la branche `apk` : `Luzelle.apk` ; `Luciole.apk` et `Tessera.apk`, copies du même APK, restent publiés pendant la transition pour que les anciens liens marchent.
 
 `regles-firebase.yml` attaque les règles Firestore sur les émulateurs officiels à chaque modification de `firebase/`.
 
@@ -47,7 +47,7 @@ Tous facultatifs : sans eux, l'appli compile quand même.
 | Secret | Rôle | Absent |
 |---|---|---|
 | `GOOGLE_SERVICES_JSON` | Contenu du fichier `google-services.json` du projet Firebase | **Mode démo hors ligne** : faux transport local, données de démonstration, rien ne quitte le téléphone |
-| `TS_KEYSTORE_BASE64` | Keystore de signature release, en base64 (`base64 -w0 release.jks`) | Clé de **test** générée et mise en cache par le workflow (jamais pour le Play Store) |
+| `TS_CLE_PHRASE` | Phrase aléatoire (`openssl rand -base64 48`) qui chiffre la clé de signature dans la branche `cle-chiffree` (`tools/ci/cle.sh`) | La clé reste dans le cache de GitHub Actions : elle peut être perdue (7 jours sans compilation) |
 | `TS_KEYSTORE_PASSWORD` | Mot de passe du keystore | — |
 | `TS_KEY_ALIAS` | Alias de la clé | — |
 | `TS_KEY_PASSWORD` | Mot de passe de la clé | — |
